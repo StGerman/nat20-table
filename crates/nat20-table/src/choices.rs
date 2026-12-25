@@ -230,131 +230,142 @@ pub fn road_choices(
                 .as_ref()
                 .is_some_and(|e| e.blades.iter().any(|b| &b.handle == h))
     });
-    let at = match &world.at {
-        WorldPosition::At { place } => Some(place.as_str()),
-        WorldPosition::OnRoad { .. } => None,
-    };
-    let here = at.and_then(|at| world.places.iter().find(|p| p.id == at));
-    let place_name = |id: &str| {
-        // The last place of an id, as a JS `Map` built from the list keeps it.
-        world
-            .places
-            .iter()
-            .rfind(|p| p.id == id)
-            .map(|p| talk.names.place(&p.id, Some(&p.name)))
-    };
-    let owns = !world.caravan.owner.contains(':');
-    let today = &world.today;
-    let normal = today.normal > 0;
-    let fast_today = |miles: u32, max_pace: Option<Pace>| {
-        today.normal > 0
-            && max_pace == Some(Pace::Fast)
-            && miles > today.normal
-            && miles <= today.fast
-    };
-    let pace_of = |road: &str| {
-        world
-            .roads
-            .iter()
-            .find(|r| r.id == road)
-            .map(|r| r.max_pace)
-            .or_else(|| {
-                world
-                    .unexplored
-                    .iter()
-                    .find(|r| r.id == road)
-                    .map(|r| r.max_pace)
-            })
-    };
-    let other_end = |road: &str, from: &str| {
-        world
-            .roads
-            .iter()
-            .find(|r| r.id == road)
-            .map(|r| if r.from == from { &r.to } else { &r.from })
-    };
-    let travel = |pace: Pace, to: Option<&str>| ChoiceAct::Travel {
-        pace,
-        to: to.map(str::to_owned),
-    };
-    let line = |label: String, act: ChoiceAct, id: &str| Item {
-        label,
-        act: Some(act),
-        about: Some(about_id(id)),
-        ..blank()
-    };
-    let mut items: Vec<Item> = Vec::new();
-    if let Some(at) = at.filter(|_| owns) {
-        for r in world.roads.iter().filter(|r| r.from == at || r.to == at) {
-            let end_id = if r.from == at { &r.to } else { &r.from };
-            let end = place_name(end_id).unwrap_or_else(|| end_id.clone());
-            let miles = i64::from(r.miles);
-            if normal {
-                let act = travel(Pace::Normal, Some(&r.id));
-                items.push(line(w.take_road(&end, miles), act, "travel"));
-            }
-            if fast_today(r.miles, Some(r.max_pace)) {
-                let act = travel(Pace::Fast, Some(&r.id));
-                items.push(line(w.take_road_fast(&end, miles), act, "travel"));
-            }
+    let mut items = match &world.at {
+        WorldPosition::At { place } if !world.caravan.owner.contains(':') => {
+            roads_out(world, place, talk)
         }
-        for r in world.unexplored.iter().filter(|r| r.from == at) {
-            let miles = i64::from(r.miles);
-            if normal {
-                let act = travel(Pace::Normal, Some(&r.id));
-                items.push(line(w.unexplored(miles), act, "travel"));
-            }
-            if fast_today(r.miles, Some(r.max_pace)) {
-                let act = travel(Pace::Fast, Some(&r.id));
-                items.push(line(w.unexplored_fast(miles), act, "travel"));
-            }
-        }
-    } else {
-        if normal {
-            let act = travel(Pace::Normal, None);
-            items.push(line(w.move_on().to_owned(), act, "travel"));
-        }
-        // The next stretch: the rest of this road, or the merchant's next leg.
-        let next = match &world.at {
-            WorldPosition::OnRoad {
-                road,
-                came_from,
-                miles_left,
-            } => Some((*miles_left, road.as_str(), other_end(road, came_from))),
-            WorldPosition::At { .. } => world
-                .trip
-                .as_ref()
-                .and_then(|t| t.legs.first())
-                .map(|l| (l.miles, l.road.as_str(), Some(&l.to))),
-        };
-        if let Some((miles, road, to)) = next
-            && fast_today(miles, pace_of(road))
-        {
-            let to = to.and_then(|to| place_name(to));
-            let act = travel(Pace::Fast, None);
-            items.push(line(w.push_on(to.as_deref()), act, "travel"));
-        }
-    }
-    items.push(line(
+        _ => road_on(world, talk),
+    };
+    items.push(road_item(
         w.make_camp().to_owned(),
         ChoiceAct::RestNight { at: Lodging::Camp },
         "rest_night",
     ));
+    let here = match &world.at {
+        WorldPosition::At { place } => world.places.iter().find(|p| &p.id == place),
+        WorldPosition::OnRoad { .. } => None,
+    };
     if here.is_some_and(|p| p.inn_cp.is_some()) {
-        items.push(line(
+        items.push(road_item(
             w.take_rooms().to_owned(),
             ChoiceAct::RestNight { at: Lodging::Inn },
             "rest_night",
         ));
     }
     if scouts {
-        items.push(line(w.scout().to_owned(), ChoiceAct::Scout {}, "scout"));
+        items.push(road_item(
+            w.scout().to_owned(),
+            ChoiceAct::Scout {},
+            "scout",
+        ));
     }
     items
         .into_iter()
         .zip(first..)
         .map(|(item, number)| Choice { number, ..item })
         .collect()
+}
+
+fn road_item(label: String, act: ChoiceAct, id: &str) -> Item {
+    Item {
+        label,
+        act: Some(act),
+        about: Some(about_id(id)),
+        ..blank()
+    }
+}
+
+fn travel_item(label: String, pace: Pace, to: Option<&str>) -> Item {
+    let to = to.map(str::to_owned);
+    road_item(label, ChoiceAct::Travel { pace, to }, "travel")
+}
+
+/// Whether a stretch is out of reach today at a normal pace but within it at a fast one, on a road
+/// that allows it.
+fn fast_today(world: &WorldPlayer, miles: u32, max_pace: Option<Pace>) -> bool {
+    let today = &world.today;
+    today.normal > 0 && max_pace == Some(Pace::Fast) && miles > today.normal && miles <= today.fast
+}
+
+fn place_name(world: &WorldPlayer, id: &str, talk: SeatTalk<'_>) -> Option<String> {
+    // The last place of an id, as a JS `Map` built from the list keeps it.
+    world
+        .places
+        .iter()
+        .rfind(|p| p.id == id)
+        .map(|p| talk.names.place(&p.id, Some(&p.name)))
+}
+
+/// One line per road out of the place the human's own caravan is at.
+fn roads_out(world: &WorldPlayer, at: &str, talk: SeatTalk<'_>) -> Vec<Item> {
+    let w = talk.words;
+    let normal = world.today.normal > 0;
+    let mut items = Vec::new();
+    for r in world.roads.iter().filter(|r| r.from == at || r.to == at) {
+        let end_id = if r.from == at { &r.to } else { &r.from };
+        let end = place_name(world, end_id, talk).unwrap_or_else(|| end_id.clone());
+        let miles = i64::from(r.miles);
+        if normal {
+            let label = w.take_road(&end, miles);
+            items.push(travel_item(label, Pace::Normal, Some(&r.id)));
+        }
+        if fast_today(world, r.miles, Some(r.max_pace)) {
+            let label = w.take_road_fast(&end, miles);
+            items.push(travel_item(label, Pace::Fast, Some(&r.id)));
+        }
+    }
+    for r in world.unexplored.iter().filter(|r| r.from == at) {
+        let miles = i64::from(r.miles);
+        if normal {
+            items.push(travel_item(w.unexplored(miles), Pace::Normal, Some(&r.id)));
+        }
+        if fast_today(world, r.miles, Some(r.max_pace)) {
+            let label = w.unexplored_fast(miles);
+            items.push(travel_item(label, Pace::Fast, Some(&r.id)));
+        }
+    }
+    items
+}
+
+/// The caravan's own way on: the rest of this road, or the merchant's next leg.
+fn road_on(world: &WorldPlayer, talk: SeatTalk<'_>) -> Vec<Item> {
+    let w = talk.words;
+    let mut items = Vec::new();
+    if world.today.normal > 0 {
+        items.push(travel_item(w.move_on().to_owned(), Pace::Normal, None));
+    }
+    let next = match &world.at {
+        WorldPosition::OnRoad {
+            road,
+            came_from,
+            miles_left,
+        } => {
+            let known = world.roads.iter().find(|r| &r.id == road);
+            let end = known.map(|r| if &r.from == came_from { &r.to } else { &r.from });
+            Some((*miles_left, road, end))
+        }
+        WorldPosition::At { .. } => world
+            .trip
+            .as_ref()
+            .and_then(|t| t.legs.first())
+            .map(|l| (l.miles, &l.road, Some(&l.to))),
+    };
+    if let Some((miles, road, to)) = next
+        && fast_today(world, miles, max_pace(world, road))
+    {
+        let to = to.and_then(|to| place_name(world, to, talk));
+        items.push(travel_item(w.push_on(to.as_deref()), Pace::Fast, None));
+    }
+    items
+}
+
+/// The fastest pace a road allows, whether or not its far end is known.
+fn max_pace(world: &WorldPlayer, road: &str) -> Option<Pace> {
+    let known = world.roads.iter().find(|r| r.id == road);
+    known.map(|r| r.max_pace).or_else(|| {
+        let unexplored = world.unexplored.iter().find(|r| r.id == road);
+        unexplored.map(|r| r.max_pace)
+    })
 }
 
 // DEPRECATED(AGT-164): replace down to `card_choices`: the human's numbered choices at a drawn
@@ -608,188 +619,200 @@ fn target_items(
 
 fn option_items(option: &ActionOption, talk: SeatTalk<'_>, rested: bool) -> Vec<Item> {
     let name = talk.names.option(&option.option_id.0, &option.name);
-    let variant_name = |variant: &str, english: &str| talk.names.variant(variant, english);
-    let targets = by_distance(&option.targets);
-    let opens = |label: String, next: Vec<Item>| Item {
-        label,
-        next: Some(numbered(next)),
-        ..blank()
-    };
     match option.targeting {
-        Targeting::None | Targeting::OnSelf => {
-            if option.variants.is_empty() {
-                vec![Item {
-                    label: name,
-                    act: Some(submit(option, Vec::new(), None, None)),
-                    ..blank()
-                }]
-            } else {
-                option
-                    .variants
-                    .iter()
-                    .map(|v| Item {
-                        label: format!("{name}: {}", variant_name(&v.variant, &v.name)),
-                        act: Some(submit(option, Vec::new(), Some(&v.variant), None)),
-                        ..blank()
-                    })
-                    .collect()
-            }
-        }
-        Targeting::Single => {
-            // An item on the ground (Pick up, §4.19): one line for each, named as the sheet
-            // names the thing; there is no creature to mark.
-            if targets.is_empty() && !option.items.is_empty() {
-                let mut items: Vec<&ItemCandidate> = option.items.iter().collect();
-                items.sort_by(|a, b| a.distance_ft.total_cmp(&b.distance_ft));
-                return items
-                    .into_iter()
-                    .map(|i| {
-                        let walk = if i.in_range { "" } else { talk.words.walk() };
-                        Item {
-                            label: format!("{name} → {}{walk}", talk.names.thing(&i.item, &i.name)),
-                            name: Some(name.clone()),
-                            act: Some(submit(option, vec![i.handle.clone()], None, None)),
-                            ..blank()
-                        }
-                    })
-                    .collect();
-            }
-            if targets.is_empty() {
-                return Vec::new();
-            }
-            // Escape targets the grappler (core #160, ENG-71). Held by one, there is nobody to
-            // pick: its two ways out stay one line each, aimed at that grappler.
-            if option.option_id.0 == ESCAPE
-                && let [only] = targets.as_slice()
-            {
-                return option
-                    .variants
-                    .iter()
-                    .map(|v| Item {
-                        label: format!("{name}: {}", variant_name(&v.variant, &v.name)),
-                        act: Some(submit(
-                            option,
-                            vec![only.handle.clone()],
-                            Some(&v.variant),
-                            None,
-                        )),
-                        ..blank()
-                    })
-                    .collect();
-            }
-            if !option.variants.is_empty() {
-                let variants = option
-                    .variants
-                    .iter()
-                    .map(|v| {
-                        let lines = target_items(option, &targets, talk, Some(&v.variant), &name);
-                        opens(
-                            format!("{name}: {}…", variant_name(&v.variant, &v.name)),
-                            lines,
-                        )
-                    })
-                    .collect();
-                return vec![opens(format!("{name}…"), variants)];
-            }
-            // An attack (or Help with one) whose only targets this turn are the party is left
-            // out: picking it opened a list of friends when no foe was in reach (AGT-28). Words
-            // to the DM still reach it. Options meant for friends, such as Help Stabilize, stay.
-            if option.option_id.0.contains("attack")
-                && targets.iter().all(|t| t.side == Side::Party)
-            {
-                return Vec::new();
-            }
-            // Hostile targets in reach get their own lines; with none in reach, the nearest
-            // hostile does. A potion is for a friend, so it lists the creatures on no hostile side
-            // instead (you first).
-            let wanted: Vec<&TargetCandidate> = targets
-                .iter()
-                .copied()
-                .filter(|t| {
-                    if option.item.is_some() {
-                        t.side != Side::Hostile
-                    } else {
-                        t.side == Side::Hostile
-                    }
-                })
-                .collect();
-            // At full Hit Points on the road a potion is one line that opens its targets, never a
-            // line per target (AGT-114).
-            if rested && option.item.is_some() {
-                return if wanted.is_empty() {
-                    Vec::new()
-                } else {
-                    let lines = target_items(option, &wanted, talk, None, &name);
-                    vec![opens(format!("{name}…"), lines)]
-                };
-            }
-            let in_reach: Vec<&TargetCandidate> =
-                wanted.iter().copied().filter(|t| t.in_range).collect();
-            let quick: Vec<&TargetCandidate> = if in_reach.is_empty() {
-                wanted.into_iter().take(1).collect()
-            } else {
-                in_reach
-            };
-            let rest: Vec<&TargetCandidate> = targets
-                .iter()
-                .copied()
-                .filter(|t| !quick.iter().any(|q| std::ptr::eq(*q, *t)))
-                .collect();
-            let mut lines = target_items(option, &quick, talk, None, &name);
-            if !rest.is_empty() {
-                let another = if quick.is_empty() {
-                    ""
-                } else {
-                    talk.words.another_target()
-                };
-                let next = target_items(option, &rest, talk, None, &name);
-                lines.push(opens(format!("{name}{another}…"), next));
-            }
-            lines
-        }
-        Targeting::Multiple => {
-            if targets.is_empty() {
-                return Vec::new();
-            }
-            let spread: Vec<Handle> = targets
-                .iter()
-                .filter(|t| t.in_range)
-                .take(option.max_targets as usize)
-                .map(|t| t.handle.clone())
-                .collect();
-            let mut lines = Vec::new();
-            if spread.len() > 1 {
-                lines.push(Item {
-                    label: format!("{name} → {}", talk.names.list(&spread)),
-                    act: Some(submit(option, spread, None, None)),
-                    ..blank()
-                });
-            }
-            lines.extend(target_items(option, &targets, talk, None, &name));
-            vec![opens(format!("{name}…"), lines)]
-        }
-        Targeting::Area => {
-            let aims = option.area.as_ref().map_or(&[][..], |a| a.aims.as_slice());
-            if aims.is_empty() {
-                return Vec::new();
-            }
-            let lines = aims
-                .iter()
-                .map(|a| Item {
-                    label: talk.words.aim_at(
-                        &name,
-                        &aim_label(&a.aim, talk.names),
-                        &talk.names.list(&a.catches),
-                    ),
-                    act: Some(submit(option, Vec::new(), None, Some(&a.aim))),
-                    ..blank()
-                })
-                .collect();
-            vec![opens(format!("{name}…"), lines)]
-        }
+        Targeting::None | Targeting::OnSelf if option.variants.is_empty() => vec![Item {
+            label: name,
+            act: Some(submit(option, Vec::new(), None, None)),
+            ..blank()
+        }],
+        Targeting::None | Targeting::OnSelf => variant_items(option, talk, &name, &[]),
+        Targeting::Single => single_items(option, talk, &name, rested),
+        Targeting::Multiple => spread_items(option, talk, &name),
+        Targeting::Area => area_items(option, talk, &name),
         // No option aims at a bare point yet (protocol §4.4); the DM maps one from words.
         Targeting::Point => Vec::new(),
     }
+}
+
+/// A line that opens a list of its own.
+fn opens(label: String, next: Vec<Item>) -> Item {
+    Item {
+        label,
+        next: Some(numbered(next)),
+        ..blank()
+    }
+}
+
+/// One line per variant, each at the same `targets`.
+fn variant_items(
+    option: &ActionOption,
+    talk: SeatTalk<'_>,
+    name: &str,
+    targets: &[Handle],
+) -> Vec<Item> {
+    option
+        .variants
+        .iter()
+        .map(|v| Item {
+            label: format!("{name}: {}", talk.names.variant(&v.variant, &v.name)),
+            act: Some(submit(option, targets.to_vec(), Some(&v.variant), None)),
+            ..blank()
+        })
+        .collect()
+}
+
+/// An item on the ground (Pick up, §4.19): one line for each, named as the sheet names the thing;
+/// there is no creature to mark.
+fn ground_items(option: &ActionOption, talk: SeatTalk<'_>, name: &str) -> Vec<Item> {
+    let mut items: Vec<&ItemCandidate> = option.items.iter().collect();
+    items.sort_by(|a, b| a.distance_ft.total_cmp(&b.distance_ft));
+    items
+        .into_iter()
+        .map(|i| {
+            let walk = if i.in_range { "" } else { talk.words.walk() };
+            Item {
+                label: format!("{name} → {}{walk}", talk.names.thing(&i.item, &i.name)),
+                name: Some(name.to_owned()),
+                act: Some(submit(option, vec![i.handle.clone()], None, None)),
+                ..blank()
+            }
+        })
+        .collect()
+}
+
+/// The lines of an option aimed at one creature.
+fn single_items(option: &ActionOption, talk: SeatTalk<'_>, name: &str, rested: bool) -> Vec<Item> {
+    let targets = by_distance(&option.targets);
+    // With no creature to aim at, only what lies on the ground is left.
+    if targets.is_empty() {
+        return ground_items(option, talk, name);
+    }
+    // Escape targets the grappler (core #160, ENG-71). Held by one, there is nobody to pick: its
+    // two ways out stay one line each, aimed at that grappler.
+    if option.option_id.0 == ESCAPE
+        && let [only] = targets.as_slice()
+    {
+        return variant_items(option, talk, name, std::slice::from_ref(&only.handle));
+    }
+    if !option.variants.is_empty() {
+        let variants = option
+            .variants
+            .iter()
+            .map(|v| {
+                let lines = target_items(option, &targets, talk, Some(&v.variant), name);
+                let variant = talk.names.variant(&v.variant, &v.name);
+                opens(format!("{name}: {variant}…"), lines)
+            })
+            .collect();
+        return vec![opens(format!("{name}…"), variants)];
+    }
+    // An attack (or Help with one) whose only targets this turn are the party is left
+    // out: picking it opened a list of friends when no foe was in reach (AGT-28). Words
+    // to the DM still reach it. Options meant for friends, such as Help Stabilize, stay.
+    if option.option_id.0.contains("attack") && targets.iter().all(|t| t.side == Side::Party) {
+        return Vec::new();
+    }
+    target_lines(option, &targets, talk, name, rested)
+}
+
+/// Hostile targets in reach get their own lines; with none in reach, the nearest hostile does. A
+/// potion is for a friend, so it lists the creatures on no hostile side instead (you first). The
+/// rest are behind one more line.
+fn target_lines(
+    option: &ActionOption,
+    targets: &[&TargetCandidate],
+    talk: SeatTalk<'_>,
+    name: &str,
+    rested: bool,
+) -> Vec<Item> {
+    let wanted: Vec<&TargetCandidate> = targets
+        .iter()
+        .copied()
+        .filter(|t| {
+            if option.item.is_some() {
+                t.side != Side::Hostile
+            } else {
+                t.side == Side::Hostile
+            }
+        })
+        .collect();
+    // At full Hit Points on the road a potion is one line that opens its targets, never a
+    // line per target (AGT-114).
+    if rested && option.item.is_some() {
+        return if wanted.is_empty() {
+            Vec::new()
+        } else {
+            let lines = target_items(option, &wanted, talk, None, name);
+            vec![opens(format!("{name}…"), lines)]
+        };
+    }
+    let in_reach: Vec<&TargetCandidate> = wanted.iter().copied().filter(|t| t.in_range).collect();
+    let quick: Vec<&TargetCandidate> = if in_reach.is_empty() {
+        wanted.into_iter().take(1).collect()
+    } else {
+        in_reach
+    };
+    let rest: Vec<&TargetCandidate> = targets
+        .iter()
+        .copied()
+        .filter(|t| !quick.iter().any(|q| std::ptr::eq(*q, *t)))
+        .collect();
+    let mut lines = target_items(option, &quick, talk, None, name);
+    if !rest.is_empty() {
+        let another = if quick.is_empty() {
+            ""
+        } else {
+            talk.words.another_target()
+        };
+        let next = target_items(option, &rest, talk, None, name);
+        lines.push(opens(format!("{name}{another}…"), next));
+    }
+    lines
+}
+
+/// The lines of an option aimed at several creatures: at all in reach, then at one.
+fn spread_items(option: &ActionOption, talk: SeatTalk<'_>, name: &str) -> Vec<Item> {
+    let targets = by_distance(&option.targets);
+    if targets.is_empty() {
+        return Vec::new();
+    }
+    let spread: Vec<Handle> = targets
+        .iter()
+        .filter(|t| t.in_range)
+        .take(option.max_targets as usize)
+        .map(|t| t.handle.clone())
+        .collect();
+    let mut lines = Vec::new();
+    if spread.len() > 1 {
+        lines.push(Item {
+            label: format!("{name} → {}", talk.names.list(&spread)),
+            act: Some(submit(option, spread, None, None)),
+            ..blank()
+        });
+    }
+    lines.extend(target_items(option, &targets, talk, None, name));
+    vec![opens(format!("{name}…"), lines)]
+}
+
+/// The lines of an option aimed at an area: one for each way to aim it.
+fn area_items(option: &ActionOption, talk: SeatTalk<'_>, name: &str) -> Vec<Item> {
+    let aims = option.area.as_ref().map_or(&[][..], |a| a.aims.as_slice());
+    if aims.is_empty() {
+        return Vec::new();
+    }
+    let lines = aims
+        .iter()
+        .map(|a| Item {
+            label: talk.words.aim_at(
+                name,
+                &aim_label(&a.aim, talk.names),
+                &talk.names.list(&a.catches),
+            ),
+            act: Some(submit(option, Vec::new(), None, Some(&a.aim))),
+            ..blank()
+        })
+        .collect();
+    vec![opens(format!("{name}…"), lines)]
 }
 
 fn aim_label(aim: &Aim, names: &SeatNames) -> String {

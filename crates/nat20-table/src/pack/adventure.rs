@@ -638,111 +638,19 @@ pub fn problems(a: &Adventure) -> Vec<String> {
         f.fault("party", "at least one member");
     }
     for (i, p) in a.party.iter().enumerate() {
-        let at = format!("party.{i}");
-        f.id(format!("{at}.handle"), &p.handle);
-        f.maybe(format!("{at}.card"), &p.card);
-        f.each(
-            &format!("{at}.names"),
-            p.names.as_deref().unwrap_or_default(),
-        );
-        f.maybe(format!("{at}.pronouns"), &p.pronouns);
-        f.maybe(format!("{at}.name_ru"), &p.name_ru);
-        f.maybe(format!("{at}.look"), &p.look);
-        f.maybe(format!("{at}.look_ru"), &p.look_ru);
-        f.maybe(format!("{at}.oath"), &p.oath);
-        f.maybe(format!("{at}.oath_ru"), &p.oath_ru);
+        f.member(&format!("party.{i}"), p);
     }
     for (i, n) in a.npcs.iter().enumerate() {
-        let at = format!("npcs.{i}");
-        f.id(format!("{at}.id"), &n.id);
-        if let Some(person) = &n.person {
-            f.id(format!("{at}.person"), person);
-        }
-        f.maybe(format!("{at}.name"), &n.name);
-        f.maybe(format!("{at}.name_ru"), &n.name_ru);
-        f.each(
-            &format!("{at}.names"),
-            n.names.as_deref().unwrap_or_default(),
-        );
-        f.some(format!("{at}.prose"), &n.prose);
-        if let Some(block) = &n.stat_block {
-            f.id(format!("{at}.stat_block"), block);
-        }
-        for (j, c) in n.creatures.iter().flatten().enumerate() {
-            f.id(format!("{at}.creatures.{j}.scene"), &c.scene);
-            f.id(format!("{at}.creatures.{j}.handle"), &c.handle);
-        }
-        if n.person.is_none() && n.name.is_none() {
-            f.fault(format!("{at}.name"), "an NPC with no person needs a name");
-        }
-        if n.person.is_some() && (n.name.is_some() || n.name_ru.is_some()) {
-            f.fault(
-                format!("{at}.person"),
-                "an NPC with a person takes its name and name_ru from the record",
-            );
-        }
-        if n.person.as_ref().is_some_and(|p| *p != n.id) {
-            f.fault(format!("{at}.person"), "person must equal the NPC's id");
-        }
+        f.npc(&format!("npcs.{i}"), n);
     }
     for (i, s) in a.stat_blocks.iter().enumerate() {
-        let at = format!("stat_blocks.{i}");
-        f.id(format!("{at}.id"), &s.id);
-        f.some(format!("{at}.monster"), &s.monster);
-        if s.name
-            .as_ref()
-            .is_some_and(|n| n.is_empty() || n.chars().count() > 40)
-        {
-            f.fault(format!("{at}.name"), "1 to 40 characters");
-        }
-        for (j, c) in s
-            .carries
-            .iter()
-            .flat_map(|c| c.items.iter().flatten())
-            .enumerate()
-        {
-            f.id(format!("{at}.carries.items.{j}.item"), &c.item);
-            if c.quantity == 0 {
-                f.fault(format!("{at}.carries.items.{j}.quantity"), "at least 1");
-            }
-        }
+        f.stat_block(&format!("stat_blocks.{i}"), s);
     }
     if a.scenes.is_empty() {
         f.fault("scenes", "at least one scene");
     }
     for (i, s) in a.scenes.iter().enumerate() {
-        let at = format!("scenes.{i}");
-        f.id(format!("{at}.id"), &s.id);
-        f.some(format!("{at}.title"), &s.title);
-        f.maybe(format!("{at}.title_ru"), &s.title_ru);
-        if s.target_minutes.is_some_and(|m| m < 1) {
-            f.fault(format!("{at}.target_minutes"), "a whole number from 1");
-        }
-        f.some(format!("{at}.prose"), &s.prose);
-        for (j, n) in s.npcs.iter().enumerate() {
-            f.id(format!("{at}.npcs.{j}"), n);
-        }
-        if let Some(place) = &s.place {
-            f.id(format!("{at}.place"), place);
-        }
-        for (j, u) in s.anchors_used.iter().enumerate() {
-            f.0.extend(u.problems(&format!("{at}.anchors_used.{j}")));
-        }
-        for (j, spot) in s.spots.iter().enumerate() {
-            f.0.extend(spot.problems(&format!("{at}.spots.{j}")));
-        }
-        for (j, c) in s.checks.iter().enumerate() {
-            f.id(format!("{at}.checks.{j}.check"), &c.check);
-            f.some(format!("{at}.checks.{j}.intent"), &c.intent);
-        }
-        for (j, e) in s.encounters.iter().enumerate() {
-            f.id(format!("{at}.encounters.{j}.encounter"), &e.encounter);
-            f.some(format!("{at}.encounters.{j}.when"), &e.when);
-        }
-        for (j, e) in s.exits.iter().enumerate() {
-            f.id(format!("{at}.exits.{j}.to"), &e.to);
-            f.some(format!("{at}.exits.{j}.when"), &e.when);
-        }
+        f.scene(&format!("scenes.{i}"), s);
     }
     if a.day_limit.is_some_and(|d| d < 1) {
         f.fault("day_limit", "a whole number from 1");
@@ -752,6 +660,113 @@ pub fn problems(a: &Adventure) -> Vec<String> {
         f.id("site.place", &site.place);
     }
     f.0
+}
+
+/// The rules of the adventure's lists, one entry at a time; `at` is the entry's path.
+impl Faults {
+    fn member(&mut self, at: &str, p: &PartyMember) {
+        self.id(format!("{at}.handle"), &p.handle);
+        self.maybe(format!("{at}.card"), &p.card);
+        self.each(
+            &format!("{at}.names"),
+            p.names.as_deref().unwrap_or_default(),
+        );
+        self.maybe(format!("{at}.pronouns"), &p.pronouns);
+        self.maybe(format!("{at}.name_ru"), &p.name_ru);
+        self.maybe(format!("{at}.look"), &p.look);
+        self.maybe(format!("{at}.look_ru"), &p.look_ru);
+        self.maybe(format!("{at}.oath"), &p.oath);
+        self.maybe(format!("{at}.oath_ru"), &p.oath_ru);
+    }
+
+    fn npc(&mut self, at: &str, n: &Npc) {
+        self.id(format!("{at}.id"), &n.id);
+        if let Some(person) = &n.person {
+            self.id(format!("{at}.person"), person);
+        }
+        self.maybe(format!("{at}.name"), &n.name);
+        self.maybe(format!("{at}.name_ru"), &n.name_ru);
+        self.each(
+            &format!("{at}.names"),
+            n.names.as_deref().unwrap_or_default(),
+        );
+        self.some(format!("{at}.prose"), &n.prose);
+        if let Some(block) = &n.stat_block {
+            self.id(format!("{at}.stat_block"), block);
+        }
+        for (j, c) in n.creatures.iter().flatten().enumerate() {
+            self.id(format!("{at}.creatures.{j}.scene"), &c.scene);
+            self.id(format!("{at}.creatures.{j}.handle"), &c.handle);
+        }
+        if n.person.is_none() && n.name.is_none() {
+            self.fault(format!("{at}.name"), "an NPC with no person needs a name");
+        }
+        if n.person.is_some() && (n.name.is_some() || n.name_ru.is_some()) {
+            self.fault(
+                format!("{at}.person"),
+                "an NPC with a person takes its name and name_ru from the record",
+            );
+        }
+        if n.person.as_ref().is_some_and(|p| *p != n.id) {
+            self.fault(format!("{at}.person"), "person must equal the NPC's id");
+        }
+    }
+
+    fn stat_block(&mut self, at: &str, s: &StatBlock) {
+        self.id(format!("{at}.id"), &s.id);
+        self.some(format!("{at}.monster"), &s.monster);
+        if s.name
+            .as_ref()
+            .is_some_and(|n| n.is_empty() || n.chars().count() > 40)
+        {
+            self.fault(format!("{at}.name"), "1 to 40 characters");
+        }
+        for (j, c) in s
+            .carries
+            .iter()
+            .flat_map(|c| c.items.iter().flatten())
+            .enumerate()
+        {
+            self.id(format!("{at}.carries.items.{j}.item"), &c.item);
+            if c.quantity == 0 {
+                self.fault(format!("{at}.carries.items.{j}.quantity"), "at least 1");
+            }
+        }
+    }
+
+    fn scene(&mut self, at: &str, s: &Scene) {
+        self.id(format!("{at}.id"), &s.id);
+        self.some(format!("{at}.title"), &s.title);
+        self.maybe(format!("{at}.title_ru"), &s.title_ru);
+        if s.target_minutes.is_some_and(|m| m < 1) {
+            self.fault(format!("{at}.target_minutes"), "a whole number from 1");
+        }
+        self.some(format!("{at}.prose"), &s.prose);
+        for (j, n) in s.npcs.iter().enumerate() {
+            self.id(format!("{at}.npcs.{j}"), n);
+        }
+        if let Some(place) = &s.place {
+            self.id(format!("{at}.place"), place);
+        }
+        for (j, u) in s.anchors_used.iter().enumerate() {
+            self.0.extend(u.problems(&format!("{at}.anchors_used.{j}")));
+        }
+        for (j, spot) in s.spots.iter().enumerate() {
+            self.0.extend(spot.problems(&format!("{at}.spots.{j}")));
+        }
+        for (j, c) in s.checks.iter().enumerate() {
+            self.id(format!("{at}.checks.{j}.check"), &c.check);
+            self.some(format!("{at}.checks.{j}.intent"), &c.intent);
+        }
+        for (j, e) in s.encounters.iter().enumerate() {
+            self.id(format!("{at}.encounters.{j}.encounter"), &e.encounter);
+            self.some(format!("{at}.encounters.{j}.when"), &e.when);
+        }
+        for (j, e) in s.exits.iter().enumerate() {
+            self.id(format!("{at}.exits.{j}.to"), &e.to);
+            self.some(format!("{at}.exits.{j}.when"), &e.when);
+        }
+    }
 }
 
 #[cfg(test)]

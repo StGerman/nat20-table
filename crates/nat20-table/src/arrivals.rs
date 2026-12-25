@@ -453,6 +453,10 @@ pub struct Observation {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refused(pub String);
 
+fn refuse(m: &Move) -> Result<(), Refused> {
+    Err(Refused(format!("{m:?} is not on offer now")))
+}
+
 /// Where the visit stands.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Stage {
@@ -1323,12 +1327,22 @@ impl<'b> Visit<'b> {
     }
 
     fn apply(&mut self, m: Move) -> Result<(), Refused> {
-        let refuse = |m: &Move| Err(Refused(format!("{m:?} is not on offer now")));
-        match (&self.stage.clone(), m) {
-            (Stage::Between, Move::Ask(Field::Description)) if !self.can_describe() => {
-                return refuse(&Move::Ask(Field::Description));
-            }
-            (Stage::Between, Move::Ask(field)) => {
+        match self.stage.clone() {
+            Stage::Between => self.between(m),
+            Stage::Asked(Asked::Field(field)) => self.asked(field, m),
+            Stage::Asked(Asked::Own(question)) => self.asked_own(question, m),
+            Stage::But(at) => self.but(at, m),
+            Stage::ThatYou | Stage::Dictating => self.described(m),
+            Stage::AtSign | Stage::Read | Stage::Struck => self.signing(m),
+            _ => refuse(&m),
+        }
+    }
+
+    /// His turn: he asks a field or a question of his own, or gives the book to sign.
+    fn between(&mut self, m: Move) -> Result<(), Refused> {
+        match m {
+            Move::Ask(Field::Description) if !self.can_describe() => return refuse(&m),
+            Move::Ask(field) => {
                 self.offered.clear();
                 let ask = self.say(&self.book.field(field).ask);
                 self.said.push(ask);
@@ -1341,7 +1355,7 @@ impl<'b> Visit<'b> {
                 }
                 self.stage = Stage::Asked(Asked::Field(field));
             }
-            (Stage::Between, Move::AskOwn(id)) => {
+            Move::AskOwn(id) => {
                 if !self.clerk_moves().contains(&Move::AskOwn(id.clone())) {
                     return refuse(&Move::AskOwn(id));
                 }
@@ -1349,51 +1363,71 @@ impl<'b> Visit<'b> {
                 self.said.push(ask);
                 self.stage = Stage::Asked(Asked::Own(id));
             }
-            (Stage::Between, Move::Sign) if self.form_filled() => {
+            Move::Sign if self.form_filled() => {
                 let sign = self.say(&self.book.moments.sign);
                 self.said.push(sign);
                 self.stage = Stage::AtSign;
             }
-            (Stage::Asked(Asked::Field(Field::Species)), Move::MoreSpecies)
-                if !self.species_unfolded =>
-            {
+            m => return refuse(&m),
+        }
+        Ok(())
+    }
+
+    /// An answer to the field he asked, or the rest of the species.
+    fn asked(&mut self, field: Field, m: Move) -> Result<(), Refused> {
+        match m {
+            Move::MoreSpecies if field == Field::Species && !self.species_unfolded => {
                 self.species_unfolded = true;
             }
-            (Stage::Asked(Asked::Field(field)), Move::Written(id)) => {
+            Move::Written(id) => {
                 if !self
-                    .written_offers(*field)
+                    .written_offers(field)
                     .iter()
                     .any(|o| o.move_ == Move::Written(id.clone()))
                 {
                     return refuse(&Move::Written(id));
                 }
-                self.answer_written(*field, &id);
+                self.answer_written(field, &id);
             }
-            (Stage::Asked(Asked::Field(field)), Move::Offered(i)) => {
+            Move::Offered(i) => {
                 let answer = self
-                    .answers_are_his(*field)
+                    .answers_are_his(field)
                     .then(|| self.offered.get(i).cloned())
                     .flatten();
                 let Some(answer) = answer else {
                     return refuse(&Move::Offered(i));
                 };
-                self.answer_offered(*field, answer);
+                self.answer_offered(field, answer);
             }
-            (Stage::Asked(Asked::Own(q)), Move::Written(id)) => {
-                let question = self.question(q);
-                let Some(answer) = question.offers.iter().find(|a| a.id == id) else {
-                    return refuse(&Move::Written(id));
-                };
-                let says = self.say(&answer.says);
-                self.own_account.push(says);
-                if let Some(clerk) = &answer.clerk {
-                    let line = self.say(clerk);
-                    self.said.push(line);
-                }
-                self.picks.insert(q.clone(), id);
-                self.stage = Stage::Between;
-            }
-            (Stage::But(_), Move::Object) => {
+            m => return refuse(&m),
+        }
+        Ok(())
+    }
+
+    /// An answer to a question of his own.
+    fn asked_own(&mut self, q: String, m: Move) -> Result<(), Refused> {
+        let Move::Written(id) = m else {
+            return refuse(&m);
+        };
+        let question = self.question(&q);
+        let Some(answer) = question.offers.iter().find(|a| a.id == id) else {
+            return refuse(&Move::Written(id));
+        };
+        let says = self.say(&answer.says);
+        self.own_account.push(says);
+        if let Some(clerk) = &answer.clerk {
+            let line = self.say(clerk);
+            self.said.push(line);
+        }
+        self.picks.insert(q, id);
+        self.stage = Stage::Between;
+        Ok(())
+    }
+
+    /// What the player says to his "but" on the field `at`.
+    fn but(&mut self, at: Field, m: Move) -> Result<(), Refused> {
+        match m {
+            Move::Object => {
                 let Some(obj) = self.objection.take() else {
                     return refuse(&Move::Object);
                 };
@@ -1402,10 +1436,6 @@ impl<'b> Visit<'b> {
                 let line = self.say(&obj.clerk);
                 self.said.push(line.clone());
                 // His answer to an objection is his observation too: it is read, and may be struck.
-                let at = match self.stage {
-                    Stage::But(field) => field,
-                    _ => Field::Name,
-                };
                 self.observations.push(Observation {
                     at,
                     text: line,
@@ -1414,7 +1444,7 @@ impl<'b> Visit<'b> {
                 self.pronoun_guessed = false;
                 self.stage = Stage::Between;
             }
-            (Stage::But(_), Move::CorrectHim(p)) if self.pronoun_guessed => {
+            Move::CorrectHim(p) if self.pronoun_guessed => {
                 let c = self
                     .book
                     .field(Field::Pronoun)
@@ -1437,11 +1467,19 @@ impl<'b> Visit<'b> {
                     self.stage = Stage::Between;
                 }
             }
-            (Stage::But(_), Move::SayNothing) => {
+            Move::SayNothing => {
                 self.objection = None;
                 self.pronoun_guessed = false;
                 self.stage = Stage::Between;
             }
+            m => return refuse(&m),
+        }
+        Ok(())
+    }
+
+    /// What the player says to his description, or their own.
+    fn described(&mut self, m: Move) -> Result<(), Refused> {
+        match (&self.stage, m) {
             (Stage::ThatYou, Move::ThatsMe) => {
                 let written = self.description_lines().join("\n");
                 self.filled.insert(Field::Description, written);
@@ -1468,6 +1506,14 @@ impl<'b> Visit<'b> {
                 self.description = None;
                 self.stage = Stage::Asked(Asked::Field(Field::Description));
             }
+            (_, m) => return refuse(&m),
+        }
+        Ok(())
+    }
+
+    /// The end of the visit: his page read, a line struck, the book signed.
+    fn signing(&mut self, m: Move) -> Result<(), Refused> {
+        match (&self.stage, m) {
             (Stage::AtSign, Move::Sign) if self.form_filled() => self.close(),
             (Stage::AtSign, Move::ReadFirst) => self.read_aloud(),
             (Stage::Read, Move::Strike(i)) if i < self.observations.len() => {
@@ -1884,47 +1930,8 @@ pub async fn run<C: Clerk>(
             seat.show(TableEvent::End { text: text.into() }).await;
             return Some(visit.made(picks));
         }
-        // The name in own words: he takes the name out of them before the book holds it.
-        if let Some(words) = visit.naming().map(str::to_string) {
-            let name = clerk.name_of(&visit, &words).await;
-            visit.write_name(&name).expect("a name waits to be written");
+        if his_turn(&mut visit, clerk).await {
             continue;
-        }
-        // The pronoun in own words: he takes the book's word out of them.
-        if let Some(words) = visit.pronoun_said().map(str::to_string) {
-            let pronoun = clerk.pronoun_of(&visit, &words).await;
-            visit
-                .write_pronoun(pronoun)
-                .expect("a pronoun waits to be written");
-            continue;
-        }
-        match visit.clerk_moves().first() {
-            Some(Move::OwnLine) => {
-                let (line, kind) = clerk.own_line(&visit).await;
-                visit
-                    .own_line(&line, kind)
-                    .expect("own words wait for his line");
-                continue;
-            }
-            Some(Move::Describe) => {
-                let ([body, mark], carries) = clerk.describe(&visit).await;
-                visit
-                    .describe([&body, &mark], &carries)
-                    .expect("he is writing the description");
-                continue;
-            }
-            Some(_) => {
-                let (m, answers) = clerk.next(&visit).await;
-                if visit.play(m).is_ok() {
-                    visit.offer(&answers);
-                } else {
-                    // A move off the list falls back to the first he may make.
-                    let first = visit.clerk_moves()[0].clone();
-                    visit.play(first).expect("a move on his list");
-                }
-                continue;
-            }
-            None => {}
         }
         let offers = visit.offers();
         // The answers to the question come as the seat's suggestions, the rows a scene's "what
@@ -1941,90 +1948,157 @@ pub async fn run<C: Clerk>(
         }
         if !options.is_empty() {
             options_out = true;
-            seat.show(TableEvent::Options {
-                title: None,
-                back: None,
-                note: None,
-                lines: options
-                    .iter()
-                    .enumerate()
-                    .map(|(i, o)| format!("{}. {}", i + 1, o.says))
-                    .collect(),
-                choices: options
-                    .iter()
-                    .enumerate()
-                    .map(|(i, o)| Choice {
-                        number: u32::try_from(i + 1).unwrap_or(u32::MAX),
-                        label: o.says.clone(),
-                        act: o.move_.act(),
-                        ..blank()
-                    })
-                    .collect(),
-                budget: None,
-                preset: None,
-                unavailable: None,
-                uses: None,
-                card: None,
+            show_options(seat, &options).await;
+        }
+        if !answer(seat, &mut visit, &offers, &rows, &options).await {
+            return None;
+        }
+    }
+}
+
+/// What only he can do now: a name or a pronoun taken out of the player's own words, his line on
+/// them, the description, his next question. Returns whether he did something.
+async fn his_turn<C: Clerk>(visit: &mut Visit<'_>, clerk: &mut C) -> bool {
+    // The name in own words: he takes the name out of them before the book holds it.
+    if let Some(words) = visit.naming().map(str::to_string) {
+        let name = clerk.name_of(visit, &words).await;
+        visit.write_name(&name).expect("a name waits to be written");
+        return true;
+    }
+    // The pronoun in own words: he takes the book's word out of them.
+    if let Some(words) = visit.pronoun_said().map(str::to_string) {
+        let pronoun = clerk.pronoun_of(visit, &words).await;
+        visit
+            .write_pronoun(pronoun)
+            .expect("a pronoun waits to be written");
+        return true;
+    }
+    match visit.clerk_moves().first() {
+        Some(Move::OwnLine) => {
+            let (line, kind) = clerk.own_line(visit).await;
+            visit
+                .own_line(&line, kind)
+                .expect("own words wait for his line");
+        }
+        Some(Move::Describe) => {
+            let ([body, mark], carries) = clerk.describe(visit).await;
+            visit
+                .describe([&body, &mark], &carries)
+                .expect("he is writing the description");
+        }
+        Some(_) => {
+            let (m, answers) = clerk.next(visit).await;
+            if visit.play(m).is_ok() {
+                visit.offer(&answers);
+            } else {
+                // A move off the list falls back to the first he may make.
+                let first = visit.clerk_moves()[0].clone();
+                visit.play(first).expect("a move on his list");
+            }
+        }
+        None => return false,
+    }
+    true
+}
+
+/// What is no answer to his question, as the seat's numbered options.
+async fn show_options(seat: &SeatHandle, options: &[&Offer]) {
+    seat.show(TableEvent::Options {
+        title: None,
+        back: None,
+        note: None,
+        lines: options
+            .iter()
+            .enumerate()
+            .map(|(i, o)| format!("{}. {}", i + 1, o.says))
+            .collect(),
+        choices: options
+            .iter()
+            .enumerate()
+            .map(|(i, o)| Choice {
+                number: u32::try_from(i + 1).unwrap_or(u32::MAX),
+                label: o.says.clone(),
+                act: o.move_.act(),
+                ..blank()
             })
-            .await;
+            .collect(),
+        budget: None,
+        preset: None,
+        unavailable: None,
+        uses: None,
+        card: None,
+    })
+    .await;
+}
+
+/// Asks the seat until the visit takes an answer. Returns `false` when the player quit.
+async fn answer(
+    seat: &SeatHandle,
+    visit: &mut Visit<'_>,
+    offers: &[Offer],
+    rows: &[&Offer],
+    options: &[&Offer],
+) -> bool {
+    let nth = |list: &[&Offer], n: u32| {
+        usize::try_from(n)
+            .ok()
+            .and_then(|n| n.checked_sub(1))
+            .and_then(|i| list.get(i))
+            .map(|o| o.move_.clone())
+    };
+    loop {
+        let asked = seat.ask_open(HumanPrompt::Book {}).await;
+        if !rows.is_empty() {
+            let texts = rows.iter().map(|o| o.says.clone()).collect();
+            seat.suggest(SuggestState::Rows, Some(texts)).await;
         }
-        let nth = |list: &[&Offer], n: u32| {
-            usize::try_from(n)
-                .ok()
-                .and_then(|n| n.checked_sub(1))
-                .and_then(|i| list.get(i))
-                .map(|o| o.move_.clone())
-        };
-        loop {
-            let asked = seat.ask_open(HumanPrompt::Book {}).await;
-            if !rows.is_empty() {
-                let texts = rows.iter().map(|o| o.says.clone()).collect();
-                seat.suggest(SuggestState::Rows, Some(texts)).await;
+        match asked.wait().await {
+            PlayerIntent::Option { number } => {
+                let Some(m) = nth(options, number) else {
+                    continue;
+                };
+                // "In my own words" waits for the words themselves.
+                if m == Move::OwnWords {
+                    continue;
+                }
+                if visit.play(m).is_ok() {
+                    return true;
+                }
             }
-            match asked.wait().await {
-                PlayerIntent::Option { number } => {
-                    let Some(m) = nth(&options, number) else {
-                        continue;
-                    };
-                    // "In my own words" waits for the words themselves.
-                    if m == Move::OwnWords {
-                        continue;
-                    }
-                    if visit.play(m).is_ok() {
-                        break;
-                    }
+            // A row sent as it stands is that answer; one changed first is own words.
+            PlayerIntent::Text {
+                suggestion: Some(SuggestionUsed { n, edited: false }),
+                ..
+            } => {
+                if let Some(m) = nth(rows, n)
+                    && visit.play(m).is_ok()
+                {
+                    return true;
                 }
-                // A row sent as it stands is that answer; one changed first is own words.
-                PlayerIntent::Text {
-                    suggestion: Some(SuggestionUsed { n, edited: false }),
-                    ..
-                } => {
-                    if let Some(m) = nth(&rows, n)
-                        && visit.play(m).is_ok()
-                    {
-                        break;
-                    }
-                }
-                PlayerIntent::Text { text, .. } => {
-                    let done = if visit.dictating() {
-                        let mut parts = text.splitn(2, '\n');
-                        let body = parts.next().unwrap_or("").to_string();
-                        let mark = parts.next().unwrap_or("").to_string();
-                        visit.dictate([&body, &mark]).is_ok()
-                    } else {
-                        offers.iter().any(|o| o.move_ == Move::OwnWords)
-                            && visit.own_words(&text).is_ok()
-                    };
-                    if done {
-                        break;
-                    }
-                }
-                PlayerIntent::Command {
-                    name: SeatCommand::Quit,
-                } => return None,
-                _ => {}
             }
+            PlayerIntent::Text { text, .. } => {
+                if in_words(visit, offers, &text) {
+                    return true;
+                }
+            }
+            PlayerIntent::Command {
+                name: SeatCommand::Quit,
+            } => return false,
+            _ => {}
         }
+    }
+}
+
+/// The player's own words: the description dictated, its mark after a line break, or an answer
+/// where one is on offer. Returns whether the visit took them.
+fn in_words(visit: &mut Visit<'_>, offers: &[Offer], text: &str) -> bool {
+    if visit.dictating() {
+        let mut parts = text.splitn(2, '\n');
+        let body = parts.next().unwrap_or("").to_string();
+        let mark = parts.next().unwrap_or("").to_string();
+        visit.dictate([&body, &mark]).is_ok()
+    } else {
+        offers.iter().any(|o| o.move_ == Move::OwnWords) && visit.own_words(text).is_ok()
     }
 }
 
@@ -2071,46 +2145,8 @@ pub async fn script<C: Clerk>(
         if visit.closed() {
             break;
         }
-        // The name in own words: he takes the name out of them before the book holds it.
-        if let Some(words) = visit.naming().map(str::to_string) {
-            let name = clerk.name_of(&visit, &words).await;
-            visit.write_name(&name).expect("a name waits to be written");
+        if his_turn(&mut visit, clerk).await {
             continue;
-        }
-        // The pronoun in own words: he takes the book's word out of them.
-        if let Some(words) = visit.pronoun_said().map(str::to_string) {
-            let pronoun = clerk.pronoun_of(&visit, &words).await;
-            visit
-                .write_pronoun(pronoun)
-                .expect("a pronoun waits to be written");
-            continue;
-        }
-        match visit.clerk_moves().first() {
-            Some(Move::OwnLine) => {
-                let (line, kind) = clerk.own_line(&visit).await;
-                visit
-                    .own_line(&line, kind)
-                    .expect("own words wait for his line");
-                continue;
-            }
-            Some(Move::Describe) => {
-                let ([body, mark], carries) = clerk.describe(&visit).await;
-                visit
-                    .describe([&body, &mark], &carries)
-                    .expect("he is writing the description");
-                continue;
-            }
-            Some(_) => {
-                let (m, answers) = clerk.next(&visit).await;
-                if visit.play(m).is_ok() {
-                    visit.offer(&answers);
-                } else {
-                    let first = visit.clerk_moves()[0].clone();
-                    visit.play(first).expect("a move on his list");
-                }
-                continue;
-            }
-            None => {}
         }
         let offers = visit.offers();
         let moment = visit.moment();
@@ -2132,15 +2168,7 @@ pub async fn script<C: Clerk>(
             },
             Some(Answer::Words(words)) => {
                 out.push(format!("> {}", words.replace('\n', " / ")));
-                if visit.dictating() {
-                    let mut parts = words.splitn(2, '\n');
-                    let body = parts.next().unwrap_or("").to_string();
-                    let mark = parts.next().unwrap_or("").to_string();
-                    visit.dictate([&body, &mark]).is_ok()
-                } else {
-                    offers.iter().any(|o| o.move_ == Move::OwnWords)
-                        && visit.own_words(words).is_ok()
-                }
+                in_words(&mut visit, &offers, words)
             }
             None => match default_offer(&offers) {
                 Some(o) => {

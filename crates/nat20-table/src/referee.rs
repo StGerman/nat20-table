@@ -1111,6 +1111,20 @@ mod tests {
             replay(&file).await;
         }
     }
+    /// The wake a fixture line asks for.
+    fn wake_spec(spec: &Value) -> WakeSpec {
+        let list = |key: &str| spec[key].as_array().into_iter().flatten();
+        WakeSpec {
+            agent: spec["agent"].as_str().expect("agent").into(),
+            kind: serde_json::from_value(spec["kind"].clone()).expect("kind"),
+            events: list("events").filter_map(Value::as_u64).collect(),
+            tools: list("tools")
+                .filter_map(|s| s.as_str().map(str::to_string))
+                .collect(),
+            budget: u32::try_from(spec["budget"].as_u64().expect("budget")).expect("budget"),
+            deadline: Duration::from_millis(spec["deadline_ms"].as_u64().expect("ms")),
+        }
+    }
 
     async fn replay(file: &Path) {
         let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
@@ -1161,29 +1175,7 @@ mod tests {
                 said.extend(referee.handle(message, run).await);
             } else if let Some(spec) = line.get("wake") {
                 assert!(said.is_empty(), "{at}: unread {said:?}");
-                let strings = |v: &Value| -> Vec<String> {
-                    v.as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|s| s.as_str().map(str::to_string))
-                        .collect()
-                };
-                said.push_back(
-                    referee.wake(WakeSpec {
-                        agent: spec["agent"].as_str().expect("agent").into(),
-                        kind: serde_json::from_value(spec["kind"].clone()).expect("kind"),
-                        events: spec["events"]
-                            .as_array()
-                            .into_iter()
-                            .flatten()
-                            .filter_map(Value::as_u64)
-                            .collect(),
-                        tools: strings(&spec["tools"]),
-                        budget: u32::try_from(spec["budget"].as_u64().expect("budget"))
-                            .expect("budget"),
-                        deadline: Duration::from_millis(spec["deadline_ms"].as_u64().expect("ms")),
-                    }),
-                );
+                said.push_back(referee.wake(wake_spec(spec)));
             } else if let Some(expected) = line.get("referee") {
                 let got = said
                     .pop_front()

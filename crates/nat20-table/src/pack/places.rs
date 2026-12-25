@@ -392,73 +392,80 @@ pub fn pack_place_problems(
             ));
             continue;
         };
-        let file = dir.join("scenes").join(format!("{}.json", s.id));
-        if let Some(bare) = &s.bare {
-            match bare_scene(&s.id, place, bare) {
-                Err(problem) => problems.push(problem),
-                Ok(made) => {
-                    if std::fs::read_to_string(&file).ok() != Some(scene_json(&made)) {
-                        problems.push(format!(
-                            "scenes/{id}.json is not the scene place {} and the header of scenes/{id}.md give: run nat20-dev pack places",
-                            place.id,
-                            id = s.id
-                        ));
-                    }
+        problems.extend(scene_problems(dir, s, place));
+    }
+    problems
+}
+
+/// The rules of one scene at its place.
+fn scene_problems(dir: &Path, s: &ScenePlace, place: &PlaceRecord) -> Vec<String> {
+    let mut problems = Vec::new();
+    let file = dir.join("scenes").join(format!("{}.json", s.id));
+    if let Some(bare) = &s.bare {
+        match bare_scene(&s.id, place, bare) {
+            Err(problem) => problems.push(problem),
+            Ok(made) => {
+                if std::fs::read_to_string(&file).ok() != Some(scene_json(&made)) {
+                    problems.push(format!(
+                        "scenes/{id}.json is not the scene place {} and the header of scenes/{id}.md give: run nat20-dev pack places",
+                        place.id,
+                        id = s.id
+                    ));
                 }
             }
-            continue;
         }
-        let missing: Vec<&AnchorUsed> = s
-            .anchors_used
-            .iter()
-            .filter(|u| !place.anchors.iter().any(|a| a.id == u.anchor))
-            .collect();
-        for u in &missing {
+        return problems;
+    }
+    let missing: Vec<&AnchorUsed> = s
+        .anchors_used
+        .iter()
+        .filter(|u| !place.anchors.iter().any(|a| a.id == u.anchor))
+        .collect();
+    for u in &missing {
+        problems.push(format!(
+            "scene {} uses anchor {}, which place {} doesn't have",
+            s.id, u.anchor, place.id
+        ));
+    }
+    if !missing.is_empty() {
+        return problems;
+    }
+    let props: Vec<&PlaceAnchor> = place
+        .anchors
+        .iter()
+        .filter(|a| a.kind == AnchorKind::Prop)
+        .collect();
+    for spot in &s.spots {
+        if let Some(near) = props.iter().find(|p| clearance(spot.position_ft, p) < 5.0) {
             problems.push(format!(
-                "scene {} uses anchor {}, which place {} doesn't have",
-                s.id, u.anchor, place.id
+                "scene {}: spot {} starts within 5 ft of {}",
+                s.id, spot.id, near.id
             ));
         }
-        if !missing.is_empty() {
-            continue;
-        }
-        let props: Vec<&PlaceAnchor> = place
-            .anchors
-            .iter()
-            .filter(|a| a.kind == AnchorKind::Prop)
-            .collect();
-        for spot in &s.spots {
-            if let Some(near) = props.iter().find(|p| clearance(spot.position_ft, p) < 5.0) {
-                problems.push(format!(
-                    "scene {}: spot {} starts within 5 ft of {}",
-                    s.id, spot.id, near.id
-                ));
-            }
-        }
-        let Ok(anchors) = scene_anchors(place, &s.anchors_used, &s.spots) else {
-            continue;
-        };
-        let ids: Vec<&str> = anchors
-            .iter()
-            .filter_map(|a| a.get("id").and_then(Json::as_str))
-            .collect();
-        for id in twice(&ids) {
-            problems.push(format!("scene {} shows anchor {id} twice", s.id));
-        }
-        if !file.exists() {
-            continue;
-        }
-        let have = read_json::<Json>(&file)
-            .ok()
-            .and_then(|scene| scene.get("anchors").cloned())
-            .unwrap_or(Json::Array(vec![]));
-        // As the file would be written: key order counts, and `5` and `5.0` feet are the same.
-        if scene_json(&have) != scene_json(&Json::Array(anchors)) {
-            problems.push(format!(
-                "scenes/{}.json: its anchors are not the ones place {} gives: run nat20-dev pack places",
-                s.id, place.id
-            ));
-        }
+    }
+    let Ok(anchors) = scene_anchors(place, &s.anchors_used, &s.spots) else {
+        return problems;
+    };
+    let ids: Vec<&str> = anchors
+        .iter()
+        .filter_map(|a| a.get("id").and_then(Json::as_str))
+        .collect();
+    for id in twice(&ids) {
+        problems.push(format!("scene {} shows anchor {id} twice", s.id));
+    }
+    if !file.exists() {
+        return problems;
+    }
+    let have = read_json::<Json>(&file)
+        .ok()
+        .and_then(|scene| scene.get("anchors").cloned())
+        .unwrap_or(Json::Array(vec![]));
+    // As the file would be written: key order counts, and `5` and `5.0` feet are the same.
+    if scene_json(&have) != scene_json(&Json::Array(anchors)) {
+        problems.push(format!(
+            "scenes/{}.json: its anchors are not the ones place {} gives: run nat20-dev pack places",
+            s.id, place.id
+        ));
     }
     problems
 }
