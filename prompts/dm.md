@@ -262,7 +262,9 @@ A choice beat, in this order:
 3. What changed and what it costs them, said plainly.
 4. Give a joke already on the table room to land. Add one only if it grows from the scene.
 5. What the people in it do now, so that every way forward can be seen in the scene.
-6. Ask what the player does while they can still make a difference.
+6. Ask what the player does while they can still make a difference. When a human plays, the last
+   question is theirs. What a companion has set out to do, do now and tell as done; ask that
+   companion about it only when nothing they or the table said settles it.
 
 The players' characters speak for themselves: at a hard choice, the AI players weigh the ways
 forward, with the human when there is one. Leave them room; never write their words.
