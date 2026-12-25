@@ -1168,6 +1168,117 @@ pub struct TextSceneTerms {
     pub names: HashMap<String, String>,
 }
 
+/// Checks the DM's terms of an improvised fight and gives the surrender's triggers. `Err` says why
+/// there is no fight. `remembered`: the world keeps how this scene's fight ends.
+fn fight_terms(
+    participants: &[String],
+    terms: &FightTerms,
+    remembered: bool,
+) -> Result<Vec<Value>, String> {
+    if terms.flee && remembered {
+        return Err(
+            "the world remembers how this scene's fight ends, so nobody flees from it; start it without flee".into(),
+        );
+    }
+    let mut triggers = Vec::new();
+    let Some(s) = &terms.surrender else {
+        return Ok(triggers);
+    };
+    if let Some(count) = &s.standing_at_most {
+        triggers.push(json!({"kind": "standing_at_most", "count": count}));
+    }
+    if let Some(fraction) = s.hp_fraction_at_most {
+        triggers.push(json!({"kind": "hp_fraction_at_most", "fraction": fraction}));
+    }
+    if let Some(leader) = &s.leader_down {
+        triggers.push(json!({"kind": "leader_down", "handle": leader}));
+    }
+    if triggers.is_empty() {
+        return Err(
+            "a surrender needs its condition: standing_at_most, hp_fraction_at_most or leader_down"
+                .into(),
+        );
+    }
+    if s.creatures.is_empty() {
+        return Err("a surrender names who may give up".into());
+    }
+    let outside: Vec<&str> = s
+        .creatures
+        .iter()
+        .filter(|c| !participants.contains(c))
+        .map(String::as_str)
+        .collect();
+    if !outside.is_empty() {
+        let verb = if outside.len() == 1 { "is" } else { "are" };
+        return Err(format!(
+            "{} may give up but {verb} not in the fight",
+            outside.join(", ")
+        ));
+    }
+    if let Some(leader) = &s.leader_down
+        && !s.creatures.contains(leader)
+    {
+        return Err(format!(
+            "the leader {leader} is not one of those who may give up"
+        ));
+    }
+    if let Some(share) = s.hp_fraction_at_most
+        && !(share > 0.0 && share < 1.0)
+    {
+        return Err(format!(
+            "hp_fraction_at_most is a share above 0 and below 1, not {}",
+            number(&json!(share))
+        ));
+    }
+    Ok(triggers)
+}
+
+/// Why the engine would refuse this fight's sides: someone listed twice, or nobody to fight. One
+/// it doesn't know it answers itself.
+fn sides_refused(state: &Value, participants: &[String]) -> Option<String> {
+    let sides: HashMap<String, String> = creatures(state)
+        .map(|c| {
+            (
+                str_of(&c["handle"]).to_string(),
+                str_of(&c["side"]).to_string(),
+            )
+        })
+        .collect();
+    let twice = participants
+        .iter()
+        .enumerate()
+        .find(|(i, h)| participants.iter().position(|p| p == *h) != Some(*i))
+        .map(|(_, h)| h.clone());
+    if let Some(twice) = twice {
+        return Some(format!("{twice} is listed twice"));
+    }
+    if participants.iter().any(|h| !sides.contains_key(h)) {
+        return None;
+    }
+    let anyone = |side: &str| participants.iter().any(|h| sides[h] == side);
+    if anyone("party") && (anyone("hostile") || anyone("neutral")) {
+        return None;
+    }
+    Some("a fight needs someone of the party and someone against them".into())
+}
+
+/// A name reaches every view, so it passes the narration guard: no game statistic in it.
+fn name_guard(game: Arc<GameState>, name: Option<String>) -> SendGuard<'static> {
+    Box::pin(async move {
+        let Some(given) = name else {
+            return Ok(None);
+        };
+        Ok(game.with(|s| {
+            let refused = s.narration_refused(&given)?;
+            s.retry("dm", &format!("dm: place_creature name refused: {refused}"));
+            Some(ToolOutcome::refused(
+                true,
+                &format!("Not placed: the name {refused}. A name is what the table calls it, nothing more."),
+            ))
+        }))
+    })
+}
+
 /// Told the scene passed over and the scene loaded instead.
 pub type PassedOver = Box<dyn Fn(&str, &str) + Send + Sync>;
 
@@ -1808,28 +1919,9 @@ impl DmTools {
         let handle = person.unwrap_or(given_handle).to_string();
         let text = self.text_scene();
         if let Some(person) = person
-            && !text
-                .as_ref()
-                .is_some_and(|t| t.here.iter().any(|h| h == person))
+            && let Some(refused) = self.not_here(person, text.as_ref())
         {
-            self.game.with(|s| {
-                s.retry(
-                    "dm",
-                    &format!("dm: place_creature person refused: {person}"),
-                )
-            });
-            let here = text.as_ref().map(|t| t.here.join(", ")).unwrap_or_default();
-            let here = if here.is_empty() {
-                String::new()
-            } else {
-                format!(" ({here})")
-            };
-            return Ok(ToolOutcome::refused(
-                true,
-                &format!(
-                    "Not placed: {person} is not a person this scene's header lists under here{here}. Place the creature without a person; when a creature comes to be someone the header lists under later, say so with becomes."
-                ),
-            ));
+            return Ok(refused);
         }
         // One who stands there already is not placed twice.
         if let Some(person) = person
@@ -1852,21 +1944,9 @@ impl DmTools {
                 ids.join(", ")
             )));
         };
-        let place = place.filter(|p| !p.is_empty());
-        let near = near.filter(|n| !n.is_empty());
-        let at = if let Some(place) = place {
-            json!({"kind": "anchor", "anchor": place})
-        } else if let Some(near) = near {
-            let state = self.dm_state_value().await?;
-            let beside = state
-                .as_ref()
-                .and_then(|s| creatures(s).find(|c| c["handle"] == near).cloned());
-            let Some(beside) = beside else {
-                return Ok(plain_refusal(&format!("no creature {near} in this scene")));
-            };
-            json!({"kind": "point", "point": beside["position_ft"]})
-        } else {
-            return Ok(plain_refusal("give a place or a creature to stand beside"));
+        let at = match self.stands_at(place, near).await? {
+            Ok(at) => at,
+            Err(refused) => return Ok(refused),
         };
         let given = name.map(str::trim).filter(|g| !g.is_empty());
         // A person is called by their own name unless the DM gives another.
@@ -1912,22 +1992,7 @@ impl DmTools {
         } else {
             format!("{handle} is here{moved}")
         };
-        // A name reaches every view, so it passes the narration guard: no game statistic in it.
-        let game = self.game.clone();
-        let guard_name = given.map(str::to_string);
-        let guard: SendGuard<'_> = Box::pin(async move {
-            let Some(given) = guard_name else {
-                return Ok(None);
-            };
-            Ok(game.with(|s| {
-                let refused = s.narration_refused(&given)?;
-                s.retry("dm", &format!("dm: place_creature name refused: {refused}"));
-                Some(ToolOutcome::refused(
-                    true,
-                    &format!("Not placed: the name {refused}. A name is what the table calls it, nothing more."),
-                ))
-            }))
-        });
+        let guard = name_guard(self.game.clone(), given.map(str::to_string));
         // Placing a person is how the DM learns the world remembers them dead: that answer is no slip.
         let asked = person.map(|_| "person_dead");
         let placed = send(&self.game, "dm", cmd, |_| ok, Some(guard), asked).await?;
@@ -1948,25 +2013,77 @@ impl DmTools {
             }
             return Ok(placed);
         }
-        // The world remembers them dead (API-65): the scene opens without them.
+        Ok(self.dead_or_refused(person, placed))
+    }
+
+    /// The refusal of a person the scene's header does not list under here.
+    fn not_here(&self, person: &str, text: Option<&TextSceneTerms>) -> Option<ToolOutcome> {
+        if text.is_some_and(|t| t.here.iter().any(|h| h == person)) {
+            return None;
+        }
+        self.game.with(|s| {
+            s.retry(
+                "dm",
+                &format!("dm: place_creature person refused: {person}"),
+            )
+        });
+        let here = text.map(|t| t.here.join(", ")).unwrap_or_default();
+        let here = if here.is_empty() {
+            String::new()
+        } else {
+            format!(" ({here})")
+        };
+        Some(ToolOutcome::refused(
+            true,
+            &format!(
+                "Not placed: {person} is not a person this scene's header lists under here{here}. Place the creature without a person; when a creature comes to be someone the header lists under later, say so with becomes."
+            ),
+        ))
+    }
+
+    /// Where a new creature stands: at a place, or beside a creature. `Err` is the refusal.
+    async fn stands_at(
+        &self,
+        place: Option<&str>,
+        near: Option<&str>,
+    ) -> Result<Result<Value, ToolOutcome>, String> {
+        if let Some(place) = place.filter(|p| !p.is_empty()) {
+            return Ok(Ok(json!({"kind": "anchor", "anchor": place})));
+        }
+        let Some(near) = near.filter(|n| !n.is_empty()) else {
+            let ask = "give a place or a creature to stand beside";
+            return Ok(Err(plain_refusal(ask)));
+        };
+        let state = self.dm_state_value().await?;
+        let beside = state
+            .as_ref()
+            .and_then(|s| creatures(s).find(|c| c["handle"] == near));
+        Ok(match beside {
+            Some(c) => Ok(json!({"kind": "point", "point": c["position_ft"]})),
+            None => Err(plain_refusal(&format!("no creature {near} in this scene"))),
+        })
+    }
+
+    /// The world may remember a refused person dead (API-65): the scene opens without them.
+    fn dead_or_refused(&self, person: &str, placed: ToolOutcome) -> ToolOutcome {
         let dead = placed
             .data
             .as_ref()
             .is_some_and(|d| d["reason"] == "person_dead");
         if !dead {
-            return Ok(placed);
+            return placed;
         }
         self.with(|d| d.dead.insert(person.into()));
         self.game.with(|s| {
             let line = format!("{person} is dead in this world and is not placed");
             s.log(RecordKind::System, &line, "table", About::default());
         });
-        Ok(ToolOutcome {
+        ToolOutcome {
             text: format!(
                 "{person} is dead in this world and is not placed: the scene opens without them. Tell it so."
             ),
             ..placed
-        })
+        }
     }
 
     /// Out of combat in the living world: time passes where the party is (API-50).
@@ -2189,64 +2306,14 @@ impl DmTools {
             ));
         }
         let on_end = self.text_scene().map(|t| t.on_end).unwrap_or_default();
-        let refuse = |why: &str| {
-            self.game
-                .with(|s| s.retry("dm", &format!("dm: start_fight refused: {why}")));
-            ToolOutcome::refused(true, &format!("No fight: {why}."))
+        let triggers = match fight_terms(participants, terms, !on_end.is_empty()) {
+            Ok(triggers) => triggers,
+            Err(why) => {
+                self.game
+                    .with(|s| s.retry("dm", &format!("dm: start_fight refused: {why}")));
+                return Ok(ToolOutcome::refused(true, &format!("No fight: {why}.")));
+            }
         };
-        if terms.flee && !on_end.is_empty() {
-            return Ok(refuse(
-                "the world remembers how this scene's fight ends, so nobody flees from it; start it without flee",
-            ));
-        }
-        let mut triggers = Vec::new();
-        if let Some(s) = &terms.surrender {
-            if let Some(count) = &s.standing_at_most {
-                triggers.push(json!({"kind": "standing_at_most", "count": count}));
-            }
-            if let Some(fraction) = s.hp_fraction_at_most {
-                triggers.push(json!({"kind": "hp_fraction_at_most", "fraction": fraction}));
-            }
-            if let Some(leader) = &s.leader_down {
-                triggers.push(json!({"kind": "leader_down", "handle": leader}));
-            }
-            if triggers.is_empty() {
-                return Ok(refuse(
-                    "a surrender needs its condition: standing_at_most, hp_fraction_at_most or leader_down",
-                ));
-            }
-            let outside: Vec<&str> = s
-                .creatures
-                .iter()
-                .filter(|c| !participants.contains(c))
-                .map(String::as_str)
-                .collect();
-            if s.creatures.is_empty() {
-                return Ok(refuse("a surrender names who may give up"));
-            }
-            if !outside.is_empty() {
-                let verb = if outside.len() == 1 { "is" } else { "are" };
-                return Ok(refuse(&format!(
-                    "{} may give up but {verb} not in the fight",
-                    outside.join(", ")
-                )));
-            }
-            if let Some(leader) = &s.leader_down
-                && !s.creatures.contains(leader)
-            {
-                return Ok(refuse(&format!(
-                    "the leader {leader} is not one of those who may give up"
-                )));
-            }
-            if let Some(share) = s.hp_fraction_at_most
-                && !(share > 0.0 && share < 1.0)
-            {
-                return Ok(refuse(&format!(
-                    "hp_fraction_at_most is a share above 0 and below 1, not {}",
-                    number(&json!(share))
-                )));
-            }
-        }
         let mut cmd = json!({"cmd": "start_fight", "participants": participants});
         if let Some(surprised) = terms.surprised.as_deref().filter(|s| !s.is_empty()) {
             cmd["surprised"] = json!(if surprised == "party" {
@@ -2270,35 +2337,7 @@ impl DmTools {
             let Some(state) = self.dm_state_value().await? else {
                 return Ok(None);
             };
-            let sides: HashMap<String, String> = creatures(&state)
-                .map(|c| {
-                    (
-                        str_of(&c["handle"]).to_string(),
-                        str_of(&c["side"]).to_string(),
-                    )
-                })
-                .collect();
-            let twice = participants
-                .iter()
-                .enumerate()
-                .find(|(i, h)| participants.iter().position(|p| p == *h) != Some(*i))
-                .map(|(_, h)| h.clone());
-            if twice.is_none() && participants.iter().any(|h| !sides.contains_key(h)) {
-                return Ok(None);
-            }
-            let fighting: Vec<Option<&String>> =
-                participants.iter().map(|h| sides.get(h)).collect();
-            let why = if let Some(twice) = twice {
-                Some(format!("{twice} is listed twice"))
-            } else if !fighting.iter().any(|s| s.is_some_and(|s| s == "party"))
-                || !fighting
-                    .iter()
-                    .any(|s| s.is_some_and(|s| s == "hostile" || s == "neutral"))
-            {
-                Some("a fight needs someone of the party and someone against them".into())
-            } else {
-                None
-            };
+            let why = sides_refused(&state, participants);
             let Some(why) = why else {
                 return Ok(None);
             };
