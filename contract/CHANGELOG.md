@@ -3,6 +3,10 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, the core pin with the Bard, Druid, Monk and Rogue (CHR-24 to CHR-27, 2026-12-25)
+- No wire type changes and no fixture changes. The core pin moves to fork `master` 70731ca, which brings New trades' core #245, #246, #248 and #249: four new classes, levels 1 to 4, with the College of Lore, the Circle of the Land, the Warrior of the Open Hand and the Thief. A pregen file may name any of the twelve SRD classes; no pregen, pack or hero template does yet for these four.
+- Weapon Mastery takes only kinds of weapon the hero is proficient with, for every class.
+
 ## Relay behaviour, the session of a model call (AGT-198, 2026-12-25; engine contract unchanged)
 - No wire type changes and no hash changes: a call's body stays opaque. Every body carries `prompt_cache_key`, one per agent's session, and the device sends its value as the headers `session-id` and `session_id` (protocol §10). A device that doesn't yet plays on as before, with fewer reads from the cache.
 
