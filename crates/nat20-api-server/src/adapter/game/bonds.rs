@@ -105,32 +105,38 @@ impl Game {
     }
 }
 
-/// Puts back what [`Game::saved_bonds`] saved, on a creature that has its gear. An attunement core
-/// no longer allows, or a count for an item that has no charges now, is left out: a save outlives
-/// a change to an item.
-pub fn restore(
+/// Puts back the attunements [`Game::saved_bonds`] saved, on a creature that has its gear. One
+/// core no longer allows is left out: a save outlives a change to an item.
+pub fn restore_attunements(
     engine: &mut EngineState,
     entity: Entity,
-    attuned: &[ItemId],
-    spent: &[(ItemId, u32)],
+    saved: &[String],
 ) -> Result<(), String> {
-    for item in attuned {
-        let _no_longer = attunement::attune(engine, entity, item);
+    for item in saved {
+        let _no_longer = attunement::attune(engine, entity, &pregen::known_item(item)?);
     }
-    let charges = &engine.item_charges;
-    let mut counts: BTreeMap<String, u32> = charges
-        .spent_items()
-        .iter()
-        .map(|id| (id.to_string(), charges.spent(id)))
-        .collect();
-    for (item, spent) in spent {
-        let Some(definition) = systems::charges::definition(item) else {
-            continue;
-        };
-        match (*spent).min(definition.max) {
-            0 => counts.remove(&item.to_string()),
-            spent => counts.insert(item.to_string(), spent),
-        };
+    Ok(())
+}
+
+/// Puts back the charges a roster's characters had spent, once, as its session's first scene
+/// loads: the count is the game's, not a creature's (decision 0154), so a character built again
+/// in a later scene leaves it as play left it. A count for an item that has no charges now is
+/// left out.
+pub(super) fn restore_charges(
+    engine: &mut EngineState,
+    roster: &[RosterCharacter],
+) -> Result<(), String> {
+    let mut counts: BTreeMap<String, u32> = BTreeMap::new();
+    for character in roster {
+        for line in &character.charges_spent {
+            let item = pregen::known_item(&line.item)
+                .map_err(|why| format!("{}: {why}", character.handle.0))?;
+            if let Some(definition) = systems::charges::definition(&item)
+                && line.spent > 0
+            {
+                counts.insert(item.to_string(), line.spent.min(definition.max));
+            }
+        }
     }
     // Core changes the counts only by its own rules; a saved game puts them back in the form core
     // itself saves them in.

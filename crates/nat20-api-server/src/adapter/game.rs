@@ -538,10 +538,16 @@ impl Game {
                 game.keys = RollKeys::default();
                 (game, carried)
             }
-            None => (
-                Self::empty(scene.id.clone(), scene.map.as_deref()),
-                Vec::new(),
-            ),
+            None => {
+                let mut game = Self::empty(scene.id.clone(), scene.map.as_deref());
+                if let Err(why) = bonds::restore_charges(&mut game.engine, roster) {
+                    return fail(
+                        None,
+                        error(ErrorCode::BadRoster, format!("The roster's {why}.")),
+                    );
+                }
+                (game, Vec::new())
+            }
         };
         game.roster = roster.to_vec();
 

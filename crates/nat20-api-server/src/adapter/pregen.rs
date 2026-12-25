@@ -169,24 +169,7 @@ fn grow(
     }
     systems::inventory::add_money(&mut engine.world, entity, goods::monetary(&saved.purse));
     // Before the rest, so that what an attuned item gives counts in what the rest gives back.
-    let known = |item: &str| -> Result<ItemId, String> {
-        let id: ItemId = parse(renamed_item(item))?;
-        match ItemsRegistry::get(&id) {
-            Some(_) => Ok(id),
-            None => Err(format!("there is no item {item}")),
-        }
-    };
-    let attuned = saved
-        .attuned
-        .iter()
-        .map(|item| known(item))
-        .collect::<Result<Vec<_>, _>>()?;
-    let spent = saved
-        .charges_spent
-        .iter()
-        .map(|line| Ok((known(&line.item)?, line.spent)))
-        .collect::<Result<Vec<_>, String>>()?;
-    bonds::restore(engine, entity, &attuned, &spent)?;
+    bonds::restore_attunements(engine, entity, &saved.attuned)?;
     // The next session starts after a Long Rest (design S2 §4): full Hit Points, uses back,
     // and one Exhaustion level gone unless malnutrition holds it.
     let _ = systems::health::heal_full(&mut engine.world, entity);
@@ -204,6 +187,15 @@ fn grow(
     );
     systems::exhaustion::reduce_after_long_rest(engine, entity);
     Ok(())
+}
+
+/// A saved item id, if there is such an item.
+pub(super) fn known_item(item: &str) -> Result<ItemId, String> {
+    let id: ItemId = parse(renamed_item(item))?;
+    match ItemsRegistry::get(&id) {
+        Some(_) => Ok(id),
+        None => Err(format!("there is no item {item}")),
+    }
 }
 
 fn build(engine: &mut EngineState, entity: Entity, file: &PregenFile) -> Result<(), String> {
