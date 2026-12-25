@@ -5,7 +5,7 @@ title: "The made hero's pack by the book, and the Mill and road sentences it nee
 pri: P1
 dest: Ours
 size: S
-state: partial
+state: done
 area: "4. Characters (E4, E5, E9)"
 ---
 
@@ -15,6 +15,6 @@ Done (design PR 17 as amended, Stas 2026-12-24: «Рюкзак целиком п
 
 ## Status
 
-partial, 2026-12-25. The table reads a background's gear and coin (`Background::equipment`, `gold`) and `with_background` swaps them, so a hero on another background gets that background's things and not the template's; the Russian seat names every thing in the packs. A file without gear still loads. Lowest layer: `template::tests`. Left: the nat20-studio PR with the packs, the gear and the Mill's and road's sentences, then `content.lock` here with the `hero_templates` check that each template holds its pack.
+done, 2026-12-25: nat20-studio #23 (the packs, the backgrounds' gear, the Mill's and the road's sentences) is merged and `content.lock` names it; `hero_templates` checks that every trade on every background carries its pack and that background's things. The table reads a background's gear and coin (`Background::equipment`, `gold`) and `with_background` swaps them, so a hero on another background gets that background's things and not the template's; the Russian seat names every thing in the packs. A file without gear still loads. Lowest layer: `template::tests`.
 
 Two readings of the SRD (5.2.1, Classes): the Fighter's pack is the Dungeoneer's, not the Explorer's the template named; the arms stay the template's own sets (own-hero design §4.9), and what else the class starts with (a Holy Symbol, a Spellbook, a Robe) comes with the pack.
