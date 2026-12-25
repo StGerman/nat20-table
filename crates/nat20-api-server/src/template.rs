@@ -229,9 +229,50 @@ pub fn fit(
     };
     let mut hero = compose(template, species, arms, id, name)?;
 
-    // The clerk's order and bonus are each checked on their own, then the two limits on the
-    // scores the hero ends with (bonus included): his order with his bonus, else with the
-    // template's bonus, else the template's order with his bonus, else the template's.
+    fit_scores(&mut hero, open, picks, &mut refused);
+
+    if let Some(skills) = &picks.skills {
+        // A skill a species or feat already gives is not picked again.
+        let taken: Vec<Skill> = hero
+            .skill_choices
+            .iter()
+            .flat_map(|c| c.skills.iter().copied())
+            .collect();
+        match legal(skills, &open.skills, &taken) {
+            Ok(()) => hero.skills = skills.clone(),
+            Err(why) => refused.push(format!("skills {skills:?}: {why}")),
+        }
+    }
+
+    for (prompt, chosen) in &picks.choices {
+        let Some(list) = open.choices.get(prompt) else {
+            refused.push(format!("{prompt}: not a choice the clerk makes"));
+            continue;
+        };
+        // A spell the template's other answers (Magic Initiate) already give is not picked again.
+        let taken: Vec<String> = hero
+            .choices
+            .iter()
+            .filter(|c| &c.prompt_id != prompt)
+            .flat_map(|c| c.picks.iter().cloned())
+            .collect();
+        match legal(chosen, list, &taken) {
+            Ok(()) => {
+                if let Some(c) = hero.choices.iter_mut().find(|c| &c.prompt_id == prompt) {
+                    c.picks = chosen.clone();
+                }
+            }
+            Err(why) => refused.push(format!("{prompt} {chosen:?}: {why}")),
+        }
+    }
+
+    Ok(Fitted { hero, refused })
+}
+
+/// The clerk's order of the scores and his background bonus. Each is checked on its own, then the
+/// two limits on the scores the hero ends with (bonus included): his order with his bonus, else
+/// with the template's bonus, else the template's order with his bonus, else the template's.
+fn fit_scores(hero: &mut PregenFile, open: &OpenPicks, picks: &Picks, refused: &mut Vec<String>) {
     let order = picks.order.as_ref().and_then(|order| {
         let distinct = order.len() == 6 && ABILITIES.iter().all(|a| order.contains(a));
         if distinct {
@@ -299,43 +340,6 @@ pub fn fit(
             limits(&hero.ability_scores, open.ability).unwrap_or_default()
         )),
     }
-
-    if let Some(skills) = &picks.skills {
-        // A skill a species or feat already gives is not picked again.
-        let taken: Vec<Skill> = hero
-            .skill_choices
-            .iter()
-            .flat_map(|c| c.skills.iter().copied())
-            .collect();
-        match legal(skills, &open.skills, &taken) {
-            Ok(()) => hero.skills = skills.clone(),
-            Err(why) => refused.push(format!("skills {skills:?}: {why}")),
-        }
-    }
-
-    for (prompt, chosen) in &picks.choices {
-        let Some(list) = open.choices.get(prompt) else {
-            refused.push(format!("{prompt}: not a choice the clerk makes"));
-            continue;
-        };
-        // A spell the template's other answers (Magic Initiate) already give is not picked again.
-        let taken: Vec<String> = hero
-            .choices
-            .iter()
-            .filter(|c| &c.prompt_id != prompt)
-            .flat_map(|c| c.picks.iter().cloned())
-            .collect();
-        match legal(chosen, list, &taken) {
-            Ok(()) => {
-                if let Some(c) = hero.choices.iter_mut().find(|c| &c.prompt_id == prompt) {
-                    c.picks = chosen.clone();
-                }
-            }
-            Err(why) => refused.push(format!("{prompt} {chosen:?}: {why}")),
-        }
-    }
-
-    Ok(Fitted { hero, refused })
 }
 
 /// One set of arms and armour.
