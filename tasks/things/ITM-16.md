@@ -5,7 +5,7 @@ title: "A5E-only gear lands: batch A, 67 items"
 pri: P1
 dest: Fork
 size: M
-state: todo
+state: done
 area: "2. Items"
 ---
 
@@ -13,4 +13,4 @@ Done: the gear DAT-12 sorts into batch A (`srd-coverage/a5e-vs-srd521/a5e-only-i
 
 ## Status
 
-todo, after DAT-12. Written 2026-12-25 from DAT-12's sort.
+done 2026-12-25: core #218 (62 items: the herbs, the lantern, the instruments, the foci, the flash bomb and tanglefoot bag, the plain gear) and core #221 (Curare and the advanced and potent poisons, on a new attack rider that rides a coat on any weapon that cuts or pierces, deals damage only on a failed save and is spent with the hit; the Stunned condition), pinned here at fork master edc0fd8. The fork's `NOTICE.md` carries the A5E line; `core/tests/a5e_equipment_seed.rs` checks every item against the A5ESRD's costs and weights and its account. Spellbook is SRD 5.2.1's too, so it stays core's. The unstable arcanum moves to ITM-15 (a blast at the start of the next turn). Rewrites: an expertise die is 1d4; a poison is applied as a Bonus Action, as Basic Poison; the flasks' improvised attack is a save alone; the tanglefoot bag's Grappled is Restrained; Supply is rations.
