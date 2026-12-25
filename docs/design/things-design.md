@@ -232,10 +232,12 @@ It is allowed only for worn things, wands, potions and wondrous things. A magic 
 }
 ```
 
-- `kind` is one of: weapon, armour, shield, potion, light, tool, ammunition, worn, wand, scroll, flask, plain. The first five are the seat's kinds; the rest reach the seat as `other`. A thing without a line of its own shows its kind's line; `plain` has none.
+- `kind` is one of: weapon, armour, shield, potion, light, tool, instrument, game, ammunition, focus, worn, wand, scroll, flask, plain. The first five are the seat's kinds; the rest reach the seat as `other`. A thing without a line of its own shows its kind's line; `plain` has none.
 - A family names its members by pattern. The Russian name is the base's name with a phrase after it, so no agreement of gender is needed.
 - `acc` is the Russian name as a button's sentence needs it («Беру секиру»), written only where it differs.
+- `use` names the move that spends a thing or sets it off, for a thing with a use of its own; the test compares it with core.
 - `states` are the state lines (§12); counts are said in words.
+- `spells` holds the English spell names an id can't spell (Hunter's Mark), for scrolls and wands.
 - `rarity` is copied from the registry; the test fails when they differ. T6 reads it.
 
 The test is T4, in the crate that can list the pinned core's registry. It runs two ways. No dead or half-written entry: always. No thing without an entry: printed while the box is open, and failing from the closing pin on. So a pin moved by New trades for its own needs does not go red over a thing that has no name yet.

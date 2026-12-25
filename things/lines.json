@@ -1,0 +1,2243 @@
+{
+  "_comment": "The things a hero carries, as the seat names and explains them (CON-116, design docs/design/things-design.md §10): our own words, Russian in «ты» and English. `kind` groups a thing and gives it its kind's line when it has none of its own; a thing that does nothing has no line. `acc` is the Russian name after «беру», where it differs. A family names its members by the end or the start of the id: {base} is the base thing's name, {spell} the spell's. `use` is the move that spends the thing or sets it off, for a thing with an action of its own. `spells` are English spell names an id can't spell. {times} is a count in words («три раза», \"three times\"). A name goes into a sentence in small letters. `states` are what a thing has in it now, `moves` a row's buttons with the words each sends as the hero's. `rarity` is the engine's, left out when common. Read by crates/nat20-table/src/things.rs; checked against the engine's registry in crates/nat20-api-server.",
+  "kinds": {
+    "weapon": {
+      "ru": "Этим ты бьёшь в бою.",
+      "en": "What you strike with in a fight."
+    },
+    "armour": {
+      "ru": "Не даёт клинку дойти до тела.",
+      "en": "Stops the blade before it reaches you."
+    },
+    "shield": {
+      "ru": "Встаёт между тобой и ударом.",
+      "en": "Stands between you and the blow."
+    },
+    "potion": {},
+    "light": {},
+    "tool": {
+      "ru": "Для ремесла. Лучше выйдет у того, кто этому учился.",
+      "en": "For a craft. It goes better for someone who has learned it."
+    },
+    "instrument": {
+      "ru": "Для музыки. Лучше выйдет у того, кто этому учился.",
+      "en": "For music. It goes better for someone who has learned it."
+    },
+    "game": {
+      "ru": "Для игры за столом, на деньги или просто так.",
+      "en": "For a game at the table, with money on it or without."
+    },
+    "ammunition": {
+      "ru": "Считать не нужно: тебе всегда хватит.",
+      "en": "No need to count them: you always have enough."
+    },
+    "focus": {
+      "ru": "Маг колдует, держа такую вещь в руке.",
+      "en": "A wizard holds a thing like this to cast spells."
+    },
+    "worn": {},
+    "wand": {},
+    "scroll": {
+      "ru": "Прочти вслух, и заклинание сработает один раз. Прочесть его сможет не каждый, а слишком трудное может и не выйти.",
+      "en": "Read it aloud, and the spell works once. Not everyone can read it, and one too hard for you may fail."
+    },
+    "flask": {},
+    "plain": {}
+  },
+  "families": {
+    "plus_1": {
+      "suffix": "_plus_1", "rarity": "uncommon",
+      "ru": {"name": "{base} с чарами", "line": "Бьёт точнее и сильнее обычного оружия."},
+      "en": {"name": "Enchanted {base}", "line": "It strikes truer and harder than a common weapon."}
+    },
+    "of_warning": {
+      "suffix": "_of_warning", "rarity": "uncommon",
+      "ru": {"name": "{base} дозорного", "line": "Держи наготове, и ни тебя, ни друзей рядом не застать врасплох."},
+      "en": {"name": "{base} of Warning", "line": "Keep it in hand, and neither you nor friends near you are caught off guard."}
+    },
+    "adamantine": {
+      "prefix": "adamantine_", "rarity": "uncommon",
+      "ru": {"name": "{base} из адаманта", "line": "Даже самый страшный удар ранит как обычный."},
+      "en": {"name": "Adamantine {base}", "line": "Even the most terrible blow wounds you no worse than any other."}
+    },
+    "mithral": {
+      "prefix": "mithral_", "rarity": "uncommon",
+      "ru": {"name": "{base} из мифрила", "line": "Лёгкий металл: не звенит и не мешает красться."},
+      "en": {"name": "Mithral {base}", "line": "A light metal: it doesn't ring, or get in the way when you creep."}
+    },
+    "spell_scroll": {
+      "prefix": "spell_scroll_", "kind": "scroll",
+      "ru": {"name": "свиток «{spell}»"},
+      "en": {"name": "Scroll of {spell}"}
+    },
+    "cantrip_wand": {
+      "prefix": "cantrip_wand_", "kind": "wand", "rarity": "uncommon",
+      "ru": {"name": "палочка «{spell}»", "line": "Повторяет одно простое заклинание, но только в руках того, кто сам мог бы его выучить."},
+      "en": {"name": "Wand of {spell}", "line": "It repeats one simple spell, but only in the hands of someone who could have learned it."}
+    }
+  },
+  "states": {
+    "attunement_needed": {
+      "ru": "Ещё не служит тебе. Не расставайся с этим весь привал, и свыкнетесь.",
+      "en": "It doesn't serve you yet. Keep it by you through a rest, and you will get used to each other."
+    },
+    "attunement_pending": {
+      "ru": "Свыкнетесь на ближайшем привале.",
+      "en": "You will get used to each other at the next rest."
+    },
+    "attuned": {
+      "ru": "Служит тебе.",
+      "en": "It serves you."
+    },
+    "charges": {
+      "ru": "Хватит ещё на {times}.",
+      "en": "It will work {times} more."
+    },
+    "last_charge": {
+      "ru": "Хватит ещё на один раз, а потом может рассыпаться.",
+      "en": "It will work one more time, and after that it may crumble."
+    },
+    "no_charges": {
+      "ru": "Сейчас не отзовётся: вся сила потрачена.",
+      "en": "It won't answer now: its power is spent."
+    },
+    "tool_known": {
+      "ru": "Ты умеешь этим пользоваться.",
+      "en": "You know how to use it."
+    },
+    "tool_unknown": {
+      "ru": "Ты этому не учился. Попробовать можно, но выйдет хуже.",
+      "en": "You never learned this. You can try, but you will do worse."
+    }
+  },
+  "moves": {
+    "wear": {
+      "ru": {"line": "Надеть", "says": "Надеваю {acc}."},
+      "en": {"line": "Put on", "says": "I put on the {name}."}
+    },
+    "wield": {
+      "ru": {"line": "Взять в руки", "says": "Беру {acc} в руки."},
+      "en": {"line": "Take up", "says": "I take up the {name}."}
+    },
+    "take_off": {
+      "ru": {"line": "Снять", "says": "Снимаю {acc}."},
+      "en": {"line": "Take off", "says": "I take off the {name}."}
+    },
+    "put_away": {
+      "ru": {"line": "Убрать", "says": "Убираю {acc}."},
+      "en": {"line": "Put away", "says": "I put away the {name}."}
+    },
+    "attune": {
+      "ru": {"line": "Свыкнуться на привале", "says": "Беру {acc} и весь привал держу при себе, хочу свыкнуться."},
+      "en": {"line": "Get used to it at the next rest", "says": "I want to get used to the {name}. I'll keep it by me all through our next rest."}
+    },
+    "let_go": {
+      "ru": {"line": "Отпустить на привале", "says": "На привале отпускаю {acc}, пусть больше мне не служит."},
+      "en": {"line": "Let it go at the next rest", "says": "At our next rest I let the {name} go. It needn't serve me any more."}
+    },
+    "use": {
+      "ru": {"line": "Пустить в ход", "says": "Пускаю в ход {acc}."},
+      "en": {"line": "Use it", "says": "I use the {name}."}
+    },
+    "read": {
+      "ru": {"line": "Прочесть", "says": "Читаю {acc}."},
+      "en": {"line": "Read it", "says": "I read the {name}."}
+    },
+    "drink": {
+      "ru": {"line": "Выпить", "says": "Пью {acc}."},
+      "en": {"line": "Drink it", "says": "I drink the {name}."}
+    },
+    "eat": {
+      "ru": {"line": "Съесть", "says": "Ем {acc}."},
+      "en": {"line": "Eat it", "says": "I eat the {name}."}
+    },
+    "coat": {
+      "ru": {"line": "Смазать клинок", "says": "Беру {acc} и смазываю клинок."},
+      "en": {"line": "Coat a blade", "says": "I take the {name} and coat my blade."}
+    },
+    "throw": {
+      "ru": {"line": "Бросить", "says": "Бросаю {acc}."},
+      "en": {"line": "Throw it", "says": "I throw the {name}."}
+    },
+    "light": {
+      "ru": {"line": "Зажечь", "says": "Зажигаю {acc}."},
+      "en": {"line": "Light it", "says": "I light the {name}."}
+    }
+  },
+  "spells": {
+    "blindness_deafness": "Blindness/Deafness",
+    "hunters_mark": "Hunter's Mark"
+  },
+  "things": {
+    "abacus": {
+      "kind": "plain",
+      "ru": {"name": "счёты"},
+      "en": {"name": "Abacus"}
+    },
+    "acid": {
+      "kind": "flask", "use": "throw",
+      "ru": {"name": "склянка кислоты", "acc": "склянку кислоты", "line": "Брось во врага шагов с семи. Не увернётся, обожжёт."},
+      "en": {"name": "Flask of Acid", "line": "Throw it at a foe some twenty feet off. If they don't dodge, it burns."}
+    },
+    "adderwort_roots": {
+      "kind": "flask", "use": "eat",
+      "ru": {"name": "корни змеевика", "line": "Пожуй, и целый час легче перенесёшь яд, хворь и холод."},
+      "en": {"name": "Adderwort Roots", "line": "Chew them, and for an hour you bear poison, sickness and cold more easily."}
+    },
+    "admin_dagger": {
+      "kind": "weapon", "rarity": "legendary",
+      "ru": {"name": "странный кинжал"},
+      "en": {"name": "Odd Dagger"}
+    },
+    "advanced_poison": {
+      "kind": "flask", "use": "coat",
+      "ru": {"name": "крепкий яд", "line": "Капля на клинке, и раненому может стать дурно."},
+      "en": {"name": "Strong Poison", "line": "A drop on the blade, and whoever you wound may turn sick."}
+    },
+    "alchemists_fire": {
+      "kind": "flask", "use": "throw",
+      "ru": {"name": "алхимический огонь", "line": "Брось во врага: липкое пламя загорится на нём и само не погаснет."},
+      "en": {"name": "Alchemist's Fire", "line": "Throw it at a foe: the sticky fire clings to them, and won't go out by itself."}
+    },
+    "alchemists_supplies": {
+      "kind": "tool",
+      "ru": {"name": "набор алхимика"},
+      "en": {"name": "Alchemist's Supplies"}
+    },
+    "amulet_of_proof_against_detection_and_location": {
+      "kind": "worn", "rarity": "uncommon",
+      "ru": {"name": "амулет сокрытия", "line": "Пока он на тебе, никакая магия тебя не найдёт и не подсмотрит."},
+      "en": {"name": "Amulet of Hiding", "line": "While you wear it, no magic can find you or spy on you."}
+    },
+    "amulet_of_the_pleasing_bouquet": {
+      "kind": "worn", "use": "use",
+      "ru": {"name": "душистый амулет", "line": "Тронь его, и целый час вместо любой вони будешь чувствовать приятный запах."},
+      "en": {"name": "Sweet-Smelling Amulet", "line": "Touch it, and for an hour you smell something pleasant instead of whatever reeks around you."}
+    },
+    "anthology_of_enhanced_radiance": {
+      "kind": "plain", "use": "read",
+      "ru": {"name": "книга о здоровом румянце", "acc": "книгу о здоровом румянце", "line": "Почитай час и выспись. Целый день будешь выглядеть так, будто месяц жил на свежем воздухе."},
+      "en": {"name": "Book of Rosy Cheeks", "line": "Read it for an hour and sleep. All day you look as if you had spent a month in the country."}
+    },
+    "antitoxin": {
+      "kind": "flask", "use": "drink",
+      "ru": {"name": "противоядие", "line": "Выпей заранее или сразу после: час тело легче справляется с ядом."},
+      "en": {"name": "Antitoxin", "line": "Drink it before or right after: for an hour your body fights poison better."}
+    },
+    "arcane_focus_crystal": {
+      "kind": "focus",
+      "ru": {"name": "чародейский кристалл"},
+      "en": {"name": "Spellcaster's Crystal"}
+    },
+    "arcane_focus_grimoire": {
+      "kind": "focus",
+      "ru": {"name": "чародейский гримуар"},
+      "en": {"name": "Spellcaster's Grimoire"}
+    },
+    "arcane_focus_orb": {
+      "kind": "focus",
+      "ru": {"name": "чародейский шар"},
+      "en": {"name": "Spellcaster's Orb"}
+    },
+    "arcane_focus_rod": {
+      "kind": "focus",
+      "ru": {"name": "чародейский жезл"},
+      "en": {"name": "Spellcaster's Rod"}
+    },
+    "arcane_focus_staff": {
+      "kind": "focus",
+      "ru": {"name": "чародейский посох"},
+      "en": {"name": "Spellcaster's Staff"}
+    },
+    "arcane_focus_wand": {
+      "kind": "focus",
+      "ru": {"name": "чародейская палочка", "acc": "чародейскую палочку"},
+      "en": {"name": "Spellcaster's Wand"}
+    },
+    "armor_of_constitution_saving_throws": {
+      "kind": "armour", "rarity": "rare",
+      "ru": {"name": "доспех выносливости", "line": "В нём легче перетерпеть яд, холод и усталость."},
+      "en": {"name": "Armor of Endurance", "line": "It helps you bear poison, cold and weariness."}
+    },
+    "armor_of_sneaking": {
+      "kind": "armour", "rarity": "rare",
+      "ru": {"name": "бесшумный доспех", "line": "В нём легче подкрасться."},
+      "en": {"name": "Silent Armor", "line": "It makes creeping up on someone easier."}
+    },
+    "arrow_plus_1": {
+      "kind": "ammunition", "rarity": "uncommon",
+      "ru": {"name": "зачарованная стрела", "acc": "зачарованную стрелу", "line": "Попадает вернее и ранит глубже обычной. Хватит на один выстрел."},
+      "en": {"name": "Enchanted Arrow", "line": "It finds its mark more often and wounds deeper. Good for one shot."}
+    },
+    "arrows": {
+      "kind": "ammunition",
+      "ru": {"name": "связка стрел", "acc": "связку стрел"},
+      "en": {"name": "Bundle of Arrows"}
+    },
+    "atlas_to_libation": {
+      "kind": "plain", "use": "use",
+      "ru": {"name": "карта к кабаку", "acc": "карту к кабаку", "line": "Сломай печать, и она покажет дорогу к ближайшей выпивке. Или сверни её, и вот тебе кружка эля."},
+      "en": {"name": "Map to the Nearest Drink", "line": "Break the seal and it shows the way to the nearest drink. Or roll it up, and it is a mug of ale."}
+    },
+    "backpack": {
+      "kind": "plain",
+      "ru": {"name": "рюкзак"},
+      "en": {"name": "Backpack"}
+    },
+    "bag_of_cheese": {
+      "kind": "plain", "use": "use",
+      "ru": {"name": "сырная сумка", "acc": "сырную сумку", "line": "Любая еда в ней становится сыром. Выверни её, и сыра хватит на день, но сумки больше не будет."},
+      "en": {"name": "Bag of Cheese", "line": "Any food put in it turns to cheese. Turn it inside out for a day's worth, and the bag is no more."}
+    },
+    "bag_of_holding": {
+      "kind": "plain", "rarity": "uncommon",
+      "ru": {"name": "бездонная сумка", "acc": "бездонную сумку", "line": "Внутри куда больше, чем снаружи, а весит всегда одинаково. Не рви и не протыкай: всё, что в ней, пропадёт."},
+      "en": {"name": "Bottomless Bag", "line": "Far bigger inside than out, and it always weighs the same. Don't tear it: everything in it would be lost."}
+    },
+    "bagpipes": {
+      "kind": "instrument",
+      "ru": {"name": "волынка", "acc": "волынку"},
+      "en": {"name": "Bagpipes"}
+    },
+    "ball_bearings": {
+      "kind": "plain",
+      "ru": {"name": "мешочек стальных шариков", "line": "Рассыпь по полу: кто побежит, может упасть."},
+      "en": {"name": "Ball Bearings", "line": "Spill them on the floor: whoever runs across may fall."}
+    },
+    "bandage": {
+      "kind": "plain",
+      "ru": {"name": "бинт"},
+      "en": {"name": "Bandage"}
+    },
+    "barrel": {
+      "kind": "plain",
+      "ru": {"name": "бочка", "acc": "бочку"},
+      "en": {"name": "Barrel"}
+    },
+    "barrow_bread": {
+      "kind": "plain", "use": "eat",
+      "ru": {"name": "банановые листья с тестом", "line": "Заверни в них еду, и она неделю не остынет и не испортится."},
+      "en": {"name": "Dough in Leaves", "line": "Wrap your food in it, and it stays warm and fresh for a week."}
+    },
+    "basic_poison": {
+      "kind": "flask", "use": "coat",
+      "ru": {"name": "простой яд", "line": "Смажь клинок или наконечники стрел. Следующая рана выйдет тяжелее."},
+      "en": {"name": "Simple Poison", "line": "Coat a blade or arrowheads. The next wound will be worse."}
+    },
+    "basket": {
+      "kind": "plain",
+      "ru": {"name": "корзина", "acc": "корзину"},
+      "en": {"name": "Basket"}
+    },
+    "battleaxe": {
+      "kind": "weapon",
+      "ru": {"name": "боевой топор"},
+      "en": {"name": "Battleaxe"}
+    },
+    "bead_of_nourishment": {
+      "kind": "plain",
+      "ru": {"name": "сытная бусина", "acc": "сытную бусину", "line": "Проглоти, и сыт на весь день."},
+      "en": {"name": "Bead of Nourishment", "line": "Swallow it, and you are fed for the whole day."}
+    },
+    "bead_of_tracking": {
+      "kind": "plain", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "бусина-шпион", "acc": "бусину-шпиона", "line": "Прицепи к чужой одежде, и будешь знать, куда он пошёл."},
+      "en": {"name": "Tracker Bead", "line": "Hook it to someone's clothes, and you know where they go."}
+    },
+    "bedroll": {
+      "kind": "plain",
+      "ru": {"name": "спальный мешок"},
+      "en": {"name": "Bedroll"}
+    },
+    "bell": {
+      "kind": "plain",
+      "ru": {"name": "колокольчик"},
+      "en": {"name": "Bell"}
+    },
+    "birdsong_whistle": {
+      "kind": "plain", "use": "use",
+      "ru": {"name": "птичья свистулька", "acc": "птичью свистульку", "line": "Свистни, и все вокруг услышат птиц. Сломай её, и налетит целая стая."},
+      "en": {"name": "Birdsong Whistle", "line": "Blow, and everyone near hears songbirds. Break it, and a whole flock comes down."}
+    },
+    "blanket": {
+      "kind": "plain",
+      "ru": {"name": "шерстяное одеяло"},
+      "en": {"name": "Blanket"}
+    },
+    "block_and_tackle": {
+      "kind": "plain",
+      "ru": {"name": "лебёдка с крюком", "acc": "лебёдку с крюком"},
+      "en": {"name": "Block and Tackle"}
+    },
+    "blowgun": {
+      "kind": "weapon",
+      "ru": {"name": "духовая трубка", "acc": "духовую трубку"},
+      "en": {"name": "Blowgun"}
+    },
+    "bolt_plus_1": {
+      "kind": "ammunition", "rarity": "uncommon",
+      "ru": {"name": "зачарованный арбалетный болт", "line": "Попадает вернее и ранит глубже обычного. Хватит на один выстрел."},
+      "en": {"name": "Enchanted Bolt", "line": "It finds its mark more often and wounds deeper. Good for one shot."}
+    },
+    "bolts": {
+      "kind": "ammunition",
+      "ru": {"name": "связка болтов", "acc": "связку болтов"},
+      "en": {"name": "Bundle of Bolts"}
+    },
+    "book": {
+      "kind": "plain",
+      "ru": {"name": "книга", "acc": "книгу"},
+      "en": {"name": "Book"}
+    },
+    "book_of_storing": {
+      "kind": "plain", "rarity": "uncommon",
+      "ru": {"name": "книга с тайником", "acc": "книгу с тайником", "line": "Для других это скучный дневник, а для тебя в ней тайник."},
+      "en": {"name": "Book with a Hiding Place", "line": "To others it is a dull diary. To you it has a hiding place inside."}
+    },
+    "boots_of_elvenkind": {
+      "kind": "worn", "rarity": "uncommon",
+      "ru": {"name": "эльфийские сапоги", "line": "В них твои шаги не слышны ни на какой земле."},
+      "en": {"name": "Elven Boots", "line": "In them your steps make no sound on any ground."}
+    },
+    "boots_of_the_winterlands": {
+      "kind": "worn", "rarity": "uncommon",
+      "ru": {"name": "сапоги снежного края", "line": "Согреют в любой мороз. По льду и снегу идёшь, как по дороге."},
+      "en": {"name": "Boots of the Winterlands", "line": "Warm in any frost. You cross ice and snow as if on a road."}
+    },
+    "boots_with_the_fur": {
+      "kind": "plain",
+      "ru": {"name": "сапоги на меху"},
+      "en": {"name": "Fur-Lined Boots"}
+    },
+    "borrowers_bookmark": {
+      "kind": "plain", "use": "use",
+      "ru": {"name": "закладка-воровка", "acc": "закладку-воровку", "line": "Прячет книгу неизвестно куда и возвращает. Проклята: пока книги нет, её читает кто-то сильный."},
+      "en": {"name": "Thieving Bookmark", "line": "It hides a book away and brings it back. It is cursed: while the book is gone, someone powerful reads it."}
+    },
+    "bottle_of_fizz": {
+      "kind": "plain", "rarity": "uncommon", "use": "throw",
+      "ru": {"name": "бутылка с искрами", "acc": "бутылку с искрами", "line": "Брось камешек из неё об землю, и грянет фейерверк."},
+      "en": {"name": "Bottle of Sparks", "line": "Throw one of its pebbles at the ground, and up goes a firework."}
+    },
+    "box_of_bees": {
+      "kind": "plain", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "коробка пчёл", "acc": "коробку пчёл", "line": "Скажи слово, и вылетит одна пчела. Скажи другое, и вылетит рой."},
+      "en": {"name": "Box of Bees", "line": "Say a word and one bee flies out. Say another and it is a swarm."}
+    },
+    "bracers_of_archery": {
+      "kind": "worn", "rarity": "uncommon",
+      "ru": {"name": "наручи лучника", "line": "Лук в твоих руках послушнее, а стрелы бьют больнее."},
+      "en": {"name": "Bracers of Archery", "line": "A bow obeys you better, and its arrows hit harder."}
+    },
+    "breastplate": {
+      "kind": "armour",
+      "ru": {"name": "кираса", "acc": "кирасу"},
+      "en": {"name": "Breastplate"}
+    },
+    "brewers_supplies": {
+      "kind": "tool",
+      "ru": {"name": "набор пивовара"},
+      "en": {"name": "Brewer's Supplies"}
+    },
+    "brooch_of_shielding": {
+      "kind": "worn", "rarity": "uncommon",
+      "ru": {"name": "брошь-щиток", "line": "Смягчает удары чистой магии. А светящиеся стрелы, что выпускают маги, не причинят тебе вреда."},
+      "en": {"name": "Shield Brooch", "line": "Softens blows of pure magic. The glowing darts that wizards loose can't harm you at all."}
+    },
+    "bubble_wand": {
+      "kind": "wand", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "палочка пузырей", "acc": "палочку пузырей", "line": "Пускает цветные пузыри, а в опасный миг может спрятать тебя в большом пузыре."},
+      "en": {"name": "Bubble Wand", "line": "Blows colored bubbles, and at a bad moment can close you inside a big one."}
+    },
+    "bucket": {
+      "kind": "plain",
+      "ru": {"name": "ведро"},
+      "en": {"name": "Bucket"}
+    },
+    "bullseye_lantern": {
+      "kind": "light",
+      "ru": {"name": "направленный фонарь", "line": "Бьёт светом вперёд, далеко, узким лучом. Одной фляги масла хватает на шесть часов."},
+      "en": {"name": "Bullseye Lantern", "line": "Throws its light forward, far, in a narrow beam. One flask of oil lasts six hours."}
+    },
+    "burglars_pack": {
+      "kind": "plain",
+      "ru": {"name": "набор взломщика"},
+      "en": {"name": "Burglar's Pack"}
+    },
+    "cage_huge": {
+      "kind": "plain",
+      "ru": {"name": "огромная клетка", "acc": "огромную клетку"},
+      "en": {"name": "Huge Cage"}
+    },
+    "cage_large": {
+      "kind": "plain",
+      "ru": {"name": "большая клетка", "acc": "большую клетку"},
+      "en": {"name": "Large Cage"}
+    },
+    "cage_medium": {
+      "kind": "plain",
+      "ru": {"name": "клетка", "acc": "клетку"},
+      "en": {"name": "Cage"}
+    },
+    "calligraphers_supplies": {
+      "kind": "tool",
+      "ru": {"name": "набор каллиграфа", "line": "Кисти, цветные чернила и золотая краска: для грамот, которые трудно подделать."},
+      "en": {"name": "Calligrapher's Supplies", "line": "Brushes, colored inks and gilt: for papers that are hard to forge."}
+    },
+    "caltrops": {
+      "kind": "plain",
+      "ru": {"name": "мешочек железных колючек", "line": "Рассыпь под ноги: кто наступит, поранится и дальше не побежит."},
+      "en": {"name": "Bag of Caltrops", "line": "Iron spikes to scatter underfoot: whoever steps on them is hurt, and runs no further."}
+    },
+    "candle": {
+      "kind": "light", "use": "light",
+      "ru": {"name": "свеча", "acc": "свечу", "line": "Света на пару шагов, на час."},
+      "en": {"name": "Candle", "line": "A couple of steps of light, for an hour."}
+    },
+    "candle_of_the_surreptitious_scholar": {
+      "kind": "light", "rarity": "uncommon", "use": "light",
+      "ru": {"name": "свеча тайного читателя", "acc": "свечу тайного читателя", "line": "Горит голубоватым огоньком, который видишь только ты."},
+      "en": {"name": "Candle of the Surreptitious Scholar", "line": "Burns with a bluish flame that only you can see by."}
+    },
+    "carpenters_tools": {
+      "kind": "tool",
+      "ru": {"name": "инструменты плотника"},
+      "en": {"name": "Carpenter's Tools"}
+    },
+    "cartographers_tools": {
+      "kind": "tool",
+      "ru": {"name": "инструменты картографа"},
+      "en": {"name": "Cartographer's Tools"}
+    },
+    "casaba": {
+      "kind": "instrument",
+      "ru": {"name": "кабаса", "acc": "кабасу"},
+      "en": {"name": "Cabasa"}
+    },
+    "castanet": {
+      "kind": "instrument",
+      "ru": {"name": "кастаньеты"},
+      "en": {"name": "Castanets"}
+    },
+    "chain": {
+      "kind": "plain",
+      "ru": {"name": "цепь"},
+      "en": {"name": "Chain"}
+    },
+    "chain_mail": {
+      "kind": "armour", "rarity": "uncommon",
+      "ru": {"name": "кольчуга", "acc": "кольчугу", "line": "Рубаха из тысяч железных колец. Держит удар, но звенит: подкрасться труднее."},
+      "en": {"name": "Chain Mail", "line": "A shirt of a thousand iron rings. It holds a blow, but it jingles: harder to creep up on anyone."}
+    },
+    "chain_shirt": {
+      "kind": "armour",
+      "ru": {"name": "кольчужная рубаха", "acc": "кольчужную рубаху"},
+      "en": {"name": "Chain Shirt"}
+    },
+    "chalk": {
+      "kind": "plain",
+      "ru": {"name": "мел"},
+      "en": {"name": "Chalk"}
+    },
+    "charcoal_stick_of_aversion": {
+      "kind": "plain", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "уголёк «не смотри»", "line": "Поставь крест на двери или сундуке, и день люди могут проходить мимо, не заметив."},
+      "en": {"name": "Look-Away Charcoal", "line": "Mark a door or a chest with a cross, and for a day people may pass it by unnoticed."}
+    },
+    "chest": {
+      "kind": "plain",
+      "ru": {"name": "сундук"},
+      "en": {"name": "Chest"}
+    },
+    "circlet_of_blasting": {
+      "kind": "worn", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "огненный обруч", "line": "Раз в день бьёт огненными лучами прямо со лба."},
+      "en": {"name": "Circlet of Fire", "line": "Once a day it throws rays of fire from your brow."}
+    },
+    "climbers_kit": {
+      "kind": "plain",
+      "ru": {"name": "снаряжение скалолаза"},
+      "en": {"name": "Climber's Kit"}
+    },
+    "cloak_of_elvenkind": {
+      "kind": "worn", "rarity": "uncommon",
+      "ru": {"name": "эльфийский плащ", "line": "Сливается с тем, что за спиной: в нём тебя трудно заметить."},
+      "en": {"name": "Elven Cloak", "line": "It blends with whatever is behind you: you are hard to see in it."}
+    },
+    "cloak_of_protection": {
+      "kind": "worn", "rarity": "uncommon",
+      "ru": {"name": "плащ-оберег", "line": "Серый и неприметный. Чуть-чуть отводит и удары, и беду."},
+      "en": {"name": "Cloak of Protection", "line": "Gray and plain. It turns aside blows, and bad luck, a little."}
+    },
+    "clockwork_calendar": {
+      "kind": "plain", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "заводной календарь", "line": "Показывает, какой сегодня день и какие будут звёзды."},
+      "en": {"name": "Clockwork Calendar", "line": "Shows what day it is and where the stars will stand."}
+    },
+    "club": {
+      "kind": "weapon",
+      "ru": {"name": "дубинка", "acc": "дубинку"},
+      "en": {"name": "Club"}
+    },
+    "cobblers_tools": {
+      "kind": "tool",
+      "ru": {"name": "инструменты сапожника"},
+      "en": {"name": "Cobbler's Tools"}
+    },
+    "cold_weather_gear": {
+      "kind": "plain",
+      "ru": {"name": "тёплая одежда", "acc": "тёплую одежду"},
+      "en": {"name": "Winter Clothes"}
+    },
+    "common_clothes": {
+      "kind": "plain",
+      "ru": {"name": "простая одежда", "acc": "простую одежду"},
+      "en": {"name": "Plain Clothes"}
+    },
+    "compass": {
+      "kind": "plain",
+      "ru": {"name": "компас"},
+      "en": {"name": "Compass"}
+    },
+    "compendium_of_many_colors": {
+      "kind": "plain",
+      "ru": {"name": "разноцветная книга", "acc": "разноцветную книгу", "line": "Нажми на знак, и страница сменит цвет. Больше она ничего не умеет."},
+      "en": {"name": "Many-Colored Book", "line": "Press a sign and the page changes color. That is all it does."}
+    },
+    "component_pouch": {
+      "kind": "plain",
+      "ru": {"name": "мешочек для заклинаний", "line": "Щепотки, перья и порошки, без которых иные заклинания не идут."},
+      "en": {"name": "Component Pouch", "line": "The pinches, feathers and powders some spells won't work without."}
+    },
+    "cooks_utensils": {
+      "kind": "tool",
+      "ru": {"name": "поварская утварь", "acc": "поварскую утварь"},
+      "en": {"name": "Cook's Utensils"}
+    },
+    "costume": {
+      "kind": "plain",
+      "ru": {"name": "костюм"},
+      "en": {"name": "Costume"}
+    },
+    "crossbow": {
+      "kind": "weapon", "rarity": "uncommon",
+      "ru": {"name": "арбалет"},
+      "en": {"name": "Crossbow"}
+    },
+    "crossbow_bolt_case": {
+      "kind": "plain",
+      "ru": {"name": "футляр для болтов"},
+      "en": {"name": "Crossbow Bolt Case"}
+    },
+    "crowbar": {
+      "kind": "plain",
+      "ru": {"name": "ломик", "line": "Там, где можно поддеть, дело идёт куда легче."},
+      "en": {"name": "Crowbar", "line": "Wherever there is something to pry, it goes much easier."}
+    },
+    "cunning_tools": {
+      "kind": "tool", "rarity": "uncommon",
+      "ru": {"name": "хитрые отмычки", "line": "Лёгкие серебряные отмычки. С ними любой справится, будто всю жизнь вскрывал замки."},
+      "en": {"name": "Cunning Tools", "line": "Light silver picks. With them anyone works as if they had opened locks all their life."}
+    },
+    "curare": {
+      "kind": "flask", "use": "coat",
+      "ru": {"name": "кураре", "line": "Яд для клинка или стрел. Раненый может обмякнуть и на миг застыть."},
+      "en": {"name": "Curare", "line": "A poison for blades and arrows. Whoever you wound may go limp, and for a moment can do nothing."}
+    },
+    "dagger": {
+      "kind": "weapon",
+      "ru": {"name": "кинжал"},
+      "en": {"name": "Dagger"}
+    },
+    "dart": {
+      "kind": "weapon",
+      "ru": {"name": "дротик"},
+      "en": {"name": "Dart"}
+    },
+    "decanter_of_endless_water": {
+      "kind": "plain", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "неиссякаемый графин", "line": "Скажи слово, и польётся вода: струйкой, фонтаном или потоком, который собьёт с ног."},
+      "en": {"name": "Decanter of Endless Water", "line": "Say the word and water comes: a splash, a fountain, or a gush that knocks people down."}
+    },
+    "describing_gremlins": {
+      "kind": "plain", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "гремлины-описатели", "acc": "гремлинов-описателей", "line": "Капни перед ними чем угодно, и они опишут, что это. Плохо, зато всегда одинаково."},
+      "en": {"name": "Describing Gremlins", "line": "Put a drop of anything before them and they describe it. Badly, but always the same way."}
+    },
+    "diplomats_pack": {
+      "kind": "plain",
+      "ru": {"name": "набор дипломата"},
+      "en": {"name": "Diplomat's Pack"}
+    },
+    "disguise_kit": {
+      "kind": "tool",
+      "ru": {"name": "набор для грима"},
+      "en": {"name": "Disguise Kit"}
+    },
+    "draconic_diorama": {
+      "kind": "plain",
+      "ru": {"name": "дракон в коробочке", "acc": "дракона в коробочке", "line": "Крошечный скелет каждый раз стоит иначе, но при тебе не шевелится."},
+      "en": {"name": "Dragon in a Box", "line": "The tiny skeleton stands differently each time you look, and never moves while you do."}
+    },
+    "dreamscrying_bowl": {
+      "kind": "plain", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "чаша снов", "acc": "чашу снов", "line": "Налей святой воды, и увидишь свой последний сон или сон того, кто спит рядом."},
+      "en": {"name": "Bowl of Dreams", "line": "Fill it with holy water and see your last dream, or that of someone sleeping near."}
+    },
+    "dried_yewclaw_bark": {
+      "kind": "flask", "use": "eat",
+      "ru": {"name": "жёлтая кора", "acc": "жёлтую кору", "line": "Пожуй: час голова ясная, и чужим чарам труднее её запутать."},
+      "en": {"name": "Yellow Bark", "line": "Chew it: for an hour your head is clear, and harder for magic to muddle."}
+    },
+    "druidic_focus_sprig_of_mistletoe": {
+      "kind": "plain",
+      "ru": {"name": "веточка омелы", "acc": "веточку омелы", "line": "Нужна друиду для заклинаний."},
+      "en": {"name": "Sprig of Mistletoe", "line": "A druid needs it to cast spells."}
+    },
+    "druidic_focus_totem": {
+      "kind": "plain",
+      "ru": {"name": "тотем", "line": "Нужен друиду для заклинаний."},
+      "en": {"name": "Totem", "line": "A druid needs it to cast spells."}
+    },
+    "druidic_focus_wooden_staff": {
+      "kind": "plain",
+      "ru": {"name": "друидский посох", "line": "Нужен друиду для заклинаний."},
+      "en": {"name": "Druid's Staff", "line": "A druid needs it to cast spells."}
+    },
+    "druidic_focus_yew_wand": {
+      "kind": "plain",
+      "ru": {"name": "тисовая палочка", "acc": "тисовую палочку", "line": "Нужна друиду для заклинаний."},
+      "en": {"name": "Yew Wand", "line": "A druid needs it to cast spells."}
+    },
+    "drum": {
+      "kind": "instrument",
+      "ru": {"name": "барабан"},
+      "en": {"name": "Drum"}
+    },
+    "dulcimer": {
+      "kind": "instrument",
+      "ru": {"name": "цимбалы"},
+      "en": {"name": "Dulcimer"}
+    },
+    "dungeoneers_pack": {
+      "kind": "plain",
+      "ru": {"name": "набор исследователя подземелий"},
+      "en": {"name": "Dungeoneer's Pack"}
+    },
+    "dust_of_dryness": {
+      "kind": "plain", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "иссушающая пыль", "acc": "иссушающую пыль", "line": "Щепотка стянет целый пруд в шарик с горошину. Раздави его, и вода вернётся."},
+      "en": {"name": "Drying Dust", "line": "A pinch shrinks a whole pond into a ball the size of a pea. Crush it, and the water is back."}
+    },
+    "dust_of_sneezing_and_choking": {
+      "kind": "plain", "rarity": "uncommon", "use": "throw",
+      "ru": {"name": "чихательная пыль", "acc": "чихательную пыль", "line": "Подбрось в воздух, и все рядом зайдутся чихом и кашлем. Ты тоже."},
+      "en": {"name": "Sneezing Dust", "line": "Throw it in the air, and everyone near sneezes and chokes. You too."}
+    },
+    "efficient_quiver": {
+      "kind": "plain", "rarity": "uncommon",
+      "ru": {"name": "бездонный колчан", "line": "Вмещает стрелы, копья и даже посохи, а весит как пустой."},
+      "en": {"name": "Bottomless Quiver", "line": "Holds arrows, javelins, even staffs, and weighs next to nothing."}
+    },
+    "enchanted_music_sheet": {
+      "kind": "plain", "use": "use",
+      "ru": {"name": "поющие ноты", "line": "Напой первые три ноты, и польётся музыка, от которой друзья станут храбрее."},
+      "en": {"name": "Singing Music Sheet", "line": "Hum its first three notes, and it plays music that makes your friends braver."}
+    },
+    "entertainers_pack": {
+      "kind": "plain",
+      "ru": {"name": "набор артиста"},
+      "en": {"name": "Entertainer's Pack"}
+    },
+    "essay_on_efficient_armor_management": {
+      "kind": "plain",
+      "ru": {"name": "трактат о быстром раздевании", "line": "Выучи за три дня, и лёгкий доспех слетит с тебя за миг."},
+      "en": {"name": "Essay on Quick Undressing", "line": "Learn it over three days, and light armor comes off you in a moment."}
+    },
+    "ever_shifting_map": {
+      "kind": "plain", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "беспокойная карта", "acc": "беспокойную карту", "line": "Всегда знает, где север. Один раз, под землёй, покажет путь к сокровищу."},
+      "en": {"name": "Restless Map", "line": "It always knows north. Once, underground, it shows the way to treasure."}
+    },
+    "explorers_chalk": {
+      "kind": "plain", "use": "use",
+      "ru": {"name": "мел следопыта", "line": "Не кончается, а меток не стереть целый день. С ним чувствуешь, где ближайшая."},
+      "en": {"name": "Explorer's Chalk", "line": "It never runs out, and its marks can't be wiped off for a day. Holding it, you feel where the nearest one is."}
+    },
+    "explorers_pack": {
+      "kind": "plain",
+      "ru": {"name": "набор путешественника"},
+      "en": {"name": "Explorer's Pack"}
+    },
+    "eyepatch": {
+      "kind": "plain",
+      "ru": {"name": "повязка на глаз", "acc": "повязку на глаз"},
+      "en": {"name": "Eyepatch"}
+    },
+    "eyes_of_minute_seeing": {
+      "kind": "worn", "rarity": "uncommon",
+      "ru": {"name": "линзы ювелира", "line": "Вблизи видишь каждую царапину, даже в темноте."},
+      "en": {"name": "Lenses of Close Sight", "line": "Up close you see every scratch, even in the dark."}
+    },
+    "eyes_of_the_eagle": {
+      "kind": "worn", "rarity": "uncommon",
+      "ru": {"name": "линзы орла", "line": "Замечаешь больше, а в ясный день различаешь лицо на другом конце долины."},
+      "en": {"name": "Eagle Lenses", "line": "You notice more, and on a clear day you can make out a face across the valley."}
+    },
+    "fairy_cap": {
+      "kind": "flask", "use": "eat",
+      "ru": {"name": "красная шляпка гриба", "acc": "красную шляпку гриба", "line": "Съешь: час духу хватит на двоих, и чужой воле тебя труднее согнуть."},
+      "en": {"name": "Red Mushroom Cap", "line": "Eat it: for an hour you have nerve for two, and another's will bends you less easily."}
+    },
+    "family_scrapbook": {
+      "kind": "plain", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "альбом старых приключений", "line": "Полистай минуту: вдруг кто-то уже попадал в такую историю."},
+      "en": {"name": "Scrapbook of Old Adventures", "line": "Leaf through it for a minute: someone may have been in this same trouble."}
+    },
+    "fathomers_ring": {
+      "kind": "worn", "use": "use",
+      "ru": {"name": "кольцо глубин", "line": "Скажет глубину любой воды. Один раз поднимет со дна то, что утонуло."},
+      "en": {"name": "Ring of the Deeps", "line": "It tells you how deep any water is. Once, it raises something sunken."}
+    },
+    "feather_token_tree": {
+      "kind": "plain", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "дубовое перо", "line": "Коснись им земли под открытым небом, и вырастет высокий дуб. Перо исчезнет."},
+      "en": {"name": "Oak Feather", "line": "Touch it to the ground outdoors, and a tall oak springs up. The feather is gone."}
+    },
+    "figurine_of_shared_affliction": {
+      "kind": "plain", "rarity": "uncommon",
+      "ru": {"name": "фигурка целителя", "acc": "фигурку целителя", "line": "Становится похожа на тебя. Когда упадёшь, один раз удержит тебя в живых."},
+      "en": {"name": "Healer's Figurine", "line": "It comes to look like you. When you fall, it holds you to life, once."}
+    },
+    "finder_gremlin": {
+      "kind": "plain", "use": "use",
+      "ru": {"name": "гремлин-компас", "acc": "гремлина-компас", "line": "Находит север. Иногда ошибается ровно наоборот."},
+      "en": {"name": "Compass Gremlin", "line": "It finds north. Now and then it is exactly wrong."}
+    },
+    "fine_clothes": {
+      "kind": "plain",
+      "ru": {"name": "нарядная одежда", "acc": "нарядную одежду"},
+      "en": {"name": "Fine Clothes"}
+    },
+    "firearm_bullet_plus_1": {
+      "kind": "ammunition", "rarity": "uncommon",
+      "ru": {"name": "зачарованная пуля", "acc": "зачарованную пулю", "line": "Попадает вернее и ранит глубже обычной. Хватит на один выстрел."},
+      "en": {"name": "Enchanted Bullet", "line": "It finds its mark more often and wounds deeper. Good for one shot."}
+    },
+    "firearm_bullets": {
+      "kind": "ammunition",
+      "ru": {"name": "мешочек пуль"},
+      "en": {"name": "Pouch of Bullets"}
+    },
+    "fishing_tackle": {
+      "kind": "plain",
+      "ru": {"name": "удочка со снастями", "acc": "удочку со снастями"},
+      "en": {"name": "Fishing Tackle"}
+    },
+    "fishing_trap": {
+      "kind": "plain",
+      "ru": {"name": "рыболовная верша", "acc": "рыболовную вершу"},
+      "en": {"name": "Fish Trap"}
+    },
+    "fizzy_rocks": {
+      "kind": "plain", "use": "eat",
+      "ru": {"name": "шипучие камешки", "line": "Съешь один, и целый час твой голос будет звучать из другого угла. Съешь все, и грянет гром."},
+      "en": {"name": "Fizzy Pebbles", "line": "Eat one and for an hour your voice comes from elsewhere. Eat them all and there is thunder."}
+    },
+    "flail": {
+      "kind": "weapon",
+      "ru": {"name": "цеп"},
+      "en": {"name": "Flail"}
+    },
+    "flash_bomb": {
+      "kind": "flask", "use": "throw",
+      "ru": {"name": "слепящий шарик", "line": "Брось во врага: вспышка ослепит его на миг."},
+      "en": {"name": "Flash Bauble", "line": "Throw it at a foe: the flash blinds them for a moment."}
+    },
+    "flask": {
+      "kind": "plain",
+      "ru": {"name": "фляга", "acc": "флягу"},
+      "en": {"name": "Flask"}
+    },
+    "flask_of_inebriation": {
+      "kind": "plain", "use": "use",
+      "ru": {"name": "хмельная фляга", "acc": "хмельную флягу", "line": "Что ни налей, станет крепким. Можно и брызнуть врагам в лицо."},
+      "en": {"name": "Flask of Strong Drink", "line": "Whatever you pour in turns strong. You can also spray it in your foes' faces."}
+    },
+    "flute": {
+      "kind": "instrument",
+      "ru": {"name": "флейта", "acc": "флейту"},
+      "en": {"name": "Flute"}
+    },
+    "focus_tattoo": {
+      "kind": "worn",
+      "ru": {"name": "чародейская татуировка", "acc": "чародейскую татуировку", "line": "Коснись её свободной рукой, когда творишь заклинание. Жезл уже не нужен."},
+      "en": {"name": "Spellcaster's Tattoo", "line": "Touch it with a free hand when you cast. You need no wand."}
+    },
+    "forgery_kit": {
+      "kind": "tool",
+      "ru": {"name": "набор для подделки бумаг"},
+      "en": {"name": "Forgery Kit"}
+    },
+    "friendly_joybuzzer": {
+      "kind": "worn", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "кольцо с сюрпризом", "line": "Пожми кому-нибудь руку, и он на минуту к тебе потеплеет, если не заметит подвоха."},
+      "en": {"name": "Prank Ring", "line": "Shake someone's hand, and for a minute they warm to you, unless they catch the trick."}
+    },
+    "gallow_hand": {
+      "kind": "light", "rarity": "uncommon", "use": "light",
+      "ru": {"name": "рука висельника", "acc": "руку висельника", "line": "Зажги восковой палец, и его свет увидит только тот, кто держит руку."},
+      "en": {"name": "Hanged Man's Hand", "line": "Light a waxed finger, and only the one who holds the hand sees by it."}
+    },
+    "gaming_set_dice": {
+      "kind": "game",
+      "ru": {"name": "игральные кости"},
+      "en": {"name": "Set of Dice"}
+    },
+    "gaming_set_dragonchess": {
+      "kind": "game",
+      "ru": {"name": "драконьи шахматы"},
+      "en": {"name": "Dragonchess Set"}
+    },
+    "gaming_set_playing_cards": {
+      "kind": "game",
+      "ru": {"name": "колода карт", "acc": "колоду карт"},
+      "en": {"name": "Deck of Cards"}
+    },
+    "gaming_set_three_dragon_ante": {
+      "kind": "game",
+      "ru": {"name": "карты для игры в драконов"},
+      "en": {"name": "Dragon Cards"}
+    },
+    "gauntlets_of_ogre_power": {
+      "kind": "worn", "rarity": "uncommon",
+      "ru": {"name": "перчатки огра", "line": "В них у тебя сила огра. Если ты и так не слабее, они просто перчатки."},
+      "en": {"name": "Ogre's Gauntlets", "line": "They make you as strong as an ogre. If you already are, they are only gloves."}
+    },
+    "gem_of_brightness": {
+      "kind": "wand", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "сияющий самоцвет", "line": "Светит, как фонарь, слепит одного лучом или всех разом вспышкой. Однажды погаснет насовсем."},
+      "en": {"name": "Gem of Brightness", "line": "It shines like a lantern, blinds one with a beam, or everyone with a flash. One day it will go out for good."}
+    },
+    "glaive": {
+      "kind": "weapon",
+      "ru": {"name": "глефа", "acc": "глефу"},
+      "en": {"name": "Glaive"}
+    },
+    "glass_bottle": {
+      "kind": "plain",
+      "ru": {"name": "стеклянная бутыль", "acc": "стеклянную бутыль"},
+      "en": {"name": "Glass Bottle"}
+    },
+    "glass_ring": {
+      "kind": "worn", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "стеклянное кольцо", "line": "Рука в нём на миг проходит сквозь оконное стекло."},
+      "en": {"name": "Glass Ring", "line": "For a moment your hand passes through a pane of glass."}
+    },
+    "glassblowers_tools": {
+      "kind": "tool",
+      "ru": {"name": "инструменты стеклодува"},
+      "en": {"name": "Glassblower's Tools"}
+    },
+    "glasses_of_rodentius": {
+      "kind": "worn", "rarity": "uncommon",
+      "ru": {"name": "крысиные очки", "line": "Показывают, где за два дня пробегали крысы."},
+      "en": {"name": "Rat Glasses", "line": "They show where rats have run in the last two days."}
+    },
+    "glove_of_swift_return": {
+      "kind": "worn", "rarity": "uncommon",
+      "ru": {"name": "перчатка возврата", "acc": "перчатку возврата", "line": "Брошенное оружие само возвращается в руку."},
+      "en": {"name": "Glove of Return", "line": "A weapon you throw flies back to your hand."}
+    },
+    "gloves_of_missile_snaring": {
+      "kind": "worn", "rarity": "uncommon",
+      "ru": {"name": "перчатки ловца стрел", "line": "В них можно перехватить стрелу или брошенный нож и смягчить удар."},
+      "en": {"name": "Arrow-Catcher's Gloves", "line": "In them you can snatch at an arrow or a thrown knife and soften the blow."}
+    },
+    "gloves_of_thievery": {
+      "kind": "worn", "rarity": "uncommon",
+      "ru": {"name": "перчатки карманника", "line": "Не видны на руках. Чужой карман или замок в них куда податливее."},
+      "en": {"name": "Pickpocket's Gloves", "line": "They can't be seen on your hands. Pockets and locks give way far more easily."}
+    },
+    "gnoll_warrior_bone_bow": {
+      "kind": "weapon",
+      "ru": {"name": "костяной лук"},
+      "en": {"name": "Bone Bow"}
+    },
+    "goggles_of_night": {
+      "kind": "worn", "rarity": "uncommon",
+      "ru": {"name": "очки ночного зрения", "line": "В них ты видишь в полной темноте, шагов на двадцать."},
+      "en": {"name": "Goggles of Night", "line": "In them you see in full darkness, some sixty feet out."}
+    },
+    "gossip_earring": {
+      "kind": "worn", "rarity": "uncommon",
+      "ru": {"name": "серьга-сплетница", "acc": "серьгу-сплетницу", "line": "Когда поблизости говорят о тебе, она шепчет, что именно."},
+      "en": {"name": "Gossip Earring", "line": "When someone near speaks of you, it whispers what they say."}
+    },
+    "grappling_hook": {
+      "kind": "plain",
+      "ru": {"name": "крюк-кошка", "acc": "крюк-кошку"},
+      "en": {"name": "Grappling Hook"}
+    },
+    "greataxe": {
+      "kind": "weapon",
+      "ru": {"name": "секира", "acc": "секиру"},
+      "en": {"name": "Greataxe"}
+    },
+    "greatclub": {
+      "kind": "weapon",
+      "ru": {"name": "палица", "acc": "палицу"},
+      "en": {"name": "Greatclub"}
+    },
+    "greatsword": {
+      "kind": "weapon",
+      "ru": {"name": "двуручный меч"},
+      "en": {"name": "Greatsword"}
+    },
+    "gremlin_translator": {
+      "kind": "worn", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "гремлин-переводчик", "acc": "гремлина-переводчика", "line": "На любом языке знает «извините», «пожалуйста», «да», «нет» и «где тут уборная»."},
+      "en": {"name": "Gremlin Translator", "line": "In any language it knows excuse me, please, yes, no, and where is the privy."}
+    },
+    "grimlock_bone_cudgel": {
+      "kind": "weapon",
+      "ru": {"name": "костяная дубина", "acc": "костяную дубину"},
+      "en": {"name": "Bone Cudgel"}
+    },
+    "guide_to_respecting_social_mores": {
+      "kind": "plain", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "книга о хороших манерах", "acc": "книгу о хороших манерах", "line": "Закричит, когда тебе нужно сбежать из разговора."},
+      "en": {"name": "Book of Good Manners", "line": "It screams when you need to get out of a conversation."}
+    },
+    "halberd": {
+      "kind": "weapon",
+      "ru": {"name": "алебарда", "acc": "алебарду"},
+      "en": {"name": "Halberd"}
+    },
+    "half_plate_armor": {
+      "kind": "armour",
+      "ru": {"name": "полулаты", "line": "Железные пластины почти на всём теле. Лязгают, и подкрасться труднее."},
+      "en": {"name": "Half Plate Armor", "line": "Iron plates over most of the body. They clank, and it is harder to creep up on anyone."}
+    },
+    "hammer": {
+      "kind": "plain",
+      "ru": {"name": "молоток"},
+      "en": {"name": "Hammer"}
+    },
+    "hand_crossbow": {
+      "kind": "weapon",
+      "ru": {"name": "ручной арбалет"},
+      "en": {"name": "Hand Crossbow"}
+    },
+    "handaxe": {
+      "kind": "weapon",
+      "ru": {"name": "топорик"},
+      "en": {"name": "Handaxe"}
+    },
+    "harp": {
+      "kind": "instrument",
+      "ru": {"name": "арфа", "acc": "арфу"},
+      "en": {"name": "Harp"}
+    },
+    "hat_of_grand_entrances": {
+      "kind": "worn", "use": "use",
+      "ru": {"name": "шляпа парадного выхода", "acc": "шляпу парадного выхода", "line": "Протрубит и объявит твоё имя и подвиги, как ты её научишь."},
+      "en": {"name": "Hat of Grand Entrances", "line": "It sounds a fanfare and announces your name and deeds, as you have coached it."}
+    },
+    "headband_of_intellect": {
+      "kind": "worn", "rarity": "uncommon",
+      "ru": {"name": "обруч мудреца", "line": "В нём ты соображаешь, как большой учёный. Если ты и так умнее, он просто украшение."},
+      "en": {"name": "Scholar's Circlet", "line": "It makes you think like a great scholar. If you already do, it is only a trinket."}
+    },
+    "healers_kit": {
+      "kind": "plain",
+      "ru": {"name": "сумка лекаря", "acc": "сумку лекаря", "line": "Перевяжет упавшего, и он не истечёт кровью. Хватает на десять раз."},
+      "en": {"name": "Healer's Kit", "line": "Binds up someone who has fallen, so that they don't bleed to death. Good for ten uses."}
+    },
+    "heavy_crossbow": {
+      "kind": "weapon",
+      "ru": {"name": "тяжёлый арбалет"},
+      "en": {"name": "Heavy Crossbow"}
+    },
+    "herbalism_kit": {
+      "kind": "tool",
+      "ru": {"name": "набор травника"},
+      "en": {"name": "Herbalism Kit"}
+    },
+    "hide_armor": {
+      "kind": "armour",
+      "ru": {"name": "доспех из шкур"},
+      "en": {"name": "Hide Armor"}
+    },
+    "holy_symbol_amulet": {
+      "kind": "plain",
+      "ru": {"name": "молельный амулет", "line": "Знак веры на цепочке. Нужен жрецу для заклинаний."},
+      "en": {"name": "Holy Amulet", "line": "A sign of faith on a chain. A priest needs it to cast spells."}
+    },
+    "holy_symbol_censer": {
+      "kind": "plain",
+      "ru": {"name": "кадильница", "acc": "кадильницу", "line": "Дымит на службе. Нужна жрецу для заклинаний."},
+      "en": {"name": "Holy Censer", "line": "It smokes at prayers. A priest needs it to cast spells."}
+    },
+    "holy_symbol_emblem": {
+      "kind": "plain",
+      "ru": {"name": "знак веры на щит", "line": "Носят на щите или на груди, и руки свободны. Нужен жрецу для заклинаний."},
+      "en": {"name": "Holy Emblem", "line": "Worn on a shield or on the chest, so it leaves your hands free. A priest needs it to cast spells."}
+    },
+    "holy_symbol_reliquary": {
+      "kind": "plain",
+      "ru": {"name": "ковчежец с мощами", "line": "Внутри чьи-то святые кости. Нужен жрецу для заклинаний."},
+      "en": {"name": "Holy Reliquary", "line": "Someone's holy bones are inside. A priest needs it to cast spells."}
+    },
+    "holy_water": {
+      "kind": "flask", "use": "throw",
+      "ru": {"name": "святая вода", "acc": "святую воду", "line": "Брось в нежить или беса: их она жжёт. Живому от неё только мокро."},
+      "en": {"name": "Holy Water", "line": "Throw it at the undead or a fiend: it burns them. The living only get wet."}
+    },
+    "hooded_lantern": {
+      "kind": "light", "use": "light",
+      "ru": {"name": "фонарь с колпаком", "line": "Светит дальше лампы, а колпаком его можно притушить. Одной фляги масла хватает на шесть часов."},
+      "en": {"name": "Hooded Lantern", "line": "Reaches further than a lamp, and its hood can dim it. One flask of oil lasts six hours."}
+    },
+    "horn": {
+      "kind": "instrument",
+      "ru": {"name": "рог"},
+      "en": {"name": "Horn"}
+    },
+    "hourglass": {
+      "kind": "plain",
+      "ru": {"name": "песочные часы"},
+      "en": {"name": "Hourglass"}
+    },
+    "humour_realignment_transfiguration": {
+      "kind": "plain", "use": "use",
+      "ru": {"name": "снадобье превращения", "line": "Если принимать каждый день, за полгода тело станет таким, каким ты его чувствуешь."},
+      "en": {"name": "Remedy of Becoming", "line": "Taken every day, over half a year it makes your body the one you feel is yours."}
+    },
+    "hunting_snare": {
+      "kind": "plain",
+      "ru": {"name": "силок"},
+      "en": {"name": "Hunting Snare"}
+    },
+    "hunting_trap": {
+      "kind": "plain",
+      "ru": {"name": "капкан"},
+      "en": {"name": "Hunting Trap"}
+    },
+    "ice_riders": {
+      "kind": "worn", "rarity": "uncommon",
+      "ru": {"name": "ледоступы из шкуры йети", "line": "По льду и снегу идёшь, как по земле, и почти без следов."},
+      "en": {"name": "Yeti-Soled Boots", "line": "You walk on ice and snow as on the ground, and leave hardly a print."}
+    },
+    "immovable_rod": {
+      "kind": "plain", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "неподвижный прут", "line": "Нажми кнопку, и он замрёт в воздухе, хоть вешай на него телегу. Нажми ещё раз, и отпустит."},
+      "en": {"name": "Immovable Rod", "line": "Press the button and it stops dead in the air, and would hold a loaded cart. Press again and it lets go."}
+    },
+    "incense": {
+      "kind": "plain",
+      "ru": {"name": "благовония"},
+      "en": {"name": "Incense"}
+    },
+    "ink": {
+      "kind": "plain",
+      "ru": {"name": "чернила"},
+      "en": {"name": "Bottle of Ink"}
+    },
+    "ink_pen": {
+      "kind": "plain",
+      "ru": {"name": "перо"},
+      "en": {"name": "Quill"}
+    },
+    "inkpot_of_the_thrifty_apprentice": {
+      "kind": "plain", "use": "use",
+      "ru": {"name": "чернильница-самолейка", "acc": "чернильницу-самолейку", "line": "Сама наполняется чернилами того цвета, какой назовёшь."},
+      "en": {"name": "Self-Filling Inkpot", "line": "It fills itself with ink of whatever color you name."}
+    },
+    "inspiring_pahu": {
+      "kind": "plain", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "барабан живых", "line": "Его удар может на миг удержать друга, который умирает."},
+      "en": {"name": "Drum of the Living", "line": "Its beat can hold a dying friend to life for a moment."}
+    },
+    "iron_pot": {
+      "kind": "plain",
+      "ru": {"name": "чугунный котелок"},
+      "en": {"name": "Iron Pot"}
+    },
+    "iron_spikes": {
+      "kind": "plain",
+      "ru": {"name": "железные костыли"},
+      "en": {"name": "Iron Spikes"}
+    },
+    "ironweed_rope": {
+      "kind": "plain", "rarity": "uncommon",
+      "ru": {"name": "верёвка из железной травы", "acc": "верёвку из железной травы", "line": "Почти не режется и не рвётся, разве что волшебством."},
+      "en": {"name": "Ironweed Rope", "line": "Hard to cut or tear with anything but magic."}
+    },
+    "ironwood_acorn": {
+      "kind": "flask", "use": "eat",
+      "ru": {"name": "жёлудь железного дуба", "line": "Проглоти целиком: час тебя труднее сбить с ног и сдвинуть с места."},
+      "en": {"name": "Ironwood Acorn", "line": "Swallow it whole: for an hour you are harder to knock down or drag away."}
+    },
+    "jade_tiger": {
+      "kind": "plain", "rarity": "uncommon",
+      "ru": {"name": "нефритовый тигр", "acc": "нефритового тигра", "line": "В нём спит память тигра, который охотился при луне. Больше про него никто ничего не знает."},
+      "en": {"name": "Jade Tiger", "line": "The memory of a tiger that hunted under the moon sleeps in it. Nobody knows more than that."}
+    },
+    "jar_of_leeches": {
+      "kind": "plain",
+      "ru": {"name": "банка с пиявками", "acc": "банку с пиявками"},
+      "en": {"name": "Jar of Leeches"}
+    },
+    "jarred_brain": {
+      "kind": "plain", "use": "use",
+      "ru": {"name": "мозг в банке", "line": "Раз в день коснись проводов: ударит больно, зато минуту мысль острее."},
+      "en": {"name": "Brain in a Jar", "line": "Once a day touch the wires: it hurts, but for a minute you think sharper."}
+    },
+    "javelin": {
+      "kind": "weapon",
+      "ru": {"name": "метательное копьё"},
+      "en": {"name": "Javelin"}
+    },
+    "javelin_of_lightning": {
+      "kind": "weapon", "rarity": "uncommon",
+      "ru": {"name": "копьё-молния", "acc": "копьё-молнию", "line": "Раз в день брось его, и оно станет молнией: ударит всех на пути и вернётся в руку."},
+      "en": {"name": "Javelin of Lightning", "line": "Once a day, thrown, it turns to lightning, strikes everyone in its path and comes back to your hand."}
+    },
+    "jewelers_tools": {
+      "kind": "tool",
+      "ru": {"name": "инструменты ювелира"},
+      "en": {"name": "Jeweler's Tools"}
+    },
+    "jug": {
+      "kind": "plain",
+      "ru": {"name": "кувшин"},
+      "en": {"name": "Jug"}
+    },
+    "ladder": {
+      "kind": "plain",
+      "ru": {"name": "лестница", "acc": "лестницу"},
+      "en": {"name": "Ladder"}
+    },
+    "lamp": {
+      "kind": "light", "use": "light",
+      "ru": {"name": "лампа", "acc": "лампу", "line": "Поставь на стол или в углу: светит, пока горит масло, часов шесть на одной фляге."},
+      "en": {"name": "Lamp", "line": "Set it on a table or in a corner. One flask of oil keeps it lit for six hours."}
+    },
+    "lance": {
+      "kind": "weapon",
+      "ru": {"name": "кавалерийское копьё"},
+      "en": {"name": "Lance"}
+    },
+    "lantern": {
+      "kind": "light", "use": "light",
+      "ru": {"name": "фонарь", "line": "Возьми с собой на улицу. Одной фляги масла хватает на шесть часов."},
+      "en": {"name": "Lantern", "line": "Take it out of doors with you. One flask of oil lasts six hours."}
+    },
+    "lantern_of_revealing": {
+      "kind": "light", "rarity": "uncommon", "use": "light",
+      "ru": {"name": "фонарь-разоблачитель", "line": "Горит на масле, как любой другой, но в его ярком свете невидимое становится видно."},
+      "en": {"name": "Lantern of Revealing", "line": "Burns oil like any other, but in its bright light what is invisible can be seen."}
+    },
+    "laudanum": {
+      "kind": "plain",
+      "ru": {"name": "опийная настойка", "acc": "опийную настойку"},
+      "en": {"name": "Laudanum"}
+    },
+    "lavender_paste": {
+      "kind": "plain",
+      "ru": {"name": "лавандовая мазь", "acc": "лавандовую мазь"},
+      "en": {"name": "Lavender Paste"}
+    },
+    "leather_armor": {
+      "kind": "armour",
+      "ru": {"name": "кожаный доспех"},
+      "en": {"name": "Leather Armor"}
+    },
+    "leatherworkers_tools": {
+      "kind": "tool",
+      "ru": {"name": "инструменты кожевника"},
+      "en": {"name": "Leatherworker's Tools"}
+    },
+    "legerdemain_gloves": {
+      "kind": "worn", "use": "use",
+      "ru": {"name": "перчатки фокусника", "line": "Мелкая вещь сама перелетает из руки в руку. Один раз и в руку друга."},
+      "en": {"name": "Conjuror's Gloves", "line": "A small thing leaps from hand to hand. Once, even to a friend's."}
+    },
+    "library_scarf": {
+      "kind": "worn", "use": "use",
+      "ru": {"name": "библиотечный шарф", "line": "Греет два часа, даже в мороз."},
+      "en": {"name": "Library Scarf", "line": "Keeps you warm for two hours, even in frost."}
+    },
+    "light_crossbow": {
+      "kind": "weapon",
+      "ru": {"name": "лёгкий арбалет"},
+      "en": {"name": "Light Crossbow"}
+    },
+    "light_hammer": {
+      "kind": "weapon",
+      "ru": {"name": "лёгкий молот"},
+      "en": {"name": "Light Hammer"}
+    },
+    "listening_quills": {
+      "kind": "plain", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "перо-подслушка", "acc": "перо-подслушку", "line": "Само записывает за тем, кто говорит, целый час."},
+      "en": {"name": "Eavesdropping Quill", "line": "It writes down all that one speaker says, for up to an hour."}
+    },
+    "lock": {
+      "kind": "plain",
+      "ru": {"name": "замок с ключом"},
+      "en": {"name": "Lock"}
+    },
+    "lockpicks_of_memory": {
+      "kind": "tool", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "памятливые отмычки", "line": "Замок, который они открывали за последний год, откроют снова одним касанием."},
+      "en": {"name": "Lockpicks of Memory", "line": "Any lock they opened in the last year, they open again at a touch."}
+    },
+    "longbow": {
+      "kind": "weapon",
+      "ru": {"name": "длинный лук"},
+      "en": {"name": "Longbow"}
+    },
+    "longsword": {
+      "kind": "weapon",
+      "ru": {"name": "длинный меч"},
+      "en": {"name": "Longsword"}
+    },
+    "lucky_halfling_foot": {
+      "kind": "plain", "rarity": "uncommon",
+      "ru": {"name": "сушёная нога на цепочке", "acc": "сушёную ногу на цепочке", "line": "Говорят, приносит удачу: раз в день самый скверный промах можно переиграть. Бывшему владельцу не помогла."},
+      "en": {"name": "Dried Foot on a Chain", "line": "Said to be lucky: once a day the worst of blunders gets a second try. It did not help its last owner."}
+    },
+    "luminescent_gum": {
+      "kind": "plain", "rarity": "uncommon", "use": "eat",
+      "ru": {"name": "светящаяся смолка", "acc": "светящуюся смолку", "line": "Пожуй, и лоб светится целый час, да так, что видно всю улицу. С непривычки мутит."},
+      "en": {"name": "Glowing Gum", "line": "Chew it, and your forehead glows for an hour, bright enough to light a street. You may feel sick the first time."}
+    },
+    "lute": {
+      "kind": "instrument",
+      "ru": {"name": "лютня", "acc": "лютню"},
+      "en": {"name": "Lute"}
+    },
+    "lyre": {
+      "kind": "instrument",
+      "ru": {"name": "лира", "acc": "лиру"},
+      "en": {"name": "Lyre"}
+    },
+    "mace": {
+      "kind": "weapon",
+      "ru": {"name": "булава", "acc": "булаву"},
+      "en": {"name": "Mace"}
+    },
+    "magnifying_glass": {
+      "kind": "plain",
+      "ru": {"name": "лупа", "acc": "лупу"},
+      "en": {"name": "Magnifying Glass"}
+    },
+    "manacles": {
+      "kind": "plain",
+      "ru": {"name": "кандалы"},
+      "en": {"name": "Shackles"}
+    },
+    "map": {
+      "kind": "plain",
+      "ru": {"name": "карта", "acc": "карту"},
+      "en": {"name": "Map"}
+    },
+    "map_or_scroll_case": {
+      "kind": "plain",
+      "ru": {"name": "футляр для карт"},
+      "en": {"name": "Map Case"}
+    },
+    "maraca": {
+      "kind": "instrument",
+      "ru": {"name": "маракас"},
+      "en": {"name": "Maraca"}
+    },
+    "marble_of_direction": {
+      "kind": "plain", "use": "use",
+      "ru": {"name": "шарик-проводник", "line": "Скажи слово, и он покатится к ближайшему выходу. Один раз."},
+      "en": {"name": "Guiding Marble", "line": "Say the word and it rolls to the nearest way out. Once."}
+    },
+    "marshland_gear": {
+      "kind": "plain",
+      "ru": {"name": "болотные сапоги и плащ"},
+      "en": {"name": "Marsh Boots and Cape"}
+    },
+    "masons_tools": {
+      "kind": "tool",
+      "ru": {"name": "инструменты каменщика"},
+      "en": {"name": "Mason's Tools"}
+    },
+    "maternal_cameo": {
+      "kind": "worn",
+      "ru": {"name": "материнская камея", "acc": "материнскую камею", "line": "В ней труднее испугаться. Лицо на ней становится похоже на твою мать."},
+      "en": {"name": "Mother's Cameo", "line": "You are harder to frighten with it on. The face in it comes to look like your mother's."}
+    },
+    "maul": {
+      "kind": "weapon",
+      "ru": {"name": "двуручный молот"},
+      "en": {"name": "Maul"}
+    },
+    "merchants_scale": {
+      "kind": "plain",
+      "ru": {"name": "торговые весы"},
+      "en": {"name": "Merchant's Scale"}
+    },
+    "mess_tin": {
+      "kind": "plain",
+      "ru": {"name": "походная миска", "acc": "походную миску"},
+      "en": {"name": "Mess Tin"}
+    },
+    "meteorological_map": {
+      "kind": "plain", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "книга погоды", "acc": "книгу погоды", "line": "Впиши название места, и она расскажет, какая там сейчас погода."},
+      "en": {"name": "Book of Weathers", "line": "Write in the name of a place, and it tells you the weather there now."}
+    },
+    "miners_pick": {
+      "kind": "plain",
+      "ru": {"name": "кирка рудокопа", "acc": "кирку рудокопа"},
+      "en": {"name": "Miner's Pick"}
+    },
+    "mirror": {
+      "kind": "plain",
+      "ru": {"name": "зеркальце"},
+      "en": {"name": "Mirror"}
+    },
+    "morningstar": {
+      "kind": "weapon",
+      "ru": {"name": "моргенштерн"},
+      "en": {"name": "Morningstar"}
+    },
+    "mosquito_netting": {
+      "kind": "plain",
+      "ru": {"name": "сетка от комаров", "acc": "сетку от комаров"},
+      "en": {"name": "Mosquito Netting"}
+    },
+    "mourning_medallion": {
+      "kind": "worn", "rarity": "uncommon",
+      "ru": {"name": "траурный медальон", "line": "Шнурок сплетён из волос того, кого уже нет. Кого, не написано."},
+      "en": {"name": "Mourning Medallion", "line": "Its cord is braided from the hair of someone now dead. It doesn't say who."}
+    },
+    "musket": {
+      "kind": "weapon",
+      "ru": {"name": "мушкет"},
+      "en": {"name": "Musket"}
+    },
+    "navigators_tools": {
+      "kind": "tool",
+      "ru": {"name": "инструменты штурмана"},
+      "en": {"name": "Navigator's Tools"}
+    },
+    "necklace_of_adaptation": {
+      "kind": "worn", "rarity": "uncommon",
+      "ru": {"name": "ожерелье вольного дыхания", "line": "В нём ты дышишь где угодно: под водой, в дыму, в ядовитом тумане."},
+      "en": {"name": "Necklace of Easy Breath", "line": "You can breathe anywhere with it on: under water, in smoke, in poisonous fog."}
+    },
+    "needle_plus_1": {
+      "kind": "ammunition", "rarity": "uncommon",
+      "ru": {"name": "игла с чарами для духовой трубки", "acc": "иглу с чарами для духовой трубки", "line": "Попадает вернее и ранит глубже обычной. Хватит на один выстрел."},
+      "en": {"name": "Enchanted Blowgun Needle", "line": "It finds its mark more often and wounds deeper. Good for one shot."}
+    },
+    "needles": {
+      "kind": "ammunition",
+      "ru": {"name": "игольник"},
+      "en": {"name": "Case of Blowgun Needles"}
+    },
+    "net": {
+      "kind": "flask", "use": "throw",
+      "ru": {"name": "сеть", "line": "Брось во врага рядом: запутается, пока не вырвется или не разрежет."},
+      "en": {"name": "Net", "line": "Throw it at a foe close by: they are caught until they wriggle out or cut it."}
+    },
+    "ocarina": {
+      "kind": "instrument",
+      "ru": {"name": "окарина", "acc": "окарину"},
+      "en": {"name": "Ocarina"}
+    },
+    "oil": {
+      "kind": "light", "use": "throw",
+      "ru": {"name": "фляга масла", "acc": "флягу масла", "line": "Заправляет лампу или фонарь. А если облить врага, огонь возьмётся за него злее."},
+      "en": {"name": "Flask of Oil", "line": "Fills a lamp or a lantern. Or douse a foe with it, and fire will bite deeper."}
+    },
+    "oil_of_cosmetic_enhancement": {
+      "kind": "potion", "use": "use",
+      "ru": {"name": "масло-краситель", "line": "Втирай в простую вещь минут десять. Цвет и узор станут такими, как захочешь, и уже навсегда."},
+      "en": {"name": "Painting Oil", "line": "Rub it into a plain thing for ten minutes: its colors and pattern change for good, as you please."}
+    },
+    "oil_of_slipperiness": {
+      "kind": "potion", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "скользкое масло", "line": "Натрись с головы до ног, и восемь часов тебя не удержать и не связать."},
+      "en": {"name": "Slippery Oil", "line": "Rub it on from head to foot: for eight hours nothing can hold you or bind you."}
+    },
+    "opera_goers_guise": {
+      "kind": "worn",
+      "ru": {"name": "оперная маска", "acc": "оперную маску", "line": "Пока она на тебе, понимаешь любой язык, если на нём поют."},
+      "en": {"name": "Opera Mask", "line": "While you wear it you understand any language, so long as it is sung."}
+    },
+    "organizer_gremlin": {
+      "kind": "plain",
+      "ru": {"name": "гремлин-секретарь", "acc": "гремлина-секретаря", "line": "Записывает всё, что попросишь. Почерк ужасный, ошибки ещё хуже."},
+      "en": {"name": "Secretary Gremlin", "line": "It writes down whatever you ask. The hand is dreadful, the spelling worse."}
+    },
+    "padded_armor": {
+      "kind": "armour",
+      "ru": {"name": "стёганый доспех", "line": "Много слоёв ткани. Тепло, но неповоротливо: подкрасться труднее."},
+      "en": {"name": "Padded Armor", "line": "Many layers of cloth. Warm, but clumsy: it is harder to creep up on anyone."}
+    },
+    "paint_pot": {
+      "kind": "plain",
+      "ru": {"name": "горшок краски"},
+      "en": {"name": "Paint Pot"}
+    },
+    "painters_supplies": {
+      "kind": "tool",
+      "ru": {"name": "набор художника"},
+      "en": {"name": "Painter's Supplies"}
+    },
+    "pan_flute": {
+      "kind": "instrument",
+      "ru": {"name": "флейта Пана", "acc": "флейту Пана"},
+      "en": {"name": "Pan Flute"}
+    },
+    "paper": {
+      "kind": "plain",
+      "ru": {"name": "лист бумаги"},
+      "en": {"name": "Sheet of Paper"}
+    },
+    "paramours_daisy": {
+      "kind": "plain", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "ромашка влюблённых", "acc": "ромашку влюблённых", "line": "Отрывай лепестки: то все на тебя смотрят, то никто не замечает."},
+      "en": {"name": "Lovers' Daisy", "line": "Pluck its petals: now every eye is on you, now nobody notices you."}
+    },
+    "parchment": {
+      "kind": "plain",
+      "ru": {"name": "лист пергамента"},
+      "en": {"name": "Sheet of Parchment"}
+    },
+    "pearl_of_power": {
+      "kind": "plain", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "жемчужина силы", "acc": "жемчужину силы", "line": "Раз в день возвращает заклинателю потраченные силы на одно заклинание."},
+      "en": {"name": "Pearl of Power", "line": "Once a day it gives a spellcaster back the strength for one spent spell."}
+    },
+    "perfume": {
+      "kind": "plain",
+      "ru": {"name": "духи"},
+      "en": {"name": "Perfume"}
+    },
+    "periapt_of_health": {
+      "kind": "worn", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "зелёная подвеска", "acc": "зелёную подвеску", "line": "Яд берёт тебя хуже, а раз в день она немного затянет раны."},
+      "en": {"name": "Green Pendant", "line": "Poison takes less hold of you, and once a day it closes your wounds a little."}
+    },
+    "periapt_of_wound_closure": {
+      "kind": "worn", "rarity": "uncommon",
+      "ru": {"name": "красная подвеска", "acc": "красную подвеску", "line": "Не даёт умереть от ран, пока лежишь без сил, а на привале они заживают вдвое быстрее."},
+      "en": {"name": "Red Pendant", "line": "It keeps you from dying of your wounds while you lie helpless, and they heal twice as fast at a rest."}
+    },
+    "philter_of_love": {
+      "kind": "potion", "rarity": "uncommon", "use": "drink",
+      "ru": {"name": "любовный напиток", "line": "Кто выпьет, на час очаруется первым, кого увидит."},
+      "en": {"name": "Philter of Love", "line": "Whoever drinks it is charmed for an hour by the first one they see."}
+    },
+    "pike": {
+      "kind": "weapon",
+      "ru": {"name": "пика", "acc": "пику"},
+      "en": {"name": "Pike"}
+    },
+    "pipes_of_haunting": {
+      "kind": "wand", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "свирель жути", "line": "Сыграй, и у тех, кого выберешь, могут задрожать руки от страха."},
+      "en": {"name": "Pipes of Dread", "line": "Play them, and those you choose may shake with fear."}
+    },
+    "pistol": {
+      "kind": "weapon",
+      "ru": {"name": "пистоль"},
+      "en": {"name": "Pistol"}
+    },
+    "piton": {
+      "kind": "plain",
+      "ru": {"name": "скальный крюк"},
+      "en": {"name": "Piton"}
+    },
+    "plague_doctors_mask": {
+      "kind": "worn", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "маска чумного доктора", "acc": "маску чумного доктора", "line": "Вдохни, и вспомнишь, как доктор, который её сделал, лечил одну болезнь. Хватит на раз."},
+      "en": {"name": "Plague Doctor's Mask", "line": "Breathe in, and you remember how the doctor who made it treated one disease. It works once."}
+    },
+    "plate_armor": {
+      "kind": "armour",
+      "ru": {"name": "латы", "line": "Железо с головы до ног. Лучше доспеха нет, но тебя слышно издалека."},
+      "en": {"name": "Plate Armor", "line": "Iron from head to foot. There is no better armor, but they hear you a long way off."}
+    },
+    "poisoners_kit": {
+      "kind": "tool",
+      "ru": {"name": "набор отравителя"},
+      "en": {"name": "Poisoner's Kit"}
+    },
+    "pole": {
+      "kind": "plain",
+      "ru": {"name": "шест"},
+      "en": {"name": "Pole"}
+    },
+    "portable_ram": {
+      "kind": "plain",
+      "ru": {"name": "ручной таран"},
+      "en": {"name": "Portable Ram"}
+    },
+    "portraiture_gremlin": {
+      "kind": "plain", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "гремлин-портретист", "acc": "гремлина-портретиста", "line": "Нажми, и за минуту нарисует всё, что видит в окошко. Краски на пять картин."},
+      "en": {"name": "Portrait Gremlin", "line": "Press the switch, and in a minute it paints what it sees. It has paint for five."}
+    },
+    "potent_poison": {
+      "kind": "flask", "use": "coat",
+      "ru": {"name": "лютый яд", "line": "Мало кто устоит, если такой попадёт в рану. Хватит на один клинок."},
+      "en": {"name": "Deadly Poison", "line": "Few can stand it once it is in a wound. Enough for one blade."}
+    },
+    "potion_of_acid_resistance": {
+      "kind": "potion", "rarity": "uncommon", "use": "drink",
+      "ru": {"name": "зелье от кислоты", "line": "Выпей, и целый час кислота будет жечь тебя вдвое слабее."},
+      "en": {"name": "Potion of Acid Resistance", "line": "Drink it, and for an hour acid does you half the harm."}
+    },
+    "potion_of_cold_resistance": {
+      "kind": "potion", "rarity": "uncommon", "use": "drink",
+      "ru": {"name": "зелье от холода", "line": "Выпей, и целый час стужа будет ранить тебя вдвое слабее."},
+      "en": {"name": "Potion of Cold Resistance", "line": "Drink it, and for an hour cold does you half the harm."}
+    },
+    "potion_of_fire_resistance": {
+      "kind": "potion", "rarity": "uncommon", "use": "drink",
+      "ru": {"name": "зелье от огня", "line": "Выпей, и целый час огонь будет жечь тебя вдвое слабее."},
+      "en": {"name": "Potion of Fire Resistance", "line": "Drink it, and for an hour fire does you half the harm."}
+    },
+    "potion_of_force_resistance": {
+      "kind": "potion", "rarity": "uncommon", "use": "drink",
+      "ru": {"name": "зелье от магических ударов", "line": "Выпей, и целый час удары чистой магии будут вдвое слабее."},
+      "en": {"name": "Potion of Force Resistance", "line": "Drink it, and for an hour blows of pure magic do you half the harm."}
+    },
+    "potion_of_greater_healing": {
+      "kind": "potion", "rarity": "uncommon", "use": "drink",
+      "ru": {"name": "сильное зелье лечения", "line": "Затягивает и тяжёлые раны. Выпей или напои раненого, до которого дотянешься."},
+      "en": {"name": "Potion of Greater Healing", "line": "Closes even bad wounds. Drink it, or give it to someone hurt within your reach."}
+    },
+    "potion_of_healing": {
+      "kind": "potion", "use": "drink",
+      "ru": {"name": "зелье лечения", "line": "Затягивает раны. Выпей или напои раненого, до которого дотянешься."},
+      "en": {"name": "Potion of Healing", "line": "Closes wounds. Drink it, or give it to someone hurt within your reach."}
+    },
+    "potion_of_hill_giant_strength": {
+      "kind": "potion", "rarity": "uncommon", "use": "drink",
+      "ru": {"name": "зелье великаньей силы", "line": "На час ты силён, как горный великан."},
+      "en": {"name": "Potion of Giant's Strength", "line": "For an hour you are as strong as a hill giant."}
+    },
+    "potion_of_lightning_resistance": {
+      "kind": "potion", "rarity": "uncommon", "use": "drink",
+      "ru": {"name": "зелье от молнии", "line": "Выпей, и целый час молнии будут бить тебя вдвое слабее."},
+      "en": {"name": "Potion of Lightning Resistance", "line": "Drink it, and for an hour lightning does you half the harm."}
+    },
+    "potion_of_necrotic_resistance": {
+      "kind": "potion", "rarity": "uncommon", "use": "drink",
+      "ru": {"name": "зелье от тлена", "line": "Выпей, и целый час могильное колдовство будет ранить тебя вдвое слабее."},
+      "en": {"name": "Potion of Necrotic Resistance", "line": "Drink it, and for an hour the magic of the grave does you half the harm."}
+    },
+    "potion_of_poison": {
+      "kind": "potion", "rarity": "uncommon", "use": "drink",
+      "ru": {"name": "зелье-обманка", "acc": "зелье-обманку", "line": "На вид, вкус и запах лекарство. На самом деле яд."},
+      "en": {"name": "False Cure", "line": "By sight, taste and smell it is medicine. In truth it is poison."}
+    },
+    "potion_of_poison_resistance": {
+      "kind": "potion", "rarity": "uncommon", "use": "drink",
+      "ru": {"name": "зелье от яда", "line": "Выпей, и целый час яд будет вредить тебе вдвое меньше."},
+      "en": {"name": "Potion of Poison Resistance", "line": "Drink it, and for an hour poison does you half the harm."}
+    },
+    "potion_of_psychic_resistance": {
+      "kind": "potion", "rarity": "uncommon", "use": "drink",
+      "ru": {"name": "зелье для ясной головы", "line": "Выпей, и целый час удары по разуму будут вдвое слабее."},
+      "en": {"name": "Potion of Psychic Resistance", "line": "Drink it, and for an hour blows to the mind do you half the harm."}
+    },
+    "potion_of_radiant_resistance": {
+      "kind": "potion", "rarity": "uncommon", "use": "drink",
+      "ru": {"name": "зелье от жгучего света", "line": "Выпей, и целый час священный свет будет жечь тебя вдвое слабее."},
+      "en": {"name": "Potion of Radiant Resistance", "line": "Drink it, and for an hour holy light does you half the harm."}
+    },
+    "potion_of_thunder_resistance": {
+      "kind": "potion", "rarity": "uncommon", "use": "drink",
+      "ru": {"name": "зелье от грома", "line": "Выпей, и целый час грохот и гром будут бить тебя вдвое слабее."},
+      "en": {"name": "Potion of Thunder Resistance", "line": "Drink it, and for an hour thunder does you half the harm."}
+    },
+    "potion_of_water_breathing": {
+      "kind": "potion", "rarity": "uncommon", "use": "drink",
+      "ru": {"name": "зелье подводного дыхания", "line": "Целый день ты дышишь под водой, как рыба."},
+      "en": {"name": "Potion of Water Breathing", "line": "For a whole day you breathe under water like a fish."}
+    },
+    "potters_tools": {
+      "kind": "tool",
+      "ru": {"name": "инструменты гончара"},
+      "en": {"name": "Potter's Tools"}
+    },
+    "pouch": {
+      "kind": "plain",
+      "ru": {"name": "поясная сумка", "acc": "поясную сумку"},
+      "en": {"name": "Pouch"}
+    },
+    "preserved_imps_head": {
+      "kind": "plain", "use": "use",
+      "ru": {"name": "голова беса", "acc": "голову беса", "line": "Бормочет возле волшебных дверей и плюётся огнём, в кого укажешь."},
+      "en": {"name": "Imp's Head", "line": "It mumbles near magical doors, and spits fire at whoever you point it at."}
+    },
+    "pressed_spiderbulb": {
+      "kind": "flask", "use": "eat",
+      "ru": {"name": "сушёный паучник", "line": "Съешь: час ты ловчее уворачиваешься от огня, ловушек и падающих камней."},
+      "en": {"name": "Dried Spiderbulb", "line": "Eat it: for an hour you are quicker to dodge fire, traps and falling stones."}
+    },
+    "priests_pack": {
+      "kind": "plain",
+      "ru": {"name": "набор священника"},
+      "en": {"name": "Priest's Pack"}
+    },
+    "prismatic_gown": {
+      "kind": "plain",
+      "ru": {"name": "переливчатое платье", "line": "Всегда впору. Цвет и покрой меняются сами."},
+      "en": {"name": "Prismatic Gown", "line": "It always fits. Its color and cut change by themselves."}
+    },
+    "prosthetic_arm": {
+      "kind": "plain",
+      "ru": {"name": "рука-протез", "acc": "руку-протез"},
+      "en": {"name": "False Arm"}
+    },
+    "prosthetic_leg": {
+      "kind": "plain",
+      "ru": {"name": "нога-протез", "acc": "ногу-протез"},
+      "en": {"name": "False Leg"}
+    },
+    "protean_needlepoint": {
+      "kind": "plain", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "игла-перевёртыш", "acc": "иглу-перевёртыш", "line": "Становится такой, какая нужна нитке: для шёлка, для шерсти, для кожи."},
+      "en": {"name": "Changeable Needle", "line": "It becomes the needle its thread needs: for silk, for wool, for leather."}
+    },
+    "quarterstaff": {
+      "kind": "weapon",
+      "ru": {"name": "посох"},
+      "en": {"name": "Quarterstaff"}
+    },
+    "quick_canoe_paddle": {
+      "kind": "plain", "use": "use",
+      "ru": {"name": "быстрое весло", "line": "Скажи слово, и лодка ненадолго пойдёт вдвое быстрее."},
+      "en": {"name": "Quick Paddle", "line": "Say the word, and your boat goes twice as fast for a moment."}
+    },
+    "quiver": {
+      "kind": "plain",
+      "ru": {"name": "колчан"},
+      "en": {"name": "Quiver"}
+    },
+    "quiver_of_the_hunt": {
+      "kind": "plain", "rarity": "uncommon",
+      "ru": {"name": "охотничий колчан", "line": "Стрелы в нём не кончаются."},
+      "en": {"name": "Quiver of the Hunt", "line": "It never runs out."}
+    },
+    "rapier": {
+      "kind": "weapon",
+      "ru": {"name": "рапира", "acc": "рапиру"},
+      "en": {"name": "Rapier"}
+    },
+    "rations": {
+      "kind": "plain",
+      "ru": {"name": "дневной паёк"},
+      "en": {"name": "Day's Food"}
+    },
+    "restorative_ointment": {
+      "kind": "potion", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "целебная мазь", "acc": "целебную мазь", "line": "Затягивает раны и вытягивает яд. В баночке один приём."},
+      "en": {"name": "Restorative Ointment", "line": "Closes wounds and draws out poison. There is one dose in the jar."}
+    },
+    "ring_mail": {
+      "kind": "armour",
+      "ru": {"name": "доспех с кольцами", "line": "На кожу нашиты тяжёлые кольца. Брякают, и подкрасться труднее."},
+      "en": {"name": "Ring Mail", "line": "Heavy rings sewn onto leather. They clink, and it is harder to creep up on anyone."}
+    },
+    "ring_of_attacking": {
+      "kind": "worn", "rarity": "rare",
+      "ru": {"name": "кольцо меткости", "line": "С ним твои удары чаще попадают в цель."},
+      "en": {"name": "Ring of the Sure Hand", "line": "With it on, your blows land more often."}
+    },
+    "ring_of_mind_shielding": {
+      "kind": "worn", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "кольцо тайных мыслей", "line": "Никакая магия не прочтёт твоих мыслей и не поймает тебя на лжи."},
+      "en": {"name": "Ring of Hidden Thoughts", "line": "No magic can read your thoughts or catch you in a lie."}
+    },
+    "ring_of_warmth": {
+      "kind": "worn", "rarity": "uncommon",
+      "ru": {"name": "тёплое кольцо", "line": "Самый лютый мороз тебе не страшен, и холод ранит слабее."},
+      "en": {"name": "Ring of Warmth", "line": "The worst frost does you no harm, and cold wounds you less."}
+    },
+    "robe": {
+      "kind": "plain",
+      "ru": {"name": "мантия", "acc": "мантию"},
+      "en": {"name": "Robe"}
+    },
+    "rope": {
+      "kind": "plain",
+      "ru": {"name": "верёвка", "acc": "верёвку"},
+      "en": {"name": "Rope"}
+    },
+    "rope_of_climbing": {
+      "kind": "plain", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "послушная верёвка", "acc": "послушную верёвку", "line": "Сама ползёт, куда скажешь, сама завязывается и сама отпускает."},
+      "en": {"name": "Obedient Rope", "line": "It crawls where you tell it, ties itself on, and lets go by itself."}
+    },
+    "sack": {
+      "kind": "plain",
+      "ru": {"name": "мешок"},
+      "en": {"name": "Sack"}
+    },
+    "sack_of_sacks": {
+      "kind": "plain", "use": "use",
+      "ru": {"name": "мешок мешков", "line": "В нём мешок, а в том ещё мешок, и так пока однажды не кончатся."},
+      "en": {"name": "Sack of Sacks", "line": "There is a sack in it, and another in that, until one day there isn't."}
+    },
+    "saddlebags": {
+      "kind": "plain",
+      "ru": {"name": "седельные сумки"},
+      "en": {"name": "Saddlebags"}
+    },
+    "sand_bag": {
+      "kind": "plain",
+      "ru": {"name": "мешок с песком"},
+      "en": {"name": "Sandbag"}
+    },
+    "satyr_boots": {
+      "kind": "worn", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "сапоги сатира", "line": "Сами ведут тебя в танце. Один раз на минуту дадут тебе козлиные ноги, быстрые и цепкие. Потом сапоги развалятся."},
+      "en": {"name": "Satyr Boots", "line": "They lead you in a dance. Once, for a minute, they give you a goat's legs, quick and sure-footed. Then the boots fall apart."}
+    },
+    "scale_mail": {
+      "kind": "armour", "rarity": "uncommon",
+      "ru": {"name": "чешуйчатый доспех", "line": "Железная чешуя на коже. Держит удар, но шуршит на каждом шагу: подкрасться труднее."},
+      "en": {"name": "Scale Mail", "line": "Iron scales on leather. It holds a blow, but rustles at every step: harder to creep up on anyone."}
+    },
+    "scholars_pack": {
+      "kind": "plain",
+      "ru": {"name": "набор учёного"},
+      "en": {"name": "Scholar's Pack"}
+    },
+    "scimitar": {
+      "kind": "weapon",
+      "ru": {"name": "сабля", "acc": "саблю"},
+      "en": {"name": "Scimitar"}
+    },
+    "scrap_of_forbidden_text": {
+      "kind": "plain", "use": "use",
+      "ru": {"name": "клочок запретной книги", "line": "Вглядись, и минуту лучше соображаешь в истории и волшебстве."},
+      "en": {"name": "Scrap of a Forbidden Book", "line": "Study it, and for a minute you are sharper about history and magic."}
+    },
+    "seafarers_quill": {
+      "kind": "plain", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "лебединое перо", "line": "Пишет безупречным почерком. Сломай его, и только что написанное не отличить от чужой руки."},
+      "en": {"name": "Swan Quill", "line": "It writes a perfect hand. Break it, and what you just wrote passes for someone else's."}
+    },
+    "sealing_wax": {
+      "kind": "plain",
+      "ru": {"name": "сургуч"},
+      "en": {"name": "Sealing Wax"}
+    },
+    "second_light_lantern": {
+      "kind": "light", "rarity": "uncommon", "use": "light",
+      "ru": {"name": "фонарь второго света", "line": "Зажигая, выбери, кто увидит его свет: те, кто видит в темноте, или только тот, кто держится за ручку."},
+      "en": {"name": "Second-Light Lantern", "line": "As you light it, choose who sees its light: those who can see in the dark, or only the one holding its handle."}
+    },
+    "security_gremlin": {
+      "kind": "plain", "use": "use",
+      "ru": {"name": "гремлин-сторож", "acc": "гремлина-сторожа", "line": "Поставь его в дозор: увидит того, кого ждёт, и заорёт."},
+      "en": {"name": "Watchman Gremlin", "line": "Set it on guard: when it sees what it is watching for, it shouts."}
+    },
+    "seeds_of_necessity": {
+      "kind": "plain", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "семена на всякий случай", "line": "Посади, полей и представь простую деревянную вещь: за минуту она вырастет."},
+      "en": {"name": "Seeds for Any Need", "line": "Plant one, water it and picture a simple wooden thing: in a minute it has grown."}
+    },
+    "sending_stones": {
+      "kind": "plain", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "парные камни", "line": "Раз в день шепни в свой, и тот, у кого второй, услышит тебя, где бы он ни был, и ответит."},
+      "en": {"name": "Paired Stones", "line": "Once a day whisper into yours, and whoever has the other hears you, wherever they are, and answers."}
+    },
+    "sentinel_shield": {
+      "kind": "shield", "rarity": "uncommon",
+      "ru": {"name": "щит дозорного", "line": "На нём открытый глаз. Ты раньше других видишь беду и успеваешь приготовиться."},
+      "en": {"name": "Sentinel Shield", "line": "There is an open eye on it. You see trouble before the others do, and have time to get ready."}
+    },
+    "sewing_kit": {
+      "kind": "plain",
+      "ru": {"name": "швейный набор"},
+      "en": {"name": "Sewing Kit"}
+    },
+    "shawm": {
+      "kind": "instrument",
+      "ru": {"name": "шалмей"},
+      "en": {"name": "Shawm"}
+    },
+    "shield": {
+      "kind": "shield",
+      "ru": {"name": "щит"},
+      "en": {"name": "Shield"}
+    },
+    "shortbow": {
+      "kind": "weapon",
+      "ru": {"name": "короткий лук"},
+      "en": {"name": "Shortbow"}
+    },
+    "shortsword": {
+      "kind": "weapon",
+      "ru": {"name": "короткий меч"},
+      "en": {"name": "Shortsword"}
+    },
+    "shoulder_dragon_brooch": {
+      "kind": "worn", "use": "use",
+      "ru": {"name": "брошь с драконом", "line": "На плече сидит крошечный призрачный дракон. Раз в день дохнёт на врага рядом с тобой: огнём, холодом, молнией или кислотой."},
+      "en": {"name": "Dragon Brooch", "line": "A tiny phantom dragon sits on your shoulder. Once a day it breathes on a foe beside you: fire, frost, lightning or acid."}
+    },
+    "shovel": {
+      "kind": "plain",
+      "ru": {"name": "лопата", "acc": "лопату"},
+      "en": {"name": "Shovel"}
+    },
+    "sickle": {
+      "kind": "weapon",
+      "ru": {"name": "серп"},
+      "en": {"name": "Sickle"}
+    },
+    "signal_whistle": {
+      "kind": "plain",
+      "ru": {"name": "свисток"},
+      "en": {"name": "Signal Whistle"}
+    },
+    "signet_ring": {
+      "kind": "plain",
+      "ru": {"name": "перстень с печаткой"},
+      "en": {"name": "Signet Ring"}
+    },
+    "silk_rope": {
+      "kind": "plain",
+      "ru": {"name": "шёлковая верёвка", "acc": "шёлковую верёвку"},
+      "en": {"name": "Silk Rope"}
+    },
+    "skull_liqueur": {
+      "kind": "potion", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "ликёр для мертвеца", "line": "Влей мёртвому в рот, и он ответит на несколько вопросов."},
+      "en": {"name": "Dead Man's Liqueur", "line": "Pour it into a corpse's mouth, and the dead will answer a few questions."}
+    },
+    "sledgehammer": {
+      "kind": "plain",
+      "ru": {"name": "кувалда", "acc": "кувалду"},
+      "en": {"name": "Sledgehammer"}
+    },
+    "sling": {
+      "kind": "weapon",
+      "ru": {"name": "праща", "acc": "пращу"},
+      "en": {"name": "Sling"}
+    },
+    "sling_bullet_plus_1": {
+      "kind": "ammunition", "rarity": "uncommon",
+      "ru": {"name": "зачарованная пуля для пращи", "acc": "зачарованную пулю для пращи", "line": "Попадает вернее и ранит глубже обычной. Хватит на один бросок."},
+      "en": {"name": "Enchanted Sling Bullet", "line": "It finds its mark more often and wounds deeper. Good for one throw."}
+    },
+    "sling_bullets": {
+      "kind": "ammunition",
+      "ru": {"name": "мешочек пуль для пращи"},
+      "en": {"name": "Pouch of Sling Bullets"}
+    },
+    "smiths_tools": {
+      "kind": "tool",
+      "ru": {"name": "инструменты кузнеца"},
+      "en": {"name": "Smith's Tools"}
+    },
+    "snake_eye_bones": {
+      "kind": "plain", "use": "use",
+      "ru": {"name": "кости «две единицы»", "line": "Шепни слово, и выпадут две единицы."},
+      "en": {"name": "Snake-Eye Dice", "line": "Whisper the word as they roll, and they come up double ones."}
+    },
+    "soap": {
+      "kind": "plain",
+      "ru": {"name": "кусок мыла"},
+      "en": {"name": "Soap"}
+    },
+    "spear": {
+      "kind": "weapon",
+      "ru": {"name": "копьё"},
+      "en": {"name": "Spear"}
+    },
+    "spellbook": {
+      "kind": "plain",
+      "ru": {"name": "книга заклинаний", "acc": "книгу заклинаний", "line": "Здесь записаны заклинания волшебника. Без неё новых не разучить."},
+      "en": {"name": "Spellbook", "line": "A wizard's spells are written here. Without it there are no new ones to learn."}
+    },
+    "spindle_of_spinning": {
+      "kind": "plain", "rarity": "uncommon",
+      "ru": {"name": "сонное веретено", "line": "Уколи им, и тот может заснуть на несколько часов."},
+      "en": {"name": "Sleeping Spindle", "line": "Prick someone with it, and they may fall asleep for hours."}
+    },
+    "splint_armor": {
+      "kind": "armour",
+      "ru": {"name": "наборный доспех", "line": "Железные полосы на коже, сверху донизу. Скрипят, и подкрасться труднее."},
+      "en": {"name": "Splint Armor", "line": "Strips of iron on leather, top to bottom. They creak, and it is harder to creep up on anyone."}
+    },
+    "spyglass": {
+      "kind": "plain",
+      "ru": {"name": "подзорная труба", "acc": "подзорную трубу"},
+      "en": {"name": "Spyglass"}
+    },
+    "stick_awl": {
+      "kind": "weapon", "rarity": "uncommon",
+      "ru": {"name": "шило-прокол", "line": "Мал укол, да волшебный. Один раз просверлит глубокую дырку в чём угодно, и всё, конец шилу."},
+      "en": {"name": "Leatherworker's Magic Awl", "line": "A small jab, but a magic one. Once, it will bore a deep hole through anything at all, and then it is done."}
+    },
+    "stone_of_good_luck": {
+      "kind": "plain", "rarity": "uncommon",
+      "ru": {"name": "камень удачи", "line": "Пока он при тебе, тебе чуть больше везёт во всём."},
+      "en": {"name": "Stone of Good Luck", "line": "While it is on you, you are a little luckier in everything."}
+    },
+    "string": {
+      "kind": "plain",
+      "ru": {"name": "моток бечёвки"},
+      "en": {"name": "Ball of String"}
+    },
+    "studded_leather_armor": {
+      "kind": "armour", "rarity": "uncommon",
+      "ru": {"name": "проклёпанный кожаный доспех"},
+      "en": {"name": "Studded Leather Armor"}
+    },
+    "sycamore_petal_poultice": {
+      "kind": "flask", "use": "eat",
+      "ru": {"name": "кашица из лепестков", "acc": "кашицу из лепестков", "line": "Съешь: час тебя труднее запугать и околдовать."},
+      "en": {"name": "Petal Mash", "line": "Eat it: for an hour you are harder to frighten or enchant."}
+    },
+    "tailored_suit_of_armor": {
+      "kind": "armour",
+      "ru": {"name": "доспех-костюм", "line": "С виду дорогой наряд, на ощупь доспех. Обман держится, пока никто не потрогает."},
+      "en": {"name": "Tailored Suit of Armor", "line": "It looks like a fine suit of clothes. Nobody will take it for armor until they touch it."}
+    },
+    "tanglefoot_bag": {
+      "kind": "flask", "use": "throw",
+      "ru": {"name": "мешок с клеем", "line": "Брось во врага: клей схватится, и ему придётся вырываться."},
+      "en": {"name": "Bag of Glue", "line": "Throw it at a foe: the glue sets hard, and they have to tear themselves free."}
+    },
+    "tent": {
+      "kind": "plain",
+      "ru": {"name": "палатка", "acc": "палатку"},
+      "en": {"name": "Tent"}
+    },
+    "thieves_tools": {
+      "kind": "tool",
+      "ru": {"name": "воровские инструменты", "line": "Вскрывают замки и обезвреживают ловушки, если умеешь."},
+      "en": {"name": "Thieves' Tools", "line": "Open locks and disarm traps, if you know how."}
+    },
+    "timekeeper_gremlin": {
+      "kind": "plain",
+      "ru": {"name": "гремлин-часы", "acc": "гремлина-часы", "line": "Считает время вслух и сбивается, стоит его перебить."},
+      "en": {"name": "Clock Gremlin", "line": "It counts the time aloud, and loses count when interrupted."}
+    },
+    "tinderbox": {
+      "kind": "plain",
+      "ru": {"name": "огниво"},
+      "en": {"name": "Tinderbox"}
+    },
+    "tinkers_tools": {
+      "kind": "tool",
+      "ru": {"name": "инструменты лудильщика"},
+      "en": {"name": "Tinker's Tools"}
+    },
+    "tome_of_the_endless_tale": {
+      "kind": "plain", "use": "use",
+      "ru": {"name": "книга без конца", "acc": "книгу без конца", "line": "Пишет историю для тебя. Можно очнуться через час и не заметить, что было вокруг."},
+      "en": {"name": "Book without an End", "line": "It writes a story just for you. You may look up an hour later and wonder where you were."}
+    },
+    "tome_of_triumphant_tavern_keeping": {
+      "kind": "plain", "rarity": "uncommon", "use": "read",
+      "ru": {"name": "записки трактирщиков", "line": "Прочти, и поймёшь, что на уме у любого трактирщика и что он рад услышать."},
+      "en": {"name": "Innkeepers' Journals", "line": "Read them, and you know what any innkeeper thinks and likes to hear."}
+    },
+    "tools_of_the_hidden_hand": {
+      "kind": "tool",
+      "ru": {"name": "инструменты скрытой руки", "line": "Отмычки, которые притворяются инструментами любого ремесла, пока за это ремесло не возьмёшься."},
+      "en": {"name": "Tools of the Hidden Hand", "line": "Lockpicks that pass for the tools of any trade, until you try to do that trade's work."}
+    },
+    "torch": {
+      "kind": "light", "use": "light",
+      "ru": {"name": "факел", "line": "Горит около часа и светит шагов на семь вокруг. Пока держишь, одна рука занята."},
+      "en": {"name": "Torch", "line": "Burns about an hour and lights some twenty feet around you. Holding it takes a hand."}
+    },
+    "travel_enclosure_small": {
+      "kind": "plain",
+      "ru": {"name": "дорожная клетка-сетка", "acc": "дорожную клетку-сетку", "line": "Мягкая сетка на каркасе. Поместятся три белки или одна собака."},
+      "en": {"name": "Mesh Travel Cage", "line": "Soft mesh on a frame. It holds three squirrels or one dog."}
+    },
+    "travel_enclosure_tiny": {
+      "kind": "plain",
+      "ru": {"name": "дорожная клетка для зверька", "acc": "дорожную клетку для зверька"},
+      "en": {"name": "Pet Carrier"}
+    },
+    "travelers_clothes": {
+      "kind": "plain",
+      "ru": {"name": "дорожная одежда", "acc": "дорожную одежду"},
+      "en": {"name": "Traveling Clothes"}
+    },
+    "trident": {
+      "kind": "weapon",
+      "ru": {"name": "трезубец"},
+      "en": {"name": "Trident"}
+    },
+    "trombone": {
+      "kind": "instrument",
+      "ru": {"name": "тромбон"},
+      "en": {"name": "Trombone"}
+    },
+    "true_weight_gloves": {
+      "kind": "worn", "use": "use",
+      "ru": {"name": "перчатки честного веса", "line": "Возьми по вещи в каждую руку, и узнаешь вес обеих. Назови вслух монету фальшивой, и если это правда, она исчезнет."},
+      "en": {"name": "Honest-Weight Gloves", "line": "Hold a thing in each hand and you know what both weigh. Call a coin false out loud, and if it is, it vanishes."}
+    },
+    "unliving_rune": {
+      "kind": "worn",
+      "ru": {"name": "мёртвая руна", "acc": "мёртвую руну", "line": "Добавит к удару могильного холода. Кормится она тобой, и это заметно."},
+      "en": {"name": "Dead Rune", "line": "It adds the grave's chill to a blow. It feeds on you, and it shows."}
+    },
+    "vestments": {
+      "kind": "plain",
+      "ru": {"name": "облачение"},
+      "en": {"name": "Vestments"}
+    },
+    "vial": {
+      "kind": "plain",
+      "ru": {"name": "склянка", "acc": "склянку"},
+      "en": {"name": "Vial"}
+    },
+    "vial_of_beauty": {
+      "kind": "potion", "use": "use",
+      "ru": {"name": "краска красоты", "acc": "краску красоты", "line": "Натрись ею и смени что-то одно: глаза, волосы, форму ушей. На день."},
+      "en": {"name": "Lotion of Beauty", "line": "Rub it on and change one thing about yourself: your eyes, your hair, the shape of your ears. It lasts a day."}
+    },
+    "viol": {
+      "kind": "instrument",
+      "ru": {"name": "виола", "acc": "виолу"},
+      "en": {"name": "Viol"}
+    },
+    "violin": {
+      "kind": "instrument",
+      "ru": {"name": "скрипка", "acc": "скрипку"},
+      "en": {"name": "Violin"}
+    },
+    "wand_of_cobwebs": {
+      "kind": "wand", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "палочка паутины", "acc": "палочку паутины", "line": "Затянет место пылью и паутиной, будто тут год никого не было."},
+      "en": {"name": "Wand of Cobwebs", "line": "It covers a place in dust and webs, as if nobody had been there for a year."}
+    },
+    "wand_of_elocution": {
+      "kind": "wand", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "палочка красноречия", "acc": "палочку красноречия", "line": "Коснись ею друга, и час его слова звучат убедительнее."},
+      "en": {"name": "Wand of Elocution", "line": "Touch a friend with it, and for an hour their words carry more weight."}
+    },
+    "wand_of_erudition": {
+      "kind": "wand", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "палочка учёности", "acc": "палочку учёности", "line": "На час поделись с другим своим языком или знанием."},
+      "en": {"name": "Wand of Erudition", "line": "For an hour, share with someone one of your languages, or one thing you know."}
+    },
+    "wand_of_magic_detection": {
+      "kind": "wand", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "палочка чутья", "acc": "палочку чутья", "line": "Покажет, что рядом волшебное."},
+      "en": {"name": "Wand of Magic Sense", "line": "Shows you what near you is magical."}
+    },
+    "wand_of_magic_missiles": {
+      "kind": "wand", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "палочка волшебных стрел", "acc": "палочку волшебных стрел", "line": "Выпускает светящиеся стрелы, которые не промахиваются. Можно сразу несколько, но тогда палочка быстрее устанет."},
+      "en": {"name": "Wand of Magic Missiles", "line": "Looses glowing darts that never miss. You can send more at once, but the wand tires sooner."}
+    },
+    "wand_of_secrets": {
+      "kind": "wand", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "палочка тайн", "acc": "палочку тайн", "line": "Дрогнет в сторону ближайшей потайной двери или ловушки."},
+      "en": {"name": "Wand of Secrets", "line": "It twitches toward the nearest hidden door or trap."}
+    },
+    "wand_of_the_scribe": {
+      "kind": "wand", "use": "use",
+      "ru": {"name": "палочка писаря", "acc": "палочку писаря", "line": "Пишет сама: перепишет бумагу или запишет минуту разговора."},
+      "en": {"name": "Wand of the Scribe", "line": "It writes by itself: copies a paper, or takes down a minute of talk."}
+    },
+    "wand_of_the_war_mage_plus_1": {
+      "kind": "wand", "rarity": "uncommon",
+      "ru": {"name": "палочка боевого мага", "acc": "палочку боевого мага", "line": "Пока она в руке, твои заклинания бьют вернее, и низкая стена от них уже не укроет."},
+      "en": {"name": "War Mage's Wand", "line": "While you hold it your spells strike truer, and crouching behind a low wall is no help against them."}
+    },
+    "war_pick": {
+      "kind": "weapon",
+      "ru": {"name": "боевая кирка", "acc": "боевую кирку"},
+      "en": {"name": "War Pick"}
+    },
+    "warhammer": {
+      "kind": "weapon",
+      "ru": {"name": "боевой молот"},
+      "en": {"name": "Warhammer"}
+    },
+    "waterskin": {
+      "kind": "plain",
+      "ru": {"name": "бурдюк"},
+      "en": {"name": "Waterskin"}
+    },
+    "waystone": {
+      "kind": "plain", "use": "use",
+      "ru": {"name": "путевой камень", "line": "Два таких, полежав рядом, потом тянутся друг к другу."},
+      "en": {"name": "Waystone", "line": "Two of them, kept touching for a while, are drawn to each other after."}
+    },
+    "weavers_tools": {
+      "kind": "tool",
+      "ru": {"name": "инструменты ткача"},
+      "en": {"name": "Weaver's Tools"}
+    },
+    "wheelchair": {
+      "kind": "plain",
+      "ru": {"name": "кресло на колёсах"},
+      "en": {"name": "Wheelchair"}
+    },
+    "whetstone": {
+      "kind": "plain",
+      "ru": {"name": "точильный камень"},
+      "en": {"name": "Whetstone"}
+    },
+    "whip": {
+      "kind": "weapon",
+      "ru": {"name": "кнут"},
+      "en": {"name": "Whip"}
+    },
+    "wig_of_styling": {
+      "kind": "worn", "use": "use",
+      "ru": {"name": "парик-перевёртыш", "line": "Меняет длину, цвет и причёску, как захочешь."},
+      "en": {"name": "Changing Wig", "line": "Its length, color and style change as you like."}
+    },
+    "wight_necrotic_bow": {
+      "kind": "weapon",
+      "ru": {"name": "могильный лук"},
+      "en": {"name": "Grave Bow"}
+    },
+    "wight_necrotic_sword": {
+      "kind": "weapon",
+      "ru": {"name": "могильный меч"},
+      "en": {"name": "Grave Sword"}
+    },
+    "wonder": {
+      "kind": "focus",
+      "ru": {"name": "диковинка", "acc": "диковинку", "line": "Чудная вещица. Через неё может колдовать любой, кто умеет колдовать."},
+      "en": {"name": "Curio", "line": "An odd little thing. Anyone who can cast spells can cast them through it."}
+    },
+    "wood_woad_amulet": {
+      "kind": "worn", "use": "use",
+      "ru": {"name": "шепчущий амулет", "line": "Раз в день поднеси к уху: подскажет, как лучше взяться за дело."},
+      "en": {"name": "Whispering Amulet", "line": "Once a day hold it to your ear: it tells you how best to go about a thing."}
+    },
+    "woodcarvers_tools": {
+      "kind": "tool",
+      "ru": {"name": "инструменты резчика"},
+      "en": {"name": "Woodcarver's Tools"}
+    },
+    "zlicks_message_cushion": {
+      "kind": "plain", "use": "use",
+      "ru": {"name": "подушка с посланием", "acc": "подушку с посланием", "line": "Шепни в неё десяток слов. Кто сядет, услышит их, и вся комната тоже, вместе с неприличным звуком."},
+      "en": {"name": "Message Cushion", "line": "Whisper a few words into it. Whoever sits on it hears them, and so does the room, with a rude noise."}
+    }
+  }
+}

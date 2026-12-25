@@ -37,7 +37,7 @@ pub struct RuDictionary {
     pub summaries: HashMap<String, String>,
     /// Level-up choice ids (a spell, a feat, a skill) to the line under the choice (AGT-146).
     pub level_up: HashMap<String, String>,
-    /// Spells, items, features, resources and effects by id.
+    /// Spells, features, resources and effects by id; items are in `things/lines.json`.
     pub things: HashMap<String, String>,
     /// Creature kinds by the handle's stem (`wolf` for `wolf_2`) or the stat block's id.
     pub creatures: HashMap<String, String>,
@@ -407,17 +407,14 @@ impl SeatNames {
             .unwrap_or_else(|| name.into())
     }
 
-    /// A spell, item, feature, resource or effect by id; `name` is the engine's English name.
+    /// A spell, item, feature, resource or effect by id; `name` is the engine's English name. An
+    /// item is called what `things/lines.json` calls it, in both languages (CON-116).
     pub fn thing(&self, id: &str, name: &str) -> String {
-        if self.ru() {
-            ru_dictionary()
-                .things
-                .get(id)
-                .cloned()
-                .unwrap_or_else(|| name.into())
-        } else {
-            name.into()
-        }
+        self.ru()
+            .then(|| ru_dictionary().things.get(id).cloned())
+            .flatten()
+            .or_else(|| crate::things::name_of(id, self.language))
+            .unwrap_or_else(|| name.into())
     }
 
     /// An option by id; `name` is the engine's English name.

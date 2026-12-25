@@ -8,19 +8,21 @@
 //! CON-53 PR 8b); the contract's own input types (a move's goal, a check, goods) arrive as JSON
 //! values and go to the engine field by field, as TS builds them.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use nat20_api_contract::{Awaiting, Command, CommandResult, EventKind, Handle, Response};
+use nat20_api_contract::{Awaiting, Command, CommandResult, EventKind, Handle, Response, Sheet};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use crate::choices::takes_move;
 use crate::pack::adventure::StatBlock;
+use crate::seat_lines::SeatNames;
 use crate::state::{About, GameState, RoadStep, Surrender, ToolOutcome, spent};
+use crate::things::things_of;
 use crate::transcript::{DmWake, RecordKind};
 use crate::view::{format_dm_state, format_options, format_state};
 
@@ -111,6 +113,23 @@ fn sheet_text(r: &Response) -> String {
         Some(CommandResult::GetSheet { sheet }) => serde_json::to_string(sheet).unwrap_or_default(),
         _ => String::new(),
     }
+}
+
+/// A sheet as the DM reads it: its JSON, and with each thing what the seat's row calls it and the
+/// line under it, so the Narrator and the player read the same words (things design, rule T5).
+fn dm_sheet_text(sheet: &Sheet, names: &SeatNames, taken: &BTreeMap<String, String>) -> String {
+    let mut json = value(sheet);
+    if let Some(rows) = json["equipment"].as_array_mut() {
+        for (row, thing) in rows.iter_mut().zip(things_of(sheet, names, taken)) {
+            if row["name"] != thing.name.as_str() {
+                row["called"] = thing.name.into();
+            }
+            if let Some(line) = thing.line {
+                row["line"] = line.into();
+            }
+        }
+    }
+    json.to_string()
 }
 
 /// The engine's refusal as one line for the caller, with the DM's hint when it has one.
@@ -1463,7 +1482,20 @@ impl DmTools {
         if let Some(missing) = self.in_scene(actor).await? {
             return Ok(missing);
         }
-        self.send(json!({"cmd": "get_sheet", "actor": actor}), sheet_text)
+        // Only the human's row says a thing came off a foe.
+        let (names, taken) = self.game.with(|s| {
+            let taken = if s.human.as_ref().is_some_and(|h| h.0 == actor) {
+                s.taken.clone()
+            } else {
+                BTreeMap::new()
+            };
+            (s.names.clone(), taken)
+        });
+        let read = move |r: &Response| match &r.result {
+            Some(CommandResult::GetSheet { sheet }) => dm_sheet_text(sheet, &names, &taken),
+            _ => String::new(),
+        };
+        self.send(json!({"cmd": "get_sheet", "actor": actor}), read)
             .await
     }
 
@@ -2873,7 +2905,10 @@ mod tests {
         assert_eq!(duration(61.2), "1 hour 1 minute");
         assert_eq!(duration(0.2), "0 minutes");
     }
+    use nat20_seat_contract::Language;
+
     use crate::engine::GameEngine;
+    use crate::seat_lines::PeopleBook;
     use crate::state::{EngineFuture, TableEngine, TableOptions};
 
     /// The real engine, with each `load_scene` held until the test lets it through.
@@ -3087,6 +3122,32 @@ mod tests {
             .filter(|o| o.ok)
             .count();
         assert_eq!(oks, 1);
+    }
+
+    /// Rule T5 of the things design: whatever the seat's row says of the hero's thing, the
+    /// Narrator's sheet of that hero says too.
+    #[test]
+    fn the_narrator_reads_the_line_the_seat_shows() {
+        let sheet = include_str!("../../../contract/fixtures/pregens.jsonl")
+            .lines()
+            .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+            .find_map(|v| {
+                serde_json::from_value::<Sheet>(v.pointer("/response/result/sheet")?.clone()).ok()
+            })
+            .expect("a sheet in pregens.jsonl");
+        let taken = BTreeMap::from([(sheet.equipment[0].id.clone(), "goblin 2".to_owned())]);
+        for language in [Language::Ru, Language::En] {
+            let names = SeatNames::new(language, Vec::new(), PeopleBook::default());
+            let read: Value =
+                serde_json::from_str(&dm_sheet_text(&sheet, &names, &taken)).expect("JSON");
+            let shown = things_of(&sheet, &names, &taken);
+            assert!(shown.iter().any(|t| t.line.is_some()));
+            for (row, thing) in items(&read["equipment"]).zip(shown) {
+                assert_eq!(row["line"].as_str(), thing.line.as_deref(), "{}", thing.id);
+                let called = row["called"].as_str().or(row["name"].as_str());
+                assert_eq!(called, Some(thing.name.as_str()));
+            }
+        }
     }
 
     /// The Narrator's ground tools: a goblin drops its scimitar, a Hired Blade picks it up, a
