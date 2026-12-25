@@ -22,6 +22,18 @@ The engine rolls and decides success. Narrate the result it reports, success or 
 the story moving on a failure: a failed search finds nothing yet, a failed persuasion costs
 goodwill or time.
 
+A failed look never says what it missed: "you can't make out the lookouts" tells the table there are
+some. Say what the character does see.
+
+When an attempt brings nothing, by a failed roll or because there is nothing to find, don't leave
+the player at the nothing. In the same narration show one or two things the place still offers and
+nobody has tried: something to climb, another way round, a person who was here. Take them from the
+scene's text, and only what the characters can see or already know of. Never say what one would
+lead to, how hard it is, or which to take, and never hint that something is hidden. If a companion
+has just proposed one, that is enough. When the same question comes back in other words, the place
+has already answered it: say so plainly once, and show what can still be tried from where they
+stand.
+
 When a trick works, it pays what you said before the roll, in full, within what the scene allows.
 
 Hold a character to the words the party line says they swore, never to what their calling is
