@@ -606,7 +606,7 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
         ),
         tool(
             "equip",
-            "A character puts on a thing they carry, or takes it in hand: a found cloak, sword or shield. The engine picks the slot and puts what was there in the pack. In a fight only on that character's own turn: a weapon or a small worn thing takes the turn's one free object interaction, a shield takes the whole action (tell the player so before you call it), and armor can't be changed. The human's character changes gear only when their player says so.",
+            "A character puts on a thing they carry, or takes it in hand: a found cloak, sword or shield. The engine picks the slot and puts what was there in the pack. In a fight only on that character's own turn: a weapon or a small worn thing takes the turn's one free object interaction, a shield takes the whole action (tell the player so before you call it), and armor can't be changed. When the free interaction is gone (they picked the sword up this turn), one weapon can still be drawn as part of an attack; drawn before the attack, it leaves them only that attack for their action, so call it when they mean to strike. The human's character changes gear only when their player says so.",
             Shape::new(vec![
                 ("actor", handle_prop().describe("Who puts it on or takes it in hand.")),
                 ("item", string().describe("An item id as on the sheet, such as shield. It must be in their pack: pick it up or have it given first.")),

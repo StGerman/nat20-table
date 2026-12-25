@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.94"
+    "version": "1.0.0-dev.95"
   },
   "$defs": {
     "Ability": {
@@ -7744,7 +7744,7 @@
           ]
         },
         {
-          "description": "Puts on or takes in hand one item a creature carries (protocol §4.20). The engine picks the\nslot; what the item displaces goes to the pack. Out of a fight it costs nothing. In a fight,\non the creature's own turn, a Shield put on or taken off costs its Action, anything else its\none free object interaction, and armor is refused (`wrong_mode`). The DM's command. Logs a\npublic `item_unequipped` for each thing displaced, then a public `item_equipped`.",
+          "description": "Puts on or takes in hand one item a creature carries (protocol §4.20). The engine picks the\nslot; what the item displaces goes to the pack. Out of a fight it costs nothing. In a fight,\non the creature's own turn, a Shield put on or taken off costs its Action, anything else its\none free object interaction, and armor is refused (`wrong_mode`). One weapon may go with an\nattack of the Attack action instead: one already made this turn, or one still to come, which\nthen has the Action. The DM's command. Logs a public `item_unequipped` for each thing\ndisplaced, then a public `item_equipped`.",
           "type": "object",
           "properties": {
             "actor": {
