@@ -55,7 +55,8 @@ Open, found while filing:
 
 - Closed 2026-12-25: each quest opens at its own place (decision 0163; MAP-87).
 - Closed 2026-12-25: exit row 6 reads the ship's half-blind choice off MAP-71's run.
-- The arc across the nine quests, the spring coast and the winter that «Ягнятопад» needs (scope, round 6) wait on a system design; no rows before Stas accepts it.
+- The arc across the nine quests waits on Stas's read of `docs/design/nine-quests-arc-design.md`; its two rows are filed after it.
+- Closed 2026-12-26: v1 has no winter and no spring coast (decision 0164).
 - «От заката» as the night of the carters' key: waits on Stas.
 - A find as data: design §4.2 asks Things for it, and no Things row carries it. A stock can stand on a record's `carries.items`, which exists.
 
