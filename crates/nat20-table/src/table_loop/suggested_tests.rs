@@ -41,16 +41,17 @@ fn says(text: &str) -> ScriptedAnswer {
     }
 }
 
-/// A model that never answers; it says when its call was cut.
-struct Never(mpsc::UnboundedSender<()>);
+/// A model that never answers; it says when its call was `posted` and when it was `cut`.
+struct Never(mpsc::UnboundedSender<&'static str>);
 
 impl Transport for Never {
     fn post(&self, _body: &Value, cancel: CancellationToken) -> ResponsesCall {
         let (items, done, call) = crate::responses::call_pair();
-        let cut = self.0.clone();
+        let says = self.0.clone();
+        let _ = says.send("posted");
         tokio::spawn(async move {
             cancel.cancelled().await;
-            let _ = cut.send(());
+            let _ = says.send("cut");
             drop((items, done));
         });
         call
@@ -339,24 +340,25 @@ async fn a_question_without_rows_says_why() {
 /// The player who answers first is not kept waiting, and the call is cut.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_answer_before_the_rows_cuts_the_call() {
-    let (cut, mut was_cut) = mpsc::unbounded_channel();
-    let bench = Bench::new(Arc::new(Never(cut))).await;
+    let (says, mut call) = mpsc::unbounded_channel();
+    let bench = Bench::new(Arc::new(Never(says))).await;
     let words = json!({"kind": "text", "text": "I wait."});
-    // The call is out once the seat hears of it; a moment more and its body is posted.
     let human = async {
         assert_eq!(bench.sent_until("waiting").await, ["a1", "waiting"]);
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(call.recv().await, Some("posted"));
         bench
             .seat
             .frame(1, answer("a1", words, None).to_string())
             .await;
     };
     let ask = bench.table.ask(HumanPrompt::Explore {});
-    let (intent, ()) = futures_util::future::join(ask, human).await;
-    assert!(matches!(intent, Ok(Some(PlayerIntent::Text { .. }))));
-    tokio::time::timeout(Duration::from_secs(5), was_cut.recv())
+    let both = futures_util::future::join(ask, human);
+    let (intent, ()) = tokio::time::timeout(Duration::from_secs(30), both)
         .await
-        .expect("the call is cut");
+        .expect("the question closes");
+    assert!(matches!(intent, Ok(Some(PlayerIntent::Text { .. }))));
+    let end = tokio::time::timeout(Duration::from_secs(30), call.recv()).await;
+    assert_eq!(end.expect("the call ends"), Some("cut"));
     let log = bench.log();
     assert_eq!(log[0].none, Some(NoRows::Late));
     assert_eq!(log[0].sent, json!({"kind": "text", "text": "I wait."}));
