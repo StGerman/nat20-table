@@ -13,7 +13,7 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 
 ## 1.0.0-dev.102, whoever laid an effect hears of it (CON-112, 2026-12-26)
 - New optional `also` on the visibility scope `owner`: a second creature whose player may see the event. `effect_started` and `effect_ended` carry the effect's `source` there, so a Fighter's player hears that the goblin they hit is sapped, and when it no longer is. Absent when a creature lays an effect on itself, and when the target is dead. Additive.
-- New optional `effect_ended.roll`: the roll that used the effect up, such as the sapped goblin's next attack or a helped check. Absent when time, Concentration or a rest ended it. Additive.
+- New optional `effect_ended.roll`: the roll that used the effect up, such as the sapped goblin's next attack, a helped check or the d6s that lose one of Mirror Image's duplicates. Absent when time, Concentration or a rest ended it. Additive.
 - Fixture `sapped.jsonl`: Bren saps a goblin, which spends it on its next attack; Bren's view and the goblin's have both events, Maren's has neither. The older fixtures gain `also` and `roll` on the same events; no other line moves.
 
 ## 1.0.0-dev.101, the words of what the engine leaves to the Narrator (CON-112, ENG-83, 2026-12-26)
