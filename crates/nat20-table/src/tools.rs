@@ -42,7 +42,7 @@ pub const AI_FALLS_MAX: u32 = 2;
 pub const OWN_MOVE_RULE: &str = "Answer with own_move_or_answer. First, when the words simply are one of the card's choices, say so in the scene and let the card wait for that choice, with no move: you never decide a card for a player. Otherwise, if one of the card's choices is what the words bring when they work, make them a move: the check they call for, that choice as success, and your narration. Name a failure only when another choice is plainly what happens when the attempt fails, never one that breaks a custom and never a deliberate act the words did not ask for; with no failure named, a failed roll runs no choice and the move is spent. If no choice is what the words would bring, give only the narration, one or two sentences, and the card waits. A success brings a fight only when the words asked for one. Your narration answers the attempt only, never how it turns out: nobody in the scene agrees to it, refuses it or gives way, and nothing is won or lost by it; the engine's roll and the card's choices decide that. The scene still answers: a person on the card, if there is one, says what the plan would cost them or asks something back, and a companion may speak. When you answer a player's words with own_move_or_answer, never call remember for how the attempt turned out.";
 
 /// Commands that change the session. The rest only read it.
-const CHANGES: [&str; 30] = [
+const CHANGES: [&str; 31] = [
     "submit",
     "move",
     "end_turn",
@@ -54,6 +54,7 @@ const CHANGES: [&str; 30] = [
     "end_combat",
     "spawn",
     "load_scene",
+    "end_scene",
     "place_creature",
     "start_fight",
     "give",
@@ -1843,6 +1844,18 @@ impl DmTools {
             .await
     }
 
+    /// Ends the scene on one of the endings its header lists (API-79): the engine writes the
+    /// ending's deed and gives its story XP, once. The scene stays loaded.
+    pub async fn end_scene(&self, ending: &str) -> Outcome {
+        let cmd = json!({"cmd": "end_scene", "ending": ending});
+        self.send(cmd, |_| {
+            format!(
+                "the scene ended ({ending}); the engine has written what the world remembers of it"
+            )
+        })
+        .await
+    }
+
     /// Ends the fight. A surrender is the human's to accept (AGT-30): the DM takes it only while
     /// it maps the human's words answering its offer, or when the human's character is down (D3).
     pub async fn end_combat(&self, reason: &str) -> Outcome {
@@ -3242,6 +3255,23 @@ mod tests {
         fn pass_over(&self, reader: &str, seq: u64) {
             self.engine.pass_over(reader, seq);
         }
+    }
+
+    /// The Narrator closes a scene on its written ending once; one the scene doesn't list, or one
+    /// already reached, comes back as a refusal it can read (API-79, MAP-71).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_dm_ends_a_scene_on_a_written_ending_once() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        let engine = GameEngine::start("endings", &data, Some(1))
+            .await
+            .expect("the engine");
+        let (game, _emits) = GameState::new(TableOptions::new(Arc::new(engine), None, vec![]));
+        let dm = DmTools::new(game, None);
+        dm.start_wake();
+        assert!(dm.load_scene("story_quay", None).await.expect("sent").ok);
+        assert!(!dm.end_scene("nowhere").await.expect("sent").ok);
+        assert!(dm.end_scene("off_the_island").await.expect("sent").ok);
+        assert!(!dm.end_scene("off_the_island").await.expect("sent").ok);
     }
 
     /// A narrate queued behind a load in the same DM wake waits for the next wake: the load is

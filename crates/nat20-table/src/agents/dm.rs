@@ -393,11 +393,25 @@ fn text_scenes_rule(pack: &PackText) -> String {
         return String::new();
     }
     let ids: Vec<&str> = pack.text_scenes.keys().map(String::as_str).collect();
-    format!(
+    let mut rule = format!(
         "- Scenes that are text ({}): nobody stands in such a scene until you place them. When one loads, before you narrate its opening, place who its text says is there (its part \"Who is here\"): one place_creature each, all in one response, with the list entry the text gives in backticks, a handle of your own, and the place the text names. A person the header lists under here is placed with person and stands under their own id as the handle; one whose id is already among the scene's creatures is there and is not placed again; if the engine answers that the person is dead, they are not there and the scene opens without them. Fit the others to what happened: a creature that is no person of here and that the party killed or saw leave is not placed. When a creature comes to be a person the header lists under later, say so once with becomes. A fight there starts with start_fight and the terms the text gives: who may give up and when, whether the foes may flee. Name a side surprised only when a check the engine rolled says so (a flag in get_state, or a successful check in this scene or an earlier one), never on your own judgement. What the world remembers of the fight the engine writes; never say a deed happened. Where such a scene leads is in its text, not in the skeleton's exits.\n",
         ids.join(", ")
-    )
+    );
+    if has_endings(pack) {
+        rule.push_str(ENDINGS_RULE);
+    }
+    rule
 }
+
+/// Whether any of the pack's text scenes lists its written endings (API-79).
+fn has_endings(pack: &PackText) -> bool {
+    pack.text_scenes
+        .values()
+        .any(|s| !s.header.endings.is_empty())
+}
+
+/// How the DM closes a scene on a written ending (API-79, MAP-71).
+const ENDINGS_RULE: &str = "- A text scene whose header lists endings: its text says what each one is. Once the party has settled the scene one of those ways, by word, deed or walking off, call end_scene with that ending's id, before the narration that closes it and before load_scene: that is how the world remembers what the party chose. Call it once a scene, for what they did and never for what you expect them to do; if they are still deciding, wait. Never after a fight whose end the header's on_end already covers, unless the text says so. If none of them fits what the party did, call none and go on. Never name an ending at the table.\n";
 
 /// The craft the DM narrates by: the pack's voices, the model's own notes and the language.
 fn guidance(
@@ -523,6 +537,7 @@ struct ToolsFor<'a> {
     human: Option<&'a str>,
     creatures: bool,
     text_scenes: bool,
+    endings: bool,
     goods: bool,
     living_world: bool,
 }
@@ -534,6 +549,9 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
     let mut list = scene_tools(f.human, human);
     if f.creatures {
         list.extend(creature_tools(f.text_scenes));
+    }
+    if f.endings {
+        list.push(end_scene_tool());
     }
     list.extend(road_card_tools());
     list.extend(goods_tools());
@@ -869,6 +887,18 @@ fn party_tools(seated: Option<&str>) -> Vec<ToolDef> {
             ]),
         ),
     ]
+}
+
+/// The DM's way to close a text scene on one of its written endings (API-79, MAP-71).
+fn end_scene_tool() -> ToolDef {
+    tool(
+        "end_scene",
+        "Out of combat: the party settled this scene in one of the ways its header lists under endings. The engine writes what the world remembers and gives the story's experience, once. The scene stays loaded: narrate its close, then load the next one.",
+        Shape::new(vec![(
+            "ending",
+            string().describe("The id of the ending that happened, from the header."),
+        )]),
+    )
 }
 
 /// The human's own options, the road under the party and an AI player's turn to act.
@@ -1236,6 +1266,7 @@ impl DmSeat {
                 let party = strings(&a["party"]);
                 t.load_scene(str_of("scene_id"), Some(&party)).await
             }
+            "end_scene" => t.end_scene(str_of("ending")).await,
             "start_combat" => t.start_combat(str_of("encounter_id")).await,
             "end_combat" => t.end_combat(str_of("reason")).await,
             "offer_surrender" => t.offer_surrender(&strings(&a["handles"])).await,
@@ -1408,6 +1439,7 @@ impl ModelDm {
             human,
             creatures: !pack.adventure.stat_blocks.is_empty(),
             text_scenes: !pack.text_scenes.is_empty(),
+            endings: has_endings(pack),
             goods: pack.adventure.format_version >= GOODS_SINCE,
             living_world: config.living_world,
         });
@@ -1803,6 +1835,21 @@ mod tests {
                 assert!(!t.description.contains("undefined"), "{id}: {}", t.name);
             }
         }
+    }
+
+    /// The Narrator can close a scene on a written ending only where a scene lists one (MAP-71).
+    #[test]
+    fn a_pack_with_endings_gives_the_dm_end_scene() {
+        let prompts = prompts();
+        let mut table = every_table().remove(0);
+        let has = |dm: &ModelDm| dm.function_tools().iter().any(|t| t.name == "end_scene");
+        let dm = dm_at(&table, &prompts);
+        assert!(!has(&dm) && !dm.system_prompt().contains("end_scene"));
+        let text = "---\nplace: quay\ntitle: The quay\nendings:\n  - {id: signed, xp: 50, remember: signed_off}\n---\n\nThe quay.\n";
+        let quay = crate::pack::text_scene::parse("quay", text).expect("the quay reads");
+        table.pack.text_scenes.insert("quay".into(), quay);
+        let dm = dm_at(&table, &prompts);
+        assert!(has(&dm) && dm.system_prompt().contains("call end_scene"));
     }
 
     /// So do the prompt and the tools of every AI player at it.
