@@ -16,7 +16,7 @@ use nat20_seat_contract::{
     AdminError, Language, NewTable, PartyStart, ServerFile, TableInfo, TableList, TableOpened,
     TableParty, TableSeat, TableSeats, TableSource, TableStopped,
 };
-use nat20_table::{art::ArtRoots, home, link, qr, server, token};
+use nat20_table::{art::ArtRoots, home, link, qr, remote::RemoteConfig, server, token};
 use reqwest::{Method, StatusCode};
 use serde::de::DeserializeOwned;
 
@@ -40,6 +40,11 @@ enum Command {
         /// The host a table's link names; this machine's address on the home network by default.
         #[arg(long)]
         host: Option<String>,
+        /// Let a phone on any network sit at a table, through our relay, whose token is in
+        /// `~/.nat20/relay-token`; the link then also carries this server's key (CON-101). The
+        /// app can't use it for a game with a model yet (CON-102).
+        #[arg(long, conflicts_with = "local")]
+        remote: bool,
         /// The nat20-table checkout: its prompts, and `runs/` where each live game writes its run
         /// folder; the one this binary was built from by default. Adventures and the pictures
         /// `/art/` serves are read under its content root: `NAT20_STUDIO`, else its `studio/`
@@ -117,8 +122,9 @@ async fn main() -> ExitCode {
             port,
             local,
             host,
+            remote,
             repo,
-        } => serve(port, local, host, repo).await,
+        } => serve(port, local, host, remote, repo).await,
         Command::New {
             adventure,
             lang,
@@ -170,6 +176,7 @@ async fn serve(
     port: u16,
     local: bool,
     host: Option<String>,
+    remote: bool,
     repo: Option<PathBuf>,
 ) -> Result<(), String> {
     if let Ok(Some(file)) = home::read()
@@ -200,6 +207,8 @@ async fn serve(
             art.worlds.display()
         );
     }
+    let remote = remote.then(RemoteConfig::of_this_machine).transpose()?;
+    let away = remote.is_some();
     let admin_token = token::fresh();
     let running = server::start(server::ServerConfig {
         bind,
@@ -210,6 +219,7 @@ async fn serve(
         runs: repo.join("runs"),
         repo,
         token_file: std::env::var_os("NAT20_CHATGPT_TOKEN_FILE").map(PathBuf::from),
+        remote,
     })
     .await
     .map_err(|error| format!("cannot listen: {error}"))?;
@@ -228,6 +238,9 @@ async fn serve(
     );
     if !local {
         println!("Anyone on this network who has a table's link can sit at that table.");
+    }
+    if away {
+        println!("A table's link works from any network while this Mac is awake.");
     }
     println!(
         "Open a table in another terminal: nat20 new the_silent_mill. Ctrl+C here stops the server."

@@ -39,6 +39,7 @@ async fn the_terminal_seat_prints_the_table_raw() {
         repo: root.clone(),
         runs: root.join("runs"),
         token_file: None,
+        remote: None,
     })
     .await
     .unwrap();
