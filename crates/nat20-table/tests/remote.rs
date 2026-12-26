@@ -407,19 +407,21 @@ impl App {
     }
 }
 
-fn phone_table(link: &url::Url) -> (PhoneTable, tokio::sync::oneshot::Receiver<u16>) {
+/// The app at `link`'s table; `keep` is the phone's folder for its agents.
+fn phone_table(link: &url::Url, keep: &Path) -> (PhoneTable, tokio::sync::oneshot::Receiver<u16>) {
     PhoneTable::new(TableLink {
         to: address(link),
         ways: Ways::RelayOnly,
         table: said(link, "table"),
         seat: said(link, "token"),
         agents: Some(said(link, "relay")),
+        keep: keep.into(),
     })
 }
 
 /// The app's Rust half at a real table (CON-98): the Narrator thinks on the phone, the app makes
-/// their model call, a trip to the background in the middle of it costs nothing, and what they say
-/// is told at the seat. A second phone then takes the agents, and the first hears it.
+/// their model call, neither a trip to the background in the middle of it nor the system taking the
+/// app away costs anything, and what they say is told at the seat. A second phone then takes the agents, and the first hears it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_app_plays_a_table_and_its_agents_think_on_the_phone() {
     let (_relay, url) = relay().await;
@@ -429,7 +431,7 @@ async fn the_app_plays_a_table_and_its_agents_think_on_the_phone() {
     let running = server_of(&url, repo, art, &root).await;
     let mill = json!({"kind": "adventure", "adventure": "the_silent_mill"});
     let link = open(running.addr.port(), mill).await;
-    let (phone, left) = phone_table(&link);
+    let (phone, _) = phone_table(&link, &root.join("phone"));
     assert_eq!(phone.seat().await.unwrap_err(), LineError::Lost);
 
     phone.start();
@@ -444,6 +446,15 @@ async fn the_app_plays_a_table_and_its_agents_think_on_the_phone() {
     phone.rest();
     while next(&mut seat).await.is_ok() {}
     phone.start();
+
+    // Taken away by the system, and opened again: the Narrator asks the same.
+    drop(phone);
+    let (phone, left) = phone_table(&link, &root.join("phone"));
+    phone.start();
+    let mut app = App::signed_in(&phone).await;
+    let again = app.call().await;
+    assert_eq!(again["body"], call["body"]);
+    let call = again;
     let line = "The wheel stands still.";
     let arguments = json!({"audience": "table", "text": line}).to_string();
     let narrate = json!({"type": "function_call", "call_id": "call_1", "name": "narrate",
@@ -453,7 +464,7 @@ async fn the_app_plays_a_table_and_its_agents_think_on_the_phone() {
     seat.say.send(resume).await.unwrap();
     while !next(&mut seat).await.unwrap().to_string().contains(line) {}
 
-    let (second, _) = phone_table(&link);
+    let (second, _) = phone_table(&link, &root.join("another"));
     second.start();
     let mut taken = second.seat().await.unwrap();
     let left = tokio::time::timeout(Duration::from_secs(10), left).await;

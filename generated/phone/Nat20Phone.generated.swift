@@ -1375,8 +1375,9 @@ public struct LinkParts {
     public var table: RustString
     public var seat: RustString
     public var agents: RustString
+    public var keep: RustString
 
-    public init(peer: RustString,via: RustString,pass: RustString,host: RustString,port: UInt16,table: RustString,seat: RustString,agents: RustString) {
+    public init(peer: RustString,via: RustString,pass: RustString,host: RustString,port: UInt16,table: RustString,seat: RustString,agents: RustString,keep: RustString) {
         self.peer = peer
         self.via = via
         self.pass = pass
@@ -1385,17 +1386,18 @@ public struct LinkParts {
         self.table = table
         self.seat = seat
         self.agents = agents
+        self.keep = keep
     }
 
     @inline(__always)
     func intoFfiRepr() -> __swift_bridge__$LinkParts {
-        { let val = self; return __swift_bridge__$LinkParts(peer: { let rustString = val.peer.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), via: { let rustString = val.via.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), pass: { let rustString = val.pass.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), host: { let rustString = val.host.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), port: val.port, table: { let rustString = val.table.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), seat: { let rustString = val.seat.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), agents: { let rustString = val.agents.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); }()
+        { let val = self; return __swift_bridge__$LinkParts(peer: { let rustString = val.peer.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), via: { let rustString = val.via.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), pass: { let rustString = val.pass.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), host: { let rustString = val.host.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), port: val.port, table: { let rustString = val.table.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), seat: { let rustString = val.seat.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), agents: { let rustString = val.agents.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), keep: { let rustString = val.keep.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); }()
     }
 }
 extension __swift_bridge__$LinkParts {
     @inline(__always)
     func intoSwiftRepr() -> LinkParts {
-        { let val = self; return LinkParts(peer: RustString(ptr: val.peer), via: RustString(ptr: val.via), pass: RustString(ptr: val.pass), host: RustString(ptr: val.host), port: val.port, table: RustString(ptr: val.table), seat: RustString(ptr: val.seat), agents: RustString(ptr: val.agents)); }()
+        { let val = self; return LinkParts(peer: RustString(ptr: val.peer), via: RustString(ptr: val.via), pass: RustString(ptr: val.pass), host: RustString(ptr: val.host), port: val.port, table: RustString(ptr: val.table), seat: RustString(ptr: val.seat), agents: RustString(ptr: val.agents), keep: RustString(ptr: val.keep)); }()
     }
 }
 extension __swift_bridge__$Option$LinkParts {

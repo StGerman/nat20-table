@@ -617,13 +617,23 @@ impl SeatNames {
             return label.into();
         }
         if let Some(spell) = label.strip_prefix("What to learn instead of ") {
-            let id = spell.to_lowercase().replace(' ', "_");
+            let id = option_id(spell);
             return format!("что выучить вместо заклинания «{}»", self.thing(&id, spell));
         }
         if let Some((id, feat)) = feat_to_change(label) {
             return format!("на что сменить «{}»", self.thing(&id, feat));
         }
         self.thing(label, "выбор")
+    }
+
+    /// The option that keeps a feat a level-up offers to change: `name` is the engine's "Keep
+    /// Defense" (ENG-97).
+    pub fn kept(&self, feat: &str, name: &str) -> String {
+        if self.ru() {
+            format!("Оставить «{}»", self.thing(feat, name))
+        } else {
+            name.into()
+        }
     }
 
     /// The line under a level-up choice (AGT-146): the dictionary's at a Russian seat, which
@@ -683,7 +693,20 @@ impl SeatNames {
 /// that keeps it tells what it does (ENG-97).
 pub fn feat_to_change(label: &str) -> Option<(String, &str)> {
     let feat = label.strip_prefix("What to take instead of ")?;
-    Some((feat.to_lowercase().replace(' ', "_"), feat))
+    Some((option_id(feat), feat))
+}
+
+/// Whether a level-up choice asks which of the hero's feats to give up, by its label (ENG-97).
+pub fn gives_up(label: &str) -> bool {
+    label.ends_with(": one of yours to give up for another")
+}
+
+/// The id of an option by its English name: "Devil's Sight" is `devils_sight`, "Agonizing Blast
+/// (Chill Touch)" is `agonizing_blast_chill_touch`.
+fn option_id(name: &str) -> String {
+    let kept = |c: &char| c.is_ascii_alphanumeric() || *c == ' ';
+    let plain: String = name.chars().filter(kept).collect();
+    plain.to_lowercase().replace(' ', "_")
 }
 
 /// An ability's point at a level-up in Russian, without what the ability is for: the engine's
@@ -2898,6 +2921,17 @@ mod tests {
             names(Language::Ru).level_up_label("What to take instead of Quickened Spell"),
             "на что сменить «Быстрые чары»"
         );
+        for (invocation, ru) in [
+            ("Devil's Sight", "Взгляд дьявола"),
+            (
+                "Agonizing Blast (Chill Touch)",
+                "Мучительный удар (могильное касание)",
+            ),
+        ] {
+            let label = format!("What to take instead of {invocation}");
+            let asked = names(Language::Ru).level_up_label(&label);
+            assert_eq!(asked, format!("на что сменить «{ru}»"));
+        }
         assert_eq!(names(Language::Ru).level_up_label("Something new"), "выбор");
     }
 
