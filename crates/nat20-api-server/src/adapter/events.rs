@@ -25,7 +25,7 @@ use nat20_core::{
         dice::DiceSetResult,
         effects::web,
         health::life_state::LifeState,
-        id::{ActionId, EntityIdentifier, ItemId},
+        id::{ActionId, EffectId, EntityIdentifier, ItemId},
         items::{attunement::AttunementEnd as CoreAttunementEnd, charges::ChargeRegain},
         level::ChallengeRating,
         modifier::{FlatModifiable, ModifierKindResult, ModifierResult, ModifierSource},
@@ -42,7 +42,7 @@ use nat20_core::{
     systems::{self, time::RestKind},
 };
 
-use crate::adapter::{game::from_core_point, names};
+use crate::adapter::{conditions::condition_named, game::from_core_point, names};
 
 /// One log entry before the session gives it a `seq` and roll ids.
 #[derive(Debug, Clone)]
@@ -465,6 +465,14 @@ impl LogWriter<'_> {
             EngineKind::LostConcentration { entity, instances } => {
                 self.concentration_lost(entity, instances)
             }
+            EngineKind::ConditionImmune {
+                entity,
+                condition,
+                by,
+            } => self
+                .condition_immune(entity, condition, by)
+                .into_iter()
+                .collect(),
             EngineKind::RechargeRolled {
                 entity,
                 action,
@@ -682,15 +690,19 @@ impl LogWriter<'_> {
         let mut entries = vec![self.public(EventKind::Roll {
             roll: keyed(roll, &key),
         })];
-        if let (Some(dice), D20CheckDC::AttackRoll { target, .. }) = (&result.diverted, dc) {
-            entries.push(self.image_struck(target, dice));
+        if let D20CheckDC::AttackRoll { target, .. } = dc {
+            if let Some(dice) = &result.diverted {
+                entries.push(self.images_rolled(target, dice, true));
+            } else if let Some(dice) = &result.not_diverted {
+                entries.push(self.images_rolled(target, dice, false));
+            }
         }
         entries
     }
 
-    /// Mirror Image's d6s (Rule 4), one for each image `owner` had: the highest is a 3 or more, so
-    /// the hit struck an image. Core reports the dice only then.
-    fn image_struck(&mut self, owner: &EntityIdentifier, faces: &[u8]) -> Pending {
+    /// Mirror Image's d6s (Rule 4), one for each image `owner` had: when the highest is a 3 or
+    /// more the hit `struck` an image, else it stands.
+    fn images_rolled(&mut self, owner: &EntityIdentifier, faces: &[u8], struck: bool) -> Pending {
         let key = self.keys.key();
         let highest = i32::from(faces.iter().copied().max().unwrap_or(0));
         let dice = vec![DiceRolled {
@@ -718,7 +730,11 @@ impl LogWriter<'_> {
                 kind: AgainstKind::Dc,
                 value: IMAGE_STRUCK_FROM,
             });
-            *outcome = RollOutcome::Success;
+            *outcome = if struck {
+                RollOutcome::Success
+            } else {
+                RollOutcome::Failure
+            };
             *dc_source = Some(DcSource::Rule);
         }
         self.public(EventKind::Roll {
@@ -1059,6 +1075,24 @@ impl LogWriter<'_> {
             spell,
             reason,
         })]
+    }
+
+    /// A condition an immunity kept off (core #265): DM only, as the immunity is.
+    fn condition_immune(
+        &self,
+        target: &EntityIdentifier,
+        condition: &EffectId,
+        source: &EntityIdentifier,
+    ) -> Option<Pending> {
+        Some(Pending {
+            round: self.round,
+            visibility: Visibility::Dm,
+            kind: EventKind::ConditionImmune {
+                target: Handle(self.who(target)),
+                condition: condition_named(condition)?,
+                source: Handle(self.who(source)),
+            },
+        })
     }
 
     /// A spent Recharge X–Y action's d6 at its owner's turn start (core #138): a `recharge`

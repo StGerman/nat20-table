@@ -221,6 +221,16 @@ pub enum EventKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source: Option<String>,
     },
+    /// A condition a creature tried to lay on another did not take, because the target is immune to
+    /// it, by its nature or by an effect on it. DM only: an immunity is stat-block data.
+    ConditionImmune {
+        /// Who is as they were.
+        target: Handle,
+        /// The condition that did not take.
+        condition: Condition,
+        /// The creature that tried to lay it.
+        source: Handle,
+    },
     /// A caster started concentrating on a spell. Public: a caster visibly maintains a spell.
     ConcentrationStarted {
         /// The caster.
@@ -804,8 +814,8 @@ pub enum RollKind {
     /// (SRD 5.2.1, Charges): a `failure` destroys it. Public.
     LastCharge,
     /// The d6s rolled for a creature's images when an attack roll hits it (SRD 5.2.1, Mirror
-    /// Image), one for each image: logged when a 3 or higher sends the hit into an image, which
-    /// is destroyed. Public.
+    /// Image), one for each image. `success`: a 3 or higher sent the hit into an image, which is
+    /// destroyed. `failure`: none did, and the hit stands. Public.
     MirrorImage,
     /// The d6 a monster rolls at the start of its turn for a spent Recharge X–Y action (SRD
     /// 5.2.1, Parts of a Stat Block). DM only: whether an ability is back is stat-block data.

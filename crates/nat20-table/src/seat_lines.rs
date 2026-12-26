@@ -1171,13 +1171,30 @@ fn roll_en(event: &Event, roll: &Roll, ctx: &SeatContext) -> String {
                 )
             }
         }
-        RollKind::MirrorImage => format!(
-            "But it was only an image of {}, and it vanishes. The image's die shows {}.",
-            ctx.names.person(roll.roller),
-            roll.total
-        ),
+        RollKind::MirrorImage => {
+            let who = ctx.names.person(roll.roller);
+            let total = roll.total;
+            if roll.outcome == RollOutcome::Success {
+                format!(
+                    "But it was only an image of {who}, and it vanishes. Its die shows {total}, enough to draw the blow."
+                )
+            } else if image_dice(roll) > 1 {
+                format!(
+                    "The images fool nobody this time: their best die shows {total}, too low to draw the blow."
+                )
+            } else {
+                format!(
+                    "The last image fools nobody this time: its die shows {total}, too low to draw the blow."
+                )
+            }
+        }
         _ => engine_line(event, ctx),
     }
+}
+
+/// How many dice a `mirror_image` roll has: one for each image that stood.
+fn image_dice(roll: &Roll) -> usize {
+    roll.dice.iter().map(|d| d.results.len()).sum()
 }
 
 /// The road's pay, rest and cards, in the seat's words; anything else in the engine's.
@@ -1291,6 +1308,7 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         K::CheckResolved { .. }
         | K::FlagSet { .. }
         | K::HazardTriggered { .. }
+        | K::ConditionImmune { .. }
         | K::Spawned { .. }
         | K::CreaturePlaced { .. }
         | K::SceneStands { .. }
@@ -1959,9 +1977,15 @@ fn roll_ru(roll: &Roll, n: &SeatNames, human: Option<&str>) -> String {
                 format!("Последний заряд истрачен, и {thing} {crumbles} в прах. На кости {total}.")
             }
         }
+        // The attack's line above names whose images they are.
+        RollKind::MirrorImage if roll.outcome == RollOutcome::Success => {
+            format!("Но это был лишь двойник, и он исчезает. Ему выпало {total}, этого хватило.")
+        }
+        RollKind::MirrorImage if image_dice(roll) > 1 => {
+            format!("Двойники никого не обманули: им выпало самое большее {total}, этого мало.")
+        }
         RollKind::MirrorImage => {
-            // The attack's line above names whose image it is.
-            format!("Но это был лишь двойник, и он исчезает. На кости двойника {total}.")
+            format!("Последний двойник никого не обманул: ему выпало {total}, этого мало.")
         }
         // The recharge rolls are DM only and never reach a seat (CON-71, API-94); the line is for
         // a DM reader only.
@@ -2641,18 +2665,20 @@ mod tests {
         assert_eq!(line(Language::Ru, gone), None);
     }
 
-    /// A hit that lands on an image (CON-126) is told as that, not as a roll that worked.
+    /// A hit that lands on an image (CON-126) is told as that, not as a roll that worked; one
+    /// that no image took says so (ENG-94).
     #[test]
-    fn a_hit_on_an_image_reads_in_both_languages() {
-        let line = |language| {
+    fn a_hit_on_an_image_or_past_it_reads_in_both_languages() {
+        let line = |language, outcome: &str, results: &[u32]| {
             let names = SeatNames::new(language, Vec::new(), PeopleBook::default());
             let event: Event = serde_json::from_value(serde_json::json!({
                 "seq": 7, "text": "", "visibility": {"scope": "public"}, "kind": "roll",
                 "roll": {
                     "view": "player", "id": "r7", "kind": "mirror_image", "roller": "ilsa",
                     "label": "for an image to take the hit", "advantage": "normal",
-                    "total": 5, "outcome": "success",
-                    "dice": [{"source": "Mirror Image", "dice": "2d6", "kept": 5, "results": [4, 5]}]
+                    "total": results.iter().max(), "outcome": outcome,
+                    "dice": [{"source": "Mirror Image", "dice": format!("{}d6", results.len()),
+                        "kept": results.iter().max(), "results": results}]
                 }
             }))
             .expect("an event");
@@ -2665,16 +2691,30 @@ mod tests {
             };
             seat_line(&event, &ctx).expect("a line")
         };
-        let en = line(Language::En);
-        assert!(
-            en.starts_with("But it was only an image of ")
-                && en.ends_with(", and it vanishes. The image's die shows 5."),
-            "{en}"
-        );
-        assert_eq!(
-            line(Language::Ru),
-            "Но это был лишь двойник, и он исчезает. На кости двойника 5."
-        );
+        let cases = [
+            (
+                "success",
+                &[4, 5][..],
+                "But it was only an image of Ilsa, and it vanishes. Its die shows 5, enough to draw the blow.",
+                "Но это был лишь двойник, и он исчезает. Ему выпало 5, этого хватило.",
+            ),
+            (
+                "failure",
+                &[1, 2][..],
+                "The images fool nobody this time: their best die shows 2, too low to draw the blow.",
+                "Двойники никого не обманули: им выпало самое большее 2, этого мало.",
+            ),
+            (
+                "failure",
+                &[1][..],
+                "The last image fools nobody this time: its die shows 1, too low to draw the blow.",
+                "Последний двойник никого не обманул: ему выпало 1, этого мало.",
+            ),
+        ];
+        for (outcome, results, en, ru) in cases {
+            assert_eq!(line(Language::En, outcome, results), en);
+            assert_eq!(line(Language::Ru, outcome, results), ru);
+        }
     }
 
     /// The held, stuck and afraid lines (CON-72): a grapple ends as "breaks free" whoever

@@ -118,7 +118,12 @@ pub fn held_by(engine: &EngineState, entity: Entity, holder: Entity) -> bool {
 
 /// The condition an effect stands for: `effect.condition.poisoned` is `poisoned`.
 fn condition_of(instance: &EffectInstance) -> Option<Condition> {
-    let word = instance.effect_id.id().strip_prefix("effect.condition.")?;
+    condition_named(&instance.effect_id)
+}
+
+/// The condition an effect is, by its id; none for Exhaustion, which the wire doesn't have.
+pub fn condition_named(effect: &EffectId) -> Option<Condition> {
+    let word = effect.id().strip_prefix("effect.condition.")?;
     serde_json::from_value(serde_json::Value::String(word.to_string())).ok()
 }
 
