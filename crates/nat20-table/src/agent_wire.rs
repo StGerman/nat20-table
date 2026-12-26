@@ -1013,12 +1013,13 @@ impl WakeRun {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+    use std::path::{Path, PathBuf};
     use std::pin::Pin;
     use std::sync::atomic::{AtomicU32, Ordering};
 
     use nat20_runtime::{
-        CallEnd, CallItem, FakeTransport, FunctionTool, ResponsesCall, ScriptedAnswer, ToolsFuture,
-        Transport, streamed,
+        CallEnd, CallItem, FakeTransport, FunctionTool, ResponsesCall, ScriptedAnswer, Shelf,
+        ToolsFuture, Transport, streamed,
     };
     use nat20_seat_contract::{PackAgent, PackTool};
     use serde_json::json;
@@ -1144,12 +1145,40 @@ mod tests {
     /// from `table` as it would over HTTP.
     fn phone(table: &AgentWire, transport: SharedTransport) -> AgentRuntime {
         let id = wires::agent();
+        AgentRuntime::new((id.version, id.hash), packs(table), transport)
+    }
+
+    /// The same phone, which keeps its agents in `folder`.
+    fn keeping(table: &AgentWire, transport: SharedTransport, folder: &Path) -> AgentRuntime {
+        let id = wires::agent();
+        let shelf = Shelf::new(folder, "the game's token");
+        AgentRuntime::kept((id.version, id.hash), packs(table), transport, shelf)
+    }
+
+    fn packs(table: &AgentWire) -> PackSource {
         let table = table.clone();
-        let packs: PackSource = Arc::new(move |id| {
+        Arc::new(move |id| {
             let body = table.pack(&id).ok_or_else(|| "no such pack".to_string());
             Box::pin(async move { body.map(Vec::from) })
-        });
-        AgentRuntime::new((id.version, id.hash), packs, transport)
+        })
+    }
+
+    /// An empty folder for one test.
+    fn folder(name: &str) -> PathBuf {
+        let folder = std::env::temp_dir().join(format!("nat20-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        folder
+    }
+
+    /// What the model read of each tool call, in the last request.
+    fn answers(model: &FakeTransport) -> Vec<Value> {
+        let bodies = model.bodies();
+        let input = bodies.last().and_then(|body| body["input"].as_array());
+        let items = input.into_iter().flatten();
+        items
+            .filter(|item| item["type"] == "function_call_output")
+            .map(|item| item["output"].clone())
+            .collect()
     }
 
     /// Connects `phone` as `conn` until the task is aborted or the table closes it, with the close
@@ -1218,6 +1247,57 @@ mod tests {
         assert_eq!(soon(waking).await.unwrap(), Ok("It is done.".into()));
         assert_eq!(strike.struck.load(Ordering::SeqCst), 1);
         assert!(!session.lost(), "the phone kept its history");
+    }
+
+    /// The system takes the app away while its call runs: the call lands once, and the app opened
+    /// anew ends the wake from where it was, in the same session.
+    #[tokio::test]
+    async fn a_killed_app_goes_on_and_strikes_once() {
+        let folder = folder("killed-app");
+        let table = seated(AgentWire::new());
+        let killed = keeping(&table, model(&["strike"], "Never said."), &folder);
+        let link = connect(&table, 1, &killed).await;
+        let session = open(&table);
+        let go = Arc::new(Notify::new());
+        let strike = Arc::new(Strike {
+            slow: Some(go.clone()),
+            ..Strike::default()
+        });
+        let waking = wake(&session, strike.clone());
+        soon(strike.started.notified()).await;
+        drops(&table, 1, link).await;
+        killed.stop();
+        go.notify_one();
+
+        let anew = model(&[], "It is done.");
+        let phone = keeping(&table, anew.clone(), &folder);
+        let _link = connect(&table, 2, &phone).await;
+        assert_eq!(soon(waking).await.unwrap(), Ok("It is done.".into()));
+        assert_eq!(strike.struck.load(Ordering::SeqCst), 1);
+        assert_eq!(answers(&anew), [json!("it lands")]);
+        assert!(!session.lost(), "the agent kept its history");
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    /// An app closed between two wakes: the agent thinks the next one with its history.
+    #[tokio::test]
+    async fn a_closed_app_keeps_its_agents_history() {
+        let folder = folder("closed-app");
+        let table = seated(AgentWire::new());
+        let closed = keeping(&table, model(&["strike"], "I hit it."), &folder);
+        let link = connect(&table, 1, &closed).await;
+        let session = open(&table);
+        let first = soon(wake(&session, Arc::default())).await.unwrap();
+        assert_eq!(first, Ok("I hit it.".into()));
+        drops(&table, 1, link).await;
+        closed.stop();
+
+        let anew = model(&[], "And again.");
+        let _link = connect(&table, 2, &keeping(&table, anew.clone(), &folder)).await;
+        let next = soon(wake(&session, Arc::default())).await.unwrap();
+        assert_eq!(next, Ok("And again.".into()));
+        assert_eq!(answers(&anew), [json!("it lands")]);
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     /// The wake answers as soon as the move counts; the run ends on its own after it.

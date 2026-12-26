@@ -4,7 +4,8 @@
 //!
 //! Runs outlive the connection: [`AgentRuntime::serve`] carries one, and while there is none a run
 //! waits on its call. The next `hello` names every run held here, and each call without an answer
-//! goes out again under its own number, so the table never runs one twice.
+//! goes out again under its own number, so the table never runs one twice. With a [`Shelf`] they
+//! outlive the process too: a run goes on from its last checkpoint.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -22,8 +23,10 @@ use nat20_seat_contract::{
 use crate::body::{FunctionTool, TurnError};
 use crate::pack::{Pack, PackSource};
 use crate::session::{
-    Cut, NOT_RUN, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture, TurnResult,
+    Checkpoint, Cut, NOT_RUN, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture,
+    TurnResult,
 };
+use crate::shelf::{Kept, Shelf};
 use crate::traced::TurnTraces;
 use crate::transport::SharedTransport;
 use crate::writing::Written;
@@ -69,6 +72,8 @@ struct Inner {
     transport: SharedTransport,
     /// Who is told of each finished turn, whole; nobody when none.
     traces: Option<TurnTraces>,
+    /// Where every agent's last turn is kept; nowhere when none.
+    shelf: Option<Shelf>,
     /// Whether no run's time counts now: the table is not on the line, or the calls are held.
     paused: watch::Sender<bool>,
     state: Mutex<State>,
@@ -81,6 +86,8 @@ struct State {
     pack: Option<Arc<Pack>>,
     agents: HashMap<String, Agent>,
     runs: BTreeMap<String, Run>,
+    /// What an earlier process kept, by agent, until the table resumes or wakes that agent.
+    kept: HashMap<String, Kept>,
 }
 
 /// The connection now.
@@ -99,16 +106,22 @@ struct Agent {
 /// A wake on its way to its agent.
 struct Job {
     wake: String,
-    kind: WakeKind,
-    context: Vec<BriefingLine>,
+    work: Work,
     limit: Duration,
     cut: Cut,
+}
+
+/// What a wake has its agent do.
+enum Work {
+    Think(WakeKind, Vec<BriefingLine>),
+    GoOn(Box<Checkpoint>),
 }
 
 /// A wake's run, kept until its agent is woken again.
 struct Run {
     agent: String,
     cut: Cut,
+    limit: Duration,
     ops: u64,
     calls: BTreeMap<u64, Waiting>,
     /// How it ended, once it has.
@@ -131,7 +144,17 @@ impl AgentRuntime {
     /// A runtime that speaks `wire` (its version and hash), gets a table's pack from `packs` and
     /// calls the model over `transport`.
     pub fn new(wire: (u32, String), packs: PackSource, transport: SharedTransport) -> Self {
-        AgentRuntime::traced(wire, packs, transport, None)
+        AgentRuntime::with(wire, packs, transport, None, None)
+    }
+
+    /// The same, with every agent's last turn kept on `shelf`, and what is there already taken up.
+    pub fn kept(
+        wire: (u32, String),
+        packs: PackSource,
+        transport: SharedTransport,
+        shelf: Shelf,
+    ) -> Self {
+        AgentRuntime::with(wire, packs, transport, None, Some(shelf))
     }
 
     /// The same, with every agent's finished turns told to `traces`.
@@ -141,14 +164,30 @@ impl AgentRuntime {
         transport: SharedTransport,
         traces: Option<TurnTraces>,
     ) -> Self {
+        AgentRuntime::with(wire, packs, transport, traces, None)
+    }
+
+    fn with(
+        wire: (u32, String),
+        packs: PackSource,
+        transport: SharedTransport,
+        traces: Option<TurnTraces>,
+        shelf: Option<Shelf>,
+    ) -> Self {
+        let kept = shelf.as_ref().map(Shelf::read).unwrap_or_default();
+        let state = State {
+            kept: kept.into_iter().map(|k| (k.agent.clone(), k)).collect(),
+            ..State::default()
+        };
         AgentRuntime {
             inner: Arc::new(Inner {
                 wire,
                 packs,
                 transport,
                 traces,
+                shelf,
                 paused: watch::Sender::new(true),
-                state: Mutex::default(),
+                state: Mutex::new(state),
             }),
         }
     }
@@ -261,12 +300,19 @@ impl Inner {
                 sessions: state
                     .agents
                     .iter()
-                    .map(|(agent, held)| HeldSession {
+                    .map(|(agent, held)| (agent, held.session))
+                    .chain(state.kept.iter().map(|(agent, k)| (agent, k.session)))
+                    .map(|(agent, session)| HeldSession {
                         agent: agent.clone(),
-                        session: held.session,
+                        session,
                     })
                     .collect(),
-                checkpoints: state.runs.keys().cloned().collect(),
+                checkpoints: state
+                    .runs
+                    .keys()
+                    .chain(state.kept.values().map(|k| &k.wake))
+                    .cloned()
+                    .collect(),
             }
         };
         send(&out, &hello).await;
@@ -353,15 +399,17 @@ impl Inner {
             } => {
                 let job = Job {
                     wake,
-                    kind,
-                    context,
+                    work: Work::Think(kind, context),
                     limit: Duration::from_millis(deadline_ms),
                     cut: Cut::default(),
                 };
                 self.wake(agent, session, job).await;
             }
-            RefereeMessage::ToolResults { wake, results }
-            | RefereeMessage::Resumed { wake, results } => self.answered(&wake, results),
+            RefereeMessage::ToolResults { wake, results } => self.answered(&wake, results),
+            RefereeMessage::Resumed { wake, results } => {
+                self.answered(&wake, results);
+                self.go_on(&wake).await;
+            }
             RefereeMessage::Cancel { wake } => self.cancel(wake).await,
             RefereeMessage::SceneReset { wake, .. } => {
                 if let Some(mut run) = self.state().runs.remove(&wake) {
@@ -396,6 +444,43 @@ impl Inner {
 
     /// Hands a wake to its agent's session, opening the one it names when it isn't the open one.
     async fn wake(self: &Arc<Self>, agent: String, session: u64, job: Job) {
+        let before = self.state().kept.remove(&agent);
+        let before = before.filter(|kept| kept.session == session);
+        self.begin(agent, session, job, 0, before.map(|kept| kept.turn))
+            .await;
+    }
+
+    /// The table goes on with `wake`. A run held since before this process began again goes on from
+    /// its checkpoint: the call it was at goes out under the number it had, so the table answers one
+    /// it ran already and runs none twice.
+    async fn go_on(self: &Arc<Self>, wake: &str) {
+        let kept = {
+            let mut state = self.state();
+            let found = state.kept.values().find(|kept| kept.wake == wake);
+            let agent = found.map(|kept| kept.agent.clone());
+            agent.and_then(|agent| state.kept.remove(&agent))
+        };
+        let Some(kept) = kept else { return };
+        let job = Job {
+            wake: kept.wake,
+            work: Work::GoOn(Box::new(kept.turn.clone())),
+            limit: Duration::from_millis(kept.limit_ms),
+            cut: Cut::default(),
+        };
+        self.begin(kept.agent, kept.session, job, kept.ops, Some(kept.turn))
+            .await;
+    }
+
+    /// Begins a run whose first `ops` calls are answered, in a session that goes on after `before`
+    /// when it is not open yet.
+    async fn begin(
+        self: &Arc<Self>,
+        agent: String,
+        session: u64,
+        job: Job,
+        ops: u64,
+        before: Option<Checkpoint>,
+    ) {
         let wake = job.wake.clone();
         let opened = {
             let mut state = self.state();
@@ -408,7 +493,8 @@ impl Inner {
                 Run {
                     agent: agent.clone(),
                     cut: job.cut.clone(),
-                    ops: 0,
+                    limit: job.limit,
+                    ops,
                     calls: BTreeMap::new(),
                     end: None,
                 },
@@ -418,7 +504,7 @@ impl Inner {
                 Some(held) => Some(held.wakes.clone()),
                 None => {
                     let pack = state.pack.clone();
-                    let opened = pack.and_then(|pack| self.open(&agent, pack));
+                    let opened = pack.and_then(|pack| self.open(&agent, session, pack, before));
                     opened.inspect(|wakes| {
                         let wakes = wakes.clone();
                         state.agents.insert(agent.clone(), Agent { session, wakes });
@@ -435,9 +521,34 @@ impl Inner {
         }
     }
 
+    /// Keeps `agent`'s turn as it stands.
+    fn keep(&self, agent: &str, session: u64, wake: &str, turn: Checkpoint) {
+        let Some(shelf) = &self.shelf else { return };
+        let run = {
+            let state = self.state();
+            state.runs.get(wake).map(|run| (run.ops, run.limit))
+        };
+        if let Some((ops, limit)) = run {
+            shelf.keep(&Kept {
+                agent: agent.into(),
+                session,
+                wake: wake.into(),
+                limit_ms: limit.as_millis().try_into().unwrap_or(u64::MAX),
+                ops,
+                turn,
+            });
+        }
+    }
+
     /// Opens a session for `agent`: a task that takes its wakes one at a time, until a newer
     /// session replaces it.
-    fn open(self: &Arc<Self>, agent: &str, pack: Arc<Pack>) -> Option<mpsc::UnboundedSender<Job>> {
+    fn open(
+        self: &Arc<Self>,
+        agent: &str,
+        session: u64,
+        pack: Arc<Pack>,
+        before: Option<Checkpoint>,
+    ) -> Option<mpsc::UnboundedSender<Job>> {
         let mut setup = pack.setup(agent)?.clone();
         setup.config.held = Some(self.paused.subscribe());
         setup.config.tracer.clone_from(&self.traces);
@@ -450,25 +561,38 @@ impl Inner {
         }));
         let (wakes, mut jobs) = mpsc::unbounded_channel::<Job>();
         let inner = self.clone();
+        let tools = Arc::new(TableTools {
+            inner: inner.clone(),
+            tools: setup.tools,
+            read_early: setup.read_early,
+            wake: Mutex::default(),
+            written: Mutex::new(0),
+        });
+        if self.shelf.is_some() {
+            let (tools, agent) = (tools.clone(), agent.to_string());
+            setup.config.keeper = Some(Arc::new(move |turn| {
+                let wake = lock(&tools.wake).clone();
+                tools.inner.keep(&agent, session, &wake, turn);
+            }));
+        }
         tokio::spawn(async move {
-            let tools = Arc::new(TableTools {
-                inner: inner.clone(),
-                tools: setup.tools,
-                read_early: setup.read_early,
-                wake: Mutex::default(),
-                written: Mutex::new(0),
-            });
-            let session = SessionHandle::open(setup.config, inner.transport.clone(), tools.clone());
+            let transport = inner.transport.clone();
+            let session =
+                SessionHandle::open_after(setup.config, transport, tools.clone(), before.as_ref());
             while let Some(job) = jobs.recv().await {
                 *lock(&tools.wake) = job.wake.clone();
-                let ended = match pack.briefing().render(&job.context) {
-                    Ok(message) => {
-                        let purpose = wake_name(job.kind);
-                        session
-                            .turn_to_end(&message, &purpose, Some(job.limit), job.cut)
-                            .await
-                    }
-                    Err(why) => Err(TurnError::Failed(why)),
+                let limit = Some(job.limit);
+                let ended = match job.work {
+                    Work::Think(kind, context) => match pack.briefing().render(&context) {
+                        Ok(message) => {
+                            let purpose = wake_name(kind);
+                            session
+                                .turn_to_end(&message, &purpose, limit, job.cut)
+                                .await
+                        }
+                        Err(why) => Err(TurnError::Failed(why)),
+                    },
+                    Work::GoOn(from) => session.go_on(*from, limit, job.cut).await,
                 };
                 inner.ended(&job.wake, ended).await;
             }

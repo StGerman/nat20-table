@@ -12,7 +12,7 @@ use nat20_core::{
     systems::level_up::LevelUpDecision,
 };
 
-use super::{Item, Offer, Steps, choice_option, keep_feat, swaps};
+use super::{Item, Offer, Steps, choice_option, gifts, keep_feat, swaps};
 
 /// What the first step's id adds to the id of the choice the feats were picked in; the second
 /// step's adds `_for` to that.
@@ -35,30 +35,32 @@ pub fn offer(prompt: &LevelUpPrompt, steps: &Steps) -> Option<Offer> {
         return None;
     };
     let first = format!("{choice}{SWAP}");
-    let (id, label, keep, from) = match given_up(feats, steps) {
+    let old = given_up(feats, steps);
+    let (id, label, keep, mut listed): (_, _, _, Vec<_>) = match old {
         None => (
             first,
             format!("{label}: one of yours to give up for another"),
             swaps::keep("them all"),
-            feats,
+            feats.iter().map(held).collect(),
         ),
         Some(old) => {
-            let old = option(old).0;
+            let kept = held(old).0;
             // The line tells what the feat does: the player weighs it against the others.
             let keep = LevelUpOption {
-                summary: old.summary,
-                ..swaps::keep(&old.name)
+                summary: kept.summary,
+                ..swaps::keep(&kept.name)
             };
             let id = if steps.feat.is_some() {
                 format!("{first}_for")
             } else {
                 first
             };
-            let label = format!("What to take instead of {}", old.name);
-            (id, label, keep, options)
+            let label = format!("What to take instead of {}", kept.name);
+            // A feat that may be taken twice (Lessons of the First Ones) is not offered for itself.
+            let others = options.iter().filter(|feat| *feat != old);
+            (id, label, keep, others.map(option).collect())
         }
     };
-    let mut listed: Vec<_> = from.iter().map(option).collect();
     listed.sort_by(|a, b| a.0.id.cmp(&b.0.id));
     listed.insert(0, (keep, Item::Keep));
     Some(Offer {
@@ -99,6 +101,15 @@ fn given_up<'a>(feats: &'a [FeatId], steps: &'a Steps) -> Option<&'a FeatId> {
         [only] => Some(only),
         _ => None,
     })
+}
+
+/// A feat the hero has, on the wire: its line says so when more than the feat goes with it.
+fn held(feat: &FeatId) -> (LevelUpOption, Item) {
+    let (mut wire, item) = option(feat);
+    if let Some(line) = gifts::held_invocation_line(&wire.id) {
+        wire.summary = Some(line.to_owned());
+    }
+    (wire, item)
 }
 
 /// A feat on the wire, as the choice it was picked in lists it.

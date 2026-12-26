@@ -15,7 +15,7 @@ use nat20_seat_contract::{Choice, ChoiceAbout, ChoiceAct, ChoiceTarget, Decision
 use crate::go_menu::go_choice;
 use crate::hold_lines::{RESIST, resist_words};
 use crate::pack::place::AnchorKind;
-use crate::seat_lines::{SeatNames, feat_to_change};
+use crate::seat_lines::{SeatNames, feat_to_change, gives_up};
 use crate::view::feet;
 use crate::words::Seat;
 
@@ -505,12 +505,13 @@ pub fn level_up_choices(
     picked: &[String],
     talk: SeatTalk<'_>,
 ) -> Vec<Choice> {
+    let to_change = feat_to_change(&choice.label);
     let name = |id: &str| {
-        choice
-            .options
-            .iter()
-            .rfind(|o| o.id == id)
-            .map(|o| talk.names.thing(&o.id, &o.name))
+        let option = choice.options.iter().rfind(|o| o.id == id)?;
+        match &to_change {
+            Some((feat, _)) if id == "keep" => Some(talk.names.kept(feat, &option.name)),
+            _ => Some(talk.names.thing(id, &option.name)),
+        }
     };
     let recommended = choice
         .recommended
@@ -527,12 +528,14 @@ pub fn level_up_choices(
     let open = choice.options.iter().filter(|o| !picked.contains(&o.id));
     for (o, number) in open.zip(2..) {
         // A line the dictionary lacks stays off a Russian seat rather than read in English. A feat
-        // that may be kept or changed is told by its own.
-        let kept = feat_to_change(&choice.label).filter(|_| o.id == "keep");
-        let told = kept.map_or_else(|| o.id.clone(), |(id, _)| id);
-        let summary = talk
-            .names
-            .level_up_line(&told, o.summary.as_deref())
+        // that may be kept or changed is told by its own, and one the hero has by what goes with it.
+        let kept = to_change.as_ref().filter(|_| o.id == "keep");
+        let told = kept.map_or(o.id.as_str(), |(id, _)| id);
+        let held = o.id == "keep" || gives_up(&choice.label);
+        let summary = held
+            .then(|| talk.names.level_up_line(&format!("{told}_held"), None))
+            .flatten()
+            .or_else(|| talk.names.level_up_line(told, o.summary.as_deref()))
             .filter(|s| !s.is_empty());
         let named = name(&o.id).unwrap_or_default();
         // The name and the summary apart too, and the suggested picks marked, for the app's
@@ -1016,7 +1019,46 @@ mod tests {
         assert_eq!(kept(Language::En), "Keep Defense: You are harder to hit.");
         assert_eq!(
             kept(Language::Ru),
-            "Ничего не менять: В доспехах по тебе труднее попасть: +1 к защите."
+            "Оставить «Боевой стиль: оборона»: В доспехах по тебе труднее попасть: +1 к защите."
+        );
+    }
+
+    /// Giving up Lessons of the First Ones takes the talent it taught too, and the line says so in
+    /// either language, where a Warlock picks what to give up and where they may keep it (ENG-100).
+    #[test]
+    fn a_feat_to_give_up_says_what_goes_with_it() {
+        let lines = |label: &str, id: &str, name: &str, language| {
+            let choice: LevelUpChoice = serde_json::from_value(json!({
+                "prompt_id": "l1", "actor": "hero", "level": 3, "picks": 1, "label": label,
+                "options": [{"id": id, "name": name, "summary": "The talent goes too."}],
+                "recommended": [id]
+            }))
+            .expect("a level-up choice");
+            let names = names(language);
+            let talk = SeatTalk {
+                words: Seat(language),
+                names: &names,
+            };
+            level_up_choices(&choice, &[], talk)[1].label.clone()
+        };
+        let goes =
+            "Они научили тебя ещё одному таланту. Откажешься от них, и талант уйдёт вместе с ними.";
+        let which = "Eldritch Invocations: one of yours to give up for another";
+        let lessons = "Lessons of the First Ones";
+        let id = "lessons_of_the_first_ones";
+        let instead = format!("What to take instead of {lessons}");
+        let keep = format!("Keep {lessons}");
+        assert_eq!(
+            lines(which, id, lessons, Language::Ru),
+            format!("Уроки Первых: {goes}")
+        );
+        assert_eq!(
+            lines(&instead, "keep", &keep, Language::Ru),
+            format!("Оставить «Уроки Первых»: {goes}")
+        );
+        assert_eq!(
+            lines(&instead, "keep", &keep, Language::En),
+            format!("{keep}: The talent goes too.")
         );
     }
 

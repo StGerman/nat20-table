@@ -26,6 +26,7 @@ mod line;
 mod pack;
 mod relay;
 mod session;
+mod shelf;
 mod socket;
 pub mod template;
 mod traced;
@@ -45,9 +46,10 @@ pub use line::{
 pub use pack::{Pack, PackBytes, PackSource, can_read, pack_id};
 pub use relay::{Call, RelayHandle, RelayState, RelayTransport};
 pub use session::{
-    Cut, NOT_RUN, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture, TurnResult,
-    UsageSink, out_of_time, outcome_of, turn_clock,
+    Checkpoint, Cut, Keeper, NOT_RUN, SessionConfig, SessionHandle, ToolResult, ToolSet,
+    ToolsFuture, TurnResult, UsageSink, out_of_time, outcome_of, turn_clock,
 };
+pub use shelf::Shelf;
 pub use socket::{OUTBOX, Outbox, Outgoing};
 pub use traced::{TracedCall, TracedTool, TracedTurn, TurnTraces};
 pub use transport::{
