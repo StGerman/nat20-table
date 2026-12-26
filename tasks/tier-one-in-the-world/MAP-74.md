@@ -17,3 +17,5 @@ Lowest layer (decision 0080): a test with no model (`pack load`, `pack deeds`, t
 ## Status
 
 todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 9 (table #906). Waits on: DAT-14, MON-27, DAT-9 to DAT-11, API-88; the class lists on AGT-191, API-87 and API-89.
+
+2026-12-26: the arrivals book's new templates (API-87, `content.lock` 0a744936) put 18 of these spells on a trade's list, so their `waits_on` cells are cleared. 8 spells still wait on this task.

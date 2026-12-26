@@ -41,7 +41,7 @@ use crate::prompts::{Prompt, PromptName};
 /// How many rows a question gets.
 pub const ROWS: usize = 3;
 /// How many questions' rows it is reminded of.
-const REMEMBERED: usize = 3;
+pub const REMEMBERED: usize = 3;
 /// The longest row, in characters: it stands on the phone in one line or two.
 pub const MAX_ROW: usize = 60;
 /// The whole answer of a suggester that offers nothing: chosen silence, told apart from an answer
@@ -52,6 +52,12 @@ pub const LIMIT: Duration = Duration::from_secs(5);
 /// The run's record of what was suggested and what was sent.
 pub const LOG_FILE: &str = "suggestions.jsonl";
 
+/// What stands over each part of a message ([`Suggester::message`], read back by [`parts`]).
+const SHEET: &str = "The character sheet:";
+const SEES: &str = "Where the character is, and what they see (\"You\" is the character):";
+const OFFERED: &str = "Lines offered at the last questions:";
+const HEARD: &str =
+    "What happened at the table lately, the last line last (\"to you\" is to the character):";
 /// The last line of every message.
 const CLOSING: &str = "The table waits for the player's words.";
 
@@ -67,6 +73,33 @@ pub fn seat_of(hero: &str) -> String {
 pub fn last_heard(message: &str) -> Option<&str> {
     let (story, _) = message.rsplit_once(CLOSING)?;
     story.lines().rev().find(|line| !line.trim().is_empty())
+}
+
+/// A saved message, taken apart as it was put together.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Parts<'a> {
+    /// The language, who the character is, the card.
+    pub who: &'a str,
+    /// The sheet.
+    pub sheet: &'a str,
+    /// Where the character is, and what they see.
+    pub sees: &'a str,
+    /// The last story lines.
+    pub story: &'a str,
+}
+
+/// The parts of a saved message; none when it isn't one of [`Suggester::message`]'s.
+pub fn parts(message: &str) -> Option<Parts<'_>> {
+    let (who, rest) = message.split_once(SHEET)?;
+    let (sheet, rest) = rest.split_once(SEES)?;
+    let (sees, rest) = rest.split_once(HEARD)?;
+    let (story, _) = rest.rsplit_once(CLOSING)?;
+    Some(Parts {
+        who,
+        sheet,
+        sees: sees.split(OFFERED).next().unwrap_or(sees),
+        story,
+    })
 }
 
 /// The part of the prompt file `suggest` that is its instructions.
@@ -243,22 +276,19 @@ impl Suggester {
     pub fn message(&self, sheet: &str, sees: &str, offered: &[String], heard: &[String]) -> String {
         let mut lines = vec![
             self.head.clone(),
-            "The character sheet:".into(),
+            SHEET.into(),
             sheet.into(),
             String::new(),
-            "Where the character is, and what they see (\"You\" is the character):".into(),
+            SEES.into(),
             sees.into(),
             String::new(),
         ];
         if !offered.is_empty() {
-            lines.push("Lines offered at the last questions:".into());
+            lines.push(OFFERED.into());
             lines.extend(offered.iter().map(|row| format!("- {row}")));
             lines.push(String::new());
         }
-        lines.push(
-            "What happened at the table lately, the last line last (\"to you\" is to the character):"
-                .into(),
-        );
+        lines.push(HEARD.into());
         if heard.is_empty() {
             lines.push("(nothing yet)".into());
         }
@@ -579,6 +609,10 @@ mod tests {
         assert!(first[..same].contains("A farrier's son."));
         assert_eq!(last_heard(&second), Some("dm: Лёд."));
         assert!(second.contains("\ndm: Лёд.\n") && !first.contains("Лёд"));
+        let read = parts(&second).expect("its parts");
+        assert_eq!(read.sheet.trim(), "{}");
+        assert_eq!(read.sees.trim(), "Scene s1, explore.");
+        assert_eq!(read.story.trim(), "dm: Лёд.");
         assert!(second.contains("\n- Осмотреть лёд\n") && !first.contains("offered"));
         assert!(
             !suggester(Language::En)

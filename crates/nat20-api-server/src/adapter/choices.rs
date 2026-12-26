@@ -8,6 +8,7 @@ use nat20_api_contract::LevelUpOption;
 use nat20_core::{
     components::{
         ability::{Ability, AbilityScoreMap},
+        id::SpellId,
         level::CharacterLevels,
         level_up::{ChoiceItem, LevelUpPrompt},
         modifier::FlatModifiable,
@@ -15,13 +16,14 @@ use nat20_core::{
     },
     hecs::{Entity, World},
     registry::registry::{ClassesRegistry, FeatsRegistry, SpellsRegistry},
-    systems::level_up::LevelUpDecision,
+    systems::level_up::{LevelUpDecision, LevelUpSession},
 };
 
 use super::{names, sheet};
 
 mod forms;
 mod gifts;
+mod swaps;
 
 /// The id a skill prompt goes by, which core asks without one.
 pub const SKILLS_PROMPT: &str = "choice.skills";
@@ -48,6 +50,24 @@ pub enum Item {
     Ability(Ability),
     Choice(ChoiceItem),
     Skill(Skill),
+    /// A spell in a swap: one to give up, or the one to take for it.
+    Spell(SpellId),
+    /// Every spell stays.
+    Keep,
+}
+
+/// What the player has said so far of a prompt that is asked in steps: core gets one decision,
+/// once it is whole.
+#[derive(Default)]
+pub struct Steps {
+    /// The abilities an improvement has raised, each by 1.
+    points: Vec<Ability>,
+    /// The spells swapped, old for new.
+    swaps: Vec<(SpellId, SpellId)>,
+    /// The spell given up, while its replacement is asked.
+    giving: Option<SpellId>,
+    /// How many kinds of a swap are settled, kept or traded.
+    settled: usize,
 }
 
 /// A prompt the player answers: its id, label, how many picks, and its options in wire order
@@ -60,9 +80,8 @@ pub struct Offer {
 }
 
 /// The answer to a prompt that has only one (the class it already has, a choice with no more
-/// options than picks); `Ok(None)` when the player chooses. A spell swap is not offered yet
-/// (API-100), so the hero keeps their spells. A prompt the API cannot ask (the ability scores of
-/// level 1) is an error.
+/// options than picks, a swap with nothing to take); `Ok(None)` when the player chooses. A prompt
+/// the API cannot ask (the ability scores of level 1) is an error.
 pub fn automatic(
     world: &World,
     entity: Entity,
@@ -96,18 +115,35 @@ pub fn automatic(
         }
         LevelUpPrompt::SkillProficiency { .. } => Ok(None),
         LevelUpPrompt::AbilityScoreImprovement { .. } => Ok(None),
-        LevelUpPrompt::ReplaceSpells { .. } => {
+        LevelUpPrompt::ReplaceSpells { .. }
+            if swaps::offer(prompt, &Steps::default()).is_none() =>
+        {
             Ok(Some(LevelUpDecision::ReplaceSpells { spells: Vec::new() }))
         }
+        LevelUpPrompt::ReplaceSpells { .. } => Ok(None),
         LevelUpPrompt::AbilityScores(..) => {
             Err("it asks for ability scores, which level_up cannot ask".into())
         }
     }
 }
 
-/// How a prompt that [`automatic`] leaves to the player is offered. `points` are the abilities an
-/// improvement has raised so far, each by 1; no other prompt reads it.
-pub fn offer(world: &World, entity: Entity, prompt: &LevelUpPrompt, points: &[Ability]) -> Offer {
+/// The prompt to answer now: what the level brings comes first, and the spell to swap for another
+/// last, whatever core lists first.
+pub fn next(session: &LevelUpSession) -> Option<&LevelUpPrompt> {
+    let prompts = session.pending_prompts();
+    prompts
+        .iter()
+        .find(|p| !matches!(p, LevelUpPrompt::ReplaceSpells { .. }))
+        .or_else(|| prompts.first())
+}
+
+/// How a prompt that [`automatic`] leaves to the player is offered. `steps` is what they have
+/// said of it so far, when it is asked in steps.
+pub fn offer(world: &World, entity: Entity, prompt: &LevelUpPrompt, steps: &Steps) -> Offer {
+    if let Some(offer) = swaps::offer(prompt, steps) {
+        return offer;
+    }
+    let points = steps.points.as_slice();
     let (id, label, picks, mut options): (String, String, u8, Vec<(LevelUpOption, Item)>) =
         match prompt {
             LevelUpPrompt::Choice(spec) => (
@@ -189,14 +225,18 @@ pub fn pick(offer: &Offer, picks: &[String]) -> Option<Vec<Item>> {
     (chosen.len() == usize::from(offer.picks)).then_some(chosen)
 }
 
-/// Core's decision for the chosen options of an offer; `None` while an improvement has a point
-/// left to ask. `points` keeps the abilities it raised so far and is empty again once it is whole.
+/// Core's decision for the chosen options of an offer; `None` while the prompt has a step left to
+/// ask. `steps` keeps what was said so far and is empty again once the decision is whole.
 pub fn decision(
     prompt: &LevelUpPrompt,
     offer: &Offer,
     chosen: &[Item],
-    points: &mut Vec<Ability>,
+    steps: &mut Steps,
 ) -> Option<LevelUpDecision> {
+    if matches!(prompt, LevelUpPrompt::ReplaceSpells { .. }) {
+        return swaps::decision(prompt, chosen, steps);
+    }
+    let points = &mut steps.points;
     if let LevelUpPrompt::AbilityScoreImprovement { budget, .. } = prompt {
         points.extend(chosen.iter().filter_map(|c| match c {
             Item::Ability(ability) => Some(*ability),
@@ -234,19 +274,19 @@ pub fn decision(
     ))
 }
 
-/// The pick recommended where the hero's file names none (rules Lv1, T5): the improvement among
-/// the feats of level 4, and for each of its points the hero's own ability, which is their highest
-/// score. The second point goes to Constitution where it raises those rolls and would not raise the
-/// hero's own; so does every point once the hero's own stands at 20.
-pub fn recommended(
-    world: &World,
-    entity: Entity,
-    offer: &Offer,
-    points: &[Ability],
-) -> Option<String> {
+/// The pick recommended where the hero's file names none (rules Lv1, T5): every spell kept where
+/// one may be swapped, the improvement among the feats of level 4, and for each of its points the
+/// hero's own ability, which is their highest score. The second point goes to Constitution where it
+/// raises those rolls and would not raise the hero's own; so does every point once the hero's own
+/// stands at 20.
+pub fn recommended(world: &World, entity: Entity, offer: &Offer, steps: &Steps) -> Option<String> {
+    let points = steps.points.as_slice();
     let listed = |id: &str| offer.options.iter().any(|(o, _)| o.id == id);
     if !POINT_PROMPTS.contains(&offer.id.as_str()) {
-        return listed(IMPROVEMENT).then(|| IMPROVEMENT.to_owned());
+        return [IMPROVEMENT, swaps::KEEP]
+            .into_iter()
+            .find(|id| listed(id))
+            .map(str::to_owned);
     }
     let own = own_ability(world, entity);
     // An odd score's next point raises its rolls, an even one's doesn't.
@@ -259,6 +299,11 @@ pub fn recommended(
         own
     });
     listed(&id).then_some(id)
+}
+
+/// The pick that swaps no spell, where the offer asks what to trade.
+pub fn keeps_all(offer: &Offer) -> Option<Vec<String>> {
+    swaps::asks_what_to_trade(&offer.id).then(|| vec![swaps::KEEP.to_owned()])
 }
 
 /// The hero's highest score; of two equal ones the ability their class puts first.
