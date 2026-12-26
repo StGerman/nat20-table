@@ -829,6 +829,19 @@ pub struct ActionCost {
     /// Spell slot level spent, for spells.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spell_slot: Option<u8>,
+    /// The pool of limited uses it spends from, such as a Monk's Focus Points. Absent for an
+    /// option that spends none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pool: Option<PoolCost>,
+}
+
+/// What an option spends from a pool of limited uses.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PoolCost {
+    /// The pool's id, as the sheet's `resources` has it, e.g. `monk.focus_point`.
+    pub id: String,
+    /// Uses or points spent.
+    pub amount: u32,
 }
 
 /// What an option targets.

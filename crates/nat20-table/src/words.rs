@@ -1622,6 +1622,14 @@ impl Panel {
             format!("level {level} slot")
         }
     }
+    /// What an option takes from a pool of limited uses: a price, not what is left (Vera).
+    pub fn spends(self, pool: &str, amount: u32) -> String {
+        if self.ru() {
+            format!("тратит: {pool}, {amount}")
+        } else {
+            format!("spends {amount} {pool}")
+        }
+    }
     /// A levelled spell cast without one.
     pub fn no_slot(self) -> &'static str {
         self.pick("free this time", "в этот раз даром")

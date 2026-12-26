@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.99"
+    "version": "1.0.0-dev.100"
   },
   "$defs": {
     "Ability": {
@@ -121,6 +121,17 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "pool": {
+          "description": "The pool of limited uses it spends from, such as a Monk's Focus Points. Absent for an\noption that spends none.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PoolCost"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "reaction": {
           "description": "Reactions spent.",
@@ -6982,6 +6993,26 @@
         "x_ft",
         "y_ft",
         "z_ft"
+      ]
+    },
+    "PoolCost": {
+      "description": "What an option spends from a pool of limited uses.",
+      "type": "object",
+      "properties": {
+        "amount": {
+          "description": "Uses or points spent.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "id": {
+          "description": "The pool's id, as the sheet's `resources` has it, e.g. `monk.focus_point`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "amount"
       ]
     },
     "PregenItem": {
