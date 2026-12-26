@@ -14,7 +14,11 @@ use iroh_relay::server::{self as relay_server, Access, AccessControl, ClientRequ
 use nat20_phone::{PhoneTable, TableLink};
 use nat20_runtime::{Heard, LineError, Pack, TableAddress, TableLine, TableWindow, Ways};
 use nat20_seat_contract::PACK_VERSIONS;
-use nat20_table::{art::ArtRoots, remote::RemoteConfig, server};
+use nat20_table::{
+    art::ArtRoots,
+    remote::{self, RemoteConfig},
+    server,
+};
 use serde_json::{Value, json};
 
 const ADMIN: &str = "0123456789abcdef0123456789abcdef";
@@ -260,6 +264,39 @@ async fn no_model_call_and_no_admin_answer_over_iroh() {
     };
     assert_eq!(code, Some(4001));
 
+    running.stop.cancel();
+    running.done.await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn a_check_from_outside_says_whether_a_phone_elsewhere_reaches_the_table() {
+    let (_relay, url) = relay().await;
+    let root = scratch("check");
+    let mut config = config_of(&url, root.clone(), ArtRoots::of_studio(&root), &root);
+    let running = server::start(config.clone()).await.unwrap();
+    let link = open_table(running.addr.port(), "replay-tape.jsonl").await;
+
+    // A seated phone keeps its seat through the check.
+    let phone = dial(&link).await;
+    let path = format!("/table/t1/seat?token={}", said(&link, "token"));
+    let mut seat = phone.window(&path).await.unwrap();
+    assert_eq!(next(&mut seat).await.unwrap()["type"], "hello");
+    remote::reach(link.as_str()).await.unwrap();
+    assert!(next(&mut seat).await.is_ok());
+
+    let wrong = link.as_str().replace(&said(&link, "token"), "0000");
+    let why = remote::reach(&wrong).await.unwrap_err();
+    assert!(why.contains("401"), "{why}");
+    running.stop.cancel();
+    running.done.await.unwrap().unwrap();
+    let why = remote::reach(link.as_str()).await.unwrap_err();
+    assert!(why.contains("does not answer"), "{why}");
+
+    config.remote = None;
+    let running = server::start(config).await.unwrap();
+    let link = open_table(running.addr.port(), "replay-tape.jsonl").await;
+    let why = remote::reach(link.as_str()).await.unwrap_err();
+    assert!(why.contains("this network only"), "{why}");
     running.stop.cancel();
     running.done.await.unwrap().unwrap();
 }

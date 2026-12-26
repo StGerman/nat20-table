@@ -12,7 +12,7 @@ use std::{
     net::{Ipv4Addr, Ipv6Addr, SocketAddr},
     path::Path,
     sync::Arc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use axum::serve::Listener;
@@ -31,6 +31,7 @@ use tokio_util::sync::CancellationToken;
 use crate::home;
 
 pub use nat20_runtime::ALPN;
+use nat20_runtime::{TableAddress, TableLine, Ways};
 
 /// Our relay on Fly (CON-103, `deploy/fly/relay/`).
 pub const RELAY: &str = "https://nat20-relay.fly.dev/";
@@ -226,6 +227,55 @@ async fn streams_of(connection: &Connection, to: &mpsc::Sender<(Stream, Endpoint
         if to.send((tokio::io::join(recv, send), who)).await.is_err() {
             return;
         }
+    }
+}
+
+/// How a table answered a check from outside.
+#[derive(Debug, Clone, Copy)]
+pub struct Reached {
+    /// From the dial to a line that is up.
+    pub connected: Duration,
+    /// From a request on that line to its answer.
+    pub answered: Duration,
+}
+
+/// Dials the table of `link` as a phone on another network does, through the relay and never
+/// straight, and asks it for a picture nobody was shown. It takes no seat and reads nothing of the
+/// game. The error says what a player should be told.
+pub async fn reach(link: &str) -> Result<Reached, String> {
+    let query = link.split_once('?').map_or("", |(_, query)| query);
+    let named = |name: &str| -> Option<String> {
+        let mut pairs = form_urlencoded::parse(query.as_bytes());
+        pairs.find(|(n, _)| n == name).map(|(_, v)| v.into_owned())
+    };
+    let (Some(peer), Some(via), Some(pass)) = (named("peer"), named("via"), named("pass")) else {
+        return Err("it is open on this network only.".to_owned());
+    };
+    let (host, table, token) = (named("host"), named("table"), named("token"));
+    let port = named("port").and_then(|port| port.parse::<u16>().ok());
+    let (Some(host), Some(table), Some(token), Some(port)) = (host, table, token, port) else {
+        return Err("its link is not whole.".to_owned());
+    };
+    let to = TableAddress::new(&peer, &via, &pass, &host, port)
+        .map_err(|_| "its link names no table server.".to_owned())?;
+    let start = Instant::now();
+    let line = TableLine::dial(&to, Ways::RelayOnly)
+        .await
+        .map_err(|_| "it does not answer through the relay.".to_owned())?;
+    let connected = start.elapsed();
+    let start = Instant::now();
+    let answer = line
+        .get(&format!("/table/{table}/art/none.jpg"), &token, None)
+        .await;
+    let answered = start.elapsed();
+    line.close().await;
+    match answer {
+        Ok(answer) if answer.status == 404 => Ok(Reached {
+            connected,
+            answered,
+        }),
+        Ok(answer) => Err(format!("it answers {} from outside.", answer.status)),
+        Err(_) => Err("it was reached through the relay but did not answer.".to_owned()),
     }
 }
 
