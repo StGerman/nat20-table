@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "8bb368240df4c6aee683de017dd15e471ef687c37d963377797df182095753d5"
+    public static let hash = "d82f5d33cdf1313e237c114d6f060ab21e3d0263fac91e815e3e1c65c25f7bb9"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -3548,8 +3548,9 @@ public enum Wire {
         case busy(BusyBody)
         /// The narration as it is written, or cleared.
         case preview(PreviewBody)
-        /// Suggestions for the open ask: a call started, its rows, or none. At a `book` ask the
-        /// rows are the answers to the clerk's question.
+        /// Suggestions for the open ask: a call started, its rows, or none. At an `explore` ask they
+        /// are three different moves for the human's character; at a `book` ask, the answers to the
+        /// clerk's question.
         case suggest(SuggestBody)
         /// The narration of the lines shown failed: show held lines as they are.
         case unnarrated
@@ -3650,8 +3651,9 @@ public enum Wire {
             }
         }
 
-        /// Suggestions for the open ask: a call started, its rows, or none. At a `book` ask the
-        /// rows are the answers to the clerk's question.
+        /// Suggestions for the open ask: a call started, its rows, or none. At an `explore` ask they
+        /// are three different moves for the human's character; at a `book` ask, the answers to the
+        /// clerk's question.
         public struct SuggestBody: Equatable, Sendable, Codable {
             /// The rows, with `state: rows`.
             public let rows: [String]?
@@ -4510,10 +4512,15 @@ public enum Wire {
             public let id: String
             /// The human's answer.
             public let intent: PlayerIntent
+            /// What became of the suggestions this ask was sent, whatever the answer is. Absent when
+            /// it was sent none, or the window doesn't say. For the run's record only: no agent ever
+            /// learns that a line was suggested.
+            public let suggestions: SuggestionsMet?
 
-            public init(id: String, intent: PlayerIntent) {
+            public init(id: String, intent: PlayerIntent, suggestions: SuggestionsMet? = nil) {
                 self.id = id
                 self.intent = intent
+                self.suggestions = suggestions
             }
         }
 
@@ -6860,6 +6867,20 @@ public enum Wire {
         public init(edited: Bool, n: Int) {
             self.edited = edited
             self.n = n
+        }
+    }
+
+    /// What the human did with the suggestions of the ask they answered: what only the window knows.
+    public struct SuggestionsMet: Equatable, Sendable, Codable {
+        /// Whether the rows themselves, not only what stands while they are late, were on the screen.
+        public let seen: Bool
+        /// The rows tapped, from 1, in the order of the taps; empty when none was. A tap only fills
+        /// the field, so what was sent may be another row or the human's own words.
+        public let tapped: [Int]
+
+        public init(seen: Bool, tapped: [Int]) {
+            self.seen = seen
+            self.tapped = tapped
         }
     }
 

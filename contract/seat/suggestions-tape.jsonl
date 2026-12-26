@@ -1,0 +1,10 @@
+{"seq":1,"seat":"bren","event":{"kind":"narration","speaker":"dm","text":"A cart lies on its side by the ford. Bertil stands over it, cap in hand."}}
+{"seat":"bren","message":{"type":"ask","id":"a1","prompt":{"kind":"explore"}}}
+{"seat":"bren","message":{"type":"suggest","state":"waiting"}}
+{"seat":"bren","message":{"type":"suggest","state":"rows","rows":["Look over the cart's broken wheel","Ask Bertil who drove it last","Follow the wheel marks back to the ford"]}}
+{"seq":2,"seat":"bren","event":{"kind":"said","intent":{"kind":"text","text":"Ask Bertil who drove it last, and where he is now","suggestion":{"n":2,"edited":true}},"text":"Ask Bertil who drove it last, and where he is now"}}
+{"seq":3,"seat":"bren","event":{"kind":"narration","speaker":"dm","text":"\"My brother,\" says Bertil. \"He went back for the horse.\""}}
+{"seat":"bren","message":{"type":"ask","id":"a2","prompt":{"kind":"explore"}}}
+{"seat":"bren","message":{"type":"suggest","state":"waiting"}}
+{"seat":"bren","message":{"type":"suggest","state":"none"}}
+{"seq":4,"seat":"bren","event":{"kind":"said","intent":{"kind":"text","text":"I go and look for the brother."},"text":"I go and look for the brother."}}

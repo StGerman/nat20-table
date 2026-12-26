@@ -4380,7 +4380,7 @@
           ]
         },
         {
-          "description": "Suggestions for the open ask: a call started, its rows, or none. At a `book` ask the\nrows are the answers to the clerk's question.",
+          "description": "Suggestions for the open ask: a call started, its rows, or none. At an `explore` ask they\nare three different moves for the human's character; at a `book` ask, the answers to the\nclerk's question.",
           "type": "object",
           "properties": {
             "rows": {
@@ -5208,6 +5208,17 @@
             "intent": {
               "description": "The human's answer.",
               "$ref": "#/$defs/PlayerIntent"
+            },
+            "suggestions": {
+              "description": "What became of the suggestions this ask was sent, whatever the answer is. Absent when\nit was sent none, or the window doesn't say. For the run's record only: no agent ever\nlearns that a line was suggested.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SuggestionsMet"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "type": {
               "type": "string",
@@ -8423,6 +8434,30 @@
       "required": [
         "n",
         "edited"
+      ]
+    },
+    "SuggestionsMet": {
+      "description": "What the human did with the suggestions of the ask they answered: what only the window knows.",
+      "type": "object",
+      "properties": {
+        "seen": {
+          "description": "Whether the rows themselves, not only what stands while they are late, were on the screen.",
+          "type": "boolean"
+        },
+        "tapped": {
+          "description": "The rows tapped, from 1, in the order of the taps; empty when none was. A tap only fills\nthe field, so what was sent may be another row or the human's own words.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "seen",
+        "tapped"
       ]
     },
     "TableEvent": {
