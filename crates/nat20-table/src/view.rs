@@ -1273,7 +1273,8 @@ pub fn format_dm_state(state: &State) -> String {
     }
     lines.extend(scene_rules(checks, encounters, spawns, flags));
     if let Some(world) = world {
-        lines.extend(dm_world_lines(world));
+        let placed: Vec<&str> = creatures.iter().map(|c| c.handle.0.as_str()).collect();
+        lines.extend(dm_world_lines(world, &placed));
     }
     lines.join("\n")
 }
@@ -1341,8 +1342,9 @@ fn scene_rules(
 }
 
 /// The world as the DM reads it (AGT-80): the player's lines plus the card's id and zone, the
-/// route, the merchant's purse and every place NPC with their notes (TS `dmWorldLines`).
-pub fn dm_world_lines(world: &WorldDm) -> Vec<String> {
+/// route, the merchant's purse and every place NPC, with the notes of those the party can meet
+/// now. `placed` are the handles in the scene; a person stands under their own id.
+pub fn dm_world_lines(world: &WorldDm, placed: &[&str]) -> Vec<String> {
     let named = namer(
         world
             .places
@@ -1425,8 +1427,21 @@ pub fn dm_world_lines(world: &WorldDm) -> Vec<String> {
         WorldPosition::At { place } => Some(place.as_str()),
         WorldPosition::OnRoad { .. } => None,
     };
-    lines.extend(npc_lines(&world.npcs, &world.deeds, here, &named));
+    let near = |n: &NpcDm| {
+        let home = n.place.as_deref().filter(|p| !p.is_empty());
+        home.is_none() || home == here || placed.contains(&n.id.as_str()) || rides_or_cast(world, n)
+    };
+    lines.extend(npc_lines(&world.npcs, &world.deeds, &near, &named));
     lines
+}
+
+/// Whether a person is with the party away from their home: they own the caravan, or stand in the
+/// cast of the card on the table or of one offered for the DM's pick (API-58).
+fn rides_or_cast(world: &WorldDm, n: &NpcDm) -> bool {
+    let owns = world.caravan.owner.strip_prefix("npc:") == Some(n.id.as_str());
+    let on_table = world.card.iter().flat_map(|c| &c.cast);
+    let offered = world.offered.iter().flat_map(|c| &c.cast);
+    owns || on_table.chain(offered).any(|who| *who == n.id)
 }
 
 /// The road card on the table, with its id, zone and what each choice keeps or breaks.
@@ -1452,13 +1467,13 @@ fn dm_card_line(c: &CardDm) -> String {
 }
 
 /// Every place NPC, then who each one is, from the world file: the DM plays them from these notes.
-/// Somebody who lives in another place than `here` is named without the notes, which the DM gets
-/// on arrival: they are met nowhere else, and every state would carry the whole valley's. What a
-/// person remembers of the party (rule N6) stands beside their notes, as their player reads it.
+/// Somebody who is not `near` the party is named without the notes, which the DM gets when they
+/// meet: every state would carry the whole valley's. What a person remembers of the party (rule
+/// N6) stands beside their notes, as their player reads it.
 fn npc_lines(
     npcs: &[NpcDm],
     deeds: &[DeedDm],
-    here: Option<&str>,
+    near: &impl Fn(&NpcDm) -> bool,
     named: &impl Fn(&str) -> String,
 ) -> Vec<String> {
     if npcs.is_empty() {
@@ -1484,11 +1499,7 @@ fn npc_lines(
         })
         .collect();
     let mut lines = vec![format!("Place NPCs: {}.", list.join("; "))];
-    let elsewhere = |n: &NpcDm| {
-        let home = n.place.as_deref().filter(|p| !p.is_empty());
-        home.is_some() && home != here
-    };
-    for n in npcs.iter().filter(|n| !elsewhere(n)) {
+    for n in npcs.iter().filter(|n| near(n)) {
         if let Some(notes) = n.notes.as_deref().filter(|s| !s.is_empty()) {
             lines.push(format!("{} ({}): {notes}", n.name, n.id));
         }
@@ -1627,29 +1638,49 @@ pub fn offered_line(c: &nat20_api_contract::OfferedCard, n: usize) -> String {
 mod tests {
     use super::*;
 
-    /// The notes of who lives here or nowhere are the DM's; somebody in another place is a name.
+    /// The notes of who the party can meet now are the DM's: they live here or nowhere, stand in
+    /// the scene, own the caravan or are in the cast of a card. Anybody else is a name.
     #[test]
-    fn the_notes_of_a_person_who_lives_elsewhere_wait_for_the_arrival() {
-        let person = |id: &str, place: Option<&str>| -> NpcDm {
-            serde_json::from_value(serde_json::json!({
+    fn the_notes_of_a_person_who_is_elsewhere_wait_for_the_meeting() {
+        let person = |id: &str, place: Option<&str>| {
+            serde_json::json!({
                 "id": id, "name": id, "monster": "commoner", "attitude": "friendly",
                 "alive": true, "met": false, "place": place, "notes": format!("{id}'s notes"),
-            }))
-            .expect("a person")
+            })
         };
-        let npcs = [
-            person("gwyn", Some("highsteads")),
-            person("osric", Some("wendford")),
-            person("fenn", None),
-        ];
-        let told = |here| npc_lines(&npcs, &[], here, &|id: &str| id.to_owned());
-        let at_home = told(Some("wendford"));
-        assert!(at_home[0].contains("gwyn (gwyn, commoner, friendly) of highsteads"));
-        assert_eq!(
-            at_home[1..],
-            ["osric (osric): osric's notes", "fenn (fenn): fenn's notes"]
-        );
-        assert_eq!(told(None)[1..], ["fenn (fenn): fenn's notes"]);
+        let card = |cast: &[&str]| {
+            serde_json::json!({
+                "id": "a_card", "zone": "track", "target": "blades", "text": "A card.",
+                "choices": [], "said": [], "waiting_for": [], "cast": cast,
+            })
+        };
+        let world = |owner: &str, cast: &[&str]| -> WorldDm {
+            serde_json::from_value(serde_json::json!({
+                "clock": {"day": 1, "hour": 9, "minute": 0, "watch": "morning"},
+                "at": {"kind": "at", "place": "wendford"},
+                "today": {"fast": 0, "normal": 0, "slow": 0},
+                "places": [], "roads": [], "route": [], "deeds": [], "peoples": [],
+                "caravan": {"owner": owner, "wagons": []},
+                "card": card(cast), "offered": [],
+                "npcs": [
+                    person("gwyn", Some("highsteads")),
+                    person("osric", Some("wendford")),
+                    person("fenn", None),
+                ],
+            }))
+            .expect("a world")
+        };
+        let notes_of = |world: &WorldDm, placed: &[&str]| -> Vec<String> {
+            let notes = |line: &String| line.split_once("'s notes").map(|(who, _)| who.to_owned());
+            let lines = dm_world_lines(world, placed);
+            lines.iter().filter_map(notes).collect()
+        };
+        let here = ["osric (osric): osric", "fenn (fenn): fenn"];
+        let everybody = ["gwyn (gwyn): gwyn", here[0], here[1]];
+        assert_eq!(notes_of(&world("bren", &["osric"]), &["bren"]), here);
+        assert_eq!(notes_of(&world("bren", &["gwyn"]), &[]), everybody);
+        assert_eq!(notes_of(&world("npc:gwyn", &[]), &[]), everybody);
+        assert_eq!(notes_of(&world("bren", &[]), &["gwyn"]), everybody);
     }
 
     #[test]
