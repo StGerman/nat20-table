@@ -65,6 +65,8 @@ pub enum DmWake {
     CardWords,
     /// The journey is over (AGT-91): suggest road cards.
     Suggest,
+    /// A turn that is not its character's own: what the body does (AGT-199).
+    Drive,
     /// The scene's summary.
     Summary,
 }

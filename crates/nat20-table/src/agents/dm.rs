@@ -30,21 +30,32 @@ use crate::responses::{
     FunctionTool, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture, Written, so_far,
 };
 use crate::state::{RoadStep, ToolOutcome};
-use crate::tools::{DmTools, FightTerms, OWN_MOVE_RULE, OwnMoveSpec, SurrenderTerms};
+use crate::tools::{DmTools, DriveStep, FightTerms, OWN_MOVE_RULE, OwnMoveSpec, SurrenderTerms};
 use crate::transcript::DmWake;
 
 /// A DM turn that runs longer falls back to the engine lines alone (spec §6).
 pub const DM_TURN_TIMEOUT_MS: u64 = 12_000;
 /// The DM's wakes that may run longer: opening a scene, resolving the table's turn, the scene's
-/// summary, suggesting cards, and picking a road card.
+/// summary, suggesting cards, picking a road card, and playing a body that is not its owner's.
 pub const DM_LONG_WAKE_TIMEOUT_MS: u64 = 30_000;
-const DM_LONG_WAKES: [&str; 5] = ["scene_open", "table_turn", "summary", "suggest", "pick"];
+const DM_LONG_WAKES: [&str; 6] = [
+    "scene_open",
+    "table_turn",
+    "summary",
+    "suggest",
+    "pick",
+    "drive",
+];
 /// A player's words on a card (AGT-99): a refused own move and its retry rewrite the narration.
 const DM_CARD_WORDS_TIMEOUT_MS: u64 = 30_000;
 
+/// What a `drive` call that leaves nothing to decide settles as: any other one goes on.
+const DROVE: &str = "drove";
+
 /// The wakes whose settling call also ends the Responses loop with no further call (AGT-149,
 /// AGT-137).
-pub const DM_STOP_ON: [(&str, &str); 4] = [
+pub const DM_STOP_ON: [(&str, &str); 5] = [
+    ("drive", DROVE),
     ("narrate", "narrate"),
     ("combat_over", "narrate"),
     ("card", "narrate"),
@@ -52,7 +63,8 @@ pub const DM_STOP_ON: [(&str, &str); 4] = [
 ];
 
 /// The wakes a successful `narrate` ends for the loop (M10 S2, decision 0053).
-pub const DM_SETTLE_ON: [(&str, &str); 6] = [
+pub const DM_SETTLE_ON: [(&str, &str); 7] = [
+    ("drive", DROVE),
     ("narrate", "narrate"),
     ("combat_over", "narrate"),
     ("road", "narrate"),
@@ -530,6 +542,7 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
     }
     list.extend(party_tools(f.human));
     list.extend(own_turn_tools(human));
+    list.push(drive_tool());
     list.extend(telling_tools(human));
     // With no human at the table, nothing is the human's to take, ask or answer (M7 spec §4.2).
     let human_only = [
@@ -901,6 +914,30 @@ fn own_turn_tools(human: &str) -> Vec<ToolDef> {
     ]
 }
 
+/// The Narrator's hand on a body that is not its owner's (AGT-199, decision 0157).
+fn drive_tool() -> ToolDef {
+    tool(
+        "drive",
+        "Only when you are woken because a turn is not its character's own: the next thing the body does. Give one option from the list, or a walk, and end_turn when nothing more follows; end_turn alone leaves the body standing.",
+        Shape::new(vec![
+            ("option_id", string().optional()),
+            ("targets", array(handle_prop()).optional()),
+            ("variant", string().optional()),
+            ("aim_creature", handle_prop().optional()),
+            ("aim_place", string().optional()),
+            ("walk_to_creature", handle_prop().optional()),
+            ("walk_to_place", string().optional()),
+            (
+                "let_go",
+                one_of(&["completed", "released"])
+                    .optional()
+                    .describe("The hold is over for good. completed: the body has done what it was told; released: whoever held it left it."),
+            ),
+            ("end_turn", boolean().optional()),
+        ]),
+    )
+}
+
 /// What the table hears, and what the DM keeps.
 fn telling_tools(human: &str) -> Vec<ToolDef> {
     vec![
@@ -1099,6 +1136,21 @@ async fn short_rest(t: &DmTools, a: &Value) -> Outcome {
         .await
 }
 
+/// A step of the body the wake plays: an option, a walk to a creature or a place, or its release.
+fn drive_step(a: &Value) -> DriveStep {
+    let walk = match (given(a, "walk_to_creature"), given(a, "walk_to_place")) {
+        (Some(creature), _) => Some(json!({"kind": "creature", "handle": creature})),
+        (None, Some(place)) => Some(json!({"kind": "anchor", "anchor": place})),
+        (None, None) => None,
+    };
+    DriveStep {
+        decision: given(a, "option_id").map(|_| decision(a)),
+        walk,
+        let_go: given(a, "let_go").map(String::from),
+        end_turn: a["end_turn"] == true,
+    }
+}
+
 /// Moves a creature to a place or next to another.
 async fn move_to(t: &DmTools, a: &Value) -> Outcome {
     let (place, creature) = (given(a, "place"), given(a, "creature"));
@@ -1157,6 +1209,15 @@ impl DmSeat {
         };
         if lock(&self.session).as_ref().is_some_and(|s| s.settling()) {
             return reply("not now: that wake is over", true);
+        }
+        if name == "drive" {
+            return match tools.drive(&drive_step(&args)).await {
+                Ok((outcome, over)) => ToolResult {
+                    settles_as: over.then(|| DROVE.into()),
+                    ..reply(&outcome.text, !outcome.ok)
+                },
+                Err(e) => engine_failed(&self.engine, name, e),
+            };
         }
         match self.call(&tools, name, &args).await {
             Ok(outcome) => reply(&outcome.text, !outcome.ok),

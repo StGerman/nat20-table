@@ -13,6 +13,7 @@ use nat20_api_contract::{
 use nat20_seat_contract::{Choice, ChoiceAbout, ChoiceAct, ChoiceTarget, DecisionInput, Language};
 
 use crate::go_menu::go_choice;
+use crate::hold_lines::{RESIST, resist_words};
 use crate::pack::place::AnchorKind;
 use crate::seat_lines::SeatNames;
 use crate::view::feet;
@@ -74,7 +75,12 @@ pub fn build_choices(
                 .map(move |item| tagged(item, &own))
         })
         .collect();
-    if combat && let Some(state) = state {
+    // A held creature resists before anything else, a walk too (protocol §4.22).
+    let resists = |o: &ActionOption| o.option_id.0 == RESIST;
+    if combat
+        && !result.options.iter().any(resists)
+        && let Some(state) = state
+    {
         items.extend(go_choice(result, state, kinds, talk));
     }
     if combat && result.can_end_turn {
@@ -149,12 +155,15 @@ pub(crate) fn about_of(option: &ActionOption, names: &SeatNames) -> ChoiceAbout 
     } else {
         option.summary.as_deref()
     };
+    let summary = if option.option_id.0 == RESIST {
+        Some(resist_words(names.language).1.to_owned())
+    } else {
+        names.summary(&option.option_id.0, english)
+    };
     ChoiceAbout {
         id: option.option_id.0.clone(),
         cost: Some(option.cost.clone()),
-        summary: names
-            .summary(&option.option_id.0, english)
-            .filter(|s| !s.is_empty()),
+        summary: summary.filter(|s| !s.is_empty()),
         heals: heals(option).then_some(true),
         recommended: None,
     }

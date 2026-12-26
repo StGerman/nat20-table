@@ -31,6 +31,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::agents::Seat;
 use crate::floor::Address;
+use crate::hold_lines::{HoldSeat, HoldTold, Holds};
 use crate::mentions::{RosterNames, named_in};
 use crate::responses::whole_sentences;
 use crate::seat_data::{event_names, text_only};
@@ -456,6 +457,8 @@ pub struct TableState {
     /// when the Narrator fails to (CON-112).
     unspoken: Vec<(u64, String)>,
     screen_turn: Option<Handle>,
+    /// The holds on the party, as the seat was told of them.
+    holds: Holds,
     untold: Vec<String>,
     shown_rolls: HashSet<String>,
     last_list: Option<Vec<String>>,
@@ -552,6 +555,7 @@ impl GameState {
             unnarrated: false,
             unspoken: Vec::new(),
             screen_turn: None,
+            holds: Holds::default(),
             untold: Vec::new(),
             shown_rolls: HashSet::new(),
             last_list: None,
@@ -1248,16 +1252,7 @@ impl TableState {
             if let Some(words) = narrated_words(&event, &self.names) {
                 self.unspoken.push((event.seq, words));
             }
-            // The seat's line, in the run's language (AGT-98); the transcript keeps the engine's.
-            let ctx = |site| SeatContext {
-                names: &self.names,
-                human: human.as_ref().map(|h| h.0.as_str()),
-                site,
-                party: Some(&party),
-                card: self.seat_card.as_ref(),
-            };
-            let text = seat_line(&event, &ctx(SeatSite::Seat));
-            let logged = seat_line(&event, &ctx(SeatSite::Log));
+            let (text, logged) = self.lines_of(&event, human.as_ref(), &party);
             let roll = roll_of(&event).map(str::to_string);
             if let Some(logged) = logged {
                 let line = match &roll {
@@ -1319,6 +1314,45 @@ impl TableState {
                 let _ = self.out.send(Emit::Unnarrated);
             }
         }
+    }
+
+    /// The seat's line for `event` and the log's, in the run's language (AGT-98); the transcript
+    /// keeps the engine's.
+    fn lines_of(
+        &mut self,
+        event: &Event,
+        human: Option<&Handle>,
+        party: &[Handle],
+    ) -> (Option<String>, Option<String>) {
+        let told = self.holds.tell(
+            event,
+            &HoldSeat {
+                names: &self.names,
+                human,
+                party,
+                turn: self.screen_turn.as_ref(),
+            },
+        );
+        let line = |site| {
+            let ctx = SeatContext {
+                names: &self.names,
+                human: human.map(|h| h.0.as_str()),
+                site,
+                party: Some(party),
+                card: self.seat_card.as_ref(),
+            };
+            seat_line(event, &ctx)
+        };
+        let text = match told {
+            HoldTold::Line(line) => Some(line),
+            HoldTold::Nothing => None,
+            HoldTold::Other => line(SeatSite::Seat),
+            HoldTold::Before(first) => Some(match line(SeatSite::Seat) {
+                Some(after) => format!("{first} {after}"),
+                None => first,
+            }),
+        };
+        (text, line(SeatSite::Log))
     }
 
     // DEPRECATED(AGT-164): replace with `card_on_seat`: the decision on the seat, where the vote

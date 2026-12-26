@@ -60,6 +60,7 @@ pub mod floor;
 pub mod go_menu;
 pub mod guards;
 pub mod guide;
+pub mod hold_lines;
 pub mod home;
 pub mod http;
 pub mod journal;
