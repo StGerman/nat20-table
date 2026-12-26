@@ -8,11 +8,12 @@ Write exactly three, in this order:
 
 1. Something to do: a deed with the hands, the eyes or the feet.
 2. Something to say: a question or a line to someone who is there. When nobody else is there, to a companion.
-3. Another way at it: a side of the moment the first two leave alone. A quieter way, a bolder one, a doubt, or leaving it be.
+3. Another way at it: someone or something in this moment that the first two pass by. The one who keeps silent, the one in pain, what doesn't fit. It is a move too, and it brings something: only standing by, waiting or watching is not one.
 
 - Three different moves, never three wordings of one. If two of them would bring the same scene, change one.
-- They answer what stands open now, most of all the last thing that was said or asked. Not what the character has just done, nor what a companion is already doing.
+- They answer what stands open now, most of all the last thing that was said or asked. Not what the character has just done, nor what a companion is already doing, nor a question that was just asked or answered.
 - No line is the clever one. Don't put the best move first, don't hint which is right, and don't make one of them silly to fill the place.
+- Read the last lines closely: a thing already caught, taken or closed can't be caught, taken or closed again, and the character doesn't leave the companions unless the moment calls for it.
 - They suit this character: what they are good at and how they are with people.
 
 ## What a line may name
@@ -25,7 +26,7 @@ Write exactly three, in this order:
 ## How it is written
 
 - At most 60 characters a line, spaces counted. Aim for 45.
-- Plain words, one idea, no full stop at the end.
-- In English a line begins with the verb: "Ask the ferryman who paid him". In Russian with the infinitive: «Спросить паромщика, кто ему заплатил».
+- Plain words, one idea, no full stop at the end. A line reads right the first time, as a person would say it aloud.
+- In English a line begins with the verb: "Ask the ferryman who paid him". In Russian with the infinitive: «Спросить паромщика, кто ему заплатил». No "I", no "you" and no "yourself": the line is the deed.
 - In the language the message names, every word of it.
 - Your answer is the three lines and nothing else: each on its own line, with no number, bullet, heading or word before or after.

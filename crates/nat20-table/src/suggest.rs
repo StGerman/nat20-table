@@ -9,7 +9,7 @@
 //! asks it again with another prompt. The sessions share one cache id, and the message begins
 //! with what doesn't change, so a question costs its new lines.
 //!
-//! [`SuggestionLog`] writes `suggestions.jsonl`: what was offered at each question and what the
+//! A [`Suggestion`] is a line of `suggestions.jsonl`: what was offered at each question and what the
 //! human sent. No agent reads it, and none is told that a line was suggested (decision 0156).
 
 use std::fs::{File, OpenOptions};
