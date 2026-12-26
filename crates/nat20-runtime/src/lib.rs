@@ -1,0 +1,43 @@
+//! The agent runtime (CON-98, design `docs/design/agents-on-device-design.md` §1): an agent's turns
+//! over a streamed `POST /v1/responses`. One crate for the server, the Mac and the phone, so it
+//! names no engine, no table and no HTTP client: whoever runs it brings the [`Transport`] that
+//! makes a call and the [`ToolSet`] that runs one.
+//!
+//! rig's `AgentRun` steps a turn (decision 0123) and rig's Responses wire writes and reads each
+//! call; every call carries the whole history with `store: false`. Every body goes out with its
+//! object keys in code-point order (Stas, 2026-12-11).
+//!
+//! - [`SessionHandle`]: one agent's session, its turns in order.
+//! - [`Transport`]: where a call goes; [`FakeTransport`] answers from a script.
+//! - [`UsageRecord`], [`UsageLog`]: what a turn cost and how long it took; [`TracedTurn`]: all of
+//!   it, for a trace.
+
+mod body;
+mod clock;
+mod session;
+mod traced;
+mod transport;
+mod usage;
+mod wire;
+mod writing;
+
+pub use body::{FunctionTool, RETRY_DELAYS_MS, STOP_CODES, TurnError, error_of, retryable};
+pub use clock::{iso, now_iso, now_ms};
+pub use session::{
+    NOT_RUN, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture, TurnResult, outcome_of,
+};
+pub use traced::{PromptLink, TracedCall, TracedTool, TracedTurn, TurnTraces};
+pub use transport::{
+    CallEnd, CallItem, FakeTransport, ResponsesCall, ScriptedAnswer, SharedTransport, Transport,
+    call_pair, ended_call, streamed,
+};
+pub use usage::{ApiCallTiming, Outcome, UsageLog, UsageRecord, api_equivalent_usd, priced};
+pub use wire::{SESSION_HEADERS, session_of};
+pub use writing::{Written, so_far, whole_sentences};
+
+/// A fresh id no one can guess: 16 random bytes as 32 lowercase hex digits.
+pub fn fresh() -> String {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).expect("the OS gives random bytes");
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}

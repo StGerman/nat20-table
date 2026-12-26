@@ -18,112 +18,10 @@ use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::langfuse::{LangfuseKeys, half_set_in_shell, langfuse_env, process_env};
-use crate::pack::json::Json;
-use crate::usage::{Outcome, UsageRecord};
+use nat20_runtime::{Outcome, PromptLink, TracedCall, TracedTool, TracedTurn, TurnTraces, iso};
 
 /// The scope and version the TS exporter names its spans with.
 const SCOPE: (&str, &str) = ("langfuse-sdk", "6.2.0");
-
-/// Epoch milliseconds as the TS table keeps them: `performance.timeOrigin + performance.now()`
-/// has a fraction, which `new Date(ms)` cuts off toward zero.
-fn whole_ms<'de, D: serde::Deserializer<'de>>(reader: D) -> Result<i64, D::Error> {
-    let ms = f64::deserialize(reader)?;
-    if !ms.is_finite() || ms.abs() > 8.64e15 {
-        return Err(serde::de::Error::custom(format!("{ms} is not a time")));
-    }
-    #[allow(clippy::cast_possible_truncation)] // in range, checked above
-    Ok(ms.trunc() as i64)
-}
-
-/// [`whole_ms`] for a time that may be missing.
-fn whole_ms_or_none<'de, D: serde::Deserializer<'de>>(reader: D) -> Result<Option<i64>, D::Error> {
-    #[derive(Deserialize)]
-    struct Ms(#[serde(deserialize_with = "whole_ms")] i64);
-    Ok(Option::<Ms>::deserialize(reader)?.map(|Ms(ms)| ms))
-}
-
-/// One API call of a traced turn. Times are epoch milliseconds.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TracedCall {
-    /// The model that answered.
-    pub model: String,
-    /// When it started.
-    #[serde(deserialize_with = "whole_ms")]
-    pub started: i64,
-    /// When it ended.
-    #[serde(deserialize_with = "whole_ms")]
-    pub ended: i64,
-    /// Time of the first token, when known.
-    #[serde(default, deserialize_with = "whole_ms_or_none")]
-    pub first_token: Option<i64>,
-    /// Input tokens not cached.
-    pub input: u64,
-    /// Input tokens read from the cache.
-    pub cache_read: u64,
-    /// Input tokens written to the cache.
-    pub cache_write: u64,
-    /// Output tokens.
-    pub output: u64,
-    /// Its API-equivalent price.
-    pub usd: f64,
-    /// Its content blocks as the API returned them, in their key order.
-    pub content: Vec<Json>,
-}
-
-/// One table tool call of a traced turn.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-pub struct TracedTool {
-    /// The tool.
-    pub name: String,
-    /// The API call that asked for it, from 0.
-    pub call: usize,
-    /// When it started.
-    #[serde(deserialize_with = "whole_ms")]
-    pub started: i64,
-    /// When it ended.
-    #[serde(deserialize_with = "whole_ms")]
-    pub ended: i64,
-    /// Its arguments, in the model's key order.
-    pub input: Json,
-    /// What the table answered.
-    pub output: String,
-    /// Whether the table refused it.
-    pub refused: bool,
-}
-
-/// Everything a turn's trace is built from, gathered once the turn's record is written.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TracedTurn {
-    /// The session's role: `dm`, `player`, `suggest` or `describe`.
-    #[serde(default)]
-    pub role: Option<String>,
-    /// The seat's own name, a value, never a key.
-    pub seat: String,
-    /// What the turn was for.
-    pub purpose: String,
-    /// The system prompt, on a session's first turn only.
-    #[serde(default)]
-    pub system_prompt: Option<String>,
-    /// The message the turn answered.
-    pub message: String,
-    /// The turn's final text.
-    #[serde(rename = "final")]
-    pub final_text: String,
-    /// When it started.
-    #[serde(deserialize_with = "whole_ms")]
-    pub started: i64,
-    /// When it ended.
-    #[serde(deserialize_with = "whole_ms")]
-    pub ended: i64,
-    /// Its usage record.
-    pub usage: UsageRecord,
-    /// Its API calls.
-    pub calls: Vec<TracedCall>,
-    /// Its tool calls.
-    pub tools: Vec<TracedTool>,
-}
 
 /// What groups a run's traces: the run id as Langfuse session, and short tags.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -145,9 +43,9 @@ fn attr(key: &str, value: Value) -> Value {
 }
 
 /// A Langfuse input or output: a string as it is, anything else as compact JSON in its key order.
-fn io(value: &Json) -> Value {
+fn io(value: &Value) -> Value {
     match value {
-        Json::String(text) => string(text),
+        Value::String(text) => string(text),
         other => string(&serde_json::to_string(other).unwrap_or_default()),
     }
 }
@@ -155,12 +53,6 @@ fn io(value: &Json) -> Value {
 /// `JSON.stringify` of a string.
 fn quoted(text: &str) -> String {
     serde_json::to_string(text).unwrap_or_default()
-}
-
-/// `JSON.stringify(new Date(ms))`: ISO 8601 in UTC with milliseconds, quoted; `null` outside the
-/// years -9999 to 9999 that `jiff` holds.
-pub(crate) fn iso(ms: i64) -> String {
-    jiff::Timestamp::from_millisecond(ms).map_or_else(|_| "null".into(), |t| format!("\"{t:.3}\""))
 }
 
 /// Hex of `n` random bytes: a trace id (16) or a span id (8). Should the system's randomness
@@ -253,7 +145,7 @@ impl TurnTrace<'_> {
         a.push(attr("langfuse.observation.input", self.call_input(i)));
         a.push(attr(
             "langfuse.observation.output",
-            io(&Json::Array(c.content.clone())),
+            io(&Value::Array(c.content.clone())),
         ));
         a.push(attr("langfuse.observation.model.name", string(&c.model)));
         a.push(attr(
@@ -417,10 +309,6 @@ pub fn export_body(spans: Vec<Value>) -> Value {
     }]})
 }
 
-/// A role's prompt and the version a run plays ([`crate::prompts::Prompts::link`]), which every
-/// generation of the turn links (AGT-152).
-pub type PromptLink = (String, u64);
-
 enum Job {
     Turn(Box<TracedTurn>, Option<PromptLink>),
     Flush(oneshot::Sender<()>),
@@ -468,11 +356,6 @@ impl Tracer {
         self.failed.load(Ordering::Relaxed)
     }
 
-    /// Hands a turn over with its role's prompt link; returns at once.
-    pub fn turn(&self, turn: TracedTurn, link: Option<PromptLink>) {
-        let _ = self.jobs.send(Job::Turn(Box::new(turn), link));
-    }
-
     /// Waits until every turn handed over before it is sent, at most `timeout`; never fails.
     /// Whether it was all sent in time.
     pub async fn flush(&self, timeout: Duration) -> bool {
@@ -488,6 +371,12 @@ impl Tracer {
             );
         }
         in_time
+    }
+}
+
+impl TurnTraces for Tracer {
+    fn turn(&self, turn: TracedTurn, link: Option<PromptLink>) {
+        let _ = self.jobs.send(Job::Turn(Box::new(turn), link));
     }
 }
 
@@ -545,14 +434,6 @@ pub fn tracer_from_env(run: TraceRun) -> Option<Tracer> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_date_is_written_as_javascript_writes_it() {
-        assert_eq!(iso(0), "\"1970-01-01T00:00:00.000Z\"");
-        assert_eq!(iso(1_794_513_600_120), "\"2026-11-12T20:00:00.120Z\"");
-        assert_eq!(iso(951_782_400_000), "\"2000-02-29T00:00:00.000Z\"");
-        assert_eq!(iso(-1), "\"1969-12-31T23:59:59.999Z\"");
-    }
 
     #[test]
     fn ids_are_hex_of_their_length() {

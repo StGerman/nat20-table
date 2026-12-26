@@ -1297,7 +1297,7 @@ impl TableLoop {
         self.st(|st| {
             st.scene_times.push(SceneTime {
                 id: scene_id.into(),
-                started_at: crate::transcript::now_iso(),
+                started_at: nat20_runtime::now_iso(),
                 ended_at: None,
                 rounds: 0,
                 left_waiting: None,
@@ -1401,7 +1401,7 @@ impl TableLoop {
                 .last()
                 .map(|s| rounds_in(&st.fight_rounds, &s.id));
             if let Some(scene) = st.scene_times.last_mut().filter(|s| s.ended_at.is_none()) {
-                scene.ended_at = Some(crate::transcript::now_iso());
+                scene.ended_at = Some(nat20_runtime::now_iso());
                 scene.rounds = rounds.unwrap_or(0);
             }
         });

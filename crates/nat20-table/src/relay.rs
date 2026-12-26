@@ -6,6 +6,7 @@
 
 use std::{collections::BTreeMap, time::Duration};
 
+use nat20_runtime::CallItem;
 use nat20_seat_contract::{CLOSE_RELAY_REFUSED, CLOSE_RELAY_REPLACED, DeviceMessage, TableMessage};
 use serde_json::{Map, Value};
 use tokio::sync::{mpsc, oneshot, watch};
@@ -35,15 +36,6 @@ pub enum RelayState {
     Ready,
     /// A phone is here but signed out of ChatGPT; calls wait for its sign-in.
     SignedOut,
-}
-
-/// What a call's reader takes.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CallItem {
-    /// One SSE `data:` payload.
-    Data(String),
-    /// The call went out again to a new relay: drop what was read and read from the start.
-    Restart,
 }
 
 /// How a call ended: the HTTP status (0 for none) and the error's code.

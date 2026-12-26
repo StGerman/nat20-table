@@ -1,6 +1,6 @@
 //! The Responses wire, rig's (decision 0123, agent harness design §3.2): `rig-core`'s Responses
 //! encoder in the ChatGPT dialect writes every body and its decoder reads every reply. A
-//! [`Transport`](super::Transport) still carries the call, so the body leaves here as JSON and the
+//! [`Transport`](crate::Transport) still carries the call, so the body leaves here as JSON and the
 //! reply comes back as the stream's `data:` payloads. What stays ours is the wire's config: the
 //! table's own instructions with nothing before them, and the items of the history with no id or
 //! status a `store: false` call can't resolve, as the table has always sent them.
@@ -17,11 +17,10 @@ use rig_core::wire::{Body, Mode, Wire as _, WireFrame, decode_reply};
 use serde_json::{Map, Value, json};
 use tokio_util::sync::CancellationToken;
 
-use super::body::stop_status;
-use super::session::ToolSet;
-use super::transport::{CallEnd, ResponsesCall};
-use super::writing::Writing;
-use crate::relay::CallItem;
+use crate::body::stop_status;
+use crate::session::ToolSet;
+use crate::transport::{CallEnd, CallItem, ResponsesCall};
+use crate::writing::Writing;
 
 /// The ChatGPT dialect with no instructions of its own: the table's are the whole of them. The
 /// environment is never read for them either, so a variable can't change what a table sends.
@@ -45,12 +44,12 @@ pub(crate) struct ModelWire {
 }
 
 /// The session a body belongs to, as its transport names it in [`SESSION_HEADERS`].
-pub(crate) fn session_of(body: &Value) -> Option<&str> {
+pub fn session_of(body: &Value) -> Option<&str> {
     body.get("prompt_cache_key").and_then(Value::as_str)
 }
 
 /// The headers that keep a session's calls where its cache is. The phone sends the same two.
-pub(crate) const SESSION_HEADERS: [&str; 2] = ["session-id", "session_id"];
+pub const SESSION_HEADERS: [&str; 2] = ["session-id", "session_id"];
 
 /// Whether `model` reads its prompt from the input's first message. From GPT-6.2 on, OpenAI puts
 /// the top-level `instructions` after the input and never caches them, so a seat's long prompt
@@ -70,7 +69,7 @@ impl ModelWire {
         ModelWire {
             responses: Responses::new(provider, model).with_store(false),
             prompt_in_input: prompt_in_input(model),
-            session: crate::token::fresh(),
+            session: crate::fresh(),
         }
     }
 
