@@ -473,7 +473,9 @@ fn answers_brief(visit: &Visit<'_>, field: Field) -> Option<String> {
             "{wanted} answers, no id: each `text` is a name alone, one this hero might carry, under {MAX_NAME} characters."
         ),
         Field::Pronoun => format!("{wanted} answers, one for each id: {}.", list(false)),
-        Field::Trade => format!("{wanted} answers, one for each id: {}.", list(true)),
+        Field::Trade if wanted == ids.len() => {
+            format!("{wanted} answers, one for each id: {}.", list(true))
+        }
         Field::OneThing => format!(
             "{wanted} answers. The id is the kind you will take it by: {}. One at least is against the hero.",
             list(false)
@@ -608,7 +610,13 @@ pub fn pronoun_message(visit: &Visit<'_>, words: &str) -> String {
 /// His message when own words wait for his line.
 pub fn own_line_message(visit: &Visit<'_>) -> String {
     let words = visit.own_account().last().cloned().unwrap_or_default();
-    let what = if let Some(q) = visit.awaiting_reply() {
+    let oath = visit.awaiting_reply().filter(|q| visit.asks_an_oath(q));
+    let what = if let Some(q) = oath {
+        format!(
+            "You asked {} and the player answered in their own words: \"{words}\". The book holds the hero to these words, copied as said. Answer them in one short line, taken literally. Call it favour when they are the word the hero gave; call it neutral when the player does not say the word (they refuse, or put it off), and then nothing is copied.",
+            visit.own_question(q).unwrap_or_default()
+        )
+    } else if let Some(q) = visit.awaiting_reply() {
         format!(
             "The player answered your own question {} in their own words: \"{words}\". Answer it in one short line; it is no observation, so call it neutral.",
             visit.own_question(q).unwrap_or_default()

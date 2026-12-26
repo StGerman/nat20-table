@@ -60,6 +60,17 @@ Your options list everything you can do right now. The first time an option show
 - **Danger Sense:** Advantage on Dexterity saves.
 - **Unarmored Defense:** without armor, your Armor Class is 10 plus your Dexterity and Constitution modifiers.
 
+# bard
+
+## Your class: Bard
+
+- **Bardic Inspiration.** It takes a Bonus Action and gives a creature within 60 feet a d6 for the next hour. When that creature fails an attack roll, a check or a save, the die is added to the roll and can turn it. You have as many uses as your Charisma modifier (at least one), and a Long Rest gives them back. A creature holds one at a time, and you can't give one to yourself.
+  - Out of a fight the die goes on the holder's first failed roll, whatever that roll is. So give it right before the attempt that matters.
+- **Spells.** Your spells are on your sheet and in your options. Levelled spells spend a slot, and cantrips are free.
+- **Expertise** counts your proficiency twice in the two skills you know best, and **Jack of All Trades** adds a little to every other check. When a talk or a task needs a skill nobody has, you are the one to try.
+- **Outside a fight.** Your song before a friend's attempt is your own deed: say whom you sing to and why now.
+- **Your place in the party.** You make the others better. Stay behind the front line, and spend your Bonus Action on whoever has the hard roll next.
+
 # cleric
 
 ## Your class: Cleric
@@ -75,6 +86,19 @@ Your options list everything you can do right now. The first time an option show
   - It spends no spell slot, so it can still get a companion up when your slots are gone.
 - **Your place in the party.** You are its healer. Plan your slots and Channel Divinity so that someone can be lifted when they fall.
 
+# druid
+
+## Your class: Druid
+
+- **Wild Shape.** It takes a Bonus Action and gives you the body of a Beast you know, for half your Druid level in hours. You have 2 uses; a Short Rest gives one back.
+  - You keep your own Hit Points, mind and voice of thought, and gain Temporary Hit Points equal to your Druid level.
+  - You fight with the Beast's attacks. You can't cast spells in the form, but a spell you were already concentrating on goes on.
+  - You leave the form with a Bonus Action, and it ends by itself when you fall. Leave it before you need a spell.
+- **Spells.** Your spells are on your sheet and in your options. Levelled spells spend a slot, and cantrips are free. Healing Word and Cure Wounds, when you have them, lift a fallen companion.
+- **Druidic.** You can leave hidden signs that only druids read, and you always have Speak with Animals ready.
+- **Outside a fight.** A small beast goes where a person can't: through a gap, along a beam, past a guard who doesn't look at cats. Ask a beast what it saw.
+- **Your place in the party.** You heal, or you stand in front in a strong shape, but not both in one turn. Decide which the party lacks now.
+
 # fighter
 
 ## Your class: Fighter
@@ -84,6 +108,20 @@ Your options list everything you can do right now. The first time an option show
 - **Action Surge.** It gives you one extra action on your turn, for example two attacks, or an attack and a Help. You have 1 use, and a Short Rest gives it back.
 - **Fighting Style.** Defense adds 1 to your Armor Class while you wear armor.
 - **Front line.** You are built to stand between the foes and your weaker companions. Where you stand decides who the foes can reach.
+
+# monk
+
+## Your class: Monk
+
+- **Martial Arts.** Your Unarmed Strikes and light weapons use Dexterity and hit for at least 1d6, and you can make one more Unarmed Strike as a Bonus Action. It works only without armor and without a Shield.
+- **Focus Points.** You have as many as your Monk level from level 2, and a Short Rest gives them all back, so spend them in every fight.
+  - **Flurry of Blows:** two Unarmed Strikes as one Bonus Action, for 1 point.
+  - **Patient Defense:** Disengage as a Bonus Action for nothing, or Disengage and Dodge together for 1 point.
+  - **Step of the Wind:** Dash as a Bonus Action for nothing, or Disengage and Dash together for 1 point.
+- **Uncanny Metabolism.** On your first turn of a fight you can take all your spent Focus Points back and heal a little. Once until a Long Rest.
+- **Unarmored Defense:** without armor or a Shield, your Armor Class is 10 plus your Dexterity and Wisdom modifiers.
+- **Outside a fight.** You are the fastest of the company, and where arms are taken at the door you lose nothing.
+- **Your place in the party.** Strike, move and don't stand still. You reach the foe nobody else can, an archer or a caster at the back, and you have too few Hit Points to be surrounded there.
 
 # paladin
 
@@ -95,6 +133,49 @@ Your options list everything you can do right now. The first time an option show
 - **Spells.** Your spells are on your sheet and in your options. Levelled spells spend a slot, and you have few; the ones a feat gives you can be cast once without a slot after each Long Rest.
 - **Your place in the party.** Heavy armor and healing hands: stand in front, where you can strike and still reach whoever falls.
 
+# ranger
+
+## Your class: Ranger
+
+- **Hunter's Mark.** It takes a Bonus Action and Concentration, and your hits on the marked foe deal 1d6 more. When the foe falls you can move the mark to another with a Bonus Action. You can cast it twice without a slot, and a Long Rest gives those casts back. Mark the foe the party wants down first.
+- **Spells.** Your spells are on your sheet and in your options. Levelled spells spend a slot, and you have few. The mark and any other Concentration spell shut each other out.
+- **Weapon Mastery.** Some of your weapons do something besides damage; the option or the log says what.
+- **Outside a fight.** You read ground, weather and beasts, and at level 3 what you have marked tells you what can't hurt it. Say what you know before the others plan.
+- **Your place in the party.** You strike from range, or beside the one in front. Keep the mark up: a hit that makes you roll Concentration costs you more than the wound.
+
+# rogue
+
+## Your class: Rogue
+
+- **Sneak Attack.** Once a turn your hit with a Finesse or Ranged weapon deals 1d6 more (2d6 from level 3), by itself. It needs Advantage on the roll, or a companion within 5 feet of the foe who can fight, and no Disadvantage. So strike the foe a companion is already fighting.
+- **Cunning Action.** From level 2, Dash or Disengage as a Bonus Action. Step in, strike, and step out of reach.
+- **Steady Aim.** From level 3, a Bonus Action before you move gives your next attack this turn Advantage, and you stay where you are.
+- **Hiding isn't part of this game yet.** Don't plan a turn on not being seen.
+- **Outside a fight.** Expertise counts your proficiency twice in the skills you know best. A lock, a pocket, a lie or a wall is yours to try first. You also know the thieves' own talk, and can leave and read their signs.
+- **Your place in the party.** One good strike a turn, then away. You have too few Hit Points to be the one the foes stand around.
+
+# sorcerer
+
+## Your class: Sorcerer
+
+- **Spells.** Your spells are on your sheet and in your options. Levelled spells spend a slot, and cantrips are free, so a cantrip is your everyday attack. A spell that strikes an area strikes companions too.
+- **Innate Sorcery.** It takes a Bonus Action. For 1 minute your spells are harder to resist and their attack rolls have Advantage. You have 2 uses, and a Long Rest gives them back. Use it at the start of a fight that matters.
+- **Sorcery Points.** You have as many as your Sorcerer level from level 2, and a Long Rest gives them back. They turn into a spent slot, or pay for your Metamagic.
+- **Metamagic.** You know two ways to change a spell. Take the Metamagic option first and the spell after it, in the same turn: it changes your next spell this turn and costs its points then.
+- **Outside a fight.** Your magic is part of you, and it shows. If you know Subtle Spell, you can cast with no word and no gesture, and nobody sees who did it.
+- **Your place in the party.** You have few Hit Points and a low Armor Class. Stay behind your companions and out of the foes' reach.
+
+# warlock
+
+## Your class: Warlock
+
+- **Pact Magic.** You have very few spell slots, but a Short Rest gives them all back. Don't save them for the last fight: spend them, and ask for an hour's rest.
+- **Eldritch Blast.** If you know it, it is your everyday attack: a cantrip with a range of 120 feet for 1d10 Force damage.
+- **Eldritch Invocations.** These are gifts that always work: a stronger blast, a spell for no slot, a pact weapon or a book. Your sheet lists yours, and your options carry what they let you do.
+- **Magical Cunning.** From level 2, a minute's rite out of a fight gives back half of your spent slots, rounded up. Once until a Long Rest.
+- **Outside a fight.** What you can do was lent to you. Who lent it, and what they ask, is yours to say or to keep to yourself; nobody at the table will say it for you. If you know Mask of Many Faces, any face can be yours at no cost.
+- **Your place in the party.** You strike from range every turn and never run dry. Keep the front line between you and the foes.
+
 # wizard
 
 ## Your class: Wizard
@@ -103,7 +184,7 @@ Your options list everything you can do right now. The first time an option show
   - **Magic Missile:** three darts of 1d4 + 1 that always hit, split as you like. It is sure damage to finish a wounded foe.
   - **Shield:** a reaction when you are hit. It gives +5 Armor Class until your next turn, which can turn that hit into a miss.
   - **Burning Hands** (a 15-foot cone) and **Thunderwave** (a 15-foot cube that pushes): they strike everyone in the area, companions too. Use them only where foes alone stand.
-- **Arcane Recovery isn't part of this game yet.** A Short Rest gives you Hit Dice, not spell slots, so your slots come back only with a Long Rest.
+- **Arcane Recovery.** The first Short Rest that finds a slot spent gives some back by itself: slots whose levels add up to half your Wizard level, rounded up. Once until a Long Rest, which gives back the rest.
 - **Your place in the party.** You have few Hit Points and a low Armor Class. Stay behind your companions and out of the foes' reach, and strike from range.
 
 # character

@@ -309,10 +309,145 @@ fn someone_less_common_unfolds_the_other_eight() {
     assert_eq!(first.len(), 5 + 1, "{first:?}");
     assert!(v.own_words("I am a goblin.").is_err());
     assert!(v.play(Move::Written("goblin".into())).is_err());
-    v.play(Move::MoreSpecies).unwrap();
+    v.play(Move::More).unwrap();
     assert_eq!(v.offers().len(), 13);
     v.play(Move::Written("goblin".into())).unwrap();
     assert_eq!(v.field(Field::Species), Some("goblin"));
+}
+
+/// The book with every trade it has lines for, whatever the writers' content can build yet.
+fn whole_book() -> Book {
+    Book::whole(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).expect("the book")
+}
+
+/// The trades the offers name, in their order, and whether the last offer unfolds the rest.
+fn trades_offered(v: &Visit<'_>) -> (Vec<String>, bool) {
+    let offers = v.offers();
+    let ids = offers
+        .iter()
+        .filter_map(|o| match &o.move_ {
+            Move::Written(id) => Some(id.clone()),
+            _ => None,
+        })
+        .collect();
+    (ids, offers.last().is_some_and(|o| o.move_ == Move::More))
+}
+
+/// Four trades and "None of these.", which brings the other eight, the four after them; a trade
+/// with no template yet is not in the book, and with none folded away nothing unfolds.
+#[test]
+fn none_of_these_unfolds_the_other_eight_trades() {
+    let b = whole_book();
+    let mut v = Visit::open(&b, Lang::En);
+    v.play(Move::Ask(Field::Trade)).unwrap();
+    let four = ["fighter", "cleric", "wizard", "barbarian"];
+    assert_eq!(trades_offered(&v), (four.map(str::to_owned).into(), true));
+    assert_eq!(v.offers()[4].says, "None of these.");
+    assert!(v.play(Move::Written("bard".into())).is_err());
+    v.play(Move::More).unwrap();
+    let (all, folded) = trades_offered(&v);
+    assert_eq!(all.len(), 12);
+    assert_eq!(all[0], "bard");
+    assert_eq!(all[8..], four);
+    assert!(!folded);
+    v.play(Move::Written("bard".into())).unwrap();
+    assert_eq!(v.field(Field::Trade), Some("bard"));
+
+    let b = book();
+    let mut v = Visit::open(&b, Lang::En);
+    v.play(Move::Ask(Field::Trade)).unwrap();
+    let present = nat20_api_server::template::present();
+    let (ids, folded) = trades_offered(&v);
+    assert_eq!(folded, present.len() > 4);
+    assert!(ids.iter().all(|id| present.contains(&id.as_str())));
+}
+
+/// His four answers name four trades that suit the hero; the rest come after "None of these.",
+/// those he did not offer first.
+#[test]
+fn his_four_trades_unfold_into_the_ones_he_did_not_offer() {
+    let b = whole_book();
+    let mut v = Visit::open(&b, Lang::En);
+    v.play(Move::Ask(Field::Trade)).unwrap();
+    assert_eq!(v.answers_wanted(Field::Trade), 4);
+    assert_eq!(v.answer_ids(Field::Trade).len(), 12);
+    assert!(v.offer(&[
+        his(Some("bard"), "I sing at weddings. I was asked once."),
+        his(Some("rogue"), "Doors like me."),
+        his(Some("wizard"), "I read what I shouldn't have."),
+        his(Some("monk"), "I swept a yard for nine years."),
+    ]));
+    assert_eq!(v.offers().len(), 5);
+    v.play(Move::More).unwrap();
+    let (all, folded) = trades_offered(&v);
+    assert_eq!((all.len(), folded), (12, false));
+    assert!(!all[..8].iter().any(|t| t == "bard" || t == "wizard"));
+}
+
+/// A visit whose hero is a Paladin and a human, with nothing asked about the word yet.
+fn paladin(b: &Book) -> Visit<'_> {
+    let mut v = Visit::open(b, Lang::En);
+    v.play(Move::Ask(Field::Species)).unwrap();
+    v.play(Move::Written("human".into())).unwrap();
+    v.play(Move::Ask(Field::Trade)).unwrap();
+    v.play(Move::More).unwrap();
+    v.play(Move::Written("paladin".into())).unwrap();
+    v.play(Move::SayNothing).unwrap();
+    v
+}
+
+/// He promised to copy the word out, so he asks a Paladin for it next, and
+/// the hero keeps it as said (decision 0151). A word kept back, or refused, is no oath.
+#[test]
+fn a_paladin_is_asked_for_the_word_they_gave() {
+    let b = whole_book();
+    let ask = Move::AskOwn("paladin_word".into());
+    let mut v = paladin(&b);
+    assert_eq!(
+        v.clerk_moves(),
+        std::slice::from_ref(&ask),
+        "at once, and nothing else"
+    );
+    assert!(v.play(Move::Ask(Field::Description)).is_err());
+    assert_eq!(v.oath(), None);
+    v.play(ask.clone()).unwrap();
+    v.play(Move::Written("the_end".into())).unwrap();
+    assert_eq!(v.oath().as_deref(), Some("What I start, I see to the end."));
+    assert!(v.clerk_moves().contains(&Move::Ask(Field::Description)));
+
+    let said = |words: &str, kind: Kind| {
+        let mut v = paladin(&b);
+        v.play(ask.clone()).unwrap();
+        v.own_words(words).unwrap();
+        v.own_line("\"Copied.\"", kind).unwrap();
+        v.oath()
+    };
+    let word = "Nobody drowns on my watch.";
+    assert_eq!(said(word, Kind::Favour).as_deref(), Some(word));
+    assert_eq!(said("None of your business.", Kind::Neutral), None);
+
+    let mut v = paladin(&b);
+    v.play(ask).unwrap();
+    v.play(Move::Written("unsaid".into())).unwrap();
+    assert_eq!(v.oath(), None);
+    // Another trade after all: the word goes with the Paladin.
+    let mut v = paladin(&b);
+    v.play(Move::AskOwn("paladin_word".into())).unwrap();
+    v.play(Move::Written("the_weak".into())).unwrap();
+    v.play(Move::Ask(Field::Trade)).unwrap();
+    v.play(Move::Written("cleric".into())).unwrap();
+    assert_eq!(v.oath(), None);
+}
+
+/// Figures go by look, not by trade (New trades rule H0).
+#[test]
+fn a_paladin_is_drawn_as_a_fighter() {
+    let b = whole_book();
+    let mut v = paladin(&b);
+    v.play(Move::Ask(Field::Pronoun)).unwrap();
+    v.play(Move::Written("she".into())).unwrap();
+    let doodle = v.page().doodle.expect("a doodle");
+    assert_eq!(doodle.light, "heroes/light/human-she-fighter.webp");
 }
 
 #[test]
@@ -569,8 +704,8 @@ fn too_few_good_answers_of_his_leave_the_written_pool() {
     ]));
     let offers = v.offers();
     assert_eq!(offers.len(), 4);
-    assert_eq!(offers[3].move_, Move::MoreSpecies);
-    v.play(Move::MoreSpecies).unwrap();
+    assert_eq!(offers[3].move_, Move::More);
+    v.play(Move::More).unwrap();
     assert!(matches!(v.offers()[0].move_, Move::Written(_)));
     assert!(v.play(Move::Offered(0)).is_err());
     // The page keeps the words taken; the book's word for what the hero is opens the description.
@@ -738,7 +873,11 @@ fn every_doodle_the_book_can_name_is_in_the_studio() {
             .filter_map(|w| w["id"].as_str().map(str::to_owned))
             .collect()
     };
-    let (species, trades) = (ids("species"), ids("trades"));
+    // The book offers a trade once its template is there; its figure is its look's.
+    let present = nat20_api_server::template::present();
+    let mut trades = ids("trades");
+    trades.retain(|t| present.contains(&t.as_str()));
+    let species = ids("species");
     // An empty list would pass the loop below without looking at one file.
     assert!(!species.is_empty() && !trades.is_empty());
     let heroes = nat20_table::pack::studio().join("portraits/heroes");
@@ -747,9 +886,10 @@ fn every_doodle_the_book_can_name_is_in_the_studio() {
         for trade in &trades {
             for who in ["he", "she"] {
                 for theme in ["light", "dark"] {
+                    let look = nat20_table::arrivals::look_of(trade);
                     let file = heroes
                         .join(theme)
-                        .join(format!("{people}-{who}-{trade}.webp"));
+                        .join(format!("{people}-{who}-{look}.webp"));
                     if !file.is_file() {
                         missing.push(file.display().to_string());
                     }

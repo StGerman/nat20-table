@@ -33,7 +33,8 @@ fn recharge_ru(recharge: &str) -> &str {
     }
 }
 
-fn class_ru(class: &str) -> Option<&'static str> {
+/// A class's Russian name, by its short id.
+pub(crate) fn class_ru(class: &str) -> Option<&'static str> {
     Some(match class {
         "fighter" => "воин",
         "cleric" => "жрец",
@@ -41,6 +42,12 @@ fn class_ru(class: &str) -> Option<&'static str> {
         "barbarian" => "варвар",
         "paladin" => "паладин",
         "rogue" => "плут",
+        "bard" => "бард",
+        "druid" => "друид",
+        "monk" => "монах",
+        "ranger" => "следопыт",
+        "sorcerer" => "чародей",
+        "warlock" => "колдун",
         _ => return None,
     })
 }

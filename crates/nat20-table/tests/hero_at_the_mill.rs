@@ -18,6 +18,7 @@ fn save(build: &PregenFile, name: &str, pronouns: &str, look: &str) {
         name: name.into(),
         pronouns: pronouns.into(),
         look: look.into(),
+        oath: None,
     };
     made_hero::save(build, &header).unwrap();
 }

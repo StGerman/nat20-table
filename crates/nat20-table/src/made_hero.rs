@@ -4,49 +4,50 @@
 //! The hero is saved as decision 0116 lays a character out, `characters/<id>/build.json` (a
 //! pregen file the engine builds) and `character.md` (its header), in the player's own
 //! characters folder ([`nat20_api_server::paths::characters_dir`]), not in the repository. At a
-//! scene that seats the company, the hero takes the seat of the companion who shares the
-//! hero's trade (`load_scene.cast`); the other three sit as they are.
+//! scene that seats the company, the hero takes the seat of the companion whose work is
+//! nearest the hero's (`load_scene.cast`); the other three sit as they are.
 
 use std::{io, path::PathBuf};
 
 use nat20_api_contract::{CastSeat, Handle, PregenFile};
 use nat20_api_server::template;
 
-/// One companion of the company: the handle the Mill's scenes give them and the trade of the made
-/// hero who takes their seat.
+/// One companion of the company: the handle the Mill's scenes give them and the trades of the
+/// made heroes who take their seat, those whose work in a fight is nearest theirs (New trades
+/// rule H2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Companion {
     /// The creature handle in the Mill's first scene, e.g. `bren`.
     pub handle: &'static str,
-    /// The trade, as in [`nat20_api_server::template::TRADES`]. Kit is a Paladin; he leaves his
-    /// seat to a made Cleric, one healer for another (CHR-19).
-    pub trade: &'static str,
+    /// The trades, as in [`nat20_api_server::template::TRADES`]. Kit is a Paladin; he leaves his
+    /// seat to a made Cleric too, one healer for another (CHR-19).
+    pub trades: &'static [&'static str],
 }
 
 /// The four companions, in the Mill's seat order.
 pub const COMPANY: [Companion; 4] = [
     Companion {
         handle: "bren",
-        trade: "fighter",
+        trades: &["fighter", "ranger"],
     },
     Companion {
         handle: "torva",
-        trade: "barbarian",
+        trades: &["barbarian", "monk", "rogue"],
     },
     Companion {
         handle: "kit",
-        trade: "cleric",
+        trades: &["cleric", "paladin", "druid"],
     },
     Companion {
         handle: "ilsa",
-        trade: "wizard",
+        trades: &["wizard", "sorcerer", "warlock", "bard"],
     },
 ];
 
 /// Who the hero travels with, by the role the hero leaves (design §6.2's table).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PartyByRole {
-    /// The one who shares the hero's trade: left the company this autumn at Saltmouth.
+    /// The one whose work is nearest the hero's: left the company this autumn at Saltmouth.
     pub left: &'static str,
     /// Stayed in Saltmouth to find a fourth hand: met at the second stop.
     pub saltmouth: &'static str,
@@ -56,9 +57,9 @@ pub struct PartyByRole {
 
 /// The company around a hero of `trade`; `None` for a trade the company has no seat for.
 pub fn party_by_role(trade: &str) -> Option<PartyByRole> {
-    let left = COMPANY.iter().find(|c| c.trade == trade)?.handle;
-    // Kit meets the hero at Saltmouth, since the road needs a healer, unless the hero is the
-    // cleric; then Bren covers.
+    let left = COMPANY.iter().find(|c| c.trades.contains(&trade))?.handle;
+    // Kit meets the hero at Saltmouth, since the road needs a healer, unless the hero has
+    // his seat; then Bren covers.
     let saltmouth = if left == "kit" { "bren" } else { "kit" };
     let mut halfway = COMPANY
         .iter()
@@ -91,6 +92,8 @@ pub struct Header {
     pub pronouns: String,
     /// The description the clerk wrote and the player let stand (`look`, design §4.6).
     pub look: String,
+    /// The words the hero has sworn, as they were said at the book (decision 0151).
+    pub oath: Option<String>,
 }
 
 /// Saves a made hero as `characters/<id>/build.json` and `character.md` in the characters
@@ -139,8 +142,13 @@ pub fn save(build: &PregenFile, header: &Header) -> io::Result<PathBuf> {
 /// card is the entry the Narrator reads (CON-89).
 fn character_md(header: &Header) -> String {
     let quote = |s: &str| serde_json::to_string(s).unwrap_or_default();
+    let oath = header
+        .oath
+        .as_deref()
+        .map(|words| format!("oath: {}\n", quote(words)))
+        .unwrap_or_default();
     format!(
-        "---\nname: {}\npronouns: {}\nlook: {}\n---\n",
+        "---\nname: {}\npronouns: {}\nlook: {}\n{oath}---\n",
         quote(&header.name),
         quote(&header.pronouns),
         quote(&header.look)
@@ -341,6 +349,7 @@ pub fn save_made(made: &crate::arrivals::Made) -> Result<Saved, String> {
         name: made.name.clone(),
         pronouns: pronouns.to_owned(),
         look: made.entry.clone(),
+        oath: made.oath.clone(),
     };
     let dir = save(&build, &header).map_err(|e| {
         let _ = std::fs::remove_dir_all(&reserved);
@@ -359,13 +368,25 @@ mod tests {
 
     #[test]
     fn the_party_by_role_is_design_six_two() {
+        let bren = ("bren", "kit", ["torva", "ilsa"]);
+        let torva = ("torva", "kit", ["bren", "ilsa"]);
+        let kit = ("kit", "bren", ["torva", "ilsa"]);
+        let ilsa = ("ilsa", "kit", ["bren", "torva"]);
         let table = [
-            ("fighter", "bren", "kit", ["torva", "ilsa"]),
-            ("barbarian", "torva", "kit", ["bren", "ilsa"]),
-            ("cleric", "kit", "bren", ["torva", "ilsa"]),
-            ("wizard", "ilsa", "kit", ["bren", "torva"]),
+            ("fighter", bren),
+            ("ranger", bren),
+            ("barbarian", torva),
+            ("monk", torva),
+            ("rogue", torva),
+            ("cleric", kit),
+            ("paladin", kit),
+            ("druid", kit),
+            ("wizard", ilsa),
+            ("sorcerer", ilsa),
+            ("warlock", ilsa),
+            ("bard", ilsa),
         ];
-        for (trade, left, saltmouth, halfway) in table {
+        for (trade, (left, saltmouth, halfway)) in table {
             assert_eq!(
                 party_by_role(trade),
                 Some(PartyByRole {
@@ -376,6 +397,51 @@ mod tests {
                 "{trade}"
             );
         }
-        assert_eq!(party_by_role("bard"), None);
+        assert_eq!(party_by_role("innkeeper"), None);
+    }
+
+    /// Every trade has in this repository all a made hero of it needs (New trades rule H1): its
+    /// lines in the arrivals book, its part of the `player` prompt, its Russian name and its row
+    /// in the party table. Its template and its figures come with the writers' content.
+    #[test]
+    fn a_trade_waits_for_nothing_but_its_template() {
+        let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let lines = std::fs::read_to_string(repo.join("arrivals/lines.json")).expect("lines.json");
+        let lines: serde_json::Value = serde_json::from_str(&lines).expect("JSON");
+        let written = lines["trades"].as_array().expect("trades");
+        let mut lacks = Vec::new();
+        for trade in template::TRADES {
+            for (what, there) in [
+                ("lines", written.iter().any(|t| t["id"] == trade)),
+                (
+                    "a prompt part",
+                    crate::prompts::CLASS_PARTS.contains(&trade),
+                ),
+                (
+                    "a Russian name",
+                    crate::seat_views::class_ru(trade).is_some(),
+                ),
+                ("a seat", party_by_role(trade).is_some()),
+            ] {
+                if !there {
+                    lacks.push(format!("{trade}: {what}"));
+                }
+            }
+        }
+        assert!(lacks.is_empty(), "{lacks:#?}");
+    }
+
+    /// The words sworn at the book stand in the header the Narrator's party line reads.
+    #[test]
+    fn an_oath_is_written_in_the_header_and_none_leaves_no_line() {
+        let mut header = Header {
+            name: "Ann".into(),
+            pronouns: "she/her".into(),
+            look: "Ink on her cuffs.".into(),
+            oath: Some("I'll \"see\" it through.".into()),
+        };
+        assert!(character_md(&header).contains("\noath: \"I'll \\\"see\\\" it through.\"\n---\n"));
+        header.oath = None;
+        assert!(!character_md(&header).contains("oath"));
     }
 }
