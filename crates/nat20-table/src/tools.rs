@@ -110,7 +110,7 @@ fn creatures(state: &Value) -> impl Iterator<Item = &Value> {
 }
 
 /// A sheet as the tools give it: its JSON text.
-fn sheet_text(r: &Response) -> String {
+pub(crate) fn sheet_text(r: &Response) -> String {
     match &r.result {
         Some(CommandResult::GetSheet { sheet }) => serde_json::to_string(sheet).unwrap_or_default(),
         _ => String::new(),

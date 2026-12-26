@@ -12,6 +12,10 @@ use std::{
     fs::{File, OpenOptions},
     io::Write,
     path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use nat20_seat_contract::{
@@ -97,6 +101,7 @@ enum SeatMsg {
     },
     Show(TableEvent),
     Ask {
+        id: String,
         prompt: HumanPrompt,
         reply: oneshot::Sender<Answer>,
     },
@@ -150,6 +155,8 @@ pub struct SeatHandle {
     idle: watch::Receiver<bool>,
     quit: CancellationToken,
     ended: CancellationToken,
+    /// How many asks this seat was given; the last one's number.
+    asks: Arc<AtomicU64>,
 }
 
 /// How an ask closed.
@@ -197,6 +204,7 @@ impl SeatHandle {
             idle,
             quit,
             ended,
+            asks: Arc::new(AtomicU64::new(0)),
         }
     }
 
@@ -248,8 +256,14 @@ impl SeatHandle {
     /// (suggestions, who it waits on); [`Asked::wait`] takes the answer.
     pub async fn ask_open(&self, prompt: HumanPrompt) -> Asked {
         let (reply, answer) = oneshot::channel();
-        self.send(SeatMsg::Ask { prompt, reply }).await;
-        Asked(answer)
+        let id = format!("a{}", self.asks.fetch_add(1, Ordering::SeqCst) + 1);
+        self.send(SeatMsg::Ask {
+            id: id.clone(),
+            prompt,
+            reply,
+        })
+        .await;
+        Asked { id, answer }
     }
 
     /// The table stops asking (TS `stopAsking`): the open ask and every later one answer `quit`,
@@ -314,9 +328,17 @@ impl SeatHandle {
 }
 
 /// An ask the human has not answered yet.
-pub struct Asked(oneshot::Receiver<Answer>);
+pub struct Asked {
+    id: String,
+    answer: oneshot::Receiver<Answer>,
+}
 
 impl Asked {
+    /// The ask's id on the wire.
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
     /// The human's answer; `quit` once the window quit or the table stopped.
     pub async fn wait(self) -> PlayerIntent {
         self.answer().await.intent
@@ -324,7 +346,7 @@ impl Asked {
 
     /// The answer with what the window said of the ask's suggestions.
     pub async fn answer(self) -> Answer {
-        self.0.await.unwrap_or_else(|_| quit())
+        self.answer.await.unwrap_or_else(|_| quit())
     }
 }
 
@@ -371,7 +393,6 @@ struct Seat {
     ever_seated: bool,
     waiting_for_seat: Vec<oneshot::Sender<()>>,
     open: Option<OpenAsk>,
-    asks: u64,
     quitting: bool,
     /// Cancelled when the window quits.
     quit: CancellationToken,
@@ -399,7 +420,6 @@ impl Seat {
             ever_seated: false,
             waiting_for_seat: Vec::new(),
             open: None,
-            asks: 0,
             quitting: false,
             quit,
             ended: CancellationToken::new(),
@@ -450,13 +470,11 @@ impl Seat {
                 write(&mut self.tape, &line);
                 self.send(&HostMessage::Event { seq, event });
             }
-            SeatMsg::Ask { prompt, reply } => {
+            SeatMsg::Ask { id, prompt, reply } => {
                 if self.quitting {
                     let _ = reply.send(quit());
                     return;
                 }
-                self.asks += 1;
-                let id = format!("a{}", self.asks);
                 self.open = Some(OpenAsk {
                     id: id.clone(),
                     reply,
@@ -478,7 +496,12 @@ impl Seat {
             SeatMsg::Preview(text) => self.emit(HostMessage::Preview { text }),
             SeatMsg::Unnarrated => self.emit(HostMessage::Unnarrated {}),
             SeatMsg::Answering(on) => self.emit(HostMessage::Answering { on }),
-            SeatMsg::Suggest { state, rows } => self.emit(HostMessage::Suggest { state, rows }),
+            // Suggestions belong to the open ask: once it is answered they are nobody's.
+            SeatMsg::Suggest { state, rows } => {
+                if self.open.is_some() {
+                    self.emit(HostMessage::Suggest { state, rows });
+                }
+            }
             SeatMsg::Status(reply) => {
                 let _ = reply.send(SeatStatus {
                     seated: self.client.is_some(),

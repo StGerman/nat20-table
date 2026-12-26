@@ -27,7 +27,9 @@ use serde_json::Value;
 /// One line of `inputs.jsonl`, as `game/src/table/state.ts` `recordInput` writes it.
 #[derive(Debug, Clone, Deserialize)]
 pub struct InputRecord {
-    /// The character whose player got it: an AI player, or the human's character.
+    /// The character whose player got it: an AI player, or the human's character;
+    /// `suggest:<handle>` for the suggester of the human's moves (AGT-181), who may read what
+    /// that character's player may.
     pub seat: String,
     pub text: String,
     /// The human typed it.
@@ -172,7 +174,9 @@ pub fn scan_inputs(inputs: &str, secrets: &Secrets) -> Result<LeakReport, String
         report.inputs += 1;
         report.human_lines += record.quoted.len();
         report.seats.insert(record.seat.clone());
-        for leak in leaks_skipping(&record.seat, &record.text, secrets, &record.quoted) {
+        let viewer = record.seat.strip_prefix("suggest:");
+        let viewer = viewer.unwrap_or(&record.seat);
+        for leak in leaks_skipping(viewer, &record.text, secrets, &record.quoted) {
             report.leaks.push(format!(
                 "inputs line {} to {}: {leak}",
                 index + 1,

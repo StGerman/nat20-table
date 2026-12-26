@@ -41,6 +41,8 @@
 //!   engine and wakes the agents, with the fight, the human's turn and the talk round in its
 //!   own modules (CON-54, design §7.4); [`agents`]: what the loop asks of an agent and of the
 //!   seat; [`scripted`]: the scripted players, Narrators and seat the parity harness plays.
+//! - [`suggest`]: the three moves suggested to the human at an open question, and the record of
+//!   what was offered and what was sent (AGT-181).
 //! - [`live`]: a live game of an adventure, cast from its pack with the model as the Narrator
 //!   and the AI players (`nat20 new <adventure>`).
 //! - [`link`], [`qr`]: the `fineprint://` link and its QR code.
@@ -88,6 +90,7 @@ pub mod seat_views;
 pub mod server;
 pub mod situation;
 pub mod state;
+pub mod suggest;
 pub mod table_loop;
 mod text;
 pub mod things;

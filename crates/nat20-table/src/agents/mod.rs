@@ -14,10 +14,10 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 
 use nat20_api_contract::Handle;
-use nat20_seat_contract::{HumanPrompt, PlayerIntent, TableEvent};
+use nat20_seat_contract::{HumanPrompt, PlayerIntent, SuggestState, TableEvent};
 use serde::{Deserialize, Serialize};
 
-use crate::seat::{SeatHandle, Waits};
+use crate::seat::{Answer, SeatHandle, Waits};
 use crate::tools::{DmTools, PlayerTools};
 use crate::transcript::DmWake;
 
@@ -201,12 +201,33 @@ pub trait DmAgent: Send + Sync {
     }
 }
 
+/// An ask the human has not answered yet.
+pub struct OpenAsk<'a> {
+    /// Its id on the wire; empty at a seat with no wire.
+    pub id: String,
+    /// The answer, once it comes.
+    pub answer: BoxFuture<'a, Answer>,
+}
+
 /// The human's seat (spec §3.4): a phone or browser window ([`SeatHandle`]), or a scripted seat.
 pub trait Seat: Send + Sync {
     /// Shows one event.
     fn show(&self, event: TableEvent) -> BoxFuture<'_, ()>;
     /// Asks the human, and waits for the answer.
     fn ask(&self, prompt: HumanPrompt) -> BoxFuture<'_, PlayerIntent>;
+    /// Asks the human and leaves the ask open, so the table can send what goes with it.
+    fn ask_open(&self, prompt: HumanPrompt) -> BoxFuture<'_, OpenAsk<'_>> {
+        Box::pin(async move {
+            OpenAsk {
+                id: String::new(),
+                answer: Box::pin(async move { self.ask(prompt).await.into() }),
+            }
+        })
+    }
+    /// The suggested moves for the open ask: a call for them started, the rows, or none (AGT-181).
+    fn suggest(&self, _state: SuggestState, _rows: Option<Vec<String>>) -> BoxFuture<'_, ()> {
+        Box::pin(async {})
+    }
     /// Who the table waits on while it isn't asking the human; the default once nobody is.
     fn busy(&self, _waits: Waits) -> BoxFuture<'_, ()> {
         Box::pin(async {})
@@ -232,6 +253,20 @@ impl Seat for SeatHandle {
 
     fn ask(&self, prompt: HumanPrompt) -> BoxFuture<'_, PlayerIntent> {
         Box::pin(SeatHandle::ask(self, prompt))
+    }
+
+    fn ask_open(&self, prompt: HumanPrompt) -> BoxFuture<'_, OpenAsk<'_>> {
+        Box::pin(async move {
+            let asked = SeatHandle::ask_open(self, prompt).await;
+            OpenAsk {
+                id: asked.id().to_owned(),
+                answer: Box::pin(asked.answer()),
+            }
+        })
+    }
+
+    fn suggest(&self, state: SuggestState, rows: Option<Vec<String>>) -> BoxFuture<'_, ()> {
+        Box::pin(SeatHandle::suggest(self, state, rows))
     }
 
     fn busy(&self, waits: Waits) -> BoxFuture<'_, ()> {

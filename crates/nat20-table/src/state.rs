@@ -913,6 +913,8 @@ struct InputLine<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     human: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    ask: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     quoted: Option<Vec<&'a str>>,
 }
 
@@ -1096,6 +1098,12 @@ impl TableState {
     /// Records a model input a seat received, for the leak scan (spec §3.5). The lines in it that
     /// carry the human's words go along as `quoted`.
     pub fn record_input(&mut self, seat: &str, text: &str, human: bool) {
+        self.record_input_at(seat, text, human, None);
+    }
+
+    /// [`Self::record_input`] with the ask it was made for: the suggester's (AGT-181), so what
+    /// it read can be found by the question, and asked again.
+    pub fn record_input_at(&mut self, seat: &str, text: &str, human: bool, ask: Option<&str>) {
         if !self.record_inputs {
             return;
         }
@@ -1111,6 +1119,7 @@ impl TableState {
             seat,
             text,
             human: human.then_some(true),
+            ask,
             quoted: (!quoted.is_empty()).then_some(quoted),
         };
         let line = serde_json::to_string(&line).unwrap_or_default();
@@ -1219,11 +1228,16 @@ impl TableState {
             self.record_input(&human.0, &text, typed_by_human);
         }
         if let Some(line) = heard_line(&event, &human) {
-            self.heard.push(line);
-            let over = self.heard.len().saturating_sub(HEARD_LINES);
-            self.heard.drain(..over);
+            self.hear(line);
         }
         let _ = self.out.send(Emit::Show(event));
+    }
+
+    /// Keeps a story line for the suggester, the last [`HEARD_LINES`] of them.
+    fn hear(&mut self, line: String) {
+        self.heard.push(line);
+        let over = self.heard.len().saturating_sub(HEARD_LINES);
+        self.heard.drain(..over);
     }
 
     /// The new events of a flush taken in: the DM's view to the transcript, the human's screen to
@@ -1581,8 +1595,9 @@ impl TableState {
                 inbox.push(said);
             }
         }
-        self.dm_inbox.push(line);
+        self.dm_inbox.push(line.clone());
         if human {
+            self.hear(line);
             return;
         }
         if say.kind == SayKind::Speech {

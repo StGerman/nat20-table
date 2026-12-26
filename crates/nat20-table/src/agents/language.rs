@@ -65,7 +65,8 @@ pub fn russian_names(adventure: &Adventure, npcs: bool) -> Vec<String> {
     party.chain(people).collect()
 }
 
-fn names_line(names: &[String]) -> Option<String> {
+/// The line that gives a Russian prompt its `names`; none when there are none.
+pub(crate) fn names_line(names: &[String]) -> Option<String> {
     (!names.is_empty()).then(|| {
         format!(
             "Names in Russian: write each as given here, declined as Russian declines it: {}.",

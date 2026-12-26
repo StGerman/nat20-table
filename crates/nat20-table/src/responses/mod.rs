@@ -23,6 +23,8 @@ pub use record::{
 pub use session::{
     NOT_RUN, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture, TurnResult, outcome_of,
 };
+#[cfg(test)]
+pub(crate) use transport::call_pair;
 pub use transport::{
     CallEnd, FakeTransport, RelayTransport, ResponsesCall, ScriptedAnswer, SharedTransport,
     Transport, ended_call,
