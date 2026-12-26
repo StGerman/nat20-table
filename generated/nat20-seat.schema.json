@@ -5703,7 +5703,7 @@
           ]
         },
         {
-          "description": "Time passed out of combat at the DM's call (`pass_time`, API-50): the clock moved on and\nthe day's travel shrank, as a road card's lost time does. Public.",
+          "description": "Time passed out of combat, at the DM's call (`pass_time`, API-50) or in the hour of a\nShort Rest (`short_rest`): the clock moved on and the day's travel shrank, as a road\ncard's lost time does. Public.",
           "type": "object",
           "properties": {
             "clock": {

@@ -255,9 +255,10 @@ A scene creature with `pregen: "<id>"` is built from the build whose `id` is `<i
   - `participants` must be non-empty and list each creature once (`bad_request`), and each must be in the scene (`unknown_creature`).
   - Every participant needs at least 1 Hit Point (SRD 5.2.1 Short Rest), else `rejected` with `condition_prevents`.
   - Each `hit_dice` entry names a participant, once (`bad_request`). A count above the dice it has left answers `rejected` with `insufficient_resource`. The message names only the count asked for, since dice left are on the owner's sheet.
+- **The hour.** A Short Rest takes 60 minutes, and they pass for every creature in the scene before the dice are spent: what runs out in them ends and is logged first (`effect_ended`, `form_changed`, `concentration_ended`), and what lasts longer has an hour less. With a campaign running they pass as a `pass_time` hour does (§4.18): the world clock moves on, the day's travel shrinks, and `time_passed{minutes, clock}` (public) follows the `rest`. So a client never sends `pass_time` for a rest. Such a rest is `rejected` with `card_pending` while a road card waits, and with `night_falls` when its hour would reach midnight. A site's clock stands still (§4.15), and there the hour passes for the creatures only.
 - Then each participant, in order, spends its dice, largest die size first. Each die logs a public `healing` roll labelled "a dN Hit Point Die" (the die plus the Constitution modifier), a public `healed` citing it, with what was regained: at least 1, at most what was missing. It also logs `hit_points` (owner and DM). Last, the engine finishes the rest, short-rest resources recharge, and a public `rest` event names the participants.
 - What a participant asked for with `attune` happens as the rest ends (§4.21).
-- The result lists the Hit Points each participant regained, in `participants` order, 0 for one that spent none. The dice count is declared up front, a simplification of "decide after each roll": the DM can call `short_rest` again with another die.
+- The result lists the Hit Points each participant regained, in `participants` order, 0 for one that spent none. The dice count is declared up front, a simplification of "decide after each roll": the DM can call `short_rest` again with another die, which is another rest and another hour.
 - A rest is never interrupted (ENG-9): the command is atomic, so nothing can happen during it.
 
 ### 4.6 Spawns
@@ -426,7 +427,7 @@ The party is hired to see the caravan to a place (API-47). The terms sit in `cam
 
 ### 4.18 Time in a place
 
-`pass_time{span}` lets time pass out of combat at the DM's call (API-50, decision 0061): a meal at the alehouse, a talk with the reeve, a search of a hut. Travel and nights move the clock themselves (§4.11, §4.12); nothing else did, so a whole stop in a village took no time.
+`pass_time{span}` lets time pass out of combat at the DM's call (API-50, decision 0061): a meal at the alehouse, a talk with the reeve, a search of a hut. Travel, nights and Short Rests move the clock themselves (§4.11, §4.12, §4.5); nothing else did, so a whole stop in a village took no time.
 
 - **Who and when.** Only `dm` sends it; a creature viewer gets `not_visible`. Before `start_campaign` it answers `no_campaign`, in a fight `wrong_mode`, while a road card waits `rejected`, `card_pending`, while a level-up is open `rejected`, `level_up_open`, and with a party member missing from the scene `unknown_creature`, as on `travel`.
 - **How long.** `short_while` is 30 minutes, `hour` 60, and `watch` runs until the next watch begins (0:00, 4:00, 8:00, noon, 16:00, 20:00). A span that would reach midnight is `rejected`, `night_falls`: the day ends with `rest_night`.
@@ -626,7 +627,7 @@ Every event: `{ seq, kind, round?, scene?, visibility, text }` plus a kind-speci
 | `scene_ended` | `ending` (DM only): the DM ended the scene on a written ending (§4.14) |
 | `leveled_up` | `actor`, `level` (public) |
 | `time_lost` | `minutes` (public): a card cost the party time |
-| `time_passed` | `minutes`, `clock` (public): one `pass_time` (§4.18) |
+| `time_passed` | `minutes`, `clock` (public): one `pass_time` (§4.18), or the hour of a `short_rest` (§4.5) |
 | `escort_settled` | `destination` (public): the caravan reached the escort's destination and the Blades were paid (§4.17) |
 | `deed_remembered` | `deed`, `by[]`, `day`, `contract` (DM only): the world remembered a deed (§4.13) |
 

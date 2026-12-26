@@ -1823,8 +1823,9 @@ public enum Wire {
         /// A road card cost the party time: the clock moved on and the day's travel shrank.
         /// Public.
         case timeLost(TimeLostBody)
-        /// Time passed out of combat at the DM's call (`pass_time`, API-50): the clock moved on and
-        /// the day's travel shrank, as a road card's lost time does. Public.
+        /// Time passed out of combat, at the DM's call (`pass_time`, API-50) or in the hour of a
+        /// Short Rest (`short_rest`): the clock moved on and the day's travel shrank, as a road
+        /// card's lost time does. Public.
         case timePassed(TimePassedBody)
         /// The DM ended the scene on one of its written endings (API-79), before its deed and its
         /// story XP. DM only.
@@ -2802,8 +2803,9 @@ public enum Wire {
             }
         }
 
-        /// Time passed out of combat at the DM's call (`pass_time`, API-50): the clock moved on and
-        /// the day's travel shrank, as a road card's lost time does. Public.
+        /// Time passed out of combat, at the DM's call (`pass_time`, API-50) or in the hour of a
+        /// Short Rest (`short_rest`): the clock moved on and the day's travel shrank, as a road
+        /// card's lost time does. Public.
         public struct TimePassedBody: Equatable, Sendable, Codable {
             /// The world's time after it.
             public let clock: ClockView

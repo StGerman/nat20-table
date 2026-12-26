@@ -553,8 +553,9 @@ pub enum EventKind {
         /// Minutes lost.
         minutes: u32,
     },
-    /// Time passed out of combat at the DM's call (`pass_time`, API-50): the clock moved on and
-    /// the day's travel shrank, as a road card's lost time does. Public.
+    /// Time passed out of combat, at the DM's call (`pass_time`, API-50) or in the hour of a
+    /// Short Rest (`short_rest`): the clock moved on and the day's travel shrank, as a road
+    /// card's lost time does. Public.
     TimePassed {
         /// Minutes passed.
         minutes: u32,
