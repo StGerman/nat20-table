@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat contract 1, the table suggests three moves (AGT-181, 2026-12-26; no type changed)
+- Behaviour (protocol §10, "Suggested moves"): at a table with a human, an `explore` ask out of a fight now gets `suggest`: `waiting`, then three rows of at most 60 characters or `none`; or the last rows at once, with no `waiting`, when nothing has happened since they were written. No type and no hash changes. An all-AI table sends none.
+
 ## Seat contract 1, what became of the suggested moves (AGT-181, 2026-12-26; engine contract unchanged)
 - Additive (protocol §10): the seat wire's `intent` gains `suggestions{seen, tapped}`, what the window alone knows of the rows it was sent for that ask: whether they were on the screen, and which were tapped, in order. Absent when the ask was sent none or the window doesn't say. A `tapped` row below 1 is refused as any number below 1 is.
 - `suggest` is unchanged. The protocol now says what it carries at an `explore` ask, where the table does not send it yet.

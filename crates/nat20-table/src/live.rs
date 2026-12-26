@@ -1,9 +1,9 @@
 //! A live game of an adventure (CON-54, design §7.4): the pack read whole, its engine, the model
 //! Narrator and model AI players, and the human's seat, played to its end on the table loop. What
-//! the TS table's `game/src/play/full.ts` does, less what the Rust table leaves out: Russian seat names, the
-//! people book's Russian lines, Langfuse tracing, and the run record's
-//! profile and the settings past the pack, seed, models and efforts. A phone at the human's seat sees the place's picture, painted plan
-//! and chapter page, and the party's map, as the TS table's web seat does.
+//! the TS table's `game/src/play/full.ts` does, less what the Rust table leaves out: Russian seat
+//! names, the people book's Russian lines, Langfuse tracing, and the run record's profile and the
+//! settings past the pack, seed, models and efforts. A phone at the human's seat sees the place's
+//! picture, painted plan and chapter page, and the party's map, as the TS table's web seat does.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -744,20 +744,14 @@ pub async fn play(
     ));
     let open = session_opener(run_dir, transport)?;
     let players = player_agents(&cast, &options, &open)?;
-    let suggester = suggester(&cast, &options, &open, run_dir)?;
-    if let Some(suggester) = &suggester {
-        // Its instructions once, as every agent's: a question is replayed with them (AGT-181).
-        let seat = crate::suggest::seat_of(&suggester.hero().0);
-        game.with(|s| s.record_input(&seat, suggester.prompt(), false));
-    }
-    let dm = narrator(&cast, &options, open, asking.as_ref())?;
+    let dm = narrator(&cast, &options, open.clone(), asking.as_ref())?;
     let mut lo = loop_options(
         &cast,
         &options,
         LoopOptions::new(game.clone(), dm, players, seat),
     )?;
     lo.run_dir = Some(run_dir.to_path_buf());
-    lo.suggester = suggester;
+    lo.suggester = suggester(&cast, &options, open, run_dir, &game)?;
     if let Some(campaign) = &mut lo.campaign {
         // The party is saved after every night too, so a crash loses at most one day (API-45).
         campaign.on_night = party
@@ -939,17 +933,19 @@ fn player_agents(
 }
 
 /// Who suggests moves to the human (AGT-181): nobody at a table with no human, or with the
-/// suggestions off.
+/// suggestions off. Its instructions go into the run's inputs once, as every agent's: a question
+/// is asked again with them.
 fn suggester(
     cast: &Cast,
     options: &LiveOptions,
-    open: &OpenSession,
+    open: OpenSession,
     run_dir: &Path,
+    game: &GameState,
 ) -> Result<Option<Suggester>, String> {
     let (Some(hero), Some((model, effort))) = (&cast.human, &options.suggest) else {
         return Ok(None);
     };
-    Ok(Some(Suggester::new(SuggesterConfig {
+    let suggester = Suggester::new(SuggesterConfig {
         hero: hero.clone(),
         card: cast.human_card.clone(),
         language: options.language,
@@ -957,9 +953,12 @@ fn suggester(
         model: model.clone(),
         effort: effort.clone(),
         prompt: cast.prompts.get(PromptName::Suggest).clone(),
-        open: open.clone(),
+        open,
         run_dir: Some(run_dir.to_path_buf()),
-    })))
+    });
+    let seat = crate::suggest::seat_of(&hero.0);
+    game.with(|s| s.record_input(&seat, suggester.prompt(), false));
+    Ok(Some(suggester))
 }
 
 /// The Narrator, who hears the voice chosen at `seat`.

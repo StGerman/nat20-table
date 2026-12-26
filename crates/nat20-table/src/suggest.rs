@@ -39,12 +39,21 @@ pub const LIMIT: Duration = Duration::from_secs(5);
 /// The run's record of what was suggested and what was sent.
 pub const LOG_FILE: &str = "suggestions.jsonl";
 
+/// The last line of every message.
+const CLOSING: &str = "The table waits for the player's words. Three moves:";
+
 /// What a suggester's seat is called in `inputs.jsonl` and `usage.jsonl`, before its hero.
 const SEAT: &str = "suggest:";
 
 /// The seat the suggester for `hero` is recorded under.
 pub fn seat_of(hero: &str) -> String {
     format!("{SEAT}{hero}")
+}
+
+/// The last story line a saved message holds: what the player had just read when the question came.
+pub fn last_heard(message: &str) -> Option<&str> {
+    let story = message.strip_suffix(CLOSING)?;
+    story.lines().rev().find(|line| !line.trim().is_empty())
 }
 
 /// Why a question had no rows.
@@ -162,24 +171,17 @@ impl Suggester {
         }
         lines.extend(heard.iter().cloned());
         lines.push(String::new());
-        lines.push("The table waits for the player's words. Three moves:".into());
+        lines.push(CLOSING.into());
         lines.join("\n")
     }
 
     /// The rows for `message`, or why there are none. Dropping the future cuts the call.
     pub async fn rows(&self, message: &str) -> Result<Vec<String>, NoRows> {
         let c = &self.config;
-        let mut config =
-            SessionConfig::new(&seat_of(&c.hero.0), &c.model, &c.effort, &c.prompt.text);
-        config.role = Some("suggest".into());
+        let seat = seat_of(&c.hero.0);
+        let mut config = SessionConfig::new(&seat, &c.model, &c.effort, &c.prompt.text);
         config.cache_id = Some(self.cache_id.clone());
-        let session = Asking((c.open)(config, Arc::new(NoTools)));
-        let answer = match tokio::time::timeout(LIMIT, session.0.turn(message, "suggest")).await {
-            Err(_) | Ok(Err(TurnError::Timeout(_))) => return Err(NoRows::Timeout),
-            Ok(Err(_)) => return Err(NoRows::Error),
-            Ok(Ok(answer)) => answer.final_text,
-        };
-        rows_of(&answer).ok_or(NoRows::Unusable)
+        ask_rows(&c.open, config, message).await
     }
 
     /// The record of the question `ask` in `scene`, before anything came of it.
@@ -212,6 +214,23 @@ impl Suggester {
             .unwrap_or_else(PoisonError::into_inner)
             .write(question);
     }
+}
+
+/// The rows a session of `config`, with no tools, writes for `message`, or why there are none
+/// within [`LIMIT`]. A saved message is asked again with it (`nat20-dev suggestions --replay`).
+pub async fn ask_rows(
+    open: &OpenSession,
+    mut config: SessionConfig,
+    message: &str,
+) -> Result<Vec<String>, NoRows> {
+    config.role = Some("suggest".into());
+    let session = Asking(open(config, Arc::new(NoTools)));
+    let answer = match tokio::time::timeout(LIMIT, session.0.turn(message, "suggest")).await {
+        Err(_) | Ok(Err(TurnError::Timeout(_))) => return Err(NoRows::Timeout),
+        Ok(Err(_)) => return Err(NoRows::Error),
+        Ok(Ok(answer)) => answer.final_text,
+    };
+    rows_of(&answer).ok_or(NoRows::Unusable)
 }
 
 /// What every message of a run begins with, so its cache holds it.
@@ -450,6 +469,7 @@ mod tests {
             .take_while(|(a, b)| a == b)
             .count();
         assert!(first[..same].contains("A farrier's son."));
+        assert_eq!(last_heard(&second), Some("dm: Лёд."));
         assert!(second.contains("\ndm: Лёд.\n") && !first.contains("Лёд"));
         assert!(
             !suggester(Language::En)

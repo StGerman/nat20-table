@@ -476,6 +476,18 @@ mod tests {
         assert_eq!((report.inputs, report.human_lines), (1, 1));
     }
 
+    /// The suggester of the human's moves reads what that character's player may, and no more.
+    #[test]
+    fn a_suggester_is_scanned_as_its_character_s_player() {
+        let at = |text: &str| {
+            let line = serde_json::json!({"seat": "suggest:bren", "ask": "a1", "text": text});
+            scan_inputs(&line.to_string(), &secrets()).unwrap()
+        };
+        assert!(at("Bren has 17/20 Hit Points.").passed());
+        assert!(!at("Ilsa has 9/12 Hit Points.").passed());
+        assert!(!at("They talk of reeve_insight.").passed());
+    }
+
     #[test]
     fn the_humans_words_forwarded_to_an_ai_player_are_skipped() {
         let said = "bren says: Is this DC 15? The goblin has 3 HP, I bet.";
