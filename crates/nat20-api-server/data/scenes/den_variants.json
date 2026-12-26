@@ -1,0 +1,32 @@
+{
+    "id": "den_variants",
+    "description": "A scene that can be met in three ways (stands, API-98): on load the engine rolls which variant this visit has and names it to the DM alone. The variants' creatures are the table's text, so the engine places nobody for them. Bren stands at its mouth.",
+    "anchors": [
+        {
+            "id": "mouth",
+            "name": "the mouth of the den",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        }
+    ],
+    "creatures": [
+        {
+            "handle": "bren",
+            "pregen": "fighter_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "anchor",
+                "anchor": "mouth"
+            }
+        }
+    ],
+    "stands": [
+        "wolves_at_home",
+        "goblins_moved_in",
+        "nobody_but_bones"
+    ]
+}

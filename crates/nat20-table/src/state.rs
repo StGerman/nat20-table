@@ -1567,6 +1567,11 @@ impl TableState {
         std::mem::take(&mut self.narrations)
     }
 
+    /// The DM's last narration to the table since the last talk round.
+    pub fn last_narration(&mut self) -> Option<&mut String> {
+        self.narrations.last_mut()
+    }
+
     /// Takes the lines AI players spoke to a companion out of combat since the last take.
     pub fn take_addresses(&mut self) -> Vec<Address> {
         std::mem::take(&mut self.addresses)

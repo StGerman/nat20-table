@@ -202,6 +202,8 @@ pub struct BareScene {
     pub light: Option<nat20_api_contract::Light>,
     /// The header's written endings (API-79).
     pub endings: Vec<nat20_api_contract::SceneEnding>,
+    /// The ids of the header's variants (API-98), for the engine to roll among.
+    pub stands: Vec<String>,
 }
 
 /// A skeleton scene's place links.
@@ -237,6 +239,7 @@ pub fn scene_places(
                 checks: t.header.checks.clone(),
                 light: t.header.light,
                 endings: t.header.endings.clone(),
+                stands: t.header.stands.keys().cloned().collect(),
             }),
         })
         .collect()
@@ -295,6 +298,9 @@ fn bare_scene(scene: &str, place: &PlaceRecord, bare: &BareScene) -> Result<Json
     }
     if let Some(light) = bare.light {
         file.insert("light".into(), json(serde_json::json!(light)));
+    }
+    if !bare.stands.is_empty() {
+        file.insert("stands".into(), json(serde_json::json!(bare.stands)));
     }
     Ok(Json::Object(file))
 }
