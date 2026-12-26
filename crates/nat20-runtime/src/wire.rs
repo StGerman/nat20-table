@@ -40,7 +40,7 @@ pub(crate) struct ModelWire {
     /// too ([`session_of`]): without the header ChatGPT spreads a session's calls over machines
     /// that don't share a cache, and Sol read its prompt from the cache in 1 call of 7, with it in
     /// 7 of 7 (AGT-198, 2026-12-25).
-    session: String,
+    pub(crate) session: String,
 }
 
 /// The session a body belongs to, as its transport names it in [`SESSION_HEADERS`].
