@@ -91,8 +91,9 @@ pub enum HostMessage {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         text: Option<String>,
     },
-    /// Suggestions for the open ask: a call started, its rows, or none. At a `book` ask the
-    /// rows are the answers to the clerk's question.
+    /// Suggestions for the open ask: a call started, its rows, or none. At an `explore` ask they
+    /// are three different moves for the human's character; at a `book` ask, the answers to the
+    /// clerk's question.
     Suggest {
         /// Where the suggestions are.
         state: SuggestState,
@@ -136,6 +137,11 @@ pub enum PageMessage {
         id: String,
         /// The human's answer.
         intent: PlayerIntent,
+        /// What became of the suggestions this ask was sent, whatever the answer is. Absent when
+        /// it was sent none, or the window doesn't say. For the run's record only: no agent ever
+        /// learns that a line was suggested.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        suggestions: Option<SuggestionsMet>,
     },
     /// After a reload or a dropped socket: every event after `seq` again, with each ask and
     /// `unnarrated` in its place, then what stands now. `seq` 0 is the whole run.
@@ -221,6 +227,17 @@ pub struct SuggestionUsed {
     pub n: u32,
     /// Whether the human changed it before sending.
     pub edited: bool,
+}
+
+/// What the human did with the suggestions of the ask they answered: what only the window knows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SuggestionsMet {
+    /// Whether the rows themselves, not only what stands while they are late, were on the screen.
+    pub seen: bool,
+    /// The rows tapped, from 1, in the order of the taps; empty when none was. A tap only fills
+    /// the field, so what was sent may be another row or the human's own words.
+    pub tapped: Vec<u32>,
 }
 
 /// The commands a human may give at an ask.

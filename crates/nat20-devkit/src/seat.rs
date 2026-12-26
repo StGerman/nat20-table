@@ -160,6 +160,7 @@ pub fn frame_of(line: &str, open: Option<&str>, rows: &[String]) -> Result<Frame
     let answer = PageMessage::Intent {
         id: id.to_owned(),
         intent,
+        suggestions: None,
     };
     Ok(Frame {
         text: to_text(&answer)?,

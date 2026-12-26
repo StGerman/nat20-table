@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat contract 1, what became of the suggested moves (AGT-181, 2026-12-26; engine contract unchanged)
+- Additive (protocol §10): the seat wire's `intent` gains `suggestions{seen, tapped}`, what the window alone knows of the rows it was sent for that ask: whether they were on the screen, and which were tapped, in order. Absent when the ask was sent none or the window doesn't say. A `tapped` row below 1 is refused as any number below 1 is.
+- `suggest` is unchanged. The protocol now says what it carries at an `explore` ask, where the table does not send it yet.
+- New fixture `contract/seat/suggestions.jsonl` with its tape. The seat wire's hash changes; the goldens are stamped by `xtask gen` and the Swift types regenerate.
+
 ## Engine contract unchanged, a Druid's forms and a Ranger's prey say what they do (API-103, 2026-12-26)
 - No wire type changes. At a level-up the Hunter's Prey options and the lands of the Circle of the Land had no `summary`, and a form of Wild Shape had "You know the form of a Rat for your Wild Shape." Each now has a line of ours, in no numbers of the stat block.
 - Pregen files: `skill_choices` answers the Expertise a class asks for (the Rogue's at level 1, the Bard's at level 2), by the class's id as `source`. It took the file's class skills for that answer, and core refused it.
