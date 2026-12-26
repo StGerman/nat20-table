@@ -2734,9 +2734,15 @@ impl DmTools {
                     driving.drove.ends = true;
                 }
             });
-            self.end_driven(&actor).await?;
         }
-        self.after_drive(&actor, &taken.text).await
+        // A blow the step provoked may have freed them: then the rest of the turn is theirs,
+        // whatever the step says of its end (protocol §4.22).
+        let (left, over) = self.after_drive(&actor, &taken.text).await?;
+        if step.end_turn && !over {
+            self.end_driven(&actor).await?;
+            return Ok((ToolOutcome::ok(&taken.text), true));
+        }
+        Ok((left, over))
     }
 
     /// Sends the step's decision, if it holds one.

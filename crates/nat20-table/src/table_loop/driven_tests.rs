@@ -322,3 +322,22 @@ async fn a_course_that_is_run_gives_the_rest_of_the_turn_back() {
         "the try, then the rest"
     );
 }
+
+/// A step may free the body it moves, by a blow it provokes. Its driver asked for the turn to end
+/// with it, but the rest of the turn is the hero's own by then.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_step_that_frees_the_body_does_not_end_its_turn() {
+    let (table, _seat) = yard(590, (2, 37), Drives::with(vec![]), Some(vec![])).await;
+    let bren = Handle("bren".into());
+    let prompt = json!(table.awaiting())["prompt_id"].clone();
+    let resist = json!({"cmd": "submit", "actor": bren, "prompt_id": prompt, "option_id": RESIST});
+    assert!(table.observed("bren", resist).await.expect("the try").ok);
+    table.dm_tools.set_driving(Some(&bren));
+    let ends = DriveStep {
+        end_turn: true,
+        ..DriveStep::default()
+    };
+    let (said, over) = table.dm_tools.drive(&ends).await.expect("a step");
+    assert!(over && said.text.contains("theirs"), "{}", said.text);
+    assert!(table.is_turn_of(&bren), "the rest of the turn is his");
+}
