@@ -652,6 +652,7 @@ fn people_book(adventure: &Adventure) -> PeopleBook {
                 names: p.names.clone().unwrap_or_default(),
                 look: p.look.clone(),
                 look_ru: p.look_ru.clone(),
+                pronouns: p.pronouns.clone(),
             })
             .collect(),
         npcs: adventure

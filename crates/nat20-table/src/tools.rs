@@ -1373,7 +1373,47 @@ struct DmInner {
     /// Every scene loaded this run (MAP-64): a scene loads once, so a played one is never
     /// loaded again with its fight and people as they were before the party came.
     played: HashSet<String>,
+    /// The body the running `drive` wake plays (AGT-199).
+    driving: Option<Driving>,
 }
+
+/// A body the Narrator plays on a turn that is not its owner's (protocol §4.22, decision 0157).
+#[derive(Debug, Clone)]
+struct Driving {
+    /// Whose body it is.
+    actor: Handle,
+    /// The decisions refused this wake.
+    refused: u32,
+    /// What it did.
+    drove: Drove,
+}
+
+/// What a `drive` wake came to.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Drove {
+    /// The body did something.
+    pub acted: bool,
+    /// The Narrator said the turn ends: a reaction that came first may have held that back.
+    pub ends: bool,
+}
+
+/// One step of a driven body, as the Narrator gave it: an option, a walk or an end of the hold,
+/// and whether the turn ends after it.
+#[derive(Debug, Clone, Default)]
+pub struct DriveStep {
+    /// An option of the body's, as `submit` takes it.
+    pub decision: Option<Value>,
+    /// A walk, as `move` takes it.
+    pub walk: Option<Value>,
+    /// Why the hold is over: `completed` or `released`.
+    pub let_go: Option<String>,
+    /// The turn ends after this step.
+    pub end_turn: bool,
+}
+
+/// The refused decisions after which a driven body stands still until its turn ends
+/// (tier-one-in-the-world design §9).
+const DRIVE_REFUSALS: u32 = 2;
 
 /// The DM's tools (spec §3.2; TS `DmTools`). Viewer `dm` for everything. Subjects it names must be
 /// creatures in the scene. Its decision tools act only for the human's character; it has no tool
@@ -2605,6 +2645,141 @@ impl DmTools {
         self.send(cmd, |_| "turn ended".into()).await
     }
 
+    /// A `drive` wake begins for `actor`'s body, or the one running is over (none). What the
+    /// wake that ends came to.
+    pub fn set_driving(&self, actor: Option<&Handle>) -> Drove {
+        self.with(|d| {
+            let before = d.driving.take();
+            d.driving = actor.map(|actor| Driving {
+                actor: actor.clone(),
+                refused: 0,
+                drove: Drove::default(),
+            });
+            before.map(|d| d.drove).unwrap_or_default()
+        })
+    }
+
+    /// Whether a `drive` wake is running: its turn is told once it is over.
+    fn drives(&self) -> bool {
+        self.with(|d| d.driving.is_some())
+    }
+
+    /// One step of the body the running `drive` wake plays, and whether the wake has nothing left
+    /// to decide: the turn is over, the hold is, or somebody else's reaction comes first.
+    pub async fn drive(&self, step: &DriveStep) -> Result<(ToolOutcome, bool), String> {
+        let Some(actor) = self.with(|d| d.driving.as_ref().map(|d| d.actor.clone())) else {
+            return Ok((not_now("every body on the field is its owner's"), false));
+        };
+        let Some(prompt) = self.humans_prompt(&actor) else {
+            return Ok((ToolOutcome::ok("this turn is over"), true));
+        };
+        let given = [
+            step.decision.is_some(),
+            step.walk.is_some(),
+            step.let_go.is_some(),
+        ];
+        if given.into_iter().filter(|given| *given).count() > 1 {
+            let one = "one thing a call: an option, a walk, or let_go";
+            return Ok((ToolOutcome::refused(true, one), false));
+        }
+        let taken = self.body_acts(&actor, &prompt, step).await?;
+        if !taken.ok {
+            let refused = self.with(|d| {
+                d.driving.as_mut().map_or(0, |d| {
+                    d.refused += 1;
+                    d.refused
+                })
+            });
+            if refused < DRIVE_REFUSALS {
+                return Ok((taken, false));
+            }
+            // It asked twice for what the body can't do: the body stands still, the turn ends.
+            self.game.with(|s| s.reset_retries("dm"));
+            self.end_driven(&actor).await?;
+            let still = "that can't be done either: the body stands still, and the turn is over";
+            return Ok((ToolOutcome::ok(still), true));
+        }
+        if step.let_go.is_some() {
+            return Ok((
+                ToolOutcome::ok("the hold is over; the rest of the turn is theirs"),
+                true,
+            ));
+        }
+        if step.end_turn {
+            self.with(|d| {
+                if let Some(driving) = &mut d.driving {
+                    driving.drove.ends = true;
+                }
+            });
+            self.end_driven(&actor).await?;
+        }
+        self.after_drive(&actor, &taken.text).await
+    }
+
+    /// Sends the step's decision, if it holds one.
+    async fn body_acts(&self, actor: &Handle, prompt: &Value, step: &DriveStep) -> Outcome {
+        let sent = if let Some(decision) = &step.decision {
+            let cmd = json!({"cmd": "submit", "actor": actor, "prompt_id": prompt});
+            self.send(with_decision(cmd, decision), |_| "done".into())
+                .await?
+        } else if let Some(to) = &step.walk {
+            let cmd = json!({"cmd": "move", "actor": actor, "prompt_id": prompt, "to": move_target(to), "partial": true});
+            self.send(cmd, moved_text).await?
+        } else if let Some(why) = &step.let_go {
+            let cmd = json!({"cmd": "release", "actor": actor, "why": why});
+            self.send(cmd, |_| "let go".into()).await?
+        } else {
+            return Ok(ToolOutcome::ok("the body stands still"));
+        };
+        if sent.ok {
+            self.with(|d| {
+                if let Some(driving) = &mut d.driving {
+                    driving.drove.acted = true;
+                }
+            });
+        }
+        Ok(sent)
+    }
+
+    /// Ends the turn of the driven `actor`, while it still runs.
+    async fn end_driven(&self, actor: &Handle) -> Result<(), String> {
+        if let Some(prompt) = self.humans_prompt(actor) {
+            let cmd = json!({"cmd": "end_turn", "actor": actor, "prompt_id": prompt});
+            self.send(cmd, |_| "turn ended".into()).await?;
+        }
+        Ok(())
+    }
+
+    /// What a step did, and what the body has left; whether nothing is.
+    async fn after_drive(&self, actor: &Handle, did: &str) -> Result<(ToolOutcome, bool), String> {
+        if self.humans_prompt(actor).is_none() {
+            return Ok((ToolOutcome::ok(did), true));
+        }
+        let cmd = json!({"cmd": "legal_actions", "actor": actor});
+        let mut held = false;
+        let left = self
+            .send(cmd, |r| {
+                held = matches!(
+                    &r.result,
+                    Some(CommandResult::LegalActions {
+                        driven: Some(_),
+                        ..
+                    })
+                );
+                options_text(r, None)
+            })
+            .await?;
+        if !held {
+            let theirs = format!("{did}; the hold is over, and the rest of the turn is theirs");
+            return Ok((ToolOutcome::ok(&theirs), true));
+        }
+        let more = format!(
+            "{did}. The body has left:\n{}\nGo on with drive, or end the turn with end_turn: true.",
+            left.text
+        );
+        Ok((ToolOutcome::ok(&more), false))
+    }
+
     /// The party said in the story that they move on, or settled down for the night (AGT-80):
     /// the table asks whoever drives the caravan once this wake is over.
     pub async fn propose_road(&self, step: RoadStep) -> Outcome {
@@ -2782,7 +2957,7 @@ impl DmTools {
         self.game
             .one_at_a_time("dm", || async move {
                 let pick = self.game.with(|s| s.dm_wake == Some(DmWake::Pick));
-                if self.with(|d| d.loaded_this_wake || (pick && !d.picked)) {
+                if self.drives() || self.with(|d| d.loaded_this_wake || (pick && !d.picked)) {
                     return Ok(());
                 }
                 if !self.unstood().await?.is_empty() {
@@ -2800,6 +2975,12 @@ impl DmTools {
                 if self.with(|d| d.loaded_this_wake) {
                     return Ok(not_now(
                         "the next scene is loaded; its opening comes with your next wake",
+                    ));
+                }
+                // A driven turn is told whole, in the wake after it (AGT-199).
+                if self.drives() {
+                    return Ok(not_now(
+                        "this wake only moves the body, with drive; you tell the turn once it is over",
                     ));
                 }
                 // A pick wake opens the card it picked (AGT-100).

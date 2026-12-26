@@ -249,7 +249,7 @@ impl TableLoop {
     }
 
     /// Sends `request` as `handle`'s viewer; a refusal of `what` fails the wake.
-    async fn insist(
+    pub(super) async fn insist(
         &self,
         handle: &Handle,
         request: serde_json::Value,
