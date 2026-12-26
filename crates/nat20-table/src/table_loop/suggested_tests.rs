@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use futures_util::FutureExt;
 use nat20_api_contract::Handle;
 use nat20_runtime::{
     CallEnd, CallItem, FakeTransport, ResponsesCall, ScriptedAnswer, SessionConfig, SessionHandle,
@@ -23,7 +24,7 @@ use crate::prompts::{PromptName, prompts_dir, read_prompt_file};
 use crate::scripted::TrailDm;
 use crate::seat::{OUTBOX, Outgoing, SeatConfig, SeatHandle};
 use crate::state::{GameState, TableOptions, write_out};
-use crate::suggest::{LOG_FILE, NoRows, Suggester, SuggesterConfig, Suggestion};
+use crate::suggest::{LIMIT, LOG_FILE, NoRows, Suggester, SuggesterConfig, Suggestion};
 
 const ROWS: &str =
     "Look over the frozen wheel\nAsk the reeve who saw it last\nSay nothing and watch the others";
@@ -169,6 +170,26 @@ impl Bench {
         }
     }
 
+    async fn narrates(&self, line: &str) {
+        let told = self.table.game.narrate(line, None).await;
+        assert!(told.expect("a line").ok);
+    }
+
+    /// Whether the rows asked for last are there.
+    async fn written(&self) -> bool {
+        let suggester = self.table.suggester.as_ref().expect("a suggester");
+        let written = suggester.written.lock().await;
+        let rows = written.as_ref().map(|w| w.rows.clone());
+        rows.is_some_and(|rows| rows.now_or_never().is_some())
+    }
+
+    /// The ask each message the suggester read was for, null for one no question was given.
+    async fn read(&self) -> Vec<Value> {
+        let mut inputs = self.inputs().await;
+        inputs.retain(|line| line["seat"] == "suggest:bren");
+        inputs.iter().map(|line| line["ask"].clone()).collect()
+    }
+
     fn log(&self) -> Vec<Suggestion> {
         std::fs::read_to_string(self.dir.join(LOG_FILE))
             .unwrap_or_default()
@@ -208,15 +229,7 @@ async fn a_question_gets_three_moves_and_a_record() {
     let fake = Arc::new(FakeTransport::new(|_, _| says(ROWS)));
     let bench = Bench::new(fake.clone()).await;
     let told = "The wheel stands still under the ice.";
-    assert!(
-        bench
-            .table
-            .game
-            .narrate(told, None)
-            .await
-            .expect("a line")
-            .ok
-    );
+    bench.narrates(told).await;
     let sent = json!({"kind": "text", "text": "Ask the reeve who saw it last, and when",
         "suggestion": {"n": 2, "edited": true}});
     let closing = bench
@@ -289,14 +302,16 @@ async fn a_question_gets_three_moves_and_a_record() {
         || !line["text"].as_str().unwrap().contains("suggestion")));
 
     // Once the player has spoken it is another question: the last words are read with it, marked
-    // as theirs for the leak scan, under the same cache id.
+    // as theirs for the leak scan.
     let closing = bench
         .asked(&[("rows", answer("a3", json!({"kind": "back"}), None))])
         .await;
     assert_eq!(closing, PlayerIntent::Back {});
     let bodies = fake.bodies();
     assert_eq!(bodies.len(), 2);
-    assert_eq!(bodies[0]["prompt_cache_key"], bodies[1]["prompt_cache_key"]);
+    // Only the suggester is reminded of its rows, so it doesn't offer the same again.
+    let reminded = |body: &Value| body["input"].to_string().contains("- Look over the frozen");
+    assert_eq!((reminded(&bodies[0]), reminded(&bodies[1])), (false, true));
     let inputs = bench.inputs().await;
     let last = inputs
         .iter()
@@ -361,6 +376,73 @@ async fn an_answer_before_the_rows_cuts_the_call() {
     let log = bench.log();
     assert_eq!(log[0].none, Some(NoRows::Late));
     assert_eq!(log[0].sent, json!({"kind": "text", "text": "I wait."}));
+}
+
+/// Rows that are not there five seconds after the question are none, and their call is cut.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn rows_that_come_too_late_are_none() {
+    let (says, mut call) = mpsc::unbounded_channel();
+    let bench = Bench::new(Arc::new(Never(says))).await;
+    let words = json!({"kind": "text", "text": "I wait."});
+    bench.asked(&[("none", answer("a1", words, None))]).await;
+    assert_eq!(call.recv().await, Some("posted"));
+    assert_eq!(call.recv().await, Some("cut"));
+    let log = bench.log();
+    assert_eq!(log[0].none, Some(NoRows::Timeout));
+    assert!(u128::from(log[0].answer_ms) >= LIMIT.as_millis());
+}
+
+/// The Narrator's line stands, and the rows are asked for while his turn goes on: at the question
+/// they are there, with nothing to wait for.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_rows_are_written_while_the_narrator_s_turn_goes_on() {
+    let fake = Arc::new(FakeTransport::new(|_, _| says(ROWS)));
+    let bench = Bench::new(fake.clone()).await;
+    let turn = async {
+        bench.narrates("The wheel stands still.").await;
+        while !bench.written().await {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let human = async {
+            assert_eq!(bench.sent_until("rows").await, ["a1", "rows"]);
+            let words = json!({"kind": "text", "text": "I wait."});
+            let sent = answer("a1", words, None).to_string();
+            bench.seat.frame(1, sent).await;
+        };
+        let ask = bench.table.ask(HumanPrompt::Explore {});
+        futures_util::future::join(ask, human).await.0
+    };
+    let intent = tokio::time::timeout(Duration::from_secs(30), bench.table.with_moves_ahead(turn))
+        .await
+        .expect("the question closes");
+    assert!(matches!(intent, Ok(Some(PlayerIntent::Text { .. }))));
+    assert_eq!(fake.bodies().len(), 1);
+    let log = bench.log();
+    assert!(log[0].ahead_ms.is_some() && log[0].rows.is_some());
+    assert_eq!(bench.read().await, [json!("a1")]);
+}
+
+/// When the story goes on after the line, the rows for it are dropped and the question asks for
+/// its own; what the first call read is in the run's inputs all the same.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_story_that_goes_on_gets_rows_of_its_own() {
+    let (says, mut call) = mpsc::unbounded_channel();
+    let bench = Bench::new(Arc::new(Never(says))).await;
+    let turn = async {
+        bench.narrates("The wheel stands still.").await;
+        assert_eq!(call.recv().await, Some("posted"));
+        bench.narrates("It turns again.").await;
+        // The first call's end and the second's start cross.
+        let mut next = [call.recv().await, call.recv().await];
+        next.sort_unstable();
+        assert_eq!(next, [Some("cut"), Some("posted")]);
+    };
+    tokio::time::timeout(Duration::from_secs(30), bench.table.with_moves_ahead(turn))
+        .await
+        .expect("the turn ends");
+    assert_eq!(call.recv().await, Some("cut"), "the game is over");
+    assert_eq!(bench.read().await, [Value::Null, Value::Null]);
+    assert!(bench.log().is_empty(), "no question opened");
 }
 
 /// Only an open question out of a fight gets moves, and none once the player turned them off.

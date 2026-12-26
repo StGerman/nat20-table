@@ -6,8 +6,12 @@
 //!
 //! Each question is asked in a session of its own, so the message it read, kept in `inputs.jsonl`
 //! under the seat [`seat_of`] with the ask's id, is all there is to it: `nat20-dev suggestions`
-//! asks it again with another prompt. The sessions share one cache id, and the message begins
-//! with what doesn't change, so a question costs its new lines.
+//! asks it again with another prompt. OpenAI keeps a cache up to the end of a call's last message
+//! and no shorter part of it, so nothing of a question is read from the cache: it costs its 2,500
+//! tokens or so.
+//!
+//! The call starts before the question, once the Narrator's line stands ([`Written`]): his turn
+//! goes on for some seconds after it, and the player is reading.
 //!
 //! A [`Suggestion`] is a line of `suggestions.jsonl`: what was offered at each question and what the
 //! human sent. No agent reads it, and none is told that a line was suggested (decision 0156).
@@ -16,8 +20,9 @@ use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use futures_util::future::{BoxFuture, FutureExt, Shared};
 use nat20_api_contract::Handle;
 use nat20_runtime::{
     FunctionTool, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture, TurnError,
@@ -25,6 +30,7 @@ use nat20_runtime::{
 use nat20_seat_contract::{Language, PlayerIntent};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use tokio_util::task::AbortOnDropHandle;
 
 use crate::agents::language::names_line;
 use crate::agents::player::{OpenSession, card_name, prompt_card};
@@ -32,9 +38,11 @@ use crate::prompts::Prompt;
 
 /// How many rows a question gets.
 pub const ROWS: usize = 3;
+/// How many questions' rows it is reminded of.
+const REMEMBERED: usize = 3;
 /// The longest row, in characters: it stands on the phone in one line or two.
 pub const MAX_ROW: usize = 60;
-/// Rows that take longer are not shown: nobody waits for a hint.
+/// Rows that are not there this long after the question are not shown: nobody waits for a hint.
 pub const LIMIT: Duration = Duration::from_secs(5);
 /// The run's record of what was suggested and what was sent.
 pub const LOG_FILE: &str = "suggestions.jsonl";
@@ -60,7 +68,7 @@ pub fn last_heard(message: &str) -> Option<&str> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NoRows {
-    /// They took longer than [`LIMIT`].
+    /// They were not there within [`LIMIT`] of the question.
     Timeout,
     /// The model call, or a read of the engine, failed.
     Error,
@@ -89,14 +97,32 @@ impl ToolSet for NoTools {
     }
 }
 
-/// A question's session. Dropped, it cuts the call still out: the player has answered, or the
-/// time is up.
+/// A question's session. Dropped, it cuts the call still out: the player has answered, the time is
+/// up, or the story went on.
 struct Asking(SessionHandle);
 
 impl Drop for Asking {
     fn drop(&mut self) {
         self.0.cancel();
     }
+}
+
+/// What became of a call for rows.
+pub type Rows = Result<Vec<String>, NoRows>;
+
+/// The rows for one message, being written or there. Dropped, it cuts the call still out.
+#[derive(Clone)]
+pub struct Written {
+    /// The moment they are written for: the message with no lines offered before.
+    pub moment: String,
+    /// What they are written from.
+    pub message: String,
+    /// The rows, for everyone who waits for them.
+    pub rows: Shared<BoxFuture<'static, Rows>>,
+    /// When the call started.
+    pub since: Instant,
+    /// The first question they were for; none while no question has opened since.
+    pub ask: Option<String>,
 }
 
 /// What the suggester for one hero is made with.
@@ -126,7 +152,12 @@ pub struct Suggester {
     config: SuggesterConfig,
     /// What every message begins with: the language, who the character is and the card.
     head: String,
-    cache_id: String,
+    /// The rows for the story as it stands, asked for last. Its lock is held while they are asked
+    /// for, so the same story is never asked for twice.
+    pub written: tokio::sync::Mutex<Option<Written>>,
+    /// The rows the seat was sent lately, the newest last. The suggester is the only agent that
+    /// reads them: without them it offered the same help three questions in a row.
+    offered: Mutex<Vec<String>>,
     log: Mutex<SuggestionLog>,
 }
 
@@ -136,7 +167,8 @@ impl Suggester {
         let log = SuggestionLog::new(config.run_dir.as_deref());
         Suggester {
             head: head(&config),
-            cache_id: crate::token::fresh(),
+            written: tokio::sync::Mutex::default(),
+            offered: Mutex::default(),
             log: Mutex::new(log),
             config,
         }
@@ -152,9 +184,9 @@ impl Suggester {
         &self.config.prompt.text
     }
 
-    /// What it reads at a question: the character, the sheet, what the character sees, and the
-    /// story lines the player was shown lately.
-    pub fn message(&self, sheet: &str, sees: &str, heard: &[String]) -> String {
+    /// What it reads at a question: the character, the sheet, what the character sees, the rows
+    /// `offered` before, and the story lines the player was shown lately.
+    pub fn message(&self, sheet: &str, sees: &str, offered: &[String], heard: &[String]) -> String {
         let mut lines = vec![
             self.head.clone(),
             "The character sheet:".into(),
@@ -163,9 +195,16 @@ impl Suggester {
             "Where the character is, and what they see (\"You\" is the character):".into(),
             sees.into(),
             String::new(),
+        ];
+        if !offered.is_empty() {
+            lines.push("Lines offered at the last questions:".into());
+            lines.extend(offered.iter().map(|row| format!("- {row}")));
+            lines.push(String::new());
+        }
+        lines.push(
             "What happened at the table lately, the last line last (\"to you\" is to the character):"
                 .into(),
-        ];
+        );
         if heard.is_empty() {
             lines.push("(nothing yet)".into());
         }
@@ -175,13 +214,35 @@ impl Suggester {
         lines.join("\n")
     }
 
-    /// The rows for `message`, or why there are none. Dropping the future cuts the call.
-    pub async fn rows(&self, message: &str) -> Result<Vec<String>, NoRows> {
+    /// The rows the seat was sent lately.
+    pub fn offered(&self) -> Vec<String> {
+        let offered = self.offered.lock();
+        offered.unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// Keeps the rows the seat was sent, those of the last three questions.
+    pub fn sent(&self, rows: &[String]) {
+        let mut offered = self.offered.lock().unwrap_or_else(PoisonError::into_inner);
+        offered.extend(rows.iter().cloned());
+        let over = offered.len().saturating_sub(REMEMBERED * ROWS);
+        offered.drain(..over);
+    }
+
+    /// Starts the call that writes the rows for `message`, at `moment`.
+    pub fn write(&self, moment: String, message: String) -> Written {
         let c = &self.config;
         let seat = seat_of(&c.hero.0);
-        let mut config = SessionConfig::new(&seat, &c.model, &c.effort, &c.prompt.text);
-        config.cache_id = Some(self.cache_id.clone());
-        ask_rows(&c.open, config, message).await
+        let config = SessionConfig::new(&seat, &c.model, &c.effort, &c.prompt.text);
+        let (open, asked) = (c.open.clone(), message.clone());
+        let call = tokio::spawn(async move { ask_rows(&open, config, &asked).await });
+        let rows = AbortOnDropHandle::new(call).map(|rows| rows.unwrap_or(Err(NoRows::Error)));
+        Written {
+            moment,
+            message,
+            rows: rows.boxed().shared(),
+            since: Instant::now(),
+            ask: None,
+        }
     }
 
     /// The record of the question `ask` in `scene`, before anything came of it.
@@ -200,6 +261,7 @@ impl Suggester {
             none: None,
             rows_ms: None,
             rows_from: None,
+            ahead_ms: None,
             seen: None,
             tapped: None,
             sent: Value::Null,
@@ -216,24 +278,20 @@ impl Suggester {
     }
 }
 
-/// The rows a session of `config`, with no tools, writes for `message`, or why there are none
-/// within [`LIMIT`]. A saved message is asked again with it (`nat20-dev suggestions --replay`).
-pub async fn ask_rows(
-    open: &OpenSession,
-    mut config: SessionConfig,
-    message: &str,
-) -> Result<Vec<String>, NoRows> {
+/// The rows a session of `config`, with no tools, writes for `message`, or why there are none. A
+/// saved message is asked again with it (`nat20-dev suggestions --replay`).
+pub async fn ask_rows(open: &OpenSession, mut config: SessionConfig, message: &str) -> Rows {
     config.role = Some("suggest".into());
     let session = Asking(open(config, Arc::new(NoTools)));
-    let answer = match tokio::time::timeout(LIMIT, session.0.turn(message, "suggest")).await {
-        Err(_) | Ok(Err(TurnError::Timeout(_))) => return Err(NoRows::Timeout),
-        Ok(Err(_)) => return Err(NoRows::Error),
-        Ok(Ok(answer)) => answer.final_text,
+    let answer = match session.0.turn(message, "suggest").await {
+        Err(TurnError::Timeout(_)) => return Err(NoRows::Timeout),
+        Err(_) => return Err(NoRows::Error),
+        Ok(answer) => answer.final_text,
     };
     rows_of(&answer).ok_or(NoRows::Unusable)
 }
 
-/// What every message of a run begins with, so its cache holds it.
+/// What every message of a run begins with.
 fn head(config: &SuggesterConfig) -> String {
     let name = card_name(&config.hero.0, &config.card);
     let language = match config.language {
@@ -315,6 +373,9 @@ pub struct Suggestion {
     pub none: Option<NoRows>,
     /// How long after the question the rows were there.
     pub rows_ms: Option<u64>,
+    /// How long before the question their call started; absent when it started with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ahead_ms: Option<u64>,
     /// The ask these rows were written for, when nothing had happened since and they were sent
     /// again (the player looked at the sheet, or an option was refused).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -387,8 +448,6 @@ fn append(path: &Path, file: &mut Option<File>, question: &Suggestion) -> std::i
 mod tests {
     use super::*;
     use crate::prompts::PromptName;
-    use nat20_runtime::{ResponsesCall, Transport, call_pair};
-    use tokio_util::sync::CancellationToken;
 
     #[test]
     fn three_rows_or_none() {
@@ -416,20 +475,6 @@ mod tests {
         assert_eq!(rows(&line(MAX_ROW + 1)), None);
     }
 
-    /// A model that never answers.
-    struct Never;
-
-    impl Transport for Never {
-        fn post(&self, _body: &Value, cancel: CancellationToken) -> ResponsesCall {
-            let (items, done, call) = call_pair();
-            tokio::spawn(async move {
-                cancel.cancelled().await;
-                drop((items, done));
-            });
-            call
-        }
-    }
-
     fn suggester(language: Language) -> Suggester {
         let prompts = crate::prompts::prompts_dir();
         Suggester::new(SuggesterConfig {
@@ -441,25 +486,18 @@ mod tests {
             effort: "low".into(),
             prompt: crate::prompts::read_prompt_file(PromptName::Suggest, &prompts)
                 .expect("the prompt"),
-            open: Arc::new(|config, tools| SessionHandle::open(config, Arc::new(Never), tools)),
+            open: Arc::new(|_, _| unreachable!("no call")),
             run_dir: None,
         })
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn rows_that_take_longer_than_the_limit_are_none() {
-        let started = tokio::time::Instant::now();
-        let rows = suggester(Language::En).rows("Three moves:").await;
-        assert_eq!(rows, Err(NoRows::Timeout));
-        assert_eq!(started.elapsed().as_secs(), LIMIT.as_secs());
     }
 
     /// The message begins with what stays the same all run, and names the run's language.
     #[test]
     fn the_message_begins_with_what_does_not_change() {
         let ru = suggester(Language::Ru);
-        let first = ru.message("{}", "Scene s1, explore.", &[]);
-        let second = ru.message("{}", "Scene s1, explore.", &["dm: Лёд.".into()]);
+        let offered = ["Осмотреть лёд".into()];
+        let first = ru.message("{}", "Scene s1, explore.", &[], &[]);
+        let second = ru.message("{}", "Scene s1, explore.", &offered, &["dm: Лёд.".into()]);
         assert!(first.starts_with(
             "Write the lines in Russian.\nThe character is Bren (handle bren).\nNames in Russian:"
         ));
@@ -471,9 +509,10 @@ mod tests {
         assert!(first[..same].contains("A farrier's son."));
         assert_eq!(last_heard(&second), Some("dm: Лёд."));
         assert!(second.contains("\ndm: Лёд.\n") && !first.contains("Лёд"));
+        assert!(second.contains("\n- Осмотреть лёд\n") && !first.contains("offered"));
         assert!(
             !suggester(Language::En)
-                .message("", "", &[])
+                .message("", "", &[], &[])
                 .contains("Брен")
         );
     }

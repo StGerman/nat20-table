@@ -380,8 +380,6 @@ struct LoopState {
     /// as the list last read it: a refusal names them (CON-72).
     hero_sources: Vec<nat20_api_contract::ConditionSource>,
     suggest_off: bool,
-    /// The last rows suggested, for the same question asked again.
-    suggested: Option<suggested::Offered>,
     list_data: ListData,
     dm_backlog: Vec<Event>,
     player_turns: Vec<PlayerTurn>,
@@ -958,7 +956,7 @@ impl TableLoop {
             }
             Ok(())
         };
-        if let Err(error) = played.await {
+        if let Err(error) = self.with_moves_ahead(played).await {
             if stops_the_run(&error) {
                 self.end(error.message(), Some(stop_of(&error)));
             } else {

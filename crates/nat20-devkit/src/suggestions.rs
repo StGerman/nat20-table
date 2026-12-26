@@ -231,9 +231,14 @@ fn use_counts(records: &[&Suggestion]) -> Vec<String> {
 fn time_counts(records: &[&Suggestion]) -> Vec<String> {
     let new = records.iter().filter(|r| r.rows_from.is_none());
     let rows: Vec<u64> = new.filter_map(|r| r.rows_ms).collect();
+    let ahead: Vec<u64> = records.iter().filter_map(|r| r.ahead_ms).collect();
     let answers: Vec<u64> = records.iter().map(|r| r.answer_ms).collect();
     let mut lines = Vec::new();
-    for (what, times) in [("rows after", rows), ("answered after", answers)] {
+    for (what, times) in [
+        ("asked for ahead of the question", ahead),
+        ("rows after", rows),
+        ("answered after", answers),
+    ] {
         if let (Some(half), Some(most)) = (nth(&times, 50), nth(&times, 95)) {
             lines.push(format!(
                 "  {what}: p50 {}, p95 {}",
@@ -281,7 +286,11 @@ pub fn question_lines(question: &Question) -> Vec<String> {
     match (&r.rows, r.none) {
         (Some(rows), _) => {
             let after = seconds(r.rows_ms.unwrap_or_default());
-            lines.push(format!("  rows after {after}{from}{seen}:"));
+            let ahead = r
+                .ahead_ms
+                .map(|ms| format!(", asked for {} ahead", seconds(ms)));
+            let ahead = ahead.unwrap_or_default();
+            lines.push(format!("  rows after {after}{ahead}{from}{seen}:"));
             lines.extend(row_lines(rows, r.tapped.as_deref().unwrap_or_default()));
         }
         (None, why) => lines.push(format!("  no rows: {}", why_none(why))),
@@ -430,6 +439,7 @@ mod tests {
         let inputs = [
             json!({"seat": "suggest:bren", "text": "The old prompt."}),
             json!({"seat": "torva", "text": "Not the suggester's."}),
+            json!({"seat": "suggest:bren", "text": "A moment no question came of."}),
             json!({"seat": "suggest:bren", "ask": "a1", "text": message}),
         ];
         std::fs::write(run.join("inputs.jsonl"), text(&inputs)).expect("the inputs");
@@ -445,7 +455,7 @@ mod tests {
         let run = run_of(
             "counts",
             &[
-                record("a1", json!({})),
+                record("a1", json!({"ahead_ms": 4200})),
                 record(
                     "a2",
                     json!({"tapped": [1], "sent": text("Look over the wheel", 1, false)}),
@@ -467,7 +477,7 @@ mod tests {
         let lines = counts(&[read(&run).expect("the run")]);
         std::fs::remove_dir_all(&run).expect("cleaned");
         assert_eq!(
-            lines[..9],
+            lines[..10],
             [
                 "Prompt 0123456789abcdef, m low: 6 questions",
                 "  no rows: timeout 0, error 0, unusable 0, answered first 1",
@@ -475,6 +485,7 @@ mod tests {
                 "  sent where they were seen: as offered 1, changed 1, own words 1, not words 1",
                 "  tapped, then another row or none: 2",
                 "  taken by place: to do 1, to say 1, another way 0",
+                "  asked for ahead of the question: p50 4.2 s, p95 4.2 s",
                 "  rows after: p50 3.1 s, p95 3.1 s",
                 "  answered after: p50 21.4 s, p95 21.4 s",
                 "Prompt fedcba9876543210, m low: 1 questions",
@@ -486,7 +497,7 @@ mod tests {
     /// goes first and the new one second, on the same message.
     #[tokio::test]
     async fn a_question_is_asked_again_with_both_prompts() {
-        let edited = json!({"tapped": [2], "sent": text("Ask the reeve his name", 2, true)});
+        let edited = json!({"ahead_ms": 4200, "tapped": [2], "sent": text("Ask the reeve his name", 2, true)});
         let run = run_of("replay", &[record("a1", edited), record("a2", json!({}))]);
         let asked = read(&run).expect("the run");
         std::fs::remove_dir_all(&run).expect("cleaned");
@@ -517,7 +528,7 @@ mod tests {
             [
                 "a1 · s1 · answered after 21.4 s",
                 "  … dm: The wheel has stopped.",
-                "  rows after 3.1 s, seen:",
+                "  rows after 3.1 s, asked for 4.2 s ahead, seen:",
                 "    1 to do       Look over the wheel",
                 "    2 to say      Ask the reeve who saw it (tapped)",
                 "    3 another way Walk on",
