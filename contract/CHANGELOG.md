@@ -6,6 +6,12 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 ## Seat contract 1, the table suggests three moves (AGT-181, 2026-12-26; no type changed)
 - Behaviour (protocol §10, "Suggested moves"): at a table with a human, an `explore` ask out of a fight now gets `suggest`: `waiting`, then three rows of at most 60 characters or `none`; or the last rows at once, with no `waiting`, when nothing has happened since they were written. No type and no hash changes. An all-AI table sends none.
 
+## Agent wire 2, a wake says facts (CON-97, 2026-12-26; engine contract unchanged)
+- `wake` gains `context`: `BriefingLine`s, 114 kinds, each a name and its values. The sentences the table wrote into every briefing are templates of the same names in `prompts/briefing.md`, which the agent's runtime fills (protocol §10). New `WakeKind` `drive`, the Narrator playing a held hero's body, which the wire lacked.
+- The seat and relay wires, their hashes and the generated Swift are unchanged. No device speaks the agent wire yet.
+- Behaviour: none. While the agents run on the table, the table fills the same templates, and every briefing reads as it did.
+- Fixture `contract/seat/agent/turn.jsonl`: the first wake carries a `context`.
+
 ## Engine contract unchanged, a table reached from any network (CON-101, 2026-12-26)
 - No wire type changes and no wire's hash moves. A server started with `nat20 serve --remote` also answers the seat and the art over iroh, one HTTP/1.1 connection to a stream (protocol, the seat server). The relay wire and `/admin` do not answer there.
 - A table's link gains `peer`, `via` and `pass` on such a server. Additive: an app that does not know them sits down over `host` and `port` as before.

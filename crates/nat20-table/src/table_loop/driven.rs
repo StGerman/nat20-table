@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 use super::{LoopState, TableLoop};
 use crate::agents::WakeError;
+use crate::briefing::BriefingLine;
 use crate::hold_lines::{RESIST, not_yours_yet};
 use crate::transcript::DmWake;
 use crate::view::format_options;
@@ -279,7 +280,7 @@ impl TableLoop {
         });
         let lines = drive_lines(actor, body, first);
         self.dm_tools.set_driving(Some(actor));
-        let woke = self.wake_dm(DmWake::Drive, Some(Vec::new()), &lines).await;
+        let woke = self.wake_dm(DmWake::Drive, Some(Vec::new()), lines).await;
         let drove = self.dm_tools.set_driving(None);
         self.held_turn(|open| {
             open.acted |= drove.acted;
@@ -358,39 +359,36 @@ fn sent(actor: &Handle, prompt_id: &Value, mut command: Value) -> Value {
 }
 
 /// What the Narrator is told when it is woken to play a body.
-fn drive_lines(actor: &Handle, body: &Body, first: bool) -> Vec<String> {
-    let (a, by) = (&actor.0, &body.driven.by.0);
-    let mut lines = vec![if first {
-        format!(
-            "It is {a}'s turn, but it is not {a}'s own: {a} tried to break free and failed. This once you decide what {a}'s body does, with drive."
-        )
+fn drive_lines(actor: &Handle, body: &Body, first: bool) -> Vec<BriefingLine> {
+    let (actor, by) = (actor.0.clone(), body.driven.by.0.clone());
+    let opening = if first {
+        BriefingLine::DriveTurn {
+            actor: actor.clone(),
+        }
     } else {
-        format!("{a}'s turn goes on, and it is still not {a}'s own. Go on with drive.")
-    }];
-    lines.push(match (&body.driven.kind, &body.driven.words) {
-        (CompelledKind::Word, Some(words)) => format!(
-            "{a} follows what {by} said: \u{201c}{words}\u{201d} Do that and nothing else. When the body has done all of it, call drive with let_go: completed."
-        ),
-        (CompelledKind::Word, None) => format!(
-            "{by}'s word holds {a}. The body does what {by} wants of it now, as {by} would have it: strike {a}'s friends in reach, or whatever serves {by} better."
-        ),
-        (CompelledKind::Possession, _) => format!(
-            "{by} is in the body and moves it as {by} would: strike {a}'s friends in reach, or whatever {by} wants more."
-        ),
-        (CompelledKind::Curse, _) => format!(
-            "The curse {by} left moves the body: strike whoever is nearest, friends first, or whatever the beast in it wants more."
-        ),
-    });
-    lines.push(
-        "Usually one call: an option or a walk, with end_turn: true. Only what is listed can be done. Don't narrate now: you tell the turn once it is over.".into(),
-    );
-    lines.push(format!("What {a}'s body can do:"));
-    lines.push(body.listed.clone());
-    lines
+        BriefingLine::DriveOn {
+            actor: actor.clone(),
+        }
+    };
+    let options = BriefingLine::DriveOptions {
+        actor: actor.clone(),
+        options: body.listed.clone(),
+    };
+    let wants = match (&body.driven.kind, &body.driven.words) {
+        (CompelledKind::Word, Some(words)) => BriefingLine::DriveByWords {
+            actor,
+            by,
+            words: words.clone(),
+        },
+        (CompelledKind::Word, None) => BriefingLine::DriveByWord { actor, by },
+        (CompelledKind::Possession, _) => BriefingLine::DriveByPossession { actor, by },
+        (CompelledKind::Curse, _) => BriefingLine::DriveByCurse { by },
+    };
+    vec![opening, wants, BriefingLine::DriveHow, options]
 }
 
 /// How the Narrator tells the driven turns in `part` (rule C10).
-pub(super) fn telling_lines(part: &[Event]) -> Vec<String> {
+pub(super) fn telling_lines(part: &[Event]) -> Vec<BriefingLine> {
     let mut lines = Vec::new();
     for event in part {
         let EventKind::TurnDriven {
@@ -402,33 +400,18 @@ pub(super) fn telling_lines(part: &[Event]) -> Vec<String> {
         else {
             continue;
         };
-        let (a, by) = (&actor.0, &by.0);
-        if *one_turn {
-            lines.push(format!(
-                "{a}'s turn was not {a}'s own: the body did what {by}'s one word told it and no more. Tell the body obeying, in one vivid detail."
-            ));
-        } else {
-            let (doing, how) = match hold {
-                CompelledKind::Possession => (
-                    format!("{by} was in the body and moved it"),
-                    "a stranger trying the body on: a gait that isn't theirs, hands that study themselves, a smile put on wrong",
-                ),
-                CompelledKind::Curse => (
-                    format!("the curse {by} left moved the body"),
-                    "scratching, sniffing, a howl out of a human throat",
-                ),
-                CompelledKind::Word => (
-                    format!("the body did as {by} told it"),
-                    "the odd, calm care with which the body goes about it while everyone looks on",
-                ),
-            };
-            lines.push(format!(
-                "{a}'s turn was not {a}'s own: {doing}. Tell it with relish and in close detail, on {a}'s own body as it is: {how}. One or two things, each of them seen, and say {by} where the doing is {by}'s. The body does not change: no whiskers, tail or snout."
-            ));
-        }
-        lines.push(format!(
-            "Never say what {a} thinks, feels or wants there, and never speak as {a}: any words out of that mouth are {by}'s."
-        ));
+        let (actor, by) = (actor.0.clone(), by.0.clone());
+        let voice = BriefingLine::HeldVoice {
+            actor: actor.clone(),
+            by: by.clone(),
+        };
+        lines.push(match hold {
+            _ if *one_turn => BriefingLine::TellCommand { actor, by },
+            CompelledKind::Possession => BriefingLine::TellPossession { actor, by },
+            CompelledKind::Curse => BriefingLine::TellCurse { actor, by },
+            CompelledKind::Word => BriefingLine::TellWord { actor, by },
+        });
+        lines.push(voice);
     }
     lines
 }

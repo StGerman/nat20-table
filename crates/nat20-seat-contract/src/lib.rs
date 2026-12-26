@@ -26,12 +26,14 @@ use schemars::JsonSchema;
 
 pub mod admin;
 pub mod agent;
+pub mod briefing;
 pub mod relay;
 pub mod seat;
 pub mod table;
 
 pub use admin::*;
 pub use agent::*;
+pub use briefing::*;
 pub use relay::*;
 pub use seat::*;
 pub use table::*;
