@@ -86,7 +86,7 @@ reqwest = { version = "0.13.5", default-features = false, features = ["json"] }
 # The ring provider, as reqwest's; `portmapper` asks the home router for a port, so more paths go direct.
 iroh = { version = "1.7.0", default-features = false, features = ["portmapper", "tls-ring-ml-kem"] }
 tokio = { version = "1.53.3", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
-tokio-util = "0.7.20"
+tokio-util = { version = "0.7.20", features = ["rt"] }
 
 # Dependencies (nat20_core included) build at opt-level 1, not 3: a cold `cargo test --no-run`
 # drops from 243 s to 176 s on 4 cores while the test suite stays at about 8 s. opt-level 0 builds

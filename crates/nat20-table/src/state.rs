@@ -430,6 +430,9 @@ pub struct TableState {
     pub recent: Vec<String>,
     /// The newest lines of the story the human was shown (AGT-49).
     pub heard: Vec<String>,
+    /// Rung when the DM's line has been shown to the human out of a fight: the suggester starts on
+    /// the next question's rows (AGT-181).
+    pub told: Arc<tokio::sync::Notify>,
     collecting: Option<HashMap<Handle, Vec<Pending>>>,
     narrations: Vec<String>,
     /// The Narrator's lines to the table in the fight now running (AGT-166).
@@ -540,6 +543,7 @@ impl GameState {
             written: None,
             recent: Vec::new(),
             heard: Vec::new(),
+            told: Arc::default(),
             collecting: None,
             narrations: Vec::new(),
             fight_narrations: Vec::new(),
@@ -1544,6 +1548,9 @@ impl TableState {
                 },
                 false,
             );
+            if !self.in_combat() {
+                self.told.notify_one();
+            }
         }
     }
 

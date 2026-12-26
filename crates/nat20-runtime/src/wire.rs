@@ -62,20 +62,14 @@ fn prompt_in_input(model: &str) -> bool {
 }
 
 impl ModelWire {
-    /// The wire for `model`, with a session of its own.
-    #[cfg(test)]
+    /// The wire for `model`. The key is never sent: a transport adds the real one, or the phone
+    /// does.
     pub(crate) fn new(model: &str) -> Self {
-        Self::of_session(model, None)
-    }
-
-    /// The wire for `model` whose bodies name `session`; one of its own when absent. The key is
-    /// never sent: a transport adds the real one, or the phone does.
-    pub(crate) fn of_session(model: &str, session: Option<String>) -> Self {
         let provider = OpenAIConfig::with_key(&table_dialect(), "carried-by-the-transport");
         ModelWire {
             responses: Responses::new(provider, model).with_store(false),
             prompt_in_input: prompt_in_input(model),
-            session: session.unwrap_or_else(crate::fresh),
+            session: crate::fresh(),
         }
     }
 

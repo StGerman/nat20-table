@@ -98,9 +98,6 @@ pub struct SessionConfig {
     pub tracer: Option<TurnTraces>,
     /// Waits before each try again; a test sets them to 0.
     pub retry_delays_ms: [u64; 3],
-    /// The id its calls are cached under, when it shares one with sessions that open on the same
-    /// text (the suggester's, one a question); its own when absent.
-    pub cache_id: Option<String>,
 }
 
 impl SessionConfig {
@@ -119,7 +116,6 @@ impl SessionConfig {
             usage: None,
             tracer: None,
             retry_delays_ms: RETRY_DELAYS_MS,
-            cache_id: None,
         }
     }
 
@@ -474,7 +470,7 @@ impl Worker {
             tool_list,
             definitions,
             spec,
-            wire: ModelWire::of_session(&config.model, config.cache_id.clone()),
+            wire: ModelWire::new(&config.model),
             config,
             transport,
             history: Vec::new(),

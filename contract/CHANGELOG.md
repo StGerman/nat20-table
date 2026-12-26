@@ -4,7 +4,7 @@ Every change to `crates/nat20-api-contract` gets a line here with the new `CONTR
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
 ## Seat contract 1, the table suggests three moves (AGT-181, 2026-12-26; no type changed)
-- Behaviour (protocol §10, "Suggested moves"): at a table with a human, an `explore` ask out of a fight now gets `suggest`: `waiting`, then three rows of at most 60 characters or `none`; or the last rows at once, with no `waiting`, when nothing has happened since they were written. No type and no hash changes. An all-AI table sends none.
+- Behaviour (protocol §10, "Suggested moves"): at a table with a human, an `explore` ask out of a fight now gets `suggest`: `waiting`, then three rows of at most 60 characters or `none`; or the rows at once, with no `waiting`, when they are there already: written while the Narrator's turn went on after his line, or sent before at the same moment. No type and no hash changes. An all-AI table sends none.
 
 ## Agent wire 2, a wake says facts (CON-97, 2026-12-26; engine contract unchanged)
 - `wake` gains `context`: `BriefingLine`s, 114 kinds, each a name and its values. The sentences the table wrote into every briefing are templates of the same names in `prompts/briefing.md`, which the agent's runtime fills (protocol §10). New `WakeKind` `drive`, the Narrator playing a held hero's body, which the wire lacked.

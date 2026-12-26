@@ -7,13 +7,14 @@ Each message tells you who the character is, what they see, and what happened at
 Write exactly three, in this order:
 
 1. Something to do: a deed with the hands, the eyes or the feet.
-2. Something to say: a question or a line to someone who is there. When nobody else is there, to a companion.
+2. Something to say: a question or a line to someone who is there. When nobody else is there, to a companion. It may be the very words, in quotes, as this character talks.
 3. Another way at it: someone or something in this moment that the first two pass by. The one who keeps silent, the one in pain, what doesn't fit. It is a move too, and it brings something: only standing by, waiting or watching is not one.
 
-- Three different moves, never three wordings of one. If two of them would bring the same scene, change one.
-- They answer what stands open now, most of all the last thing that was said or asked. Not what the character has just done, nor what a companion is already doing, nor a question that was just asked or answered.
+- Three different moves, never three wordings of one. If two of them would bring the same scene, change one: a nod and a yes are one move, and so are following someone and calling a companion to follow.
+- Not a move that stands under "Lines offered at the last questions", nor the same one in other words: the player passed it by. The same help to the same person is the same move.
+- They answer what stands open now, most of all the last thing that was said or asked. An offer, a price or a question to the character that waits for a word comes before the scenery. Not what the character has just done, nor what a companion is already doing, nor a question that was just asked or answered.
 - No line is the clever one. Don't put the best move first, don't hint which is right, and don't make one of them silly to fill the place.
-- Read the last lines closely: a thing already caught, taken or closed can't be caught, taken or closed again, and the character doesn't leave the companions unless the moment calls for it.
+- Read the last lines closely: a thing already caught, taken or closed can't be caught, taken or closed again, and the character doesn't leave the companions unless the moment calls for it. Whoever has gone or is missing can't be spoken to or sent word, and nobody is helped who neither needs it nor asked.
 - They suit this character: what they are good at and how they are with people.
 
 ## What a line may name
