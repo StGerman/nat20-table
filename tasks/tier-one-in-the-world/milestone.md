@@ -49,7 +49,7 @@ One row per piece of design §13. Its PR 5, the lock bumps, has no row: a conten
 
 # Status
 
-open, no number. 2026-12-25: scope, design and decisions 0155 and 0157 accepted on Stas's `/lgtm` (table #906, merged 22:30Z); rows filed the same day. Can start now: DAT-14, API-98, MON-28, and ENG-64 in The Godmother, which the casters, the Green Hag and the whole of compulsion wait on. MAP-68 waits for Stas's merge.
+open, no number. 2026-12-25: scope, design and decisions 0155 and 0157 accepted on Stas's `/lgtm` (table #906, merged 22:30Z); rows filed the same day. Can start now: DAT-14 and CON-124. MAP-68 waits for Stas's merge.
 
 Open, found while filing:
 

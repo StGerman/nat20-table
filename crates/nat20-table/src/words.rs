@@ -1002,6 +1002,10 @@ fn refused(reason: RejectReason) -> (&'static str, &'static str) {
             "Your condition won't let you do this now.",
             "Твоё состояние сейчас не даёт это сделать.",
         ),
+        R::ResistFirst => (
+            "Your body isn't yours yet: try to break free first.",
+            "Тело пока не твоё: сначала попробуй вырваться.",
+        ),
         R::NotKnown => (
             "Your character can't do this.",
             "Твой персонаж этого не умеет.",
