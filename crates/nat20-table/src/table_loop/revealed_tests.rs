@@ -29,8 +29,8 @@ fn told(seat: &ScriptedSeat, words: &str) -> usize {
     seat.shown().iter().filter(|event| is(event)).count()
 }
 
-/// Once for each quarry, however often the list is laid out; and a goblin with nothing to learn
-/// of is said to have nothing.
+/// Once for each quarry, however often the list is laid out; a goblin with nothing to learn of is
+/// said to have nothing; and the skeleton of the next scene is told of again, by the same handle.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_hunter_is_told_what_the_mark_shows() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
@@ -49,14 +49,25 @@ async fn a_hunter_is_told_what_the_mark_shows() {
         Some(shows.clone()),
     ));
     let (agents, dm) = (vec![], Arc::new(TrailDm::default()));
-    let table = TableLoop::new(LoopOptions::new(game, dm, agents, Some(shows)));
+    let table = Arc::new(TableLoop::new(LoopOptions::new(
+        game,
+        dm,
+        agents,
+        Some(shows),
+    )));
     let sheets = reeds_sheets();
     assert_eq!(sheets.len(), 2);
     for sheet in sheets.iter().flat_map(|sheet| [sheet, sheet]) {
         table.tell_revealed(sheet, 1);
     }
+    let skeleton = &sheets[0];
+    let next = json!({"seq": 90, "visibility": {"scope": "public"}, "text": "",
+        "kind": "scene_loaded", "scene_id": "next", "mode": "explore"});
+    let next: Event = serde_json::from_value(next).expect("an event");
+    let _ = table.follow_events(&[next]).await;
+    table.tell_revealed(skeleton, 91);
     drop(table);
     let _ = writing.await.expect("the seat is written");
-    assert_eq!(told(&seat, "Blunt blows will hurt twice as much."), 1);
+    assert_eq!(told(&seat, "Blunt blows will hurt twice as much."), 2);
     assert_eq!(told(&seat, "No weak spot"), 1);
 }

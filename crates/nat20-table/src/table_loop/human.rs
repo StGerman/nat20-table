@@ -952,6 +952,11 @@ impl TableLoop {
         }
     }
 
+    /// A new scene: a handle told of in the last one may be another creature here.
+    pub(super) fn forget_quarries(&self) {
+        self.st(|st| st.revealed_told.clear());
+    }
+
     /// Shows the human's numbered options: their own `legal_actions` and state, projected for them.
     pub(super) async fn offer_choices(&self, combat: bool) -> Result<(), WakeError> {
         let human = self.human()?;
