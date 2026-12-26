@@ -126,6 +126,15 @@ jobs:
             fi
           done
           exit $status
+      - name: What runs on the phone knows neither the engine nor the table (decision 0140)
+        run: |
+          allowed='nat20-(phone|runtime|seat-contract|api-contract)'
+          extra=$(cargo tree --locked -p nat20-phone --edges normal,build --prefix none \
+            | awk '{print $1}' | sort -u | grep '^nat20' | grep -vxE "$allowed" || true)
+          if [ -n "$extra" ]; then
+            echo "::error::nat20-phone reaches crates that stay off the phone: $extra"
+            exit 1
+          fi
 
   world-pure:
     name: world-pure

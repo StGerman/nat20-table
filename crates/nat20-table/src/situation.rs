@@ -14,6 +14,7 @@ use nat20_seat_contract::{
     SituationRoad,
 };
 
+use crate::beasts;
 use crate::seat_lines::{PeopleBook, SeatNames, line_key};
 use crate::view::{MapForm, caravan_at, day_line, feet, map_lines};
 
@@ -58,7 +59,7 @@ pub fn situation_of(
         .flatten()
         .flat_map(|o| o.targets.iter().filter(|t| t.in_range).map(|t| &t.handle))
         .collect();
-    let creatures = creatures_by_side(others, &reach);
+    let creatures = creatures_by_side(others, &reach, names.language);
     let down: Vec<Handle> = others
         .iter()
         .filter(|c| fallen(c))
@@ -100,6 +101,7 @@ pub fn situation_of(
             conditions: me.conditions.clone(),
             life_state: me.life_state,
             concentration: me.concentration.as_ref().map(|c| c.spell.clone()),
+            form: me.form.as_ref().map(|f| beasts::name(f, names.language)),
             effects: me.effects.iter().map(|e| e.name.clone()).collect(),
         },
         road: world.as_ref().map(|w| road_of(w, &me.handle, &creatures)),
@@ -131,6 +133,7 @@ pub fn situation_of(
 fn creatures_by_side(
     others: &[CreatureObserved],
     reach: &HashSet<&Handle>,
+    language: Language,
 ) -> Vec<SituationCreature> {
     let mut creatures: Vec<SituationCreature> = others
         .iter()
@@ -141,6 +144,7 @@ fn creatures_by_side(
             side: c.side,
             health: c.health,
             conditions: c.conditions.clone(),
+            form: c.form.as_ref().map(|f| beasts::name(f, language)),
             distance_ft: feet(c.distance_ft) as f64,
             kind: None,
             in_reach: reach.contains(&c.handle),

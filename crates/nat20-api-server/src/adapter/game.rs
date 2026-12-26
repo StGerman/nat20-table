@@ -83,6 +83,7 @@ pub(super) mod bonds;
 mod compelled;
 pub(super) use compelled::wire_kind;
 mod draining;
+mod forms;
 mod ground;
 mod level_up;
 mod loading;
@@ -690,6 +691,7 @@ impl Game {
                 conditions: conditions::conditions_of(&self.engine, entity),
                 sources: conditions::sources_of(&self.engine, entity, &self.scene.handles),
                 effects: conditions::effects_of(&self.engine, entity, &self.scene.handles),
+                form: conditions::form_of(&self.engine, entity),
             };
             let before = self.shown.remove(&entity).unwrap_or_default();
             let target = Handle(handle.clone());
@@ -769,6 +771,7 @@ impl Game {
                     },
                 );
             }
+            self.log_form_change(&target, &before, &snap);
             now.insert(entity, snap);
         }
         self.shown = now;
@@ -787,7 +790,11 @@ impl Game {
                 return ended;
             }
         }
-        let (entity, boundary) = effect.ends_at?;
+        self.turn_entry(effect.ends_at?)
+    }
+
+    /// The last entry of the turn boundary an effect ran out at.
+    fn turn_entry(&self, (entity, boundary): (Entity, TurnBoundary)) -> Option<usize> {
         let handle = self.scene.handles.get(&entity)?;
         self.pending
             .iter()
@@ -842,6 +849,7 @@ impl Game {
                 | EventKind::ConditionRemoved { .. }
                 | EventKind::EffectStarted { .. }
                 | EventKind::EffectEnded { .. }
+                | EventKind::FormChanged { .. }
         )
     }
 
@@ -985,6 +993,7 @@ impl Game {
                         .map(|e| e.line)
                         .collect(),
                     concentration: sheet::concentration(engine, c.entity),
+                    form: conditions::form_of(engine, c.entity).map(|f| f.form),
                 }
             })
             .collect()
@@ -3053,7 +3062,15 @@ impl Game {
                 )
                 .err()
             });
+            let (option_id, name) = match contexts.first() {
+                Some((context, _)) => names::option_for(engine, entity, &action_id, context),
+                None => names::option_id_and_name(&action_id, None),
+            };
             let (reason, message) = match problem {
+                _ if forms::forbids(engine, entity, &option_id) => (
+                    RejectReason::InBeastShape,
+                    "A creature in a Beast's shape can't cast spells.".to_string(),
+                ),
                 Some(problem) => reason_for(&format!("{problem:?}")),
                 // Known and without variants, so what is missing is an action, bonus action
                 // or use this turn.
@@ -3061,10 +3078,6 @@ impl Game {
                     RejectReason::ActionAlreadyUsed,
                     "It cannot be used again this turn.".to_string(),
                 ),
-            };
-            let (option_id, name) = match contexts.first() {
-                Some((context, _)) => names::option_for(engine, entity, &action_id, context),
-                None => names::option_id_and_name(&action_id, None),
             };
             unavailable.push(UnavailableOption {
                 option_id: OptionId(option_id),
@@ -3230,6 +3243,12 @@ impl Game {
             .ok_or_else(|| {
                 if let Err(owed) = self.require_resisted(entity, actor) {
                     return owed;
+                }
+                if forms::forbids(&self.engine, entity, option_id) {
+                    return rejected(
+                        RejectReason::InBeastShape,
+                        format!("{actor} is in a Beast's shape and can't cast spells."),
+                    );
                 }
                 if let Some(name) = self.item_left_none(entity, option_id) {
                     return rejected(
