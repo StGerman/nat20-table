@@ -213,9 +213,19 @@ pub fn sheet_data(sheet: &Sheet, names: &SeatNames, taken: &BTreeMap<String, Str
             .entry(c.spell.clone())
             .or_insert_with(|| names.thing(&c.spell, &c.spell));
     }
+    let spells = sheet.spells.iter().map(|x| (&x.id, &x.summary));
+    let features = sheet.features.iter().map(|x| (&x.id, &x.summary));
+    let told =
+        spells
+            .filter_map(|(id, line)| Some((id.clone(), names.spell_line(id, line.as_deref())?)))
+            .chain(features.filter_map(|(id, line)| {
+                Some((id.clone(), names.feature_line(id, line.as_deref())?))
+            }))
+            .collect();
     SeatSheet {
         sheet: sheet.clone(),
         shown,
+        told,
         things: crate::things::things_of(sheet, names, taken),
         purse: Some(crate::things::purse_of(sheet, names.language)),
     }

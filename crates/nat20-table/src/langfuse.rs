@@ -1,7 +1,7 @@
 //! The Langfuse keys (TS `langfuseEnv` in `game/src/tracing.ts`; AGT-16, AGT-152): the three
-//! `LANGFUSE_*` variables, all from the shell if any is set there, else all from `.env` at the
-//! repository root, so a key is never paired with another project's. Only these three are taken
-//! from the file. Prompts ([`crate::prompts`]) and traces (CON-51) read Langfuse with them.
+//! `LANGFUSE_*` variables, all from `.env` at the repository root when it has them, else all from
+//! the shell, so a key is never paired with another project's. Only these three are taken from the
+//! file. Prompts ([`crate::prompts`]) and traces (CON-51) read Langfuse with them.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -51,21 +51,18 @@ impl LangfuseKeys {
     }
 }
 
-/// The keys from `env` (the shell) when it sets any of the three, else from the `.env` file;
-/// none unless all three are there and not empty. An unreadable file is none.
+/// The keys from the `.env` file when it sets all three, else from `env` (the shell) when that
+/// does; none otherwise. The file is the checkout's own, so it wins: a shell's keys may be another
+/// project's.
 pub fn langfuse_env(env: &HashMap<String, String>, file: &Path) -> Option<LangfuseKeys> {
-    let shell = KEYS
-        .iter()
-        .any(|k| env.get(*k).is_some_and(|v| !v.is_empty()));
-    let from_file;
-    let source = if shell {
-        env
-    } else {
-        from_file = std::fs::read_to_string(file)
-            .map(|t| parse_env(&t))
-            .unwrap_or_default();
-        &from_file
-    };
+    let from_file = std::fs::read_to_string(file)
+        .map(|t| parse_env(&t))
+        .unwrap_or_default();
+    all_three(&from_file).or_else(|| all_three(env))
+}
+
+/// The keys when `source` sets all three; an empty one is not set.
+fn all_three(source: &HashMap<String, String>) -> Option<LangfuseKeys> {
     let value = |key: &str| source.get(key).filter(|v| !v.is_empty()).cloned();
     Some(LangfuseKeys {
         public_key: value(KEYS[0])?,
@@ -74,15 +71,27 @@ pub fn langfuse_env(env: &HashMap<String, String>, file: &Path) -> Option<Langfu
     })
 }
 
-/// The variables the shell sets when it sets some but not all three: the one way tracing goes
-/// off unasked. `(set, missing)`.
-pub fn half_set_in_shell(
-    env: &HashMap<String, String>,
-) -> Option<(Vec<&'static str>, Vec<&'static str>)> {
-    let (set, missing): (Vec<&str>, Vec<&str>) = KEYS
-        .iter()
-        .partition(|k| env.get(**k).is_some_and(|v| !v.is_empty()));
-    (!set.is_empty() && !missing.is_empty()).then_some((set, missing))
+/// The shell's word against tracing, as Langfuse's own SDKs name it: `false` turns it off with the
+/// keys left in place.
+const ENABLED: &str = "LANGFUSE_TRACING_ENABLED";
+
+/// The keys a server on the checkout `repo` traces its games with, and the line it says of that as
+/// it starts. Off is said too, so a server that sends nothing never looks like one that does.
+pub fn trace_keys(env: &HashMap<String, String>, repo: &Path) -> (Option<LangfuseKeys>, String) {
+    if env.get(ENABLED).is_some_and(|v| v == "false") {
+        return (None, format!("tracing: off ({ENABLED}=false)"));
+    }
+    let file = repo.join(".env");
+    let keys = langfuse_env(env, &file);
+    let line = match &keys {
+        Some(keys) => format!("tracing: on, to {} as {}", keys.base_url, keys.public_key),
+        None => format!(
+            "tracing: off, neither {} nor the shell sets all of {}",
+            file.display(),
+            KEYS.join(", ")
+        ),
+    };
+    (keys, line)
 }
 
 /// The process's environment as a map.
@@ -183,30 +192,61 @@ mod tests {
         assert!(!read.contains_key("not a line"));
     }
 
-    #[test]
-    fn the_keys_come_all_from_the_shell_or_all_from_the_file() {
-        let dir = std::env::temp_dir().join(format!("langfuse-env-{}", std::process::id()));
+    /// Asks `check` of a checkout with this `.env`.
+    fn with_env_file(name: &str, file: &str, check: impl FnOnce(&Path)) {
+        let dir = std::env::temp_dir().join(format!("langfuse-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join(".env");
-        std::fs::write(
-            &file,
-            "LANGFUSE_PUBLIC_KEY=pk\nLANGFUSE_SECRET_KEY=sk\nLANGFUSE_BASE_URL=https://h/\n",
-        )
-        .unwrap();
-        let keys = langfuse_env(&env(&[]), &file).unwrap();
-        assert_eq!(keys.url("/api/x"), "https://h/api/x");
-        assert_eq!(keys.authorization(), "Basic cGs6c2s=");
-        // One key in the shell: the file is not read, and two are missing.
-        let half = env(&[("LANGFUSE_PUBLIC_KEY", "pk2")]);
-        assert!(langfuse_env(&half, &file).is_none());
-        let (set, missing) = half_set_in_shell(&half).unwrap();
-        assert_eq!(set, ["LANGFUSE_PUBLIC_KEY"]);
-        assert_eq!(missing, ["LANGFUSE_SECRET_KEY", "LANGFUSE_BASE_URL"]);
-        assert!(half_set_in_shell(&env(&[])).is_none());
-        assert!(
-            !format!("{keys:?}").contains("sk"),
-            "Debug never shows the secret"
-        );
+        std::fs::write(dir.join(".env"), file).unwrap();
+        check(&dir);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    const OURS: &str =
+        "LANGFUSE_PUBLIC_KEY=pk\nLANGFUSE_SECRET_KEY=sk\nLANGFUSE_BASE_URL=https://h/\n";
+
+    fn another_project() -> HashMap<String, String> {
+        env(&[
+            ("LANGFUSE_PUBLIC_KEY", "pk2"),
+            ("LANGFUSE_SECRET_KEY", "sk2"),
+            ("LANGFUSE_BASE_URL", "https://other"),
+        ])
+    }
+
+    #[test]
+    fn the_checkouts_own_keys_win_over_the_shells() {
+        with_env_file("ours", OURS, |repo| {
+            let keys = langfuse_env(&another_project(), &repo.join(".env")).unwrap();
+            assert_eq!(keys.url("/api/x"), "https://h/api/x");
+            assert_eq!(keys.authorization(), "Basic cGs6c2s=");
+            assert!(
+                !format!("{keys:?}").contains("sk"),
+                "Debug never shows the secret"
+            );
+        });
+    }
+
+    #[test]
+    fn keys_of_two_places_are_never_mixed() {
+        with_env_file("half", "LANGFUSE_PUBLIC_KEY=pk\n", |repo| {
+            let file = repo.join(".env");
+            let keys = langfuse_env(&another_project(), &file).unwrap();
+            assert_eq!(keys.public_key, "pk2");
+            let mut rest = another_project();
+            rest.remove("LANGFUSE_PUBLIC_KEY");
+            assert!(langfuse_env(&rest, &file).is_none());
+        });
+    }
+
+    #[test]
+    fn a_server_says_whether_it_traces_and_where() {
+        with_env_file("said", OURS, |repo| {
+            let (keys, line) = trace_keys(&env(&[]), repo);
+            assert!(keys.is_some());
+            assert_eq!(line, "tracing: on, to https://h/ as pk");
+            let (keys, line) = trace_keys(&env(&[(ENABLED, "false")]), repo);
+            assert!(keys.is_none() && line.contains("off"), "{line}");
+            let (keys, line) = trace_keys(&env(&[]), &repo.join("nowhere"));
+            assert!(keys.is_none() && line.contains("off"), "{line}");
+        });
     }
 }

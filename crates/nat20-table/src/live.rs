@@ -1,9 +1,9 @@
 //! A live game of an adventure (CON-54, design §7.4): the pack read whole, its engine, the model
 //! Narrator and model AI players, and the human's seat, played to its end on the table loop. What
 //! the TS table's `game/src/play/full.ts` does, less what the Rust table leaves out: Russian seat
-//! names, the people book's Russian lines, Langfuse tracing, and the run record's profile and the
-//! settings past the pack, seed, models and efforts. A phone at the human's seat sees the place's
-//! picture, painted plan and chapter page, and the party's map, as the TS table's web seat does.
+//! names, the people book's Russian lines, and the run record's profile and the settings past the
+//! pack, seed, models and efforts. A phone at the human's seat sees the place's picture, painted
+//! plan and chapter page, and the party's map, as the TS table's web seat does.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};

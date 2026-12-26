@@ -507,6 +507,11 @@ pub struct SeatSheet {
     pub sheet: Sheet,
     /// The seat's name for each id on the sheet.
     pub shown: BTreeMap<String, String>,
+    /// What each spell and feature on the sheet does, by its id: one to three sentences in the
+    /// run's language, to open under its name. An id the seat has no words for is left out
+    /// (CHR-33).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub told: BTreeMap<String, String>,
     /// The things the human's character has, each in its group with one line of what it is for,
     /// in the run's language and in «ты» (CON-58); left out when none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
