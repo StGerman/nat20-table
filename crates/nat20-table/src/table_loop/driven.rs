@@ -136,7 +136,7 @@ impl TableLoop {
             return Ok(Turn::Own);
         };
         if let Some(driven) = driven {
-            let listed = format_options(&options, budget.as_ref(), can_end_turn, None);
+            let listed = format_options(actor, &options, budget.as_ref(), can_end_turn, None);
             return Ok(Turn::Driven(Box::new(Body {
                 driven,
                 options,

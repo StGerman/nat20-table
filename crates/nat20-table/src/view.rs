@@ -61,8 +61,10 @@ pub(crate) fn signed(n: i64) -> String {
 /// with distance and reach); in a fight, what is left of the turn first. With `described`, an
 /// option's `summary` (the rule's own text from the engine) follows its line the first time its
 /// action shows up, and the action joins the set: the agent's session keeps what it read, so later
-/// listings stay short. Without it, no summaries (TS `formatOptions`).
+/// listings stay short. Without it, no summaries (TS `formatOptions`). `actor` is whose options
+/// they are.
 pub fn format_options(
+    actor: &Handle,
     options: &[ActionOption],
     budget: Option<&TurnBudget>,
     can_end_turn: bool,
@@ -71,7 +73,7 @@ pub fn format_options(
     let mut lines: Vec<String> = options
         .iter()
         .map(|option| {
-            let line = format_option(option);
+            let line = format_option(actor, option);
             let summary = option.summary.as_deref().filter(|s| !s.is_empty());
             match (described.as_deref_mut(), summary) {
                 (Some(seen), Some(summary)) if !seen.contains(&option.action) => {
@@ -107,7 +109,7 @@ fn format_budget(budget: &TurnBudget) -> String {
     .join(" · ")
 }
 
-fn format_option(option: &ActionOption) -> String {
+fn format_option(actor: &Handle, option: &ActionOption) -> String {
     // The cost's fields in the order the engine writes them, as `Object.entries` reads them.
     let c = &option.cost;
     let cost: Vec<String> = [
@@ -160,6 +162,10 @@ fn format_option(option: &ActionOption) -> String {
             .iter()
             .map(|t| {
                 let walks = if t.in_range { "" } else { " (walks first)" };
+                // Two creatures can stand in one place, so the feet don't tell who it is.
+                if t.handle == *actor {
+                    return format!("{} (self)", t.handle.0);
+                }
                 format!("{} {} ft{walks}", t.handle.0, feet(t.distance_ft))
             })
             .collect();
@@ -1693,14 +1699,14 @@ mod tests {
         }))
         .expect("an option");
         assert_eq!(
-            format_option(&option),
+            format_option(&Handle("kit".into()), &option),
             "- cast/misty_step/2: Misty Step (bonus action); goes to one free space: \
              aim_place away (far from the other side) 30 ft, aim_creature maren 15 ft, \
              aim_place post 5 ft"
         );
         option.spots.clear();
         assert_eq!(
-            format_option(&option),
+            format_option(&Handle("kit".into()), &option),
             "- cast/misty_step/2: Misty Step (bonus action); goes to one free space, and there is \
              none to name now"
         );
@@ -1725,11 +1731,12 @@ mod tests {
         )
         .expect("an option");
         assert!(
-            format_option(&pick_up).ends_with("; items scimitar_1 (Scimitar) 5 ft"),
+            format_option(&Handle("kit".into()), &pick_up)
+                .ends_with("; items scimitar_1 (Scimitar) 5 ft"),
             "{}",
-            format_option(&pick_up)
+            format_option(&Handle("kit".into()), &pick_up)
         );
         pick_up.items[0].in_range = false;
-        assert!(format_option(&pick_up).ends_with("5 ft (walks first)"));
+        assert!(format_option(&Handle("kit".into()), &pick_up).ends_with("5 ft (walks first)"));
     }
 }

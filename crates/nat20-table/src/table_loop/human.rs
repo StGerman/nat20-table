@@ -60,8 +60,9 @@ impl Listed {
         }
     }
 
-    fn listing(&self) -> Listing<'_> {
+    fn listing<'a>(&'a self, actor: &'a Handle) -> Listing<'a> {
         Listing {
+            actor,
             options: &self.options,
             can_end_turn: self.can_end_turn,
             budget: self.budget.as_ref(),
@@ -442,7 +443,7 @@ impl TableLoop {
         let (acted, answered, narrated) = self.table(|s| (s.acted, s.dm_to_human, s.narrated_to));
         let options = self.st(|st| st.last_options.clone()).map_or_else(
             || "(call legal_actions)".to_string(),
-            |o| format_options(&o.options, o.budget.as_ref(), o.can_end_turn, None),
+            |o| format_options(&human, &o.options, o.budget.as_ref(), o.can_end_turn, None),
         );
         let lines = vec![BriefingLine::MapCombat {
             human: human.0.clone(),
@@ -1056,8 +1057,14 @@ impl TableLoop {
                 names: &s.names,
             };
             let shown_state = state.filter(|_| combat);
-            let mut top =
-                build_choices(&listing.listing(), shown_state, combat, kinds, talk, rested);
+            let mut top = build_choices(
+                &listing.listing(human),
+                shown_state,
+                combat,
+                kinds,
+                talk,
+                rested,
+            );
             // Out of a fight, whoever may drive the caravan can move it on or end the day (AGT-80).
             if let (
                 false,
