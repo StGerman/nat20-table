@@ -8,6 +8,12 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - A roster without the field loads as before. A server older than this version refuses one that has it, as it does any field it does not know.
 - Fixture `once_a_day.jsonl`: a hero casts Detect Thoughts from the helm, saves, and in the next session has only Suggestion left; after a night both are back.
 
+## Engine contract unchanged, a push stops beside whoever stands in the way, and a Stunned hero walks (ENG-95, ENG-96, 2026-12-26)
+- No wire type changes. The core pin moves to b4fd08c3 (core #282, #283, #284, #285). A push or a pull ends beside the first creature on its way, where it used to go on into that creature's space; its `moved` with `forced` says where it ended, as before.
+- A creature that can't act and has a Speed (Stunned, Incapacitated alone, laughing) has its `turn_start` and an `action` wait now, with an empty `legal_actions`; it may `move`, and `end_turn` ends the turn. One with a Speed of 0 is passed over as before. A client that takes an empty list for an error must not.
+- A scripted creature in that state stays where it is and ends its turn (protocol, "A scripted creature and its conditions").
+- New fixture `pushed_beside.jsonl`: Bren's Warhammer sends a goblin toward Maren, and it stops 3 feet on, beside her. No other fixture moves.
+
 ## Engine contract unchanged, a table is reached from any network by default (CON-102, 2026-12-26)
 - No wire type changes and no wire's hash moves. `nat20 serve` listens over iroh without `--remote` on a machine that has the relay's token, so its links carry `peer`, `via` and `pass` (protocol, the seat server). A server without the token gives the links it gave before.
 

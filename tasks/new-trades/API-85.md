@@ -18,7 +18,7 @@ Lowest layer (decision 0080): a test with no model (table); exit row 7.
 
 done 2026-12-26. `adapter/game/policy.rs` holds the rule and its seeded fights. A turned Undead needed core first: core skipped its turn, so it stood where it was turned (core #266, pin table #1001). A charmed foe used to do nothing, or roar at its charmer, though another hero stood in reach. A hero asleep or deafened is a target as any other, and one Invisible to the foe comes after one it sees. No fixture moved, so the existing fights play as before. It did not wait for API-83, whose bench is still owed.
 
-Left: core skips the whole turn of any Incapacitated creature, though by the SRD a Stunned one may still walk (ENG-95).
+Closed since: a Stunned creature has its turn and may walk (ENG-95).
 
 Earlier note:
 
