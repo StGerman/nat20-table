@@ -5,7 +5,7 @@ title: "Swap a feat's cantrip when a class level is gained (Druidic Warrior, Ble
 pri: P1
 dest: Fork
 size: S
-state: partial
+state: done
 ---
 
 Druidic Warrior (Ranger) and Blessed Warrior (Paladin) say "Whenever you gain a Ranger (Paladin) level, you can replace one of these cantrips with another Druid (Cleric) cantrip". Magic Initiate's Spell Change says the same for its spells at any new level. Core's level up has no prompt for it: `ReplaceSpells` covers only a class's own spells.
@@ -16,6 +16,6 @@ Lowest layer (decision 0080): a test with no model (core); exit row 1.
 
 ## Status
 
-partial 2026-12-26: core #272 asks the swap for the three feats at the levels each names, and the table knows how to ask it, by the feat's name. It is asked once the table pins that core, in the next PR. Found on the way: ENG-97, ENG-98.
+done 2026-12-26: core #272 asks the swap for the three feats at the levels each names, and the table offers it after the class's swaps, by the feat's name (protocol §4.14, fixture `spell_swap.jsonl`). Found on the way: ENG-97, ENG-98.
 
 Filed 2026-12-25 from ENG-84 (core #233). It is dropped with box `new-trades` in `ranger.test.json` and `paladin.test.json` ("Fighting Style / … cantrip swap at a … level"), and noted in the Magic Initiate feats' `_comment`. Priority P1: all of SRD tier 1 gates v1.0 (Stas, 2026-12-24 07:22Z).
