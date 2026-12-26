@@ -992,6 +992,9 @@ pub struct SituationMe {
     /// The spell it concentrates on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub concentration: Option<String>,
+    /// The beast whose shape it is in, as the seat names it («волк»); absent when it is itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<String>,
     /// The effects on it, by name.
     pub effects: Vec<String>,
 }
@@ -1009,6 +1012,9 @@ pub struct SituationCreature {
     pub health: HealthBand,
     /// Its conditions.
     pub conditions: Vec<Condition>,
+    /// The beast whose shape it is in, as the seat names it («волк»); absent when it is itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<String>,
     /// How far it is, in feet.
     pub distance_ft: f64,
     /// The engine's English name, kept for the turn-order glyphs (AGT-98).

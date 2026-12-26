@@ -20,8 +20,8 @@ use nat20_api_contract::{
 use regex::Regex;
 use serde::Serialize;
 
-use crate::revealed_lines;
 use crate::words::titled;
+use crate::{beasts, revealed_lines};
 
 /// A value as the wire writes it: an enum's name, `"short_rest"`, `"critical_hit"`.
 pub(crate) fn wire<T: Serialize>(value: &T) -> String {
@@ -225,21 +225,23 @@ pub fn format_state(state: &State) -> String {
         } => {
             lines.push(scene_line(scene_id.as_deref(), &wire(mode), *round));
             lines.push(format!(
-                "You: {} ({}), {}/{} HP, {}.",
+                "You: {} ({}), {}/{} HP, {}{}.",
                 me.name,
                 me.handle.0,
                 me.hp,
                 me.hp_max,
-                wire(&me.life_state)
+                wire(&me.life_state),
+                beasts::tail(me.form.as_ref())
             ));
             for c in others {
                 lines.push(format!(
-                    "- {} ({}, {}): {}{}, {} ft away",
+                    "- {} ({}, {}): {}{}{}, {} ft away",
                     c.name,
                     c.handle.0,
                     wire(&c.side),
                     wire(&c.health),
                     conditions_tail(&c.conditions),
+                    beasts::tail(c.form.as_ref()),
                     feet(c.distance_ft)
                 ));
             }
@@ -266,12 +268,13 @@ pub fn format_state(state: &State) -> String {
             lines.push(scene_line(scene_id.as_deref(), &wire(mode), *round));
             for c in creatures {
                 lines.push(format!(
-                    "- {} ({}, {}): {}{}",
+                    "- {} ({}, {}): {}{}{}",
                     c.name,
                     c.handle.0,
                     wire(&c.side),
                     wire(&c.health),
-                    conditions_tail(&c.conditions)
+                    conditions_tail(&c.conditions),
+                    beasts::tail(c.form.as_ref())
                 ));
             }
             if !anchors.is_empty() {
@@ -978,6 +981,9 @@ pub fn format_sheet(sheet: &Sheet) -> String {
             sheet.death_saves.failures
         ));
     }
+    if let Some(form) = &sheet.form {
+        lines.push(beasts::sheet_line(form, nat20_seat_contract::Language::En));
+    }
     let status = status_words(sheet);
     if !status.is_empty() {
         lines.push(status.join(" · "));
@@ -1217,7 +1223,7 @@ pub fn format_dm_state(state: &State) -> String {
     }
     for c in creatures {
         lines.push(format!(
-            "- {} ({}, {}): {}/{} HP, AC {}, {}{}, at {}",
+            "- {} ({}, {}): {}/{} HP, AC {}, {}{}{}, at {}",
             c.name,
             c.handle.0,
             wire(&c.side),
@@ -1226,6 +1232,7 @@ pub fn format_dm_state(state: &State) -> String {
             c.ac,
             wire(&c.life_state),
             conditions_tail(&c.conditions),
+            beasts::tail(c.form.as_ref()),
             at(c.position_ft.x_ft, c.position_ft.y_ft)
         ));
     }

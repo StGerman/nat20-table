@@ -4654,6 +4654,51 @@
           ]
         },
         {
+          "description": "A creature took the shape of a Beast, went from one to another, or is itself again\n(Wild Shape; CON-114). Everyone sees it.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who.",
+              "$ref": "#/$defs/Handle"
+            },
+            "form": {
+              "description": "The shape it is in now; absent when it is itself again.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Form"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "const": "form_changed"
+            },
+            "reason": {
+              "description": "Why.",
+              "$ref": "#/$defs/FormReason"
+            },
+            "was": {
+              "description": "The shape it was in; absent when it was itself.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Form"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "reason"
+          ]
+        },
+        {
           "description": "A condition started.",
           "type": "object",
           "properties": {
@@ -6173,6 +6218,49 @@
       "required": [
         "id",
         "name"
+      ]
+    },
+    "Form": {
+      "description": "The shape of a Beast a creature is in (Wild Shape). Everyone sees what it looks like; the\nnumbers the shape gives are its owner's and the DM's alone.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The Beast's id (`wolf`).",
+          "type": "string"
+        },
+        "name": {
+          "description": "The Beast's name (\"Wolf\").",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ]
+    },
+    "FormReason": {
+      "description": "Why a creature's shape changed (SRD 5.2.1, Druid, Wild Shape).",
+      "oneOf": [
+        {
+          "description": "It took a Beast's shape.",
+          "type": "string",
+          "const": "taken"
+        },
+        {
+          "description": "It chose to be itself again.",
+          "type": "string",
+          "const": "left"
+        },
+        {
+          "description": "The shape's hours ran out.",
+          "type": "string",
+          "const": "expired"
+        },
+        {
+          "description": "It is Incapacitated or dead, so the shape fell away.",
+          "type": "string",
+          "const": "dropped"
+        }
       ]
     },
     "GoPurpose": {
@@ -10128,6 +10216,17 @@
             "$ref": "#/$defs/FeatureLine"
           }
         },
+        "form": {
+          "description": "The Beast whose shape it is in, if any (CON-114). While it lasts the Armor Class, Speed,\nStrength, Dexterity, Constitution, attacks and gear here are the Beast's.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Form"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "handle": {
           "description": "Session handle.",
           "$ref": "#/$defs/Handle"
@@ -10470,6 +10569,13 @@
           "type": "number",
           "format": "double"
         },
+        "form": {
+          "description": "The beast whose shape it is in, as the seat names it («волк»); absent when it is itself.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "handle": {
           "description": "Its handle.",
           "$ref": "#/$defs/Handle"
@@ -10532,6 +10638,13 @@
           "items": {
             "type": "string"
           }
+        },
+        "form": {
+          "description": "The beast whose shape it is in, as the seat names it («волк»); absent when it is itself.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "handle": {
           "description": "Its handle.",

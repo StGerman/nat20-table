@@ -38,6 +38,12 @@ impl Game {
     pub fn equip(&mut self, actor: &str, item: &str) -> Result<(), ApiError> {
         let entity = self.entity(actor)?;
         let id = wearable_id(item)?;
+        if conditions::form_of(&self.engine, entity).is_some() {
+            return Err(rejected(
+                RejectReason::InBeastShape,
+                format!("{actor} is in a Beast's shape and puts nothing on."),
+            ));
+        }
         ensure_inventory(&mut self.engine, entity);
         if systems::inventory::item_count(&self.engine.world, entity, &id) == 0 {
             return Err(rejected(
