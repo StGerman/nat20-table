@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.103, what did not take (CON-112, ENG-94, 2026-12-26)
+- New event `condition_immune{target, condition, source}`, DM only: a condition `source` tried to lay on `target` did not take, because `target` is immune to it. The Narrator had a failed save and no Prone, and no word that they belong together. Additive.
+- Behaviour: a `mirror_image` roll is logged with `failure` too, when no die turns the hit aside. The engine rolled those dice and the log had none of them.
+- Fixture `condition_immune.jsonl`: Bren topples a Swarm of Rats, which can't be prone; the DM reads it, Bren's and Maren's views have the hit and the save alone. In `mirror_image.jsonl` the last image's die shows a 1 before the goblin's damage; the lines after it move by one.
+
 ## Engine contract unchanged, the core pin with Mirror Image's other dice and blocked conditions (ENG-94, CON-112, 2026-12-26)
 - No wire type changes and no fixture changes. The core pin moves to core #265's head, 4afd771f, which brings core #264 and #265. Core now keeps the d6s of a Mirror Image that did not turn a hit aside, and logs a condition an immunity kept off. The table reads neither yet: the wire's part is dev.103.
 

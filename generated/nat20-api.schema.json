@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.102"
+    "version": "1.0.0-dev.103"
   },
   "$defs": {
     "Ability": {
@@ -3948,6 +3948,34 @@
             "kind",
             "target",
             "condition"
+          ]
+        },
+        {
+          "description": "A condition a creature tried to lay on another did not take, because the target is immune to\nit, by its nature or by an effect on it. DM only: an immunity is stat-block data.",
+          "type": "object",
+          "properties": {
+            "condition": {
+              "description": "The condition that did not take.",
+              "$ref": "#/$defs/Condition"
+            },
+            "kind": {
+              "type": "string",
+              "const": "condition_immune"
+            },
+            "source": {
+              "description": "The creature that tried to lay it.",
+              "$ref": "#/$defs/Handle"
+            },
+            "target": {
+              "description": "Who is as they were.",
+              "$ref": "#/$defs/Handle"
+            }
+          },
+          "required": [
+            "kind",
+            "target",
+            "condition",
+            "source"
           ]
         },
         {
@@ -9018,7 +9046,7 @@
           "const": "last_charge"
         },
         {
-          "description": "The d6s rolled for a creature's images when an attack roll hits it (SRD 5.2.1, Mirror\nImage), one for each image: logged when a 3 or higher sends the hit into an image, which\nis destroyed. Public.",
+          "description": "The d6s rolled for a creature's images when an attack roll hits it (SRD 5.2.1, Mirror\nImage), one for each image. `success`: a 3 or higher sent the hit into an image, which is\ndestroyed. `failure`: none did, and the hit stands. Public.",
           "type": "string",
           "const": "mirror_image"
         },

@@ -307,10 +307,11 @@ mod tests {
         }]
     }
 
-    /// Mirror Image (CON-126): a hit that lands on an image, a natural 20 included, and the d6s
-    /// that sent it there add up, each in a roll of its own. The attack written as a miss doesn't.
+    /// Mirror Image (CON-126): a hit that lands on an image, a natural 20 included, or passes the
+    /// last one (ENG-94), and the d6s that settled it add up, each in a roll of its own. The
+    /// attack written as a miss doesn't.
     #[test]
-    fn a_hit_on_an_image_and_its_dice_add_up() {
+    fn a_hit_on_an_image_or_past_it_and_its_dice_add_up() {
         let fixture = concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../contract/fixtures/mirror_image.jsonl"
@@ -326,7 +327,7 @@ mod tests {
         for roll in &rolls {
             check_roll_arithmetic(roll).unwrap();
         }
-        let struck: Vec<RollView> = rolls
+        let hits: Vec<RollView> = rolls
             .windows(2)
             .filter(|pair| {
                 matches!(
@@ -339,8 +340,8 @@ mod tests {
             })
             .map(|pair| pair[0].clone())
             .collect();
-        assert_eq!(struck.len(), 2);
-        for mut attack in struck {
+        assert_eq!(hits.len(), 3);
+        for mut attack in hits {
             let RollView::Full { outcome, .. } = &mut attack else {
                 unreachable!("the driver sees full rolls")
             };

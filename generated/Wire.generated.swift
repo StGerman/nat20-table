@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "30e0a3ec6b962682b7027a3736c0217ee7b5b5d27a6d27182ba3f1645d3d5f55"
+    public static let hash = "d603cc9d6730f83693af5de5c09d93f9d43ceee202dcf66fb376b3e9909e74fe"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -1722,6 +1722,9 @@ public enum Wire {
         case conditionAdded(ConditionAddedBody)
         /// A condition ended.
         case conditionRemoved(ConditionRemovedBody)
+        /// A condition a creature tried to lay on another did not take, because the target is immune to
+        /// it, by its nature or by an effect on it. DM only: an immunity is stat-block data.
+        case conditionImmune(ConditionImmuneBody)
         /// A caster started concentrating on a spell. Public: a caster visibly maintains a spell.
         case concentrationStarted(ConcentrationStartedBody)
         /// A caster's concentration ended, and with it the spell's effects. Public.
@@ -2187,6 +2190,23 @@ public enum Wire {
             public let target: Handle
 
             public init(condition: Condition, source: String? = nil, target: Handle) {
+                self.condition = condition
+                self.source = source
+                self.target = target
+            }
+        }
+
+        /// A condition a creature tried to lay on another did not take, because the target is immune to
+        /// it, by its nature or by an effect on it. DM only: an immunity is stat-block data.
+        public struct ConditionImmuneBody: Equatable, Sendable, Codable {
+            /// The condition that did not take.
+            public let condition: Condition
+            /// The creature that tried to lay it.
+            public let source: Handle
+            /// Who is as they were.
+            public let target: Handle
+
+            public init(condition: Condition, source: Handle, target: Handle) {
                 self.condition = condition
                 self.source = source
                 self.target = target
@@ -3048,6 +3068,7 @@ public enum Wire {
             case "hit_points": self = .hitPoints(try HitPointsBody(from: decoder))
             case "condition_added": self = .conditionAdded(try ConditionAddedBody(from: decoder))
             case "condition_removed": self = .conditionRemoved(try ConditionRemovedBody(from: decoder))
+            case "condition_immune": self = .conditionImmune(try ConditionImmuneBody(from: decoder))
             case "concentration_started": self = .concentrationStarted(try ConcentrationStartedBody(from: decoder))
             case "concentration_ended": self = .concentrationEnded(try ConcentrationEndedBody(from: decoder))
             case "effect_started": self = .effectStarted(try EffectStartedBody(from: decoder))
@@ -3159,6 +3180,9 @@ public enum Wire {
                 try body.encode(to: encoder)
             case .conditionRemoved(let body):
                 try container.encode("condition_removed", forKey: .kind)
+                try body.encode(to: encoder)
+            case .conditionImmune(let body):
+                try container.encode("condition_immune", forKey: .kind)
                 try body.encode(to: encoder)
             case .concentrationStarted(let body):
                 try container.encode("concentration_started", forKey: .kind)
@@ -5040,8 +5064,8 @@ public enum Wire {
         /// (SRD 5.2.1, Charges): a `failure` destroys it. Public.
         case lastCharge
         /// The d6s rolled for a creature's images when an attack roll hits it (SRD 5.2.1, Mirror
-        /// Image), one for each image: logged when a 3 or higher sends the hit into an image, which
-        /// is destroyed. Public.
+        /// Image), one for each image. `success`: a 3 or higher sent the hit into an image, which is
+        /// destroyed. `failure`: none did, and the hit stands. Public.
         case mirrorImage
         /// The d6 a monster rolls at the start of its turn for a spent Recharge X–Y action (SRD
         /// 5.2.1, Parts of a Stat Block). DM only: whether an ability is back is stat-block data.

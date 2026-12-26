@@ -31,10 +31,11 @@ pub fn text(kind: &EventKind) -> String {
             reason: Some(_), ..
         }
         | EventKind::TurnDriven { .. } => hold_text(kind),
+        EventKind::ConditionAdded { .. }
+        | EventKind::ConditionRemoved { .. }
+        | EventKind::ConditionImmune { .. } => condition_text(kind),
         EventKind::Roll { .. }
         | EventKind::CheckResolved { .. }
-        | EventKind::ConditionAdded { .. }
-        | EventKind::ConditionRemoved { .. }
         | EventKind::ConcentrationStarted { .. }
         | EventKind::ConcentrationEnded { .. }
         | EventKind::EffectStarted { .. }
@@ -194,22 +195,9 @@ fn fight_text(kind: &EventKind) -> String {
     }
 }
 
-/// A roll or check, and what lasts on a creature.
-fn state_text(kind: &EventKind) -> String {
+/// A condition laid, ended or kept off.
+fn condition_text(kind: &EventKind) -> String {
     match kind {
-        EventKind::Roll { roll } => {
-            let (roller, label) = match roll {
-                RollView::Full { roller, label, .. } | RollView::Player { roller, label, .. } => {
-                    (roller, label)
-                }
-            };
-            format!("{} rolls {label}: {}.", roller.0, roll_summary(roll))
-        }
-        EventKind::CheckResolved { actor, success, .. } => format!(
-            "{}'s check {}.",
-            actor.0,
-            if *success { "succeeds" } else { "fails" }
-        ),
         EventKind::ConditionAdded {
             target,
             condition,
@@ -227,6 +215,36 @@ fn state_text(kind: &EventKind) -> String {
         EventKind::ConditionRemoved {
             target, condition, ..
         } => format!("{} is no longer {}.", target.0, snake_words(condition)),
+        EventKind::ConditionImmune {
+            target,
+            condition,
+            source,
+        } => format!(
+            "{} is not {}: what {} did does not take.",
+            target.0,
+            snake_words(condition),
+            source.0
+        ),
+        other => unreachable!("not a condition event: {other:?}"),
+    }
+}
+
+/// A roll or check, and what lasts on a creature.
+fn state_text(kind: &EventKind) -> String {
+    match kind {
+        EventKind::Roll { roll } => {
+            let (roller, label) = match roll {
+                RollView::Full { roller, label, .. } | RollView::Player { roller, label, .. } => {
+                    (roller, label)
+                }
+            };
+            format!("{} rolls {label}: {}.", roller.0, roll_summary(roll))
+        }
+        EventKind::CheckResolved { actor, success, .. } => format!(
+            "{}'s check {}.",
+            actor.0,
+            if *success { "succeeds" } else { "fails" }
+        ),
         EventKind::ConcentrationStarted { actor, spell } => {
             format!("{} concentrates on {}.", actor.0, spell_name(spell))
         }
