@@ -48,7 +48,7 @@ monster,nat20_core::monster.darkmantle,Darkmantle,,MAP-80
 monster,nat20_core::monster.death_dog,Death Dog,,MAP-69
 monster,nat20_core::monster.deer,Deer,,MAP-69
 monster,nat20_core::monster.dire_wolf,Dire Wolf,,MAP-69
-monster,nat20_core::monster.doppelganger,Doppelganger,,MAP-72
+monster,nat20_core::monster.doppelganger,Doppelganger,,
 monster,nat20_core::monster.draft_horse,Draft Horse,,
 monster,nat20_core::monster.dretch,Dretch,,MAP-70
 monster,nat20_core::monster.druid,Druid,,MAP-82
@@ -105,7 +105,7 @@ monster,nat20_core::monster.grick,Grick,,MAP-69
 monster,nat20_core::monster.griffon,Griffon,,MAP-81
 monster,nat20_core::monster.grimlock,Grimlock,,MAP-69
 monster,nat20_core::monster.guard,Guard,,
-monster,nat20_core::monster.guard_captain,Guard Captain,,MAP-72
+monster,nat20_core::monster.guard_captain,Guard Captain,,
 monster,nat20_core::monster.harpy,Harpy,,MAP-75
 monster,nat20_core::monster.hawk,Hawk,,MAP-75
 monster,nat20_core::monster.hell_hound,Hell Hound,,MAP-70
@@ -121,7 +121,7 @@ monster,nat20_core::monster.imp,Imp,,MAP-84
 monster,nat20_core::monster.incubus,Incubus,,MAP-75
 monster,nat20_core::monster.jackal,Jackal,,MAP-69
 monster,nat20_core::monster.killer_whale,Killer Whale,,MAP-76
-monster,nat20_core::monster.knight,Knight,,MAP-72
+monster,nat20_core::monster.knight,Knight,,
 monster,nat20_core::monster.kobold_warrior,Kobold Warrior,,MAP-80
 monster,nat20_core::monster.lamia,Lamia,,MAP-84
 monster,nat20_core::monster.lemure,Lemure,,MAP-70
@@ -189,7 +189,7 @@ monster,nat20_core::monster.swarm_of_bats,Swarm of Bats,,MAP-80
 monster,nat20_core::monster.swarm_of_crawling_claws,Swarm of Crawling Claws,,MAP-69
 monster,nat20_core::monster.swarm_of_insects,Swarm of Insects,,MAP-81
 monster,nat20_core::monster.swarm_of_piranhas,Swarm of Piranhas,,MAP-76
-monster,nat20_core::monster.swarm_of_rats,Swarm of Rats,,MAP-69
+monster,nat20_core::monster.swarm_of_rats,Swarm of Rats,,
 monster,nat20_core::monster.swarm_of_ravens,Swarm of Ravens,,MAP-83
 monster,nat20_core::monster.swarm_of_venomous_snakes,Swarm of Venomous Snakes,,MAP-69
 monster,nat20_core::monster.tiger,Tiger,,MAP-69
@@ -206,7 +206,7 @@ monster,nat20_core::monster.warrior_infantry,Warrior Infantry,,MAP-70
 monster,nat20_core::monster.warrior_veteran,Warrior Veteran,,MAP-70
 monster,nat20_core::monster.weasel,Weasel,,MAP-69
 monster,nat20_core::monster.wereboar,Wereboar,,MAP-86
-monster,nat20_core::monster.wererat,Wererat,,MAP-86
+monster,nat20_core::monster.wererat,Wererat,,
 monster,nat20_core::monster.weretiger,Weretiger,,
 monster,nat20_core::monster.werewolf,Werewolf,,MAP-86
 monster,nat20_core::monster.white_dragon_wyrmling,White Dragon Wyrmling,,MAP-75

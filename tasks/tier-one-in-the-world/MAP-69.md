@@ -16,4 +16,4 @@ Lowest layer (decision 0080): a test with no model (`pack load`, `pack deeds`, t
 
 ## Status
 
-todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 4 (table #906). Waits on: DAT-14, API-98; MAP-41 to write them (new cards are blocked until MAP-42, new scenes are not from MAP-41 on); MAP-42, ENG-52 and AGT-164 before a party can draw one, and only then do they count.
+todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 4 (table #906). Waits on: DAT-14, API-98; MAP-41 to write them (new cards are blocked until MAP-42, new scenes are not from MAP-41 on); MAP-42, ENG-52 and AGT-164 before a party can draw one, and only then do they count. The Swarm of Rats already stands in `full_board` (MAP-72), so its `waits_on` is cleared; a drawn scene may still use it.
