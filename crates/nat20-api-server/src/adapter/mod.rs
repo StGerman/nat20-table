@@ -7,6 +7,7 @@ pub mod game;
 pub mod monster;
 pub mod names;
 pub mod pregen;
+mod revealed;
 pub mod sheet;
 
 use nat20_core::{

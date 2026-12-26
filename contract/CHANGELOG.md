@@ -13,6 +13,11 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - The seat and relay wires, their hashes and the generated Swift are unchanged. No device speaks the agent wire yet.
 - Fixture `contract/seat/agent/turn.jsonl`: `hello` and `welcome` carry `pack`.
 
+## 1.0.0-dev.106, what a hunter knows of the quarry (CON-113, 2026-12-26)
+- New `Sheet.revealed` and struct `Revealed`: what a feature has shown the sheet's owner of another creature, its immunities, resistances and vulnerabilities. Absent when there is nothing. The owner's and the DM's (protocol §4.2, §5). Additive.
+- Behaviour: a Ranger with Hunter's Lore has an entry for the creature their Hunter's Mark is on. The engine knew it and told nobody.
+- Fixture `hunters_lore.jsonl`: Reed marks a skeleton and his sheet has its nature, which Bren's views never have; then he marks a goblin boss, and the entry says there is nothing to know. Scene `hunters_lane`.
+
 ## Agent wire 3, the table wakes its agents over it (CON-96, 2026-12-26; engine contract unchanged)
 - New route `GET /table/{id}/agents?relay=…`, over TCP and over iroh (protocol §10): a device says `hello` and the table's agents think there. Close codes 4001 (another device took over) and 4400 (no good `hello`, or a message the wire has no word for).
 - `wake` gains `session`, required: an agent's history lives on the device, within one numbered session. `hello` gains `sessions`, the ones the device holds.
