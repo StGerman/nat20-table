@@ -110,7 +110,7 @@ Decision 0164. Wend's seasons: `late_autumn`, `spring`, `late_spring`.
 
 ## 8. Yetta, and anyone who repeats
 
-The Narrator's tool `say_back {speaker, entry}` names a transcript entry; the table pastes it whole. Only speech the human typed in this scene; with none, she repeats a companion. Dina flags the hero's voice in another mouth with no such call. Waits on nat20-studio #25 (open).
+The Narrator's tool `say_back {speaker, entry}` names a transcript entry; the table pastes it whole. Only speech the human typed in this scene; with none, she repeats a companion. Dina flags the hero's voice in another mouth with no such call. Bible guardrail 8 allows it (nat20-studio #25, merged 2026-12-26).
 
 ## 9. D. Contract
 
@@ -163,7 +163,7 @@ All additive (Rule 2); the roster stays format 2; `say_back` crosses no engine w
 | 4 | table: the season | §9's season rows, W1, W2, W4, W5 | 0164 |
 | 5 | table: the offer | W3, W7, W8, the seat lines | 3, 4; Vera's second read |
 | 6 | table: stale lines | W6 | 4 |
-| 7 | table: `say_back` | §8, Dina's two checks | nat20-studio #25 |
+| 7 | table: `say_back` | §8, Dina's two checks | nothing |
 | 8 | studio: seasons | `seasons`, their notes and turn words; `late_autumn` on five packs (§6, S4); §6's rewording | 4, 6 |
 | 9 | studio: father and son | the two, the ask on the quay, the son on the lighter, `gives` marks, what §5 owes | 2, 3; MAP-71, MAP-83; Zoya, Vera, Stas |
 | 10 | studio: spring | what §7 owes; the way down (question 3); a quest's reads ride on its own row | 3, 8 |
