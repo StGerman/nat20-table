@@ -181,6 +181,11 @@ pub enum Command {
     /// answers `wrong_mode`). Every participant needs at least 1 Hit Point (`rejected` with
     /// `condition_prevents` otherwise). Each one spends the Hit Point Dice `hit_dice` gives it,
     /// then short-rest resources recharge. A refused rest changes nothing.
+    ///
+    /// The hour it takes passes for every creature in the scene before the dice are spent, so an
+    /// effect that runs out in it has ended. With a campaign running the world clock moves on too
+    /// (`time_passed`); a rest is then `rejected` while a road card waits (`card_pending`) and
+    /// when its hour would reach midnight (`night_falls`).
     ShortRest {
         /// The creatures that rest, each listed once.
         participants: Vec<Handle>,

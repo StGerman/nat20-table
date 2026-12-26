@@ -11,6 +11,11 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 ## Engine contract unchanged, a table is reached from any network by default (CON-102, 2026-12-26)
 - No wire type changes and no wire's hash moves. `nat20 serve` listens over iroh without `--remote` on a machine that has the relay's token, so its links carry `peer`, `via` and `pass` (protocol, the seat server). A server without the token gives the links it gave before.
 
+## 1.0.0-dev.111, a Short Rest takes its hour (API-105, 2026-12-26)
+- No type changes, and the schema hash moves with the doc comments. `short_rest` lets 60 minutes pass for every creature in the scene before the dice are spent (SRD 5.2.1): a spell of ten minutes, a Rage or a level 2 Druid's Beast shape has ended after it, with its event, and an 8-hour spell has an hour less.
+- With a campaign the world clock moves on too, with one `time_passed` after the `rest`, and the rest is `rejected` with `card_pending` while a road card waits and `night_falls` when it would reach midnight. **A client that sent `pass_time` for a rest's hour stops doing so**, or the hour counts twice.
+- New fixture `rest_hour.jsonl`; `road_cards` asks for a rest while a card waits. `m4_party`, `m5_fights`, `rest` and `scene_deeds`: what ran out ends at the rest, so later roll ids move, and `scene_deeds` has the clock's hour.
+
 ## Engine contract unchanged, the clerk's book is visited at home (CON-129, 2026-12-26)
 - No wire type changes and no wire's hash moves. On a server started with `nat20 serve --remote`, the link to an arrivals book with the model's clerk has no `peer`, `via` or `pass`: his calls need the relay wire, which iroh does not carry (protocol, the seat server). A device that dialled such a link would wait for him for ever. Every other table's link is as it was.
 
@@ -31,6 +36,10 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 ## Seat contract 1, the table suggests three moves (AGT-181, 2026-12-26; no type changed)
 - Behaviour (protocol §10, "Suggested moves"): at a table with a human, an `explore` ask out of a fight now gets `suggest`: `waiting`, then three rows of at most 60 characters or `none`; or the rows at once, with no `waiting`, when they are there already: written while the Narrator's turn went on after his line, or sent before at the same moment. No type and no hash changes. An all-AI table sends none.
 - The suggester, `suggest:<handle>`, is one more agent on the agent wire: in the prompt pack with its file `suggest`, woken with a `wake` of kind `suggest` and one `text` line, no tools, a new session at each question. `turn_done` brings its three rows.
+
+## Admin, a hero's whole figure (2026-12-26; engine contract unchanged)
+- Changed, admin only (protocol §10): `GET /admin/heroes/{id}/doodle` answers the whole pencil figure, the light page's `heroes/light/<figure>.webp`, instead of a square of the head and shoulders, because a bust does not show the trade (Stas). A launcher from before this draws the figure squeezed into its circle, so the Mac's menu is updated with the table.
+- No type changes; the seat, relay and agent wires and their hashes are unchanged.
 
 ## Engine contract unchanged, a feat's spell swapped at a new level (ENG-92, 2026-12-26)
 - No wire type changes. The core pin moves to 7a632853 (core #272): Magic Initiate changes one of its spells at any new level, Druidic Warrior a cantrip at a Ranger's and Blessed Warrior at a Paladin's (SRD 5.2.1). Each asks one more choice after the class's swaps, `keep` first and recommended, then what to learn for it (protocol §4.14). A client that sends no `picks` goes on as before, an answer later.

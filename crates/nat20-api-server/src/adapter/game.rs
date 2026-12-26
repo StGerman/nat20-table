@@ -108,6 +108,8 @@ pub const VALID_VARIANTS: &str = "; send one of: ";
 
 /// Simulated seconds per engine tick while settling.
 const TICK_SECONDS: f32 = 0.1;
+/// How long a Short Rest takes (SRD 5.2.1).
+pub const SHORT_REST_MINUTES: u32 = 60;
 /// Upper bound on ticks per settle; a single action or move finishes far sooner, so hitting
 /// this means the engine is stuck.
 const MAX_TICKS: usize = 2_000;
@@ -1444,6 +1446,9 @@ impl Game {
         self.close_finished_fight();
         systems::time::start_rest(&mut self.engine, entities.clone(), &RestKind::Short)
             .expect("explore mode: nobody is in combat");
+        // The hour passes for everyone in the scene, and what runs out in it is gone before the
+        // dice are spent (API-105).
+        self.pass_minutes(SHORT_REST_MINUTES);
         let mut healed = Vec::new();
         for (handle, entity) in participants.iter().zip(&entities) {
             let count = spends.get(entity).copied().unwrap_or(0);

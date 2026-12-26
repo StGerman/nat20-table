@@ -1213,7 +1213,7 @@ async fn hero_face(
     hero_picture(&shared, id, "face", "image/jpeg", admin_lists::face).await
 }
 
-/// `GET /admin/heroes/{id}/doodle`: a character's drawn head as `image/webp`, or 404.
+/// `GET /admin/heroes/{id}/doodle`: a character's pencil figure as `image/webp`, or 404.
 async fn hero_doodle(
     State(shared): State<Arc<Shared>>,
     ConnectInfo(from): ConnectInfo<SocketAddr>,

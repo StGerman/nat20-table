@@ -46,7 +46,7 @@ This replaces decision 0049 for a hand that comes with its line. Every raised ha
 - Party talk's design, §4.2 and §4.3, says the same.
 - Tested with no model: `floor::tests` for how an answer is read, and `table_loop::talk::tests` for a line, a line with a deed, a player spoken to, and a hand that still gets the floor.
 - A model that writes what it means to say, as Astra did, would have that read out as its line. The prompt now asks for the line word for word; Kit on Astra is not tried yet.
-- Before the trial a short game with no human checks it on Sol low (AGT-205).
+- Before the trial a short game with no human checks it on Sol low (AGT-206).
 
 ## Revisit when
 

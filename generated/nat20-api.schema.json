@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.110"
+    "version": "1.0.0-dev.111"
   },
   "$defs": {
     "Ability": {
@@ -4993,7 +4993,7 @@
           ]
         },
         {
-          "description": "Time passed out of combat at the DM's call (`pass_time`, API-50): the clock moved on and\nthe day's travel shrank, as a road card's lost time does. Public.",
+          "description": "Time passed out of combat, at the DM's call (`pass_time`, API-50) or in the hour of a\nShort Rest (`short_rest`): the clock moved on and the day's travel shrank, as a road\ncard's lost time does. Public.",
           "type": "object",
           "properties": {
             "clock": {
@@ -7678,7 +7678,7 @@
           "const": "no_level_up"
         },
         {
-          "description": "`pass_time` that would run past midnight: the day ends with `rest_night` (API-50).",
+          "description": "`pass_time` or `short_rest` that would run past midnight: the day ends with `rest_night` (API-50).",
           "type": "string",
           "const": "night_falls"
         },
@@ -8087,7 +8087,7 @@
           ]
         },
         {
-          "description": "A Short Rest, in explore mode only (rolling Initiative interrupts a rest, so combat\nanswers `wrong_mode`). Every participant needs at least 1 Hit Point (`rejected` with\n`condition_prevents` otherwise). Each one spends the Hit Point Dice `hit_dice` gives it,\nthen short-rest resources recharge. A refused rest changes nothing.",
+          "description": "A Short Rest, in explore mode only (rolling Initiative interrupts a rest, so combat\nanswers `wrong_mode`). Every participant needs at least 1 Hit Point (`rejected` with\n`condition_prevents` otherwise). Each one spends the Hit Point Dice `hit_dice` gives it,\nthen short-rest resources recharge. A refused rest changes nothing.\n\nThe hour it takes passes for every creature in the scene before the dice are spent, so an\neffect that runs out in it has ended. With a campaign running the world clock moves on too\n(`time_passed`); a rest is then `rejected` while a road card waits (`card_pending`) and\nwhen its hour would reach midnight (`night_falls`).",
           "type": "object",
           "properties": {
             "cmd": {

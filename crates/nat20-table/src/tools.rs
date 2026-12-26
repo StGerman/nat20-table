@@ -2677,6 +2677,14 @@ impl DmTools {
                 EventKind::AttunementEnded { actor, item, .. } => {
                     Some(format!("{item} no longer serves {}", actor.0))
                 }
+                EventKind::TimePassed { clock, .. } => {
+                    let clock = value(clock);
+                    Some(format!(
+                        "an hour passed; it is now day {}, {}",
+                        number(&clock["day"]),
+                        str_of(&clock["watch"]).replace('_', " ")
+                    ))
+                }
                 _ => None,
             }));
             told.join(", ")

@@ -17,7 +17,12 @@ use nat20_seat_contract::{
     TableParty, TableSeat, TableSeats, TableSource, TableStopped,
 };
 use nat20_table::langfuse::{process_env, trace_keys};
-use nat20_table::{art::ArtRoots, home, link, qr, remote::RemoteConfig, server, token};
+use nat20_table::{
+    art::ArtRoots,
+    home, link, qr,
+    remote::{self, RemoteConfig},
+    server, token,
+};
 use reqwest::{Method, StatusCode};
 use serde::de::DeserializeOwned;
 
@@ -109,6 +114,12 @@ enum Command {
         /// The table's id, as `nat20 ls` shows it.
         id: String,
     },
+    /// Dial a table the way a phone on another network does, through the relay, and say whether it
+    /// answers and how fast. Nobody is seated and the game notices nothing.
+    Check {
+        /// The table's id.
+        id: String,
+    },
     /// Stop a table.
     Stop {
         /// The table's id.
@@ -159,6 +170,7 @@ async fn main() -> ExitCode {
                 .await
                 .map(|opened| print_opened(&opened))
         }
+        Command::Check { id } => check(&id).await,
         Command::Stop { id } => {
             admin::<TableStopped>(Method::DELETE, &format!("/admin/tables/{id}"), None)
                 .await
@@ -404,6 +416,19 @@ async fn new_game(
 async fn open(source: TableSource) -> Result<TableOpened, String> {
     let body = serde_json::to_value(NewTable { source }).expect("requests serialize");
     admin(Method::POST, "/admin/tables", Some(body)).await
+}
+
+async fn check(id: &str) -> Result<(), String> {
+    let opened: TableOpened = admin(Method::GET, &format!("/admin/tables/{id}"), None).await?;
+    let reached = remote::reach(&opened.link)
+        .await
+        .map_err(|why| format!("a phone on another network can't sit at table {id}: {why}"))?;
+    println!(
+        "Table {id} answers through the relay: connected in {:.2} s, first answer in {:.2} s.",
+        reached.connected.as_secs_f64(),
+        reached.answered.as_secs_f64()
+    );
+    Ok(())
 }
 
 async fn ls() -> Result<(), String> {
