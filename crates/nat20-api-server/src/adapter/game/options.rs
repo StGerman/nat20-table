@@ -209,16 +209,15 @@ impl Start<'_> {
     }
 
     /// The creatures one variant can be taken on. A creature at 0 Hit Points stays a target: Help
-    /// can stabilize it. The actor itself is a target only for an item it can drink, or for an
-    /// action that tends what holds or hurts it (a web, a wound).
+    /// can stabilize it. The actor itself is a target only where [`on_self::may_take_on_self`]
+    /// says so.
     fn creatures_in_reach(
         &self,
         engine: &EngineState,
         variant: Option<&ActionVariantId>,
         around: &Surroundings,
     ) -> Vec<TargetCandidate> {
-        let on_self = self.context.carried_item().is_some()
-            || ON_SELF_TOO.contains(&self.action_id.to_string().as_str());
+        let on_self = on_self::may_take_on_self(self.action_id, self.context);
         around
             .creatures
             .iter()

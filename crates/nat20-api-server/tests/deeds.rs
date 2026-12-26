@@ -137,8 +137,8 @@ fn worlds() -> Vec<PathBuf> {
 }
 
 /// A world's deck joined with its packs' decks, and the deeds written outside a deck: by the
-/// packs' scenes, and by the engine for a company entry (`rides:<id>` too) and the NPC owner
-/// (ENG-48).
+/// packs' scenes, and by the engine for a company entry (`rides:<id>` too), the NPC owner
+/// (ENG-48) and the death of a roster person (API-107).
 fn on_world(world: &Path) -> (Deck, BTreeSet<String>) {
     let id = world.file_name().unwrap().to_str().unwrap().to_owned();
     let mut all = deck(world);
@@ -146,6 +146,12 @@ fn on_world(world: &Path) -> (Deck, BTreeSet<String>) {
     let company = world.join("company.json");
     if company.exists() {
         elsewhere.extend(read::<CompanyFile>(&company).written());
+    }
+    let people = world.join("npcs.json");
+    if people.exists() {
+        let roster: Value = read(&people);
+        let ids = roster["npcs"].as_array().into_iter().flatten();
+        elsewhere.extend(ids.filter_map(|p| p["id"].as_str()).map(killed_deed));
     }
     for pack in packs()
         .iter()

@@ -89,6 +89,7 @@ mod level_up;
 mod loading;
 mod night;
 mod npcs;
+mod on_self;
 mod options;
 mod policy;
 mod roster;
@@ -99,6 +100,7 @@ mod spots;
 mod things_file;
 mod wear;
 pub use goods::purse;
+pub use ground::check_ground_item;
 pub use night::DAYS_FOOD_QUARTER_LB;
 pub use npcs::NpcNow;
 
@@ -120,15 +122,6 @@ const MAX_SCRIPTED_ACTIONS_PER_TURN: usize = 4;
 /// Core's Multiattack charge: a further part of a Multiattack under way costs one in place of
 /// the action (core #146).
 const EXTRA_ATTACK: &str = "nat20_core::resource.extra_attack";
-/// Actions the actor may take on itself as well as on a creature beside it: core's default ones
-/// that tend a creature a web or Ensnaring Strike's vines hold, or an infernal wound hurts (core
-/// #149, #153, #257), and the Paladin's Lay On Hands, whose touch may be their own.
-const ON_SELF_TOO: [&str; 4] = [
-    "nat20_core::action.attack_web",
-    "nat20_core::action.break_ensnaring_vines",
-    "nat20_core::action.paladin.lay_on_hands",
-    "nat20_core::action.stanch_infernal_wound",
-];
 /// Core's default actions every creature has but can take only in a situation: on a burning
 /// creature, a webbed one, one in Ensnaring Strike's vines or an infernal wound (core #149, #150,
 /// #153, #257). They are offered when it
@@ -3926,7 +3919,8 @@ impl Game {
     /// Its conditions come before all of it (rule T4, API-85): turned, it only flees
     /// (`follow_turning`); charmed, it goes for anyone but the charmer (`targets_of`);
     /// Frightened, it walks to nobody closer to the source of its fear (`choose_attack`); a target
-    /// Invisible to it comes after one it sees. Core skips the turn of an Incapacitated one.
+    /// Invisible to it comes after one it sees. An Incapacitated one stays where
+    /// it is and ends its turn, though it could walk; core skips the turn of one with a Speed of 0.
     fn scripted_action(&mut self, actor: Entity) {
         if self.follow_order(actor) {
             return;

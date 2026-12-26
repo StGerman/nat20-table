@@ -3,10 +3,21 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.112, people remember a neighbour's death and what they were told (API-107, 2026-12-26)
+- No type changes. A roster person placed on arrival or by a mention (protocol §4.16) who dies in the scene writes `killed_<id>`, by whoever dealt the last blow, with its `deed_remembered`; until now only a card fight's named NPC and a scene creature with `npc` did. A `remembers` line can read it.
+- New fixture `resident_death.jsonl`: the innkeeper of the Crossing Inn dies in a fight, the deed is remembered, and she is not there at the next visit. `allies.jsonl` and `merchant_death.jsonl` are recorded again: the merchant is a roster person, so his death writes `killed_old_tobin` before `old_tobin_dead`.
+- A `remembers` line of `npcs.json` may be marked `told`: the person was not there, and the deed's `saw` takes them in the next time they and the party meet (protocol §4.16). A file without it reads as before.
+
 ## 1.0.0-dev.110, a roster keeps what an item cast today (API-106, 2026-12-26)
 - Additive: `RosterCharacter.cast_today`, a list of `CastToday {item, spells}`: the spells cast since the last dawn from an item that casts each of its own once a day (the Helm of Telepathy, core #279). Left out when empty. `new_session` puts them back with the session's first scene, as it does `charges_spent`; dawn clears both (protocol §4.15, §4.21).
 - A roster without the field loads as before. A server older than this version refuses one that has it, as it does any field it does not know.
 - Fixture `once_a_day.jsonl`: a hero casts Detect Thoughts from the helm, saves, and in the next session has only Suggestion left; after a night both are back.
+
+## Engine contract unchanged, a push stops beside whoever stands in the way, and a Stunned hero walks (ENG-95, ENG-96, 2026-12-26)
+- No wire type changes. The core pin moves to b4fd08c3 (core #282, #283, #284, #285). A push or a pull ends beside the first creature on its way, where it used to go on into that creature's space; its `moved` with `forced` says where it ended, as before.
+- A creature that can't act and has a Speed (Stunned, Incapacitated alone, laughing) has its `turn_start` and an `action` wait now, with an empty `legal_actions`; it may `move`, and `end_turn` ends the turn. One with a Speed of 0 is passed over as before. A client that takes an empty list for an error must not.
+- A scripted creature in that state stays where it is and ends its turn (protocol, "A scripted creature and its conditions").
+- New fixture `pushed_beside.jsonl`: Bren's Warhammer sends a goblin toward Maren, and it stops 3 feet on, beside her. No other fixture moves.
 
 ## Engine contract unchanged, a table is reached from any network by default (CON-102, 2026-12-26)
 - No wire type changes and no wire's hash moves. `nat20 serve` listens over iroh without `--remote` on a machine that has the relay's token, so its links carry `peer`, `via` and `pass` (protocol, the seat server). A server without the token gives the links it gave before.
@@ -15,6 +26,10 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - No type changes, and the schema hash moves with the doc comments. `short_rest` lets 60 minutes pass for every creature in the scene before the dice are spent (SRD 5.2.1): a spell of ten minutes, a Rage or a level 2 Druid's Beast shape has ended after it, with its event, and an 8-hour spell has an hour less.
 - With a campaign the world clock moves on too, with one `time_passed` after the `rest`, and the rest is `rejected` with `card_pending` while a road card waits and `night_falls` when it would reach midnight. **A client that sent `pass_time` for a rest's hour stops doing so**, or the hour counts twice.
 - New fixture `rest_hour.jsonl`; `road_cards` asks for a rest while a card waits. `m4_party`, `m5_fights`, `rest` and `scene_deeds`: what ran out ends at the rest, so later roll ids move, and `scene_deeds` has the clock's hour.
+
+## Engine contract unchanged, a caster may take their own help (API-82, 2026-12-26)
+- No wire type changes. `legal_actions` lists the actor among the `targets` of a spell that only helps and whose rule lets it take its caster (Cure Wounds, Healing Word, Bless, Guidance, Mage Armor), at `distance_ft: 0` (protocol, `Option`). A Wand of Magic Missiles no longer lists its own wielder. A client that took `targets` for creatures other than the actor now finds the actor there.
+- New fixture `heal_yourself.jsonl`: a hurt Cleric casts Cure Wounds and Healing Word on herself, then Bless on herself and a friend. The listings of 13 fixtures have the caster in them.
 
 ## Engine contract unchanged, the clerk's book is visited at home (CON-129, 2026-12-26)
 - No wire type changes and no wire's hash moves. On a server started with `nat20 serve --remote`, the link to an arrivals book with the model's clerk has no `peer`, `via` or `pass`: his calls need the relay wire, which iroh does not carry (protocol, the seat server). A device that dialled such a link would wait for him for ever. Every other table's link is as it was.
