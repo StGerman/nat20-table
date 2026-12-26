@@ -5,7 +5,7 @@ title: "The table pin for Compelled"
 pri: P1
 dest: Ours
 size: XS
-state: todo
+state: partial
 ---
 
 A core pin moves only in its own PR (Rule 5); design §13 lists none between PR 6 and PR 7.
@@ -16,4 +16,6 @@ Lowest layer (decision 0080): a test with no model.
 
 ## Status
 
-todo. Filed 2026-12-25 from Rule 5, between design §13 PRs 6 and 7 (table #906). Waits on: ENG-93, MON-28. One pin PR open at a time with Things and New trades.
+partial 2026-12-26: the pin holds ENG-65 and ENG-93 (fork `master` 7a11b8b8), full suite green. Left: the pin that brings MON-28.
+
+Filed 2026-12-25 from Rule 5, between design §13 PRs 6 and 7 (table #906). Waits on: MON-28. One pin PR open at a time with Things and New trades.
