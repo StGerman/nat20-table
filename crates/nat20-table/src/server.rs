@@ -56,17 +56,20 @@ use crate::roster::{Party, PartyChoice};
 use crate::{
     admin_lists, arrivals,
     art::{self, ArtRoots, Etags},
-    awake, link, live, relay,
-    relay::RelayHandle,
+    awake, link, live,
     remote::{self, RemoteConfig},
     replay::{self, Tape},
     responses::{DirectTransport, RelayTransport, SessionHandle, SharedTransport, read_token_file},
-    seat::{self, Outbox, Outgoing, SeatConfig, SeatHandle},
+    seat::{self, SeatConfig, SeatHandle},
     token,
 };
+use nat20_runtime::{OUTBOX, Outbox, Outgoing, RelayHandle};
 
 /// The largest `/admin` body.
 const ADMIN_BODY: usize = 16 * 1024;
+
+/// The largest frame of the relay wire: a completed response with its reasoning can be large.
+const RELAY_FRAME: usize = 8 * 1024 * 1024;
 
 /// How the server is started.
 #[derive(Debug, Clone)]
@@ -366,7 +369,7 @@ async fn relay_socket(
 ) -> Response {
     let door =
         |t: &Table| token::same(&query.relay, &t.relay_token).then(|| Door::Relay(t.relay.clone()));
-    open_socket(&shared, &id, door, &headers, ws, relay::MAX_FRAME)
+    open_socket(&shared, &id, door, &headers, ws, RELAY_FRAME)
 }
 
 /// The agent wire (protocol §10): the player's device takes the table's agents over with the relay's
@@ -444,7 +447,7 @@ const WRITE_DEADLINE: Duration = Duration::from_secs(10);
 /// close (a sleeping laptop, a locked phone) is cut after a second.
 async fn pump(socket: WebSocket, door: Door, conn: u64, stop: CancellationToken) {
     let (mut sink, mut stream) = socket.split();
-    let (out, mut outbox) = mpsc::channel::<Outgoing>(seat::OUTBOX);
+    let (out, mut outbox) = mpsc::channel::<Outgoing>(OUTBOX);
     door.connect(conn, out).await;
     let mut writer = tokio::spawn(async move {
         while let Some(item) = outbox.recv().await {

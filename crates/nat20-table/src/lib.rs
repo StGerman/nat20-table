@@ -5,8 +5,6 @@
 //!
 //! - [`seat`]: the seat actor (one window, its log, the open ask) and [`seat::SeatHandle`], the
 //!   `Seat` a game drives.
-//! - [`relay`]: the relay hub actor and [`relay::RelayHandle`], through which a game hands model
-//!   calls to the phone (used from CON-50).
 //! - [`replay`]: a recorded seat wire played to a seat with no model.
 //! - [`server`]: the routes `/table/{id}/seat`, `/table/{id}/relay`, `/table/{id}/art/...` and
 //!   `/admin/...`, and the registry.
@@ -16,7 +14,8 @@
 //!   the keys, [`http`] makes the HTTPS client (CON-51).
 //! - [`tracing`]: each agent turn as a Langfuse trace over OTLP (CON-51).
 //! - [`responses`]: how the agents' model calls are carried; the sessions that make them, their
-//!   usage records and prices are [`nat20_runtime`]'s, which the phone runs too (CON-98).
+//!   usage records and prices, the relay hub that hands a call to the phone and the wires'
+//!   versions are [`nat20_runtime`]'s, which the phone runs too (CON-98).
 //! - [`words`]: the seat's own words in the run's language (CON-53).
 //! - [`seat_lines`]: an engine event as the seat reads it, in the run's language, and how the
 //!   seat names creatures, places and things (CON-53).
@@ -46,7 +45,7 @@
 //!   and the AI players (`nat20 new <adventure>`).
 //! - [`link`], [`qr`]: the `fineprint://` link and its QR code.
 //! - [`home`] reads and writes `~/.nat20/server.json`.
-//! - [`token`] makes and compares tokens; [`wire`] gives the two wires' versions and hashes.
+//! - [`token`] makes and compares tokens.
 //!
 //! Wire types come from `nat20_seat_contract` (Rule 1); this crate defines none.
 
@@ -78,7 +77,6 @@ pub mod prompts;
 pub mod qr;
 pub mod reactions;
 pub mod referee;
-pub mod relay;
 pub mod remote;
 pub mod replay;
 pub mod responses;
@@ -102,5 +100,4 @@ pub mod tools;
 pub mod tracing;
 pub mod transcript;
 pub mod view;
-pub mod wire;
 pub mod words;
