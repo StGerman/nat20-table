@@ -22,14 +22,15 @@ pub fn outcome_name(outcome: Outcome) -> &'static str {
 
 /// API list prices per million tokens (M6 spec §7): input, output, cache read. Cache writes cost
 /// 1.25 times input.
-const PRICES: [(&str, f64, f64, f64); 5] = [
+const PRICES: [(&str, f64, f64, f64); 6] = [
     ("claude-opus-5-5", 4.0, 20.0, 0.2),
     ("claude-sonnet-5-5", 2.0, 10.0, 0.2),
     ("claude-haiku-5-5", 0.1, 0.5, 0.01),
-    // The player's ChatGPT plan pays (decision 0091): listed so a run may name it.
-    ("gpt-6.1-terra", 0.0, 0.0, 0.0),
-    // For a Narrator bench against terra (AGT-166): the same plan pays.
-    ("gpt-6.2-sol", 0.0, 0.0, 0.0),
+    // The player's ChatGPT plan pays for these three (decision 0091): the price only compares runs.
+    // OpenAI's standard short-context prices, read 2026-12-26.
+    ("gpt-6.1-terra", 1.0, 5.0, 0.05),
+    ("gpt-6.2-sol", 2.0, 10.0, 0.1),
+    ("gpt-6.3-astra", 8.0, 40.0, 0.4),
 ];
 
 /// Whether the price table lists `model`: a run's settings refuse one it doesn't.
@@ -114,7 +115,18 @@ mod tests {
             api_equivalent_usd("claude-sonnet-5-5-20261001", 1_000, 2_000, 400, 100),
             0.0044
         );
-        assert_eq!(api_equivalent_usd("gpt-6.1-terra", 1_000, 0, 0, 100), 0.0);
+        assert_eq!(
+            api_equivalent_usd("gpt-6.1-terra", 1_000, 10_000, 0, 100),
+            0.002
+        );
+        assert_eq!(
+            api_equivalent_usd("gpt-6.2-sol", 1_000, 10_000, 0, 100),
+            0.004
+        );
+        assert_eq!(
+            api_equivalent_usd("gpt-6.3-astra", 1_000, 10_000, 0, 100),
+            0.016
+        );
         assert_eq!(api_equivalent_usd("someone-else", 1_000, 0, 0, 100), 0.0);
         assert!(priced("gpt-6.2-sol") && !priced("gpt-4"));
     }
