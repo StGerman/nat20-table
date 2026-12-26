@@ -55,9 +55,14 @@ async fn relay() -> (relay_server::Server, RelayUrl) {
     (server, url)
 }
 
+/// One test's own folder for its runs.
+fn scratch(name: &str) -> PathBuf {
+    std::env::temp_dir().join(format!("nat20-remote-{name}-{}", std::process::id()))
+}
+
 /// A server on this machine that phones reach through `relay`, with one picture on disk.
 async fn table_server(relay: &RelayUrl, name: &str) -> server::Running {
-    let root = std::env::temp_dir().join(format!("nat20-remote-{name}-{}", std::process::id()));
+    let root = scratch(name);
     let pictures = root.join("worlds/wend/places/pictures");
     std::fs::create_dir_all(&pictures).unwrap();
     std::fs::write(pictures.join("green.jpg"), picture()).unwrap();
@@ -84,6 +89,13 @@ async fn server_of(relay: &RelayUrl, repo: PathBuf, art: ArtRoots, root: &Path) 
     })
     .await
     .unwrap()
+}
+
+/// A server on this machine over this checkout, so it opens the real adventures and the book.
+async fn checkout_server(relay: &RelayUrl, name: &str) -> server::Running {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let art = ArtRoots::of_studio(&nat20_table::pack::studio_of(&repo));
+    server_of(relay, repo, art, &scratch(name)).await
 }
 
 /// Opens a replayed table and gives its link.
@@ -246,15 +258,32 @@ async fn a_phone_at_home_needs_no_relay() {
     running.done.await.unwrap().unwrap();
 }
 
+/// The arrivals clerk's calls come over the relay wire, which iroh does not carry (CON-129): the link
+/// to his book is for the table's own network. A book with no model is open from anywhere.
+#[tokio::test]
+async fn the_clerks_book_is_visited_at_home() {
+    let nobody: RelayUrl = "http://127.0.0.1:9".parse().unwrap();
+    let running = checkout_server(&nobody, "clerk").await;
+    let port = running.addr.port();
+    let has = |link: &url::Url, name: &str| link.query_pairs().any(|(n, _)| n == name);
+    let clerk = open(port, json!({"kind": "arrivals"})).await;
+    assert!(has(&clerk, "relay"));
+    for way in ["peer", "via", "pass"] {
+        assert!(!has(&clerk, way), "{way} in the clerk's link");
+    }
+    let book = open(port, json!({"kind": "arrivals", "clerk": "book"})).await;
+    assert!(has(&book, "peer") && !has(&book, "relay"));
+    running.stop.cancel();
+    running.done.await.unwrap().unwrap();
+    let _ = std::fs::remove_dir_all(scratch("clerk"));
+}
+
 /// The phone runs the table's agents from any network (CON-96): the Narrator's wake comes to it,
 /// the narration it sends back is told at its seat, and nothing asks the relay for a model.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_phone_elsewhere_runs_the_tables_agents() {
     let (_relay, url) = relay().await;
-    let root = std::env::temp_dir().join(format!("nat20-remote-agents-{}", std::process::id()));
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let art = ArtRoots::of_studio(&nat20_table::pack::studio_of(&repo));
-    let running = server_of(&url, repo, art, &root).await;
+    let running = checkout_server(&url, "agents").await;
     let mill = json!({"kind": "adventure", "adventure": "the_silent_mill"});
     let link = open(running.addr.port(), mill).await;
     let phone = dial(&link).await;
@@ -299,7 +328,7 @@ async fn a_phone_elsewhere_runs_the_tables_agents() {
 
     running.stop.cancel();
     running.done.await.unwrap().unwrap();
-    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(scratch("agents"));
 }
 
 /// The pack `welcome` named opens to the token that runs the agents alone, and the phone's runtime
