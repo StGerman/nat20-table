@@ -38,8 +38,6 @@ pub const AI_FALLS_MAX: u32 = 2;
 
 // DEPRECATED(AGT-164): drop: own move on a card goes (Stas's card 2026-12-11 15:14Z; decision
 // 0124).
-/// The own-move rule (decision 0079, design §1.8): in the road section and in the `card_words` wake.
-pub const OWN_MOVE_RULE: &str = "Answer with own_move_or_answer. First, when the words simply are one of the card's choices, say so in the scene and let the card wait for that choice, with no move: you never decide a card for a player. Otherwise, if one of the card's choices is what the words bring when they work, make them a move: the check they call for, that choice as success, and your narration. Name a failure only when another choice is plainly what happens when the attempt fails, never one that breaks a custom and never a deliberate act the words did not ask for; with no failure named, a failed roll runs no choice and the move is spent. If no choice is what the words would bring, give only the narration, one or two sentences, and the card waits. A success brings a fight only when the words asked for one. Your narration answers the attempt only, never how it turns out: nobody in the scene agrees to it, refuses it or gives way, and nothing is won or lost by it; the engine's roll and the card's choices decide that. The scene still answers: a person on the card, if there is one, says what the plan would cost them or asks something back, and a companion may speak. When you answer a player's words with own_move_or_answer, never call remember for how the attempt turned out.";
 
 /// Commands that change the session. The rest only read it.
 const CHANGES: [&str; 31] = [

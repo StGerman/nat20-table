@@ -10,7 +10,10 @@ publish.workspace = true
 # It is built into the phone's app too: never the engine, the table or an HTTP client here.
 [dependencies]
 getrandom = { workspace = true }
+indexmap = { workspace = true }
 jiff = { workspace = true }
+# The agent wire's types: what a wake says.
+nat20-seat-contract = { workspace = true }
 # Agent turns (decision 0123, agent harness design §3, step R2): `rig-agent`'s sans-I/O `AgentRun`
 # steps each turn, and `rig-core`'s Responses wire in the ChatGPT dialect writes and reads every
 # call. Pinned to one 0.x minor (design §6); default features off, so neither brings an HTTP client
@@ -23,6 +26,7 @@ tokio = { workspace = true }
 tokio-util = { workspace = true }
 
 [dev-dependencies]
+schemars = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 
 [lints]

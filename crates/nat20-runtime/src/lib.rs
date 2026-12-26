@@ -7,14 +7,17 @@
 //! call; every call carries the whole history with `store: false`. Every body goes out with its
 //! object keys in code-point order (Stas, 2026-12-11).
 //!
+//! - [`BriefingTemplates`]: a wake's facts written into the briefing the model reads.
 //! - [`SessionHandle`]: one agent's session, its turns in order.
 //! - [`Transport`]: where a call goes; [`FakeTransport`] answers from a script.
 //! - [`UsageRecord`], [`UsageLog`]: what a turn cost and how long it took; [`TracedTurn`]: all of
 //!   it, for a trace.
 
 mod body;
+mod briefing;
 mod clock;
 mod session;
+pub mod template;
 mod traced;
 mod transport;
 mod usage;
@@ -22,6 +25,7 @@ mod wire;
 mod writing;
 
 pub use body::{FunctionTool, RETRY_DELAYS_MS, STOP_CODES, TurnError, error_of, retryable};
+pub use briefing::BriefingTemplates;
 pub use clock::{iso, now_iso, now_ms};
 pub use session::{
     NOT_RUN, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture, TurnResult, outcome_of,

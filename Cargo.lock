@@ -3195,9 +3195,12 @@ name = "nat20-runtime"
 version = "0.1.0"
 dependencies = [
  "getrandom 0.4.3",
+ "indexmap 2.14.2",
  "jiff 1.1.1",
+ "nat20-seat-contract",
  "rig-agent",
  "rig-core",
+ "schemars 1.2.3",
  "serde",
  "serde_json",
  "tokio",

@@ -15,6 +15,7 @@ use super::{
     stops_the_run,
 };
 use crate::agents::{PlayerWake, WakeError};
+use crate::briefing::{BriefingLine, data, render};
 use crate::fight_words::used_words_line;
 use crate::guide::reaction_label;
 use crate::reactions::{declines, doer_after, may_react, trigger_in};
@@ -32,14 +33,6 @@ type WeakCut = Weak<dyn Fn(&'static str) + Send + Sync>;
 /// Still rounds before the DM is asked whether the fight is at a truce (AGT-193): two round starts
 /// with no blow between them, a whole round.
 const TRUCE_ROUNDS: u32 = 2;
-/// What the DM is asked then.
-const TRUCE_ASK: [&str; 2] = [
-    "Nobody has struck a blow for a whole round. If both sides have stopped fighting (a truce, a parley that held, foes sparing the fallen), call end_combat with truce and nothing else: you tell how the fight ends when the table asks next.",
-    "If anyone still means to fight, narrate the standoff in one sentence instead.",
-];
-/// The ask of a `bark` wake, after what just happened in the player's own view (R1 spec §5).
-const BARK_ASK: &str = "Something just happened in the fight, and it isn't your turn. If you react aloud, say one short line with say; otherwise answer PASS. Call no other tool.";
-
 /// The fight running in `events`, or else the one they ended: where it starts among them, its
 /// events and its number in the run, `fights_over` being the fights over by now. `None` when no
 /// round of a fight is in them.
@@ -112,11 +105,9 @@ impl TableLoop {
         let briefing = self
             .player_briefing(
                 handle,
-                &[
-                    "It is your turn in the fight. Your options:",
-                    &options.text,
-                    "Act with your tools: usually one submit_decision with end_turn: true.",
-                ],
+                [BriefingLine::CombatTurn {
+                    options: options.text,
+                }],
             )
             .await?;
         let since = self.log_head();
@@ -130,7 +121,8 @@ impl TableLoop {
             let nudged = format!("{} didn't end its turn; nudged", handle.0);
             self.table(|s| s.retry(&handle.0, &nudged));
             wakes += 1;
-            self.wake_player(agent, PlayerWake::CombatTurn, super::NUDGE, None)
+            let nudge = [BriefingLine::StillYourTurn];
+            self.wake_player(agent, PlayerWake::CombatTurn, &nudge, None)
                 .await?;
         }
         let wall_ms = ms_since(started);
@@ -166,20 +158,21 @@ impl TableLoop {
         }
         self.table(|s| s.reset_retries(&handle.0));
         let mut lines = vec![if reacting_to(&trigger.summary).as_ref() == Some(handle) {
-            "You may add to what you just did:".to_owned()
+            BriefingLine::MayAdd
         } else {
-            format!("You may react now: {}", trigger.summary)
+            BriefingLine::MayReact {
+                trigger: trigger.summary,
+            }
         }];
         lines.extend(options.iter().map(|o| {
-            format!(
+            data(format!(
                 "- {}: {}",
                 o.choice,
                 reaction_label(o, &o.name, Language::En)
-            )
+            ))
         }));
-        lines.push("Call react with the choice number, or react with null to let it pass.".into());
-        let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
-        let briefing = self.player_briefing(handle, &lines).await?;
+        lines.push(BriefingLine::AnswerReaction);
+        let briefing = self.player_briefing(handle, lines).await?;
         let agent = self.agent(handle).expect("a seat");
         self.wake_player(agent, PlayerWake::Reaction, &briefing, None)
             .await?;
@@ -268,17 +261,19 @@ impl TableLoop {
     pub(super) async fn combat_over(self: &Arc<Self>, event: &Event) -> Result<(), WakeError> {
         // Its last blow or a surrender gets its reactions too (party talk R1).
         self.start_reactions().await?;
-        let lines = [
-            format!("The fight is over: {}", event.text),
+        let lines = vec![
+            BriefingLine::FightOver {
+                event: event.text.clone(),
+            },
             // A road card's fight on the way to a place whose opening waits (AGT-100): the
             // opening tells the arrival.
             if self.st(|st| st.open_later.is_some()) {
-                "Narrate how it ends.".to_string()
+                BriefingLine::TellFightEndOnly
             } else {
-                "Narrate how it ends, then go on with the scene.".to_string()
+                BriefingLine::TellFightEnd
             },
         ];
-        self.wake_dm(DmWake::CombatOver, None, &lines).await?;
+        self.wake_dm(DmWake::CombatOver, None, lines).await?;
         self.table(|s| s.fight_open = false);
         self.game.flush().await?;
         Ok(())
@@ -384,13 +379,12 @@ impl TableLoop {
                 })
                 .map(|e| e.seq);
             self.table(|s| s.flush_limit = limit);
-            let mut lines =
-                vec!["Narrate these events for the table in one to three sentences.".to_string()];
+            let mut lines = vec![BriefingLine::NarrateEvents];
             let names = self.fight_names(&part);
             let said = self.table(|s| s.fight_narrations.clone());
             lines.extend(used_words_line(&said, &names));
             lines.extend(super::driven::telling_lines(&part));
-            let woke = self.wake_dm(DmWake::Narrate, Some(part), &lines).await;
+            let woke = self.wake_dm(DmWake::Narrate, Some(part), lines).await;
             let flushed = match woke {
                 Ok(_) => self.game.flush().await.map_err(WakeError::from),
                 Err(e) => Err(e),
@@ -423,7 +417,7 @@ impl TableLoop {
         if !encounters.iter().any(|e| e.running && e.truce_available) {
             return Ok(());
         }
-        self.wake_dm(DmWake::Narrate, None, &TRUCE_ASK.map(String::from))
+        self.wake_dm(DmWake::Narrate, None, vec![BriefingLine::AskTruce])
             .await?;
         self.game.flush().await?;
         Ok(())
@@ -526,7 +520,11 @@ impl TableLoop {
     }
 
     /// What each of `who` is told before a `bark`: what they saw of the fight since event `from`.
-    async fn bark_briefs(&self, who: &[Handle], from: u64) -> Result<Vec<String>, WakeError> {
+    async fn bark_briefs(
+        &self,
+        who: &[Handle],
+        from: u64,
+    ) -> Result<Vec<Vec<BriefingLine>>, WakeError> {
         let mut briefs = Vec::new();
         for handle in who {
             let seen = self
@@ -539,11 +537,11 @@ impl TableLoop {
                 .collect();
             let mut brief = Vec::new();
             if !seen.is_empty() {
-                brief.push("What just happened:".to_string());
-                brief.extend(seen.iter().map(event_line));
+                brief.push(BriefingLine::JustHappened);
+                brief.extend(seen.iter().map(|e| data(event_line(e))));
             }
-            brief.push(BARK_ASK.into());
-            briefs.push(brief.join("\n"));
+            brief.push(BriefingLine::ReactAloud);
+            briefs.push(brief);
         }
         Ok(briefs)
     }
@@ -553,7 +551,7 @@ impl TableLoop {
     fn wake_barks(
         self: &Arc<Self>,
         who: Vec<Handle>,
-        briefs: Vec<String>,
+        briefs: Vec<Vec<BriefingLine>>,
         record: &Arc<Mutex<FightReaction>>,
     ) {
         let started = Instant::now();
@@ -589,7 +587,7 @@ impl TableLoop {
                 self.game.clone(),
                 floor.clone(),
             ));
-            let (cut, done) = self.bark(&handle, brief, tools, gate.clone());
+            let (cut, done) = self.bark(&handle, &brief, tools, gate.clone());
             cuts.lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .insert(handle.clone(), Arc::downgrade(&cut));
@@ -630,7 +628,7 @@ impl TableLoop {
     fn bark(
         self: &Arc<Self>,
         handle: &Handle,
-        briefing: String,
+        briefing: &[BriefingLine],
         tools: Arc<PlayerTools>,
         mut gate: watch::Receiver<bool>,
     ) -> (
@@ -638,6 +636,7 @@ impl TableLoop {
         tokio::sync::oneshot::Receiver<Option<&'static str>>,
     ) {
         let agent = self.agent(handle).expect("a seat");
+        let briefing = render(briefing);
         // Why it was cut, and whether it is over: both under one lock, so a cut either cancels
         // this wake before its end is published or does nothing. A cut that let go between the
         // two could cancel the player's next wake instead.

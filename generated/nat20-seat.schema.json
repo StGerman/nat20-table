@@ -64,7 +64,7 @@
     "hero_list"
   ],
   "x-nat20-wires": {
-    "agent": 1,
+    "agent": 2,
     "relay": 1,
     "seat": 1
   },
@@ -663,6 +663,1882 @@
         "description",
         "observations",
         "closed"
+      ]
+    },
+    "BriefingLine": {
+      "description": "One line of a wake's briefing. `line` names the template; the other fields are its variables. A\nlist is written with commas between its items.",
+      "oneOf": [
+        {
+          "description": "Data as it stands, with no template: an engine event's line, what someone said, a list of\noptions. Never a sentence that tells an agent what to do.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "text"
+            },
+            "text": {
+              "description": "The data.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "line",
+            "text"
+          ]
+        },
+        {
+          "description": "Heads the lines said to a player since its last wake.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "heard"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "Heads the engine's events since the agent's last wake.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "happened"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "Heads what was said at the table since the Narrator's last wake.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "table_said"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "Heads the events a player may react to aloud.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "just_happened"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The scene is over: the agent sums it up for itself.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "scene_over"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator: who went their own way.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "away"
+            },
+            "who": {
+              "description": "Each with the place and what they do there.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "line",
+            "who"
+          ]
+        },
+        {
+          "description": "The Narrator: no two creatures stand within reach.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "nobody_in_reach"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator: who stands within reach of whom.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "in_reach"
+            },
+            "pairs": {
+              "description": "The pairs, `a and b`, with semicolons between.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "line",
+            "pairs"
+          ]
+        },
+        {
+          "description": "The Narrator: nobody changed place in the events told.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "nobody_moved"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator: who changed place in the events told.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "moved"
+            },
+            "movers": {
+              "description": "Their handles.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "line",
+            "movers"
+          ]
+        },
+        {
+          "description": "The Narrator: who was shoved in the events told, where nobody walked.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "shoved"
+            },
+            "shoved": {
+              "description": "Their handles.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "line",
+            "shoved"
+          ]
+        },
+        {
+          "description": "The Narrator: who was shoved and who walked in the events told.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "shoved_and_moved"
+            },
+            "movers": {
+              "description": "The handles of those who moved by themselves.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "shoved": {
+              "description": "The handles of the shoved.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "line",
+            "shoved",
+            "movers"
+          ]
+        },
+        {
+          "description": "The Narrator: the people drawn for this scene, to be placed before anything is told.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "who_is_here"
+            },
+            "who": {
+              "description": "Who they are, a line each.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "line",
+            "who"
+          ]
+        },
+        {
+          "description": "The Narrator: the next scene is loaded, and its opening waits for a card on the way.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "scene_held"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator opens a scene: its last words before it.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "last_words"
+            },
+            "words": {
+              "description": "The words.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "line",
+            "words"
+          ]
+        },
+        {
+          "description": "The Narrator opens a scene: the ones the run passed over.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "passed_over"
+            },
+            "scenes": {
+              "description": "Their ids.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "line",
+            "scenes"
+          ]
+        },
+        {
+          "description": "The Narrator opens this scene.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "open_scene"
+            },
+            "scene": {
+              "description": "Its id.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "line",
+            "scene"
+          ]
+        },
+        {
+          "description": "The Narrator opens a scene: the picture the human sees beside it.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "place_picture"
+            },
+            "shows": {
+              "description": "What it shows.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "line",
+            "shows"
+          ]
+        },
+        {
+          "description": "The Narrator opens a scene: the pay is told after it, on its own.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "pay_comes_next"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator: a round out of combat.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "table_turn"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator: a round out of combat at a table with no human.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "table_turn_no_human"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator: who still waits for the floor.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "waiting_for_floor"
+            },
+            "who": {
+              "description": "Each with who spoke to them, with semicolons between.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "line",
+            "who"
+          ]
+        },
+        {
+          "description": "The Narrator tells what the players just did.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "narrate_actions"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "A player: raise a hand or pass.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "raise_hand"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "A player has the floor: it was named.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "floor_named"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "A player has the floor: it owes a companion an answer.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "floor_unanswered"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "A player has the floor: the Narrator asked it by name.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "floor_asked"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "A player has the floor: it raised its hand.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "floor_raised"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "A player has the floor: a companion spoke to it.",
+          "type": "object",
+          "properties": {
+            "by": {
+              "description": "The companion's handle.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "floor_spoken_to"
+            }
+          },
+          "required": [
+            "line",
+            "by"
+          ]
+        },
+        {
+          "description": "A player has the floor: a companion spoke to it, and it had raised its hand.",
+          "type": "object",
+          "properties": {
+            "by": {
+              "description": "The companion's handle.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "floor_spoken_to_and_raised"
+            }
+          },
+          "required": [
+            "line",
+            "by"
+          ]
+        },
+        {
+          "description": "A player's declaration was refused: once more.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "declare_again"
+            },
+            "refusal": {
+              "description": "The refusal.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "line",
+            "refusal"
+          ]
+        },
+        {
+          "description": "A player: the Narrator lets it act.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "granted"
+            },
+            "options": {
+              "description": "Its options.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "line",
+            "options"
+          ]
+        },
+        {
+          "description": "A player: its turn in a fight.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "combat_turn"
+            },
+            "options": {
+              "description": "Its options.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "line",
+            "options"
+          ]
+        },
+        {
+          "description": "A player: it is still its turn.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "still_your_turn"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "A player: what it may add to what it just did; its choices follow.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "may_add"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "A player: what it may react to; its choices follow.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "may_react"
+            },
+            "trigger": {
+              "description": "What happens.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "line",
+            "trigger"
+          ]
+        },
+        {
+          "description": "A player: how to answer the reaction.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "answer_reaction"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "A player: one short line aloud, off its turn, or pass.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "react_aloud"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator tells a fight's events.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "narrate_events"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator: the words its lines in this fight have worn out.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "used_words"
+            },
+            "words": {
+              "description": "The words.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "line",
+            "words"
+          ]
+        },
+        {
+          "description": "The Narrator: a whole round passed with no blow; have both sides stopped?",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "ask_truce"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator: the fight is over.",
+          "type": "object",
+          "properties": {
+            "event": {
+              "description": "The engine's line.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "fight_over"
+            }
+          },
+          "required": [
+            "line",
+            "event"
+          ]
+        },
+        {
+          "description": "The Narrator tells how the fight ends and goes on.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "tell_fight_end"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator tells how the fight ends, and nothing after: a scene's opening waits.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "tell_fight_end_only"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator maps the human's words to their options.",
+          "type": "object",
+          "properties": {
+            "human": {
+              "description": "The human's handle.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "map_combat"
+            },
+            "options": {
+              "description": "Their options.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "line",
+            "human",
+            "options"
+          ]
+        },
+        {
+          "description": "The Narrator: the human answered an offer of surrender in words.",
+          "type": "object",
+          "properties": {
+            "foes": {
+              "description": "Who would surrender.",
+              "type": "string"
+            },
+            "human": {
+              "description": "The human's handle.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "surrender_answered"
+            }
+          },
+          "required": [
+            "line",
+            "human",
+            "foes"
+          ]
+        },
+        {
+          "description": "A player: the human may have left the answer to a surrender to it.",
+          "type": "object",
+          "properties": {
+            "foes": {
+              "description": "Who would surrender.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "surrender_left_to_you"
+            }
+          },
+          "required": [
+            "line",
+            "foes"
+          ]
+        },
+        {
+          "description": "The Narrator plays a held body: its turn begins.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Whose body.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "drive_turn"
+            }
+          },
+          "required": [
+            "line",
+            "actor"
+          ]
+        },
+        {
+          "description": "The Narrator plays a held body: its turn goes on.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Whose body.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "drive_on"
+            }
+          },
+          "required": [
+            "line",
+            "actor"
+          ]
+        },
+        {
+          "description": "The body does what was said.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Whose body.",
+              "type": "string"
+            },
+            "by": {
+              "description": "Who holds it.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "drive_by_words"
+            },
+            "words": {
+              "description": "The words.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "line",
+            "actor",
+            "by",
+            "words"
+          ]
+        },
+        {
+          "description": "The body does what its holder wants of it.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Whose body.",
+              "type": "string"
+            },
+            "by": {
+              "description": "Who holds it.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "drive_by_word"
+            }
+          },
+          "required": [
+            "line",
+            "actor",
+            "by"
+          ]
+        },
+        {
+          "description": "Its holder is in the body.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Whose body.",
+              "type": "string"
+            },
+            "by": {
+              "description": "Who holds it.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "drive_by_possession"
+            }
+          },
+          "required": [
+            "line",
+            "actor",
+            "by"
+          ]
+        },
+        {
+          "description": "A curse moves the body.",
+          "type": "object",
+          "properties": {
+            "by": {
+              "description": "Who left the curse.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "drive_by_curse"
+            }
+          },
+          "required": [
+            "line",
+            "by"
+          ]
+        },
+        {
+          "description": "How a held body's turn is played.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "drive_how"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "What a held body can do.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Whose body.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "drive_options"
+            },
+            "options": {
+              "description": "Its options.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "line",
+            "actor",
+            "options"
+          ]
+        },
+        {
+          "description": "The Narrator tells a turn one word commanded.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Whose turn.",
+              "type": "string"
+            },
+            "by": {
+              "description": "Who spoke the word.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "tell_command"
+            }
+          },
+          "required": [
+            "line",
+            "actor",
+            "by"
+          ]
+        },
+        {
+          "description": "The Narrator tells a possessed turn.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Whose turn.",
+              "type": "string"
+            },
+            "by": {
+              "description": "Who was in the body.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "tell_possession"
+            }
+          },
+          "required": [
+            "line",
+            "actor",
+            "by"
+          ]
+        },
+        {
+          "description": "The Narrator tells a cursed turn.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Whose turn.",
+              "type": "string"
+            },
+            "by": {
+              "description": "Who left the curse.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "tell_curse"
+            }
+          },
+          "required": [
+            "line",
+            "actor",
+            "by"
+          ]
+        },
+        {
+          "description": "The Narrator tells a turn done as someone told it.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Whose turn.",
+              "type": "string"
+            },
+            "by": {
+              "description": "Who told it.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "tell_word"
+            }
+          },
+          "required": [
+            "line",
+            "actor",
+            "by"
+          ]
+        },
+        {
+          "description": "The Narrator: a held hero has no thoughts or words of their own there.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Whose turn.",
+              "type": "string"
+            },
+            "by": {
+              "description": "Who holds them.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "held_voice"
+            }
+          },
+          "required": [
+            "line",
+            "actor",
+            "by"
+          ]
+        },
+        {
+          "description": "The Narrator: the merchant paid at the destination.",
+          "type": "object",
+          "properties": {
+            "event": {
+              "description": "The engine's line.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "paid_by_merchant"
+            },
+            "place": {
+              "description": "The destination.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "line",
+            "place",
+            "event"
+          ]
+        },
+        {
+          "description": "The Narrator: the merchant is dead, and the purse the Blades carried paid them.",
+          "type": "object",
+          "properties": {
+            "event": {
+              "description": "The engine's line.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "paid_from_purse"
+            },
+            "place": {
+              "description": "The destination.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "line",
+            "place",
+            "event"
+          ]
+        },
+        {
+          "description": "The Narrator: the merchant is dead, and the Blades shared the purse on the road.",
+          "type": "object",
+          "properties": {
+            "event": {
+              "description": "The engine's line.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "purse_shared"
+            },
+            "place": {
+              "description": "The destination.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "line",
+            "place",
+            "event"
+          ]
+        },
+        {
+          "description": "The Narrator tells the arrival and the merchant's pay.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "tell_merchant_pay"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator tells the arrival and the pay out of the dead merchant's purse.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "tell_purse_pay"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator tells the arrival where nobody pays.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "tell_no_pay"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The arrival is told: the Narrator tells the merchant's pay alone.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "tell_merchant_pay_only"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The arrival is told: the Narrator tells the pay out of the purse alone.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "tell_purse_pay_only"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The arrival is told: the Narrator tells alone that nobody pays.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "tell_no_pay_only"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator: the night passed.",
+          "type": "object",
+          "properties": {
+            "event": {
+              "description": "The engine's line.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "night_passed"
+            }
+          },
+          "required": [
+            "line",
+            "event"
+          ]
+        },
+        {
+          "description": "The Narrator: a road card comes after this.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "card_follows"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator closes the journey.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "journey_over"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "A player drives the caravan: the party settles for the night.",
+          "type": "object",
+          "properties": {
+            "at": {
+              "description": "Where: `inn` or `camp`.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "rest_or_go_on"
+            }
+          },
+          "required": [
+            "line",
+            "at"
+          ]
+        },
+        {
+          "description": "A player drives the caravan: the party is ready to go.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "travel_or_wait"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator suggests road cards after the journey.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "suggest_cards"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator picks between the road cards that follow.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "pick_card"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator: no deeds are remembered yet.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "no_deeds"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator: the deeds the world remembers.",
+          "type": "object",
+          "properties": {
+            "deeds": {
+              "description": "Their ids.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "line": {
+              "type": "string",
+              "const": "deeds"
+            }
+          },
+          "required": [
+            "line",
+            "deeds"
+          ]
+        },
+        {
+          "description": "The Narrator: how to pick a card and open it.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "pick_then_open"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator: the road card that follows is on the table.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "card_on_table"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator: the scene's opening told the arrival.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "arrival_told"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator: how to open a card.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "open_card"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator: a road card was settled.",
+          "type": "object",
+          "properties": {
+            "event": {
+              "description": "The engine's line.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "card_settled"
+            }
+          },
+          "required": [
+            "line",
+            "event"
+          ]
+        },
+        {
+          "description": "The Narrator tells what comes of the settled card.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "tell_card_outcome"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator: after the fall, how the card was settled.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "tell_card_settled"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator: a player's own words on the road card.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "The player's handle.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "player_words"
+            },
+            "words": {
+              "description": "The words.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "line",
+            "actor",
+            "words"
+          ]
+        },
+        {
+          "description": "The Narrator answers the words: an own move already waits on the card.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "words_while_move_waits"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator answers the words: they name a number no player may see.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "words_name_number"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator: when a player's words become a move, and when they are only answered.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "own_move_rule"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator: the own moves that fell on this card.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "earlier_falls"
+            },
+            "moves": {
+              "description": "Each with its words, way and end, with semicolons between.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "line",
+            "moves"
+          ]
+        },
+        {
+          "description": "The Narrator: another try must be another way.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "another_way"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "The Narrator: an own move failed its roll.",
+          "type": "object",
+          "properties": {
+            "attempt": {
+              "description": "Whose move, and its words.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "own_move_failed"
+            }
+          },
+          "required": [
+            "line",
+            "attempt"
+          ]
+        },
+        {
+          "description": "The Narrator: an own move was never tried, its player being down or gone.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "The player's handle.",
+              "type": "string"
+            },
+            "attempt": {
+              "description": "Whose move, and its words.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "own_move_down"
+            }
+          },
+          "required": [
+            "line",
+            "attempt",
+            "actor"
+          ]
+        },
+        {
+          "description": "The Narrator: an own move could not be made.",
+          "type": "object",
+          "properties": {
+            "attempt": {
+              "description": "Whose move, and its words.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "own_move_impossible"
+            }
+          },
+          "required": [
+            "line",
+            "attempt"
+          ]
+        },
+        {
+          "description": "The Narrator: the card still waits.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "card_still_waits"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "A player: a road card that is its call to make.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "card_your_call"
+            },
+            "text": {
+              "description": "The card.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "line",
+            "text"
+          ]
+        },
+        {
+          "description": "A player: a road card that is the merchant's call.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "card_merchants"
+            },
+            "text": {
+              "description": "The card.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "line",
+            "text"
+          ]
+        },
+        {
+          "description": "A player: a road card the Blades vote on.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "card_vote"
+            },
+            "text": {
+              "description": "The card.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "line",
+            "text"
+          ]
+        },
+        {
+          "description": "A player: the card's choices.",
+          "type": "object",
+          "properties": {
+            "choices": {
+              "description": "Each with its id, with bars between.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "card_choices"
+            }
+          },
+          "required": [
+            "line",
+            "choices"
+          ]
+        },
+        {
+          "description": "A player: the words given on the card so far.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "card_said"
+            },
+            "said": {
+              "description": "Each player's handle and choice.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "line",
+            "said"
+          ]
+        },
+        {
+          "description": "A player: an own move fell, and one more may be tried.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "one_move_fell"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "A player: an own move fell, and the card waits for a written choice.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "last_move_fell"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "A player: own moves fell, and the card waits for a written choice.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "moves_fell"
+            },
+            "moves": {
+              "description": "How many.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "line",
+            "moves"
+          ]
+        },
+        {
+          "description": "A player: it may try something of its own.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "own_move_invite"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "A player gives its word on a card.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "give_word"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "A player gives its word on a card, or tries something of its own.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "give_word_or_move"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "A player gives its word on a card, or tries another way.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "give_word_or_another_move"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "A player makes the caravan's call.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "make_call"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "A player makes the caravan's call, or tries something of its own.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "make_call_or_move"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "A player makes the caravan's call, or tries another way.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "make_call_or_another_move"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "A player: the Narrator's answer to its words on the card.",
+          "type": "object",
+          "properties": {
+            "answer": {
+              "description": "The answer.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "words_answered"
+            }
+          },
+          "required": [
+            "line",
+            "answer"
+          ]
+        },
+        {
+          "description": "A player's words made no choice: its word, once more.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "give_word_again"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "A player's words made no choice: the caravan's call, once more.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "make_call_again"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        }
       ]
     },
     "CallRefusal": {
@@ -5714,6 +7590,13 @@
               "format": "uint32",
               "minimum": 0
             },
+            "context": {
+              "description": "What the wake tells the agent, in order: facts, which the runtime writes into the\nbriefing from the prompt pack's templates.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/BriefingLine"
+              }
+            },
             "deadline_ms": {
               "description": "How long the table waits for its calls, in milliseconds from now.",
               "type": "integer",
@@ -9661,6 +11544,11 @@
           "description": "The Narrator: the human answered a surrender offer in words.",
           "type": "string",
           "const": "surrender_words"
+        },
+        {
+          "description": "The Narrator: a held hero's turn, whose body it plays.",
+          "type": "string",
+          "const": "drive"
         },
         {
           "description": "The Narrator: a fight ended.",

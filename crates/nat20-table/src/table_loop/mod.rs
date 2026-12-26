@@ -21,7 +21,7 @@ mod road;
 mod talk;
 
 pub use lost_turns::{DrivenSeat, DrivenTurns};
-pub use road::{OWN_MOVE_INVITE, SuggestedCards, cut_at_word, read_suggested, road_card_ahead};
+pub use road::{SuggestedCards, cut_at_word, read_suggested, road_card_ahead};
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -36,6 +36,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::agents::{DmAgent, PlayerAgent, PlayerWake, Seat, WakeError, dm_wake_lands};
+use crate::briefing::{BriefingLine, data, render};
 use crate::floor::Hand;
 use crate::reactions::TriggerKind;
 use crate::seat::Waits;
@@ -55,10 +56,6 @@ const OFFLINE_WAKES: u32 = 3;
 /// One seat's model wakes failing in a row stop the run (AGT-192): a request the model refuses
 /// every time is refused again on the next turn, and each fallback is one more turn of nothing.
 const FAILED_WAKES: u32 = 5;
-/// What the nudge says when an AI player's turn is still open after its wake (spec §6).
-const NUDGE: &str = "It is still your turn. Act with submit_decision or move, and end the turn (end_turn, or end_turn: true on submit_decision) when you are done.";
-/// The wakes before a held scene's opening (AGT-100).
-const HELD_OPENING: &str = "The new scene is loaded but not opened yet: the caravan has not arrived. Tell only this, on the way; the place's opening comes next.";
 /// Two creatures whose centres are this close stand within reach of a blow (M10 P3).
 const REACH_CENTRES_FT: f64 = 7.5;
 
@@ -419,7 +416,7 @@ struct LoopState {
     start_xp: Option<i64>,
     own_move: Option<OwnMove>,
     falls: Option<Falls>,
-    fell_settled: Option<String>,
+    fell_settled: Option<BriefingLine>,
     fell_line: Option<(String, bool)>,
     card_asked: HashMap<String, u64>,
     level_choice: Option<nat20_api_contract::LevelUpChoice>,
@@ -612,9 +609,9 @@ fn quiet(event: &Event) -> bool {
 
 /// Who changed place in the lines a narrate wake tells, said as a fact next to them (TS
 /// `movedLine`).
-pub fn moved_line(events: &[Event]) -> String {
+pub fn moved_line(events: &[Event]) -> BriefingLine {
     let mut movers: Vec<String> = Vec::new();
-    let mut shoved: Vec<&str> = Vec::new();
+    let mut shoved: Vec<String> = Vec::new();
     for e in events {
         if let EventKind::Moved {
             actor,
@@ -622,7 +619,7 @@ pub fn moved_line(events: &[Event]) -> String {
             ..
         } = &e.kind
         {
-            shoved.push(&actor.0);
+            shoved.push(actor.0.clone());
             continue;
         }
         let handles: Vec<&Handle> = match &e.kind {
@@ -636,31 +633,17 @@ pub fn moved_line(events: &[Event]) -> String {
             }
         }
     }
-    let shoved = if shoved.is_empty() {
-        String::new()
-    } else {
-        shoved.dedup();
-        format!(
-            "Shoved out of their place by a blow or a spell, not by a step of their own: {}. ",
-            shoved.join(", ")
-        )
-    };
-    if movers.is_empty() && !shoved.is_empty() {
-        format!(
-            "{shoved}Nobody else changed place: no one backs away, flees, ducks behind something or closes in."
-        )
-    } else if movers.is_empty() {
-        "Nobody moved in these lines: no one backs away, flees, ducks behind something or closes in.".into()
-    } else {
-        format!(
-            "{shoved}Moved in these lines: {}. Nobody else changed place: no one else backs away, flees, ducks behind something or closes in.",
-            movers.join(", ")
-        )
+    shoved.dedup();
+    match (shoved.is_empty(), movers.is_empty()) {
+        (true, true) => BriefingLine::NobodyMoved,
+        (true, false) => BriefingLine::Moved { movers },
+        (false, true) => BriefingLine::Shoved { shoved },
+        (false, false) => BriefingLine::ShovedAndMoved { shoved, movers },
     }
 }
 
 /// Who stands within reach of whom, from the DM's state (TS `adjacencyLine`).
-pub fn adjacency_line(state: &Value) -> Option<String> {
+pub fn adjacency_line(state: &Value) -> Option<BriefingLine> {
     if state["view"] != "dm" {
         return None;
     }
@@ -685,20 +668,16 @@ pub fn adjacency_line(state: &Value) -> Option<String> {
         }
     }
     Some(if pairs.is_empty() {
-        "Nobody stands within reach of anyone else.".into()
+        BriefingLine::NobodyInReach
     } else {
-        format!(
-            "Within reach of each other: {}. Everyone else is apart.",
-            pairs.join("; ")
-        )
+        BriefingLine::InReach {
+            pairs: pairs.join("; "),
+        }
     })
 }
 
 /// What a `table_turn` wake adds while someone still waits for the floor (decision 0050).
-fn waiting_line(carried: &[(Handle, Vec<Handle>)]) -> Vec<String> {
-    if carried.is_empty() {
-        return Vec::new();
-    }
+fn waiting_line(carried: &[(Handle, Vec<Handle>)]) -> Option<BriefingLine> {
     let who: Vec<String> = carried
         .iter()
         .map(|(handle, from)| {
@@ -706,10 +685,9 @@ fn waiting_line(carried: &[(Handle, Vec<Handle>)]) -> Vec<String> {
             format!("{} (spoken to by {})", handle.0, from.join(", "))
         })
         .collect();
-    vec![format!(
-        "Still waiting for the floor: {}. They speak first in the next round.",
-        who.join("; ")
-    )]
+    (!who.is_empty()).then(|| BriefingLine::WaitingForFloor {
+        who: who.join("; "),
+    })
 }
 
 impl TableLoop {
@@ -1360,25 +1338,29 @@ impl TableLoop {
         let shows = self.pick_place(scene_id).await?;
         let mut lines = Vec::new();
         if let Some(last) = last {
-            lines.push(format!("Your last words to the table, on the way here: \"{last}\" Continue from them; don't tell the way here again."));
+            lines.push(BriefingLine::LastWords { words: last });
         }
         if !passed.is_empty() {
-            lines.push(format!("This run passes over {}: the party went through on the way here, and nothing in it happened at the table. Bridge it in a sentence at most, without its checks or what they would find.", passed.join(", ")));
+            lines.push(BriefingLine::PassedOver {
+                scenes: passed.to_vec(),
+            });
         }
-        lines.push(format!("Scene {scene_id} is loaded. Open it for the table: what the characters see and hear as they arrive."));
+        lines.push(BriefingLine::OpenScene {
+            scene: scene_id.into(),
+        });
         let who = self.st(|st| st.who_stands.take());
         self.dm_tools.opens_with(scene_id, who.as_deref());
         self.st(|st| st.who_untold = who);
         if let Some(shows) = shows {
-            lines.push(format!("The table shows the human a picture of this place as you open it. It shows, as fact: \"{shows}\" Your opening must agree with it."));
+            lines.push(BriefingLine::PlacePicture { shows });
         }
         if pay_later {
-            lines.push("The merchant pays the Blades next, and you narrate that on its own: open the arrival here without the pay, the purse or any coin.".into());
+            lines.push(BriefingLine::PayComesNext);
         }
         // The seat hears of the place before its opening, so its page turns there and not above the
         // last words told on the way here; the page holds the place until the opening is told.
         self.show_situation(None, None).await?;
-        self.wake_dm(DmWake::SceneOpen, None, &lines).await?;
+        self.wake_dm(DmWake::SceneOpen, None, lines).await?;
         self.st(|st| st.arrival_opened = pay_later);
         self.settle().await
     }
@@ -1412,10 +1394,12 @@ impl TableLoop {
         if self.ended() {
             return Ok(());
         }
-        let ask = "The scene is over. Sum it up for yourself in a few sentences of fiction: what happened, who you met, what you promised or suspect.";
         let mut briefings = Vec::new();
         for agent in &self.agents {
-            briefings.push(self.player_briefing(agent.handle(), &[ask]).await?);
+            briefings.push(
+                self.player_briefing(agent.handle(), [BriefingLine::SceneOver])
+                    .await?,
+            );
         }
         self.table(|s| s.collect());
         let wakes = self.agents.iter().zip(&briefings).map(|(agent, briefing)| {
@@ -1438,7 +1422,9 @@ impl TableLoop {
             }
             agent.new_scene(&summary).await;
         }
-        let dm_summary = self.wake_dm(DmWake::Summary, None, &[ask.into()]).await?;
+        let dm_summary = self
+            .wake_dm(DmWake::Summary, None, vec![BriefingLine::SceneOver])
+            .await?;
         let dm_summary = dm_summary.unwrap_or_default();
         if !dm_summary.is_empty() {
             self.table(|s| {
@@ -1457,21 +1443,25 @@ impl TableLoop {
     // --- Waking agents --------------------------------------------------------------------------
 
     /// What an AI player hears before a wake: lines said to it, then events projected for it.
-    async fn player_briefing(&self, handle: &Handle, lines: &[&str]) -> Result<String, WakeError> {
+    async fn player_briefing(
+        &self,
+        handle: &Handle,
+        lines: impl IntoIterator<Item = BriefingLine>,
+    ) -> Result<Vec<BriefingLine>, WakeError> {
         let heard = self.table(|s| s.drain_inbox(&handle.0));
         let events = self.new_events(&handle.0, &handle.0).await?;
         let events = self.tellable(&events);
-        let mut out: Vec<String> = Vec::new();
+        let mut out: Vec<BriefingLine> = Vec::new();
         if !heard.is_empty() {
-            out.push("What you heard:".into());
-            out.extend(heard);
+            out.push(BriefingLine::Heard);
+            out.extend(heard.into_iter().map(data));
         }
         if !events.is_empty() {
-            out.push("What happened:".into());
-            out.extend(events.iter().map(event_line));
+            out.push(BriefingLine::Happened);
+            out.extend(events.iter().map(|e| data(event_line(e))));
         }
-        out.extend(lines.iter().map(|l| l.to_string()));
-        Ok(out.join("\n"))
+        out.extend(lines);
+        Ok(out)
     }
 
     /// Wakes an AI player, with its own tools unless `tools` says otherwise. A model error or
@@ -1480,10 +1470,11 @@ impl TableLoop {
         &self,
         agent: Arc<dyn PlayerAgent>,
         wake: PlayerWake,
-        briefing: &str,
+        briefing: &[BriefingLine],
         tools: Option<Arc<PlayerTools>>,
     ) -> Result<Woke, WakeError> {
         let handle = agent.handle().clone();
+        let briefing = &render(briefing);
         self.st(|st| st.busy.insert(handle.clone()));
         self.quiet(&handle).await;
         self.table(|s| s.record_input(&handle.0, briefing, false));
@@ -1526,7 +1517,7 @@ impl TableLoop {
         self: &Arc<Self>,
         wake: DmWake,
         events: Option<Vec<Event>>,
-        lines: &[String],
+        lines: Vec<BriefingLine>,
     ) -> Result<Option<String>, WakeError> {
         let said = self.wake_dm_once(wake, events, lines).await?;
         // A surrender the DM offered is answered at once (AGT-30).
@@ -1547,7 +1538,7 @@ impl TableLoop {
         &self,
         wake: DmWake,
         events: Option<Vec<Event>>,
-        lines: &[String],
+        mut lines: Vec<BriefingLine>,
     ) -> Result<Option<String>, WakeError> {
         self.table(|s| {
             s.reset_retries("dm");
@@ -1568,22 +1559,19 @@ impl TableLoop {
             }
         };
         let facts = if matches!(wake, DmWake::Narrate | DmWake::CombatOver) {
-            let mut facts = self.reach_line().await;
+            let mut facts: Vec<BriefingLine> = self.reach_line().await.into_iter().collect();
             facts.push(moved_line(&told));
             facts
         } else {
             Vec::new()
         };
-        let mut lines = lines.to_vec();
         let who = self
             .st(|st| st.who_untold.clone())
             .filter(|_| wake != DmWake::Summary);
         if let Some(who) = &who {
-            lines.push(format!(
-                "Who is here this time, besides the people the scene's header lists under here. Place them before you narrate:\n{who}"
-            ));
+            lines.push(BriefingLine::WhoIsHere { who: who.clone() });
         }
-        let briefing = self.dm_briefing(wake, heard, &told, &lines, facts);
+        let briefing = render(&self.dm_briefing(wake, heard, &told, lines, facts));
         let on = words::Ui(self.language()).dm_thinking().to_string();
         self.wait_for(Wait {
             who: "dm".into(),
@@ -1621,26 +1609,26 @@ impl TableLoop {
         wake: DmWake,
         heard: Vec<String>,
         told: &[Event],
-        lines: &[String],
-        facts: Vec<String>,
-    ) -> String {
-        let mut briefing: Vec<String> = Vec::new();
+        lines: Vec<BriefingLine>,
+        facts: Vec<BriefingLine>,
+    ) -> Vec<BriefingLine> {
+        let mut briefing: Vec<BriefingLine> = Vec::new();
         if !heard.is_empty() {
-            briefing.push("What the table said:".into());
-            briefing.extend(heard);
+            briefing.push(BriefingLine::TableSaid);
+            briefing.extend(heard.into_iter().map(data));
         }
         if !told.is_empty() {
-            briefing.push("What happened:".into());
-            briefing.extend(told.iter().map(told_line));
+            briefing.push(BriefingLine::Happened);
+            briefing.extend(told.iter().map(|e| data(told_line(e))));
         }
         briefing.extend(self.table(|s| s.away_line()));
-        briefing.extend(lines.iter().cloned());
+        briefing.extend(lines);
         // A scene held for a road card is not opened yet: the wakes before it say so (AGT-100).
         if wake != DmWake::SceneOpen && self.st(|st| st.open_later.is_some()) {
-            briefing.push(HELD_OPENING.into());
+            briefing.push(BriefingLine::SceneHeld);
         }
         briefing.extend(facts);
-        briefing.join("\n")
+        briefing
     }
 
     /// The DM answered its wake: a wake that used up its retries leaves the engine lines alone.
@@ -1714,13 +1702,9 @@ impl TableLoop {
     }
 
     /// The adjacency line from the DM's state now; none when the state can't be read.
-    async fn reach_line(&self) -> Vec<String> {
-        let Ok(Some(state)) = self.dm_state().await else {
-            return Vec::new();
-        };
+    async fn reach_line(&self) -> Option<BriefingLine> {
+        let state = self.dm_state().await.ok()??;
         adjacency_line(&crate::tools::value(&state))
-            .into_iter()
-            .collect()
     }
 
     /// A model wake came back: the connection is there.
@@ -2123,7 +2107,8 @@ mod stall_tests {
         let head = missed.last().expect("the fight's start").seq;
         table.bring_back(std::slice::from_ref(&torva), head + 1);
         assert!(seen().await);
-        let brief = table.player_briefing(&torva, &[]).await.expect("a brief");
+        let brief = table.player_briefing(&torva, []).await.expect("a brief");
+        let brief = render(&brief);
         assert!(brief.contains("You went your own way"), "{brief}");
         assert!(!brief.contains("What happened:"), "{brief}");
     }
@@ -2181,7 +2166,7 @@ mod stall_tests {
         let agent = refused as Arc<dyn PlayerAgent>;
         for _ in 1..FAILED_WAKES {
             let woke = table
-                .wake_player(agent.clone(), PlayerWake::CombatTurn, "", None)
+                .wake_player(agent.clone(), PlayerWake::CombatTurn, &[], None)
                 .await
                 .expect("a fallback, not a stop");
             assert_eq!(woke, Woke::Failed);
@@ -2189,13 +2174,13 @@ mod stall_tests {
         table.answered("torva");
         for _ in 1..FAILED_WAKES {
             table
-                .wake_player(agent.clone(), PlayerWake::CombatTurn, "", None)
+                .wake_player(agent.clone(), PlayerWake::CombatTurn, &[], None)
                 .await
                 .expect("a fallback");
         }
         assert!(!table.ended(), "the answer started the count again");
         table
-            .wake_player(agent, PlayerWake::CombatTurn, "", None)
+            .wake_player(agent, PlayerWake::CombatTurn, &[], None)
             .await
             .expect("a fallback");
         let (ended, stop) = table.table(|s| (s.ended.clone(), s.stop));
@@ -2428,8 +2413,8 @@ mod variant_tests {
         let (table, told, variant) = den(1, 1).await;
         let part = format!("The part of {variant}.");
         for _ in 0..2 {
-            let ask = ["The table waits.".to_string()];
-            let said = table.wake_dm(DmWake::TableTurn, None, &ask).await;
+            let ask = vec![BriefingLine::TableTurn];
+            let said = table.wake_dm(DmWake::TableTurn, None, ask).await;
             assert_eq!(said, Ok(None));
         }
         let heard: Vec<bool> = told.briefings().iter().map(|b| b.contains(&part)).collect();
