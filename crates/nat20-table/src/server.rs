@@ -253,6 +253,7 @@ fn home_routes() -> Router<Arc<Shared>> {
         .route("/admin/adventures", get(list_adventures))
         .route("/admin/heroes", get(list_heroes))
         .route("/admin/heroes/{id}/face", get(hero_face))
+        .route("/admin/heroes/{id}/doodle", get(hero_doodle))
         // An admin body is a few hundred bytes; read before its token is checked, it stays small.
         .layer(DefaultBodyLimit::max(ADMIN_BODY))
 }
@@ -1164,9 +1165,33 @@ async fn hero_face(
     if let Err(refused) = authorize(&shared, from, &headers) {
         return refused.into_response();
     }
+    hero_picture(&shared, id, "face", "image/jpeg", admin_lists::face).await
+}
+
+/// `GET /admin/heroes/{id}/doodle`: a character's drawn head as `image/webp`, or 404.
+async fn hero_doodle(
+    State(shared): State<Arc<Shared>>,
+    ConnectInfo(from): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    UrlPath(id): UrlPath<String>,
+) -> Response {
+    if let Err(refused) = authorize(&shared, from, &headers) {
+        return refused.into_response();
+    }
+    hero_picture(&shared, id, "doodle", "image/webp", admin_lists::doodle).await
+}
+
+/// The file `find` names for a character, or 404 saying which picture is missing.
+async fn hero_picture(
+    shared: &Shared,
+    id: String,
+    what: &str,
+    kind: &'static str,
+    find: fn(&str, &ArtRoots) -> Option<PathBuf>,
+) -> Response {
     let roots = shared.config.art.clone();
     let wanted = id.clone();
-    let file = tokio::task::spawn_blocking(move || admin_lists::face(&wanted, &roots))
+    let file = tokio::task::spawn_blocking(move || find(&wanted, &roots))
         .await
         .ok()
         .flatten();
@@ -1178,7 +1203,7 @@ async fn hero_face(
         Some(bytes) => (
             StatusCode::OK,
             [
-                (header::CONTENT_TYPE, "image/jpeg"),
+                (header::CONTENT_TYPE, kind),
                 (header::CACHE_CONTROL, "private, no-cache"),
             ],
             bytes,
@@ -1187,7 +1212,7 @@ async fn hero_face(
         None => refusal(
             StatusCode::NOT_FOUND,
             AdminErrorCode::NotFound,
-            format!("No face for {id} on this machine."),
+            format!("No {what} for {id} on this machine."),
         )
         .into_response(),
     }

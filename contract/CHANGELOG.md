@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Admin, a hero's drawn head (2026-12-26; engine contract unchanged)
+- Additive, admin only (protocol §10): `GET /admin/heroes/{id}/doodle` answers a character's head and shoulders as `image/webp`, or 404 `not_found`. The Mac's launcher draws it in the middle of the table's round code, and draws an F on a 404, so an older server is no refusal.
+- No type changes; the seat, relay and agent wires and their hashes are unchanged.
+- Fixture `contract/seat/admin-lists.jsonl`: the two 404s, a name that is no folder name and a hero nobody made.
+
 ## Agent wire 4, the prompt pack (CON-97, 2026-12-26; engine contract unchanged)
 - New route `GET /table/{id}/pack/{pack}`, over TCP and over iroh (protocol §10): `AgentPack`, the prompt files, each agent's prompt as pieces of them, its model, effort and tools, and the settlements its wakes end on. The agent wire's hash covers the pack.
 - `welcome` gains `pack`, the pack's id (its sha256), and comes once the table's agents are seated. `hello` gains `pack`, the four versions the runtime knows (`templates`, `variables`, `tools`, `results`, all 1 now), required.

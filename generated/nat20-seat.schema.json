@@ -237,7 +237,7 @@
           "const": "unauthorized"
         },
         {
-          "description": "No table with that id, or no face for that hero (HTTP 404).",
+          "description": "No table with that id, or no face or doodle for that hero (HTTP 404).",
           "type": "string",
           "const": "not_found"
         },
