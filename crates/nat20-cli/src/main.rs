@@ -41,9 +41,10 @@ enum Command {
         /// The host a table's link names; this machine's address on the home network by default.
         #[arg(long)]
         host: Option<String>,
-        /// Let a phone on any network sit at a table, through our relay, whose token is in
-        /// `~/.nat20/relay-token`; the link then also carries this server's key (CON-101). The
-        /// app can't use it for a game with a model yet (CON-102).
+        /// Do not start unless a phone on any network can sit at a table. It can by default,
+        /// through our relay, when the relay's token is in `~/.nat20/relay-token`; the link then
+        /// also carries this server's key (CON-101). Without the flag, a server that has no token
+        /// says so and serves the home network.
         #[arg(long, conflicts_with = "local")]
         remote: bool,
         /// The nat20-table checkout: its prompts, and `runs/` where each live game writes its run
@@ -208,12 +209,15 @@ async fn serve(
             art.worlds.display()
         );
     }
-    let remote = remote.then(RemoteConfig::of_this_machine).transpose()?;
-    let away = remote.is_some();
+    let from_anywhere = if local {
+        None
+    } else {
+        anywhere(remote, RemoteConfig::of_this_machine())?
+    };
     let admin_token = token::fresh();
     let (traces, tracing) = trace_keys(&process_env(), &repo);
     eprintln!("{tracing}");
-    let running = server::start(server::ServerConfig {
+    let config = server::ServerConfig {
         bind,
         port,
         link_host: link_host.clone(),
@@ -223,10 +227,9 @@ async fn serve(
         repo,
         token_file: std::env::var_os("NAT20_CHATGPT_TOKEN_FILE").map(PathBuf::from),
         traces,
-        remote,
-    })
-    .await
-    .map_err(|error| format!("cannot listen: {error}"))?;
+        remote: from_anywhere,
+    };
+    let (running, away) = start(config, remote).await?;
     let file = ServerFile {
         port: running.addr.port(),
         token: admin_token,
@@ -258,6 +261,48 @@ async fn serve(
     home::remove_own();
     println!("The table server stopped.");
     Ok(())
+}
+
+/// How this server is reached from other networks: `found`, or `None` with a line on stderr when it
+/// can't be. Asked for by `--remote`, it is an error instead.
+fn anywhere(
+    asked: bool,
+    found: Result<RemoteConfig, String>,
+) -> Result<Option<RemoteConfig>, String> {
+    match found {
+        Ok(config) => Ok(Some(config)),
+        Err(why) if asked => Err(why),
+        Err(why) => {
+            eprintln!("nat20: {HOME_ONLY}: {why}");
+            Ok(None)
+        }
+    }
+}
+
+/// What a server says when a phone can reach it on the home network only.
+const HOME_ONLY: &str = "the tables are open on this network only";
+
+/// Starts the server, and says whether a phone on any network reaches it. One that can't open its
+/// way there still serves the home network, unless `--remote` asked for more.
+async fn start(
+    mut config: server::ServerConfig,
+    asked: bool,
+) -> Result<(server::Running, bool), String> {
+    let away = config.remote.is_some();
+    let failed = match server::start(config.clone()).await {
+        Ok(running) => return Ok((running, away)),
+        Err(error) => format!("cannot listen: {error}"),
+    };
+    if !away || asked {
+        return Err(failed);
+    }
+    config.remote = None;
+    // A failure that has nothing to do with the other networks comes back the same.
+    let running = server::start(config)
+        .await
+        .map_err(|error| format!("cannot listen: {error}"))?;
+    eprintln!("nat20: {HOME_ONLY}: {failed}");
+    Ok((running, false))
 }
 
 fn parse_seat(word: &str) -> Result<TableSeat, String> {
@@ -454,5 +499,17 @@ async fn request<T: DeserializeOwned>(
         Err("the server refused the admin token.".into())
     } else {
         Err(format!("the server answered {status}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_way_from_other_networks_stops_only_a_server_asked_for_it() {
+        let none = || Err("no relay token".to_owned());
+        assert!(anywhere(false, none()).unwrap().is_none());
+        assert_eq!(anywhere(true, none()).unwrap_err(), "no relay token");
     }
 }

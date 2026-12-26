@@ -25,8 +25,10 @@ use crate::prompts::{PromptName, Prompts, prompts_dir};
 use crate::scripted::TrailDm;
 use crate::seat::{SeatConfig, SeatHandle};
 use crate::state::{GameState, TableOptions, write_out};
-use crate::suggest::{LIMIT, LOG_FILE, NoRows, Suggester, SuggesterConfig, Suggestion};
+use crate::suggest::{LOG_FILE, NoRows, Suggester, SuggesterConfig, Suggestion};
 
+/// How long this bench waits for rows: less than a table does, so that a late call is cut soon.
+const WAIT: Duration = Duration::from_secs(5);
 const ROWS: &str =
     "Look over the frozen wheel\nAsk the reeve who saw it last\nSay nothing and watch the others";
 
@@ -119,6 +121,7 @@ impl Bench {
             prompt: prompts.get(PromptName::Suggest).clone(),
             wire: wire.clone(),
             run_dir: Some(dir.clone()),
+            limit: WAIT,
         })
         .expect("the suggester");
         wire.carry(&prompts.pack(vec![suggester.pack_agent()]))
@@ -401,13 +404,13 @@ async fn an_answer_before_the_rows_cuts_the_call() {
     assert_eq!(log[0].sent, json!({"kind": "text", "text": "I wait."}));
 }
 
-/// Rows that are not there five seconds after the question are none, and their call is cut.
+/// Rows that are not there in time after the question are none, and their call is cut.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn rows_that_come_too_late_are_none() {
     let (says, mut call) = mpsc::unbounded_channel();
     let bench = Bench::new(Arc::new(Never(says))).await;
     let words = json!({"kind": "text", "text": "I wait."});
-    // The call is out before the question, so the five seconds run on a call that is there to cut.
+    // The call is out before the question, so the wait runs on a call that is there to cut.
     let turn = async {
         bench.narrates("The wheel has stopped.").await;
         assert_eq!(call.recv().await, Some("posted"));
@@ -419,7 +422,7 @@ async fn rows_that_come_too_late_are_none() {
         .expect("the call goes out and is cut");
     let log = bench.log();
     assert_eq!(log[0].none, Some(NoRows::Timeout));
-    assert!(u128::from(log[0].answer_ms) >= LIMIT.as_millis());
+    assert!(u128::from(log[0].answer_ms) >= WAIT.as_millis());
 }
 
 /// The Narrator's line stands, and the rows are asked for while his turn goes on: at the question

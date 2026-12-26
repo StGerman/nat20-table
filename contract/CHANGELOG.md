@@ -3,8 +3,16 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, a table is reached from any network by default (CON-102, 2026-12-26)
+- No wire type changes and no wire's hash moves. `nat20 serve` listens over iroh without `--remote` on a machine that has the relay's token, so its links carry `peer`, `via` and `pass` (protocol, the seat server). A server without the token gives the links it gave before.
+
 ## Engine contract unchanged, the clerk's book is visited at home (CON-129, 2026-12-26)
 - No wire type changes and no wire's hash moves. On a server started with `nat20 serve --remote`, the link to an arrivals book with the model's clerk has no `peer`, `via` or `pass`: his calls need the relay wire, which iroh does not carry (protocol, the seat server). A device that dialled such a link would wait for him for ever. Every other table's link is as it was.
+
+## Engine contract unchanged, a Fighting Style or a Metamagic option changed at a new level (ENG-97, 2026-12-26)
+- No wire type changes. A Fighter's and a Sorcerer's later levels ask one more choice, `keep` first and recommended (protocol §4.14). A client that sends no `picks` goes on as before, an answer later.
+- `save_roster` writes the answers as `choice.fighting_style_swap`, `choice.sorcerer.metamagic_swap` and `choice.sorcerer.metamagic_swap_for`; a roster without them replays with every feat kept.
+- New fixture `feat_swap.jsonl`: a Fighter gives Defense for Two Weapon Fighting, a Sorcerer Twinned Spell for Quickened Spell, and both have them again from the roster.
 
 ## Engine contract unchanged, Magic Initiate's Druid list (ENG-98, 2026-12-26)
 - No wire type changes. The core pin moves to a7076d3b (core #276, #277): wherever a feat of Origin is offered (level 4, a Human's Versatile), `magic_initiate_druid` is one more option. Its two choices, its free spell and its spell swap go by the same ids as the Cleric's and the Wizard's lists.

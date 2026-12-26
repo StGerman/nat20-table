@@ -17,8 +17,9 @@ use std::time::Duration;
 use axum::body::Bytes;
 use nat20_runtime::{
     AgentRuntime, Cut, OUTBOX, Outbox, Outgoing, Pack, PackSource, SharedTransport, ToolResult,
-    ToolSet, TracedTool, TurnError, TurnTraces, UsageRecord, UsageSink, Written, can_read,
-    error_of_failure, out_of_time, pack_id, turn_clock, wake_name, wires,
+    ToolSet, TracedTool, TurnError, TurnTraces, UsageRecord, UsageSink, Written,
+    api_equivalent_usd, can_read, error_of_failure, out_of_time, pack_id, priced, turn_clock,
+    wake_name, wires,
 };
 use nat20_seat_contract::{
     AgentPack, BriefingLine, CLOSE_AGENTS_OUTDATED, CLOSE_AGENTS_REFUSED, CLOSE_AGENTS_REPLACED,
@@ -134,6 +135,22 @@ struct OpenWake {
     /// Cancelled with the wake, and when another `hello` takes the table: what the device before
     /// was writing then is not shown.
     writing: CancellationToken,
+}
+
+/// What a phone says a run cost, at this table's prices: its app may be older than they are. A model
+/// this table doesn't price keeps the phone's.
+fn priced_here(said: &UsageRecord) -> UsageRecord {
+    let mut record = said.clone();
+    if priced(&record.model) {
+        record.api_equivalent_usd = api_equivalent_usd(
+            &record.model,
+            record.input_tokens,
+            record.cache_read_tokens,
+            record.cache_write_tokens,
+            record.output_tokens,
+        );
+    }
+    record
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -422,10 +439,11 @@ impl Inner {
                 return self.tell_held(state);
             }
             RuntimeMessage::Usage { record, .. } => {
+                let record = priced_here(record);
                 if let Some(usage) = &state.usage {
-                    usage((**record).clone());
+                    usage(record.clone());
                 }
-                state.spent.insert(record.agent.clone(), (**record).clone());
+                state.spent.insert(record.agent.clone(), record);
                 return;
             }
             RuntimeMessage::Hello { .. } => return,
@@ -1406,7 +1424,7 @@ mod tests {
     /// The usage of maren's run `n`, which read `n` tokens.
     fn usage(epoch: u64, n: u32) -> String {
         json!({"type": "usage", "epoch": epoch, "record": {
-            "agent": "maren", "model": "m", "effort": "low", "purpose": "declare",
+            "agent": "maren", "model": "gpt-6.2-sol", "effort": "low", "purpose": "declare",
             "session_turn": n, "outcome": "ok", "input_tokens": n, "cache_read_tokens": 0,
             "cache_write_tokens": 0, "output_tokens": 1, "api_calls": 1, "wall_ms": 5,
             "ttft_ms": null, "api_equivalent_usd": 0.0, "tools": [], "at": "2026-12-26T13:00:00Z"}})
@@ -1479,6 +1497,11 @@ mod tests {
         let turn = soon(traced.recv()).await.unwrap();
         assert_eq!(turn.usage.outcome, nat20_runtime::Outcome::Cancelled);
         assert_eq!((turn.usage.input_tokens, turn.calls.len()), (7, 1));
+        // 7 tokens in and 1 out on Sol, though the phone's older app said nothing.
+        assert_eq!(
+            (turn.usage.api_equivalent_usd, turn.calls[0].usd),
+            (0.000_024, 0.000_024)
+        );
     }
 
     /// A second device takes the table before the first one was welcomed: the first one's answer,
