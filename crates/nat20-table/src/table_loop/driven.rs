@@ -301,7 +301,12 @@ impl TableLoop {
             return Ok(false);
         };
         let since = self.held_turn(|open| open.since);
-        if !driven || reactor != *actor || self.turn_over(actor, since).await? {
+        if !driven || reactor != *actor {
+            return Ok(false);
+        }
+        // Freed in the middle of the turn, by a blow, they answer for themselves again.
+        let since = self.events_since(since).await?;
+        if since.iter().any(|e| gives_back(&e.kind, actor)) {
             return Ok(false);
         }
         let pass = json!({"cmd": "react", "actor": actor, "prompt_id": prompt_id, "choice": null});
@@ -329,6 +334,19 @@ impl TableLoop {
         let what = format!("{} for {}", command["cmd"], actor.0);
         self.insist(viewer, sent(actor, &prompt_id, command), &what)
             .await
+    }
+}
+
+/// Whether `kind` ends `actor`'s driven turn, or the hold it is driven by.
+fn gives_back(kind: &EventKind, actor: &Handle) -> bool {
+    match kind {
+        EventKind::TurnEnd { actor: who }
+        | EventKind::EffectEnded {
+            target: who,
+            reason: Some(_),
+            ..
+        } => who == actor,
+        _ => false,
     }
 }
 

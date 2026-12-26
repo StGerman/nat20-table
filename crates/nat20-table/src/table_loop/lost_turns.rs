@@ -61,7 +61,16 @@ impl LostTurns {
             } if hold.words.is_some() || effect.contains("suggestion") => {
                 self.suggested.insert(target.clone(), effect.clone());
             }
-            EventKind::EffectEnded { target, effect, .. } => {
+            EventKind::EffectEnded {
+                target,
+                effect,
+                reason,
+                ..
+            } => {
+                // The hold let go in the middle of its turn: the rest is their own.
+                if reason.is_some() && self.now.as_ref().is_some_and(|(who, _)| who == target) {
+                    self.now = None;
+                }
                 if self.suggested.get(target) == Some(effect) {
                     self.suggested.remove(target);
                 }
@@ -183,6 +192,25 @@ mod tests {
         .expect("a report");
         assert_eq!((report.seats[0].turns, report.seats[0].attacks), (1, 1));
         assert!(!report.no_attack && !report.human_lost_many);
+    }
+
+    /// A hold that ends in the middle of a turn leaves the rest of it free: a blow struck then is
+    /// the hero's own, and hides no sign.
+    #[test]
+    fn a_blow_struck_after_the_hold_ends_is_the_heros_own() {
+        let ended = |who: &str, reason: Value| {
+            json!({"kind": "effect_ended", "target": who, "effect": "monster/possession",
+                "name": "Possession", "reason": reason})
+        };
+        let after = |end: Value| {
+            let report = counted(vec![driven("bren", false), end, strike("bren")]);
+            let report = report.expect("a report");
+            assert_eq!(report.seats[0].turns, 1, "the turn was lost all the same");
+            (report.seats[0].attacks, report.no_attack)
+        };
+        assert_eq!(after(ended("bren", json!("resisted"))), (0, true));
+        assert_eq!(after(ended("maren", json!("resisted"))), (1, false));
+        assert_eq!(after(ended("bren", Value::Null)), (1, false), "no hold");
     }
 
     /// Both signs: three of the human's turns in one fight, and no blow in any.
