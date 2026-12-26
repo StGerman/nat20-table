@@ -25,15 +25,17 @@ use std::time::{Duration, Instant};
 use futures_util::future::{BoxFuture, FutureExt, Shared};
 use nat20_api_contract::Handle;
 use nat20_runtime::{
-    FunctionTool, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture, TurnError,
+    AgentSetup, FunctionTool, SessionConfig, ToolResult, ToolSet, ToolsFuture, TurnError,
 };
-use nat20_seat_contract::{Language, PlayerIntent};
+use nat20_seat_contract::{Language, PlayerIntent, WakeKind};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio_util::task::AbortOnDropHandle;
 
+use crate::agent_wire::{AgentSession, AgentWire};
 use crate::agents::language::names_line;
-use crate::agents::player::{OpenSession, card_name, prompt_card};
+use crate::agents::player::{card_name, prompt_card};
+use crate::briefing::data;
 use crate::prompts::Prompt;
 
 /// How many rows a question gets.
@@ -99,7 +101,7 @@ impl ToolSet for NoTools {
 
 /// A question's session. Dropped, it cuts the call still out: the player has answered, the time is
 /// up, or the story went on.
-struct Asking(SessionHandle);
+struct Asking(AgentSession);
 
 impl Drop for Asking {
     fn drop(&mut self) {
@@ -141,8 +143,8 @@ pub struct SuggesterConfig {
     pub effort: String,
     /// `prompts/suggest.md`.
     pub prompt: Prompt,
-    /// Opens its sessions.
-    pub open: OpenSession,
+    /// Where its sessions are opened: it thinks where the table's agents do.
+    pub wire: AgentWire,
     /// Where [`LOG_FILE`] is written; nowhere when absent.
     pub run_dir: Option<PathBuf>,
 }
@@ -233,8 +235,8 @@ impl Suggester {
         let c = &self.config;
         let seat = seat_of(&c.hero.0);
         let config = SessionConfig::new(&seat, &c.model, &c.effort, &c.prompt.text);
-        let (open, asked) = (c.open.clone(), message.clone());
-        let call = tokio::spawn(async move { ask_rows(&open, config, &asked).await });
+        let (wire, asked) = (c.wire.clone(), message.clone());
+        let call = tokio::spawn(async move { ask_rows(&wire, config, &asked).await });
         let rows = AbortOnDropHandle::new(call).map(|rows| rows.unwrap_or(Err(NoRows::Error)));
         Written {
             moment,
@@ -280,13 +282,20 @@ impl Suggester {
 
 /// The rows a session of `config`, with no tools, writes for `message`, or why there are none. A
 /// saved message is asked again with it (`nat20-dev suggestions --replay`).
-pub async fn ask_rows(open: &OpenSession, mut config: SessionConfig, message: &str) -> Rows {
+pub async fn ask_rows(wire: &AgentWire, mut config: SessionConfig, message: &str) -> Rows {
     config.role = Some("suggest".into());
-    let session = Asking(open(config, Arc::new(NoTools)));
-    let answer = match session.0.turn(message, "suggest").await {
+    let session = Asking(wire.open(AgentSetup {
+        config,
+        tools: Vec::new(),
+        read_early: Vec::new(),
+    }));
+    let wake = session
+        .0
+        .wake(WakeKind::Suggest, vec![data(message)], Arc::new(NoTools));
+    let answer = match wake.await {
         Err(TurnError::Timeout(_)) => return Err(NoRows::Timeout),
         Err(_) => return Err(NoRows::Error),
-        Ok(answer) => answer.final_text,
+        Ok(answer) => answer,
     };
     rows_of(&answer).ok_or(NoRows::Unusable)
 }
@@ -295,8 +304,8 @@ pub async fn ask_rows(open: &OpenSession, mut config: SessionConfig, message: &s
 fn head(config: &SuggesterConfig) -> String {
     let name = card_name(&config.hero.0, &config.card);
     let language = match config.language {
-        Language::En => "Write the lines in English.",
-        Language::Ru => "Write the lines in Russian.",
+        Language::En => "The language: English.",
+        Language::Ru => "The language: Russian.",
     };
     let mut lines = vec![
         language.to_string(),
@@ -486,7 +495,7 @@ mod tests {
             effort: "low".into(),
             prompt: crate::prompts::read_prompt_file(PromptName::Suggest, &prompts)
                 .expect("the prompt"),
-            open: Arc::new(|_, _| unreachable!("no call")),
+            wire: AgentWire::new(),
             run_dir: None,
         })
     }
@@ -499,7 +508,7 @@ mod tests {
         let first = ru.message("{}", "Scene s1, explore.", &[], &[]);
         let second = ru.message("{}", "Scene s1, explore.", &offered, &["dm: Лёд.".into()]);
         assert!(first.starts_with(
-            "Write the lines in Russian.\nThe character is Bren (handle bren).\nNames in Russian:"
+            "The language: Russian.\nThe character is Bren (handle bren).\nNames in Russian:"
         ));
         let same = first
             .bytes()
