@@ -424,6 +424,9 @@ fn feat_line(id: &str, rule: &str) -> String {
         "magic_initiate_cleric" => {
             "Two cantrips and one level 1 spell of a Cleric's. The spell is free once a day."
         }
+        "magic_initiate_druid" => {
+            "Two cantrips and one level 1 spell of a Druid's. The spell is free once a day."
+        }
         "magic_initiate_wizard" => {
             "Two cantrips and one level 1 spell of a Wizard's. The spell is free once a day."
         }
