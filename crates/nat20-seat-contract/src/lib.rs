@@ -16,6 +16,7 @@
 //!   player's device, which posts it with its own ChatGPT sign-in and streams the answer back.
 //! - [`agent`]: the agent wire (CON-96, decision 0140): the table wakes the agents that think on
 //!   the player's device, and runs the tool calls they send once each, through its journal.
+//! - [`pack`]: the prompt pack (CON-97): what the device's runtime writes its requests from.
 //! - [`admin`]: the `/admin` routes the `nat20` command line calls on `127.0.0.1` (design §5.4),
 //!   and the server file it finds them by.
 //!
@@ -27,6 +28,7 @@ use schemars::JsonSchema;
 pub mod admin;
 pub mod agent;
 pub mod briefing;
+pub mod pack;
 pub mod relay;
 pub mod seat;
 pub mod table;
@@ -35,6 +37,7 @@ pub mod usage;
 pub use admin::*;
 pub use agent::*;
 pub use briefing::*;
+pub use pack::*;
 pub use relay::*;
 pub use seat::*;
 pub use table::*;
@@ -50,6 +53,7 @@ pub struct Nat20Seat {
     pub table: TableMessage,
     pub runtime: RuntimeMessage,
     pub referee: RefereeMessage,
+    pub agent_pack: AgentPack,
     pub new_table: NewTable,
     pub table_opened: TableOpened,
     pub table_list: TableList,

@@ -26,6 +26,46 @@ pub enum BriefingLine {
     JustHappened,
     /// The scene is over: the agent sums it up for itself.
     SceneOver,
+    /// Heads the summaries of the scenes before, for a new session.
+    StorySoFar,
+
+    /// The Narrator, in a new session: the scene as it stands.
+    SceneNow {
+        /// Its state.
+        state: String,
+    },
+    /// The Narrator, in a new session: the scene's state did not come.
+    SceneUnread,
+    /// The Narrator, in a new session: who this visit to the scene stands here.
+    StandHere {
+        /// Each with where they stand.
+        who: String,
+    },
+    /// Heads the facts the Narrator established, for a new session.
+    Established,
+    /// The Narrator: the player chose one of the voices.
+    VoiceChosen {
+        /// Its name, as the craft's headings spell it.
+        name: String,
+        /// Its section of the craft.
+        section: String,
+    },
+    /// The Narrator: the player went back to the default voice.
+    VoicePlain {
+        /// Its section of the craft.
+        section: String,
+    },
+    /// A player, in a new session: its character sheet.
+    Sheet {
+        /// The sheet.
+        sheet: String,
+    },
+    /// A player, in a new session: its sheet did not come.
+    SheetUnread,
+    /// Heads a player's own notes, for a new session.
+    Notes,
+    /// Heads a player's newest notes, where the older ones no longer fit.
+    NewestNotes,
 
     /// The Narrator: who went their own way.
     Away {
