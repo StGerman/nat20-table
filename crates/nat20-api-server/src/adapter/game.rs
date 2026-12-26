@@ -90,6 +90,7 @@ mod night;
 mod npcs;
 mod options;
 mod roster;
+mod spent;
 #[cfg(test)]
 mod things_file;
 mod wear;
@@ -762,36 +763,6 @@ impl Game {
         }
         self.shown = now;
         self.let_go.clear();
-    }
-
-    /// The roll that used an ended effect up: the first one logged since the last look, by the
-    /// creature under the effect or against it, that the effect gave Advantage or Disadvantage.
-    /// Its key, which the session swaps for the roll's id.
-    fn roll_that_used(&self, effect: &conditions::EffectSnap, on: &Handle) -> Option<RollId> {
-        let id = effect.until_roll.as_ref()?;
-        self.pending.iter().find_map(|e| {
-            let EventKind::Roll {
-                roll:
-                    RollView::Full {
-                        id: key,
-                        roller,
-                        target,
-                        advantage_sources,
-                        ..
-                    },
-            } = &e.kind
-            else {
-                return None;
-            };
-            let theirs = roller == on || target.as_ref() == Some(on);
-            let changed = advantage_sources.iter().any(|source| {
-                source
-                    .split_once(": ")
-                    .and_then(|(_, rest)| rest.split_once(" ("))
-                    .is_some_and(|(by, _)| by == id)
-            });
-            (theirs && changed).then(|| key.clone())
-        })
     }
 
     /// Where an effect's end goes: after the turn entry that ran it out, or after its caster's
