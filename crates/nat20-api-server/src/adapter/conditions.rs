@@ -44,7 +44,7 @@ pub struct EffectSnap {
     /// The spell it belongs to, when it is a spell's effect (`bless`).
     pub spell: Option<String>,
     /// Core's id of the effect, when a d20 roll uses it up (Sap, a Help): a roll it changed names
-    /// it among its sources of Advantage.
+    /// it among its sources of Advantage, its dice or its modifiers.
     pub until_roll: Option<String>,
 }
 
