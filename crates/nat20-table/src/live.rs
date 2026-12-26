@@ -1005,6 +1005,7 @@ fn suggester(
         prompt: cast.prompts.get(PromptName::Suggest).clone(),
         wire: agents.clone(),
         run_dir: Some(run_dir.to_path_buf()),
+        limit: crate::suggest::LIMIT,
     })?;
     let seat = crate::suggest::seat_of(&hero.0);
     game.with(|s| s.record_input(&seat, suggester.prompt(), false));
