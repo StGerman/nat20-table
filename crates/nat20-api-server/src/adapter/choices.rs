@@ -121,9 +121,18 @@ pub fn automatic(
             Ok(Some(LevelUpDecision::ReplaceSpells { spells: Vec::new() }))
         }
         LevelUpPrompt::ReplaceSpells { .. } => Ok(None),
+        LevelUpPrompt::ReplaceFeat { choice, .. } => Ok(Some(keep_feat(choice))),
         LevelUpPrompt::AbilityScores(..) => {
             Err("it asks for ability scores, which level_up cannot ask".into())
         }
+    }
+}
+
+/// The decision that keeps the feats an earlier level's `choice` gave.
+pub fn keep_feat(choice: &str) -> LevelUpDecision {
+    LevelUpDecision::ReplaceFeat {
+        choice: choice.to_owned(),
+        feat: None,
     }
 }
 
@@ -197,9 +206,9 @@ pub fn offer(world: &World, entity: Entity, prompt: &LevelUpPrompt, steps: &Step
                         .collect(),
                 )
             }
-            LevelUpPrompt::AbilityScores(..) | LevelUpPrompt::ReplaceSpells { .. } => {
-                (String::new(), String::new(), 0, Vec::new())
-            }
+            LevelUpPrompt::AbilityScores(..)
+            | LevelUpPrompt::ReplaceSpells { .. }
+            | LevelUpPrompt::ReplaceFeat { .. } => (String::new(), String::new(), 0, Vec::new()),
         };
     // Core keeps some options in hash sets: the wire lists them by id.
     options.sort_by(|a, b| a.0.id.cmp(&b.0.id));
