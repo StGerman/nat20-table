@@ -3,6 +3,16 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Agent wire 4, the prompt pack (CON-97, 2026-12-26; engine contract unchanged)
+- New route `GET /table/{id}/pack/{pack}`, over TCP and over iroh (protocol §10): `AgentPack`, the prompt files, each agent's prompt as pieces of them, its model, effort and tools, and the settlements its wakes end on. The agent wire's hash covers the pack.
+- `welcome` gains `pack`, the pack's id (its sha256), and comes once the table's agents are seated. `hello` gains `pack`, the four versions the runtime knows (`templates`, `variables`, `tools`, `results`, all 1 now), required.
+- `held` is said after every `welcome`, and is also true while the device gets the pack: a slow download costs no wake its time.
+- New close code 4426: this app's wire or pack versions don't fit the table's, so it needs an update. It was 4400, which stays for no good `hello` and for a message the wire has no word for.
+- New `BriefingLine` kinds for what opens a new session: `story_so_far`, `scene_now`, `scene_unread`, `stand_here`, `established`, `voice_chosen`, `voice_plain`, `sheet`, `sheet_unread`, `notes`, `newest_notes`.
+- Behaviour at the table: a Narrator's new session begins in Plain, and the voice the player chose is told in its first wake's context, as a change of voice in play always was; before, it was in the instructions. Every other prompt reads as it did.
+- The seat and relay wires, their hashes and the generated Swift are unchanged. No device speaks the agent wire yet.
+- Fixture `contract/seat/agent/turn.jsonl`: `hello` and `welcome` carry `pack`.
+
 ## 1.0.0-dev.107, the shape a creature is in (CON-114, 2026-12-26)
 - New struct `Form{id, name}` and an optional `form` on `CreatureFull`, `CreatureObserved` and `Sheet`: the Beast whose shape a creature is in (Wild Shape). Public, and nothing of the Beast's numbers with it (protocol §4.2, §5). Additive.
 - New public event `form_changed{actor, form?, was?, reason}`, `reason` one of `taken`, `left`, `expired`, `dropped`. Additive.

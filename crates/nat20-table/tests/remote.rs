@@ -11,7 +11,8 @@ use std::{
 
 use iroh::{RelayUrl, SecretKey};
 use iroh_relay::server::{self as relay_server, Access, AccessControl, ClientRequest};
-use nat20_runtime::{Heard, LineError, TableAddress, TableLine, TableWindow, Ways};
+use nat20_runtime::{Heard, LineError, Pack, TableAddress, TableLine, TableWindow, Ways};
+use nat20_seat_contract::PACK_VERSIONS;
 use nat20_table::{art::ArtRoots, remote::RemoteConfig, server};
 use serde_json::{Value, json};
 
@@ -264,13 +265,12 @@ async fn a_phone_elsewhere_runs_the_tables_agents() {
         .await
         .unwrap();
     let id = nat20_table::wire::agent();
-    agents
-        .say
-        .send(json!({"type": "hello", "wire": id.version, "hash": id.hash}).to_string())
-        .await
-        .unwrap();
+    let hello =
+        json!({"type": "hello", "wire": id.version, "hash": id.hash, "pack": PACK_VERSIONS});
+    agents.say.send(hello.to_string()).await.unwrap();
     let welcome = next(&mut agents).await.unwrap();
     assert_eq!(welcome["type"], "welcome");
+    the_pack_comes_with_the_agents_token(&phone, &link, welcome["pack"].as_str().unwrap()).await;
     let epoch = &welcome["epoch"];
     let mut seat = phone.window(&seat).await.unwrap();
     seat.say
@@ -298,4 +298,26 @@ async fn a_phone_elsewhere_runs_the_tables_agents() {
     running.stop.cancel();
     running.done.await.unwrap().unwrap();
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// The pack `welcome` named opens to the token that runs the agents alone, and the phone's runtime
+/// reads the Narrator from it.
+async fn the_pack_comes_with_the_agents_token(phone: &TableLine, link: &url::Url, id: &str) {
+    let path = format!("/table/t1/pack/{id}");
+    let token = said(link, "relay");
+    let answer = phone.get(&path, &token, None).await.unwrap();
+    assert_eq!(answer.status, 200);
+    let pack = Pack::read(id, &answer.body).expect("a pack the runtime can use");
+    let narrator = pack.setup("dm").expect("the Narrator");
+    assert!(narrator.config.system_prompt.contains("Osric"));
+    assert_eq!(
+        phone
+            .get(&path, &said(link, "token"), None)
+            .await
+            .unwrap()
+            .status,
+        401
+    );
+    let another = format!("/table/t1/pack/{}", "0".repeat(64));
+    assert_eq!(phone.get(&another, &token, None).await.unwrap().status, 404);
 }
