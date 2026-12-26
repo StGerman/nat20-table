@@ -93,6 +93,10 @@ pub struct RosterCharacter {
     /// The charges spent of the items it has, by full item id. An item not listed is full.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub charges_spent: Vec<ChargesSpent>,
+    /// The spells it has cast since the last dawn from the items it has that cast each of theirs
+    /// once a day (the Helm of Telepathy). An item not listed can cast all of its own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cast_today: Vec<CastToday>,
     /// The coins in its purse.
     pub purse: Coins,
     /// Exhaustion level, 0 to 6.
@@ -115,6 +119,16 @@ pub struct ChargesSpent {
     pub item: String,
     /// Charges spent and not regained yet.
     pub spent: u32,
+}
+
+/// The spells cast from one item since the last dawn, each of which it casts once a day.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CastToday {
+    /// The full item id, as in `equipment`.
+    pub item: String,
+    /// The full spell ids, which it can't cast again until dawn.
+    pub spells: Vec<String>,
 }
 
 /// One level-up choice answered in play.
