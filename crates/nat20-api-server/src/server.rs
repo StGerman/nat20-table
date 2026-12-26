@@ -199,7 +199,7 @@ impl Server {
         ) {
             session.forget_options();
         }
-        dm_only(command, viewer)?;
+        dm_only(command, viewer, session.in_combat())?;
         session.check_driver(command, viewer)?;
         play(session, command, viewer)
     }
@@ -280,7 +280,7 @@ fn hello() -> CommandResult {
 }
 
 /// Refuses a command another creature's viewer may not send.
-fn dm_only(command: &Command, viewer: &Viewer) -> Result<(), ApiError> {
+fn dm_only(command: &Command, viewer: &Viewer, in_combat: bool) -> Result<(), ApiError> {
     let refusal = match command {
         // The roll and its outcome are the thief's and the DM's only (§4.9, §5), and the result
         // carries both: another creature's viewer may not send it.
@@ -294,9 +294,13 @@ fn dm_only(command: &Command, viewer: &Viewer) -> Result<(), ApiError> {
         {
             "drop, place_item and pick_up are the DM's to send; send them as dm."
         }
-        // What a creature wears and wields is the DM's to change (§4.20).
-        Command::Equip { .. } | Command::Unequip { .. } if *viewer != Viewer::Dm => {
-            "equip and unequip are the DM's to send; send them as dm."
+        // What a creature wears and wields is the DM's to change, and in a fight its own too
+        // (§4.20): the turn and its cost are the engine's to check.
+        Command::Equip { actor, .. } | Command::Unequip { actor, .. }
+            if *viewer != Viewer::Dm
+                && !(in_combat && projection::lists_options(viewer, &actor.0)) =>
+        {
+            "equip and unequip are the DM's to send, and in a fight the creature's own."
         }
         Command::Attune { .. } if *viewer != Viewer::Dm => {
             "attune is the DM's to send; send it as dm."

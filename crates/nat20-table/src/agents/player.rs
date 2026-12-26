@@ -339,6 +339,14 @@ fn seat_tools() -> Vec<ToolDef> {
                 ("creature", handle_prop().optional()),
             ]),
         ),
+        tool(
+            "take_in_hand",
+            "On your turn in a fight: take a weapon or a shield from your pack in hand, by its id; what it displaces goes to the pack. You attack only with what you hold, so a weapon to throw or shoot must be in hand first. Once a turn it is free, and one more weapon may go with an attack; a shield takes your action. The answer lists your options again.",
+            Shape::new(vec![(
+                "item",
+                string().describe("The item's id from your options or your sheet, such as javelin."),
+            )]),
+        ),
         tool("end_turn", "End your turn in a fight.", Shape::empty()),
         tool(
             "react",
@@ -580,6 +588,10 @@ impl PlayerSeat {
                     }
                 }
             }
+            "take_in_hand" => t
+                .take_in_hand(s("item").unwrap_or(""), Some(&self.described))
+                .await?
+                .into(),
             "end_turn" => t.end_turn().await?.into(),
             "react" => t.react(args["choice"].as_i64()).await?.into(),
             "say" => t.say(s("text").unwrap_or(""), s("to")).await?.into(),

@@ -140,7 +140,7 @@ A scene creature with `pregen: "<id>"` is built from the build whose `id` is `<i
 | `steal` | `actor`, `target`, `what: Goods` | `{roll_id, success}` (thief and DM only) | DM, out of combat (§4.9) |
 | `loot` | `actor`, `from` | `{}` | DM, out of combat (§4.9) |
 | `drop` | `actor`, `item` | `{handle}` | DM, in a fight or out of one (§4.19) |
-| `equip`, `unequip` | `actor`, `item` | `{}` | DM, out of combat or on the actor's own turn (§4.20) |
+| `equip`, `unequip` | `actor`, `item` | `{}` | DM, out of combat or on the actor's own turn; the actor's viewer, on its own turn (§4.20) |
 | `attune` | `actor`, `item`, `end?` | `{}` | DM, out of combat; it happens at the actor's next `short_rest` (§4.21) |
 | `place_item` | `item`, `handle`, `at` (an anchor) | `{}` | DM (§4.19) |
 | `pick_up` | `actor`, `item` (a ground item's handle) | `{}` | DM, out of combat (§4.19) |
@@ -442,7 +442,7 @@ An item can lie on the ground of a scene: dropped by a creature, or laid there f
 
 ### 4.20 Wearing and wielding
 
-A creature puts on what it carries, or takes it in hand, and puts it away again (API-90, things design §7). Core picks the slot and moves the things between it and the pack (`systems::inventory`); the sheet's `equipment` shows what is `equipped`. Nothing here enters the ledger: the thing stays with its creature. Both commands are the DM's: sent with any other viewer they are `not_visible`.
+A creature puts on what it carries, or takes it in hand, and puts it away again (API-90, things design §7). Core picks the slot and moves the things between it and the pack (`systems::inventory`); the sheet's `equipment` shows what is `equipped`. Nothing here enters the ledger: the thing stays with its creature. Both commands are the DM's, and in a fight the creature's own too (AGT-203): a player draws a weapon on its own turn without asking the Narrator. Sent with another creature's viewer, or by the creature out of a fight, they are `not_visible`.
 
 - **`equip{actor, item}`** puts one carried `item` on or in hand. What it displaces goes to the pack: a second cloak, the weapon in the main hand when both hands are full, the Shield when the new weapon takes two hands. It logs a public `item_unequipped{actor, item}` for each thing displaced, then a public `item_equipped{actor, item}`. A thing nobody wears or wields (a rope, a potion) is `rejected`, `cannot_equip`; one that isn't in the pack `not_carried`; an unknown id, or a stat block's own weapon (§4.19), `bad_request`. An item that requires attunement can be worn unattuned and then gives only what its base gives.
 - **`unequip{actor, item}`** puts a worn or wielded `item` in the pack: of two alike, the one in the later slot, so the main hand keeps its weapon. It logs a public `item_unequipped`. A thing the creature neither wears nor wields is `not_carried`.
