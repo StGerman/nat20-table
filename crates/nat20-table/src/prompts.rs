@@ -9,10 +9,11 @@
 //! Where the TS keeps the run's prompts in a module-wide map, here a run holds a [`Prompts`] and
 //! hands it to whoever builds a prompt.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
-use nat20_runtime::template::{fill, prompt_parts, variables};
+use nat20_runtime::template::{PromptFiles, fill, prompt_parts, variables};
+use nat20_seat_contract::{AgentPack, PACK_VERSIONS, PackAgent, PromptPiece};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -204,6 +205,19 @@ pub fn prompt_source(value: Option<&str>) -> Result<PromptSource, String> {
         .ok_or_else(|| format!("PROMPTS={value}: expected \"files\" or \"langfuse:<label>\""))
 }
 
+/// The files whose text is the table's own and not tuned in Langfuse: how the table works, the
+/// run's language, and the sentences of a wake's briefing. The build holds them, so a part can't
+/// be missing at play.
+const TABLE_FILES: [(&str, &str); 4] = [
+    ("dm-rules", include_str!("../../../prompts/dm-rules.md")),
+    (
+        "player-rules",
+        include_str!("../../../prompts/player-rules.md"),
+    ),
+    ("language", include_str!("../../../prompts/language.md")),
+    ("briefing", include_str!("../../../prompts/briefing.md")),
+];
+
 /// The run's prompts, by name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Prompts {
@@ -275,6 +289,29 @@ impl Prompts {
             Some(var.1.to_string())
         })
         .map_err(|key| format!("prompt {n}, part {part}: no value for {{{{{key}}}}}"))
+    }
+
+    /// Every file the agents' prompts and briefings are written from, by name: the tuned prompts as
+    /// this run reads them, and the table's own.
+    pub fn files(&self) -> BTreeMap<String, String> {
+        let tuned = [PromptName::Dm, PromptName::Player]
+            .map(|name| (name.as_str().to_string(), self.get(name).text.clone()));
+        let own = TABLE_FILES.map(|(name, text)| (name.to_string(), text.to_string()));
+        tuned.into_iter().chain(own).collect()
+    }
+
+    /// The pack `agents` are written from.
+    pub fn pack(&self, agents: Vec<PackAgent>) -> AgentPack {
+        AgentPack {
+            versions: PACK_VERSIONS,
+            files: self.files(),
+            agents,
+        }
+    }
+
+    /// The prompt these pieces make, as the agent's runtime writes it.
+    pub fn write(&self, pieces: &[PromptPiece]) -> Result<String, String> {
+        PromptFiles::parse(&self.files())?.write(pieces)
     }
 
     /// The parts' names in file order.

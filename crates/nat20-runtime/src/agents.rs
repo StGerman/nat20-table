@@ -15,12 +15,12 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
 use nat20_seat_contract::{
-    AgentToolCall, AgentToolResult, BriefingLine, CallRefusal, HeldSession, RefereeMessage,
-    RuntimeMessage, TurnFailure, WakeKind,
+    AgentToolCall, AgentToolResult, BriefingLine, CallRefusal, HeldSession, PACK_VERSIONS,
+    RefereeMessage, RuntimeMessage, TurnFailure, WakeKind,
 };
 
 use crate::body::{FunctionTool, TurnError};
-use crate::briefing::BriefingTemplates;
+use crate::pack::{Pack, PackSource};
 use crate::session::{
     Cut, NOT_RUN, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture, TurnResult,
 };
@@ -44,16 +44,15 @@ pub struct AgentSetup {
     pub read_early: Vec<String>,
 }
 
-/// Finds an agent's setup by the agent's name.
-pub type AgentSetups = Arc<dyn Fn(&str) -> Option<AgentSetup> + Send + Sync>;
-
 /// Why a connection to the table is over.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LinkEnd {
     /// It closed: connect again, and the runs go on.
     Lost,
     /// Another device runs the table's agents now: every run here was stopped.
     Replaced,
+    /// The table's prompt pack did not come, or can't be used here: why.
+    NoPack(String),
 }
 
 /// The agents of one table, thinking on this device.
@@ -65,8 +64,7 @@ pub struct AgentRuntime {
 struct Inner {
     /// The agent wire's version and hash, as `hello` says them.
     wire: (u32, String),
-    setups: AgentSetups,
-    templates: BriefingTemplates,
+    packs: PackSource,
     transport: SharedTransport,
     /// Whether no run's time counts now: the table is not on the line, or the calls are held.
     paused: watch::Sender<bool>,
@@ -76,6 +74,8 @@ struct Inner {
 #[derive(Default)]
 struct State {
     link: Option<Link>,
+    /// The table's pack, from its first `welcome` on.
+    pack: Option<Arc<Pack>>,
     agents: HashMap<String, Agent>,
     runs: BTreeMap<String, Run>,
 }
@@ -125,18 +125,13 @@ enum End {
 }
 
 impl AgentRuntime {
-    /// A runtime that speaks `wire` (its version and hash), and calls the model over `transport`.
-    pub fn new(
-        wire: (u32, String),
-        setups: AgentSetups,
-        templates: BriefingTemplates,
-        transport: SharedTransport,
-    ) -> Self {
+    /// A runtime that speaks `wire` (its version and hash), gets a table's pack from `packs` and
+    /// calls the model over `transport`.
+    pub fn new(wire: (u32, String), packs: PackSource, transport: SharedTransport) -> Self {
         AgentRuntime {
             inner: Arc::new(Inner {
                 wire,
-                setups,
-                templates,
+                packs,
                 transport,
                 paused: watch::Sender::new(true),
                 state: Mutex::default(),
@@ -162,6 +157,11 @@ impl AgentRuntime {
                     let Ok(message) = serde_json::from_str(&text) else { continue };
                     if matches!(message, RefereeMessage::Stale { .. }) {
                         break LinkEnd::Replaced;
+                    }
+                    if let RefereeMessage::Welcome { epoch, pack } = &message
+                        && let Err(why) = inner.take_pack(*epoch, pack).await
+                    {
+                        break LinkEnd::NoPack(why);
                     }
                     inner.receive(message, &held).await;
                 }
@@ -243,6 +243,7 @@ impl Inner {
             RuntimeMessage::Hello {
                 wire: self.wire.0,
                 hash: self.wire.1.clone(),
+                pack: PACK_VERSIONS,
                 sessions: state
                     .agents
                     .iter()
@@ -255,6 +256,25 @@ impl Inner {
             }
         };
         send(&out, &hello).await;
+    }
+
+    /// Gets the table's pack, unless it is the one held. No agent can think before it is here, so
+    /// the table holds its wakes' time meanwhile.
+    async fn take_pack(&self, epoch: u64, id: &str) -> Result<(), String> {
+        {
+            let mut state = self.state();
+            if state.pack.as_ref().is_some_and(|p| p.id() == id) {
+                return Ok(());
+            }
+            if let Some(link) = &mut state.link {
+                link.epoch = Some(epoch);
+            }
+        }
+        self.say_held(true).await;
+        let bytes = (self.packs)(id.into()).await?;
+        let pack = Pack::read(id, &bytes)?;
+        self.state().pack = Some(Arc::new(pack));
+        Ok(())
     }
 
     /// The connection now, once the table welcomed it.
@@ -299,15 +319,13 @@ impl Inner {
         held: &Option<watch::Receiver<bool>>,
     ) {
         match message {
-            RefereeMessage::Welcome { epoch } => {
+            RefereeMessage::Welcome { epoch, .. } => {
                 if let Some(link) = &mut self.state().link {
                     link.epoch = Some(epoch);
                 }
                 let held = held.as_ref().is_some_and(|h| *h.borrow());
                 self.tell_paused(held);
-                if held {
-                    self.say_held(true).await;
-                }
+                self.say_held(held).await;
                 self.say_again(epoch).await;
             }
             RefereeMessage::Wake {
@@ -384,25 +402,29 @@ impl Inner {
             let held = state.agents.get(&agent).filter(|a| a.session == session);
             let wakes = match held {
                 Some(held) => Some(held.wakes.clone()),
-                None => self.open(&agent).inspect(|wakes| {
-                    let wakes = wakes.clone();
-                    state.agents.insert(agent.clone(), Agent { session, wakes });
-                }),
+                None => {
+                    let pack = state.pack.clone();
+                    let opened = pack.and_then(|pack| self.open(&agent, pack));
+                    opened.inspect(|wakes| {
+                        let wakes = wakes.clone();
+                        state.agents.insert(agent.clone(), Agent { session, wakes });
+                    })
+                }
             };
             wakes.map(|wakes| {
                 let _ = wakes.send(job);
             })
         };
         if opened.is_none() {
-            let why = TurnError::Failed(format!("{agent}: this device has no setup for it"));
+            let why = TurnError::Failed(format!("{agent}: the prompt pack doesn't have it"));
             self.ended(&wake, Err(why)).await;
         }
     }
 
     /// Opens a session for `agent`: a task that takes its wakes one at a time, until a newer
     /// session replaces it.
-    fn open(self: &Arc<Self>, agent: &str) -> Option<mpsc::UnboundedSender<Job>> {
-        let mut setup = (self.setups)(agent)?;
+    fn open(self: &Arc<Self>, agent: &str, pack: Arc<Pack>) -> Option<mpsc::UnboundedSender<Job>> {
+        let mut setup = pack.setup(agent)?.clone();
         setup.config.held = Some(self.paused.subscribe());
         let inner = Arc::downgrade(self);
         setup.config.usage = Some(Arc::new(move |record| {
@@ -424,7 +446,7 @@ impl Inner {
             let session = SessionHandle::open(setup.config, inner.transport.clone(), tools.clone());
             while let Some(job) = jobs.recv().await {
                 *lock(&tools.wake) = job.wake.clone();
-                let ended = match inner.templates.render(&job.context) {
+                let ended = match pack.briefing().render(&job.context) {
                     Ok(message) => {
                         let purpose = wake_name(job.kind);
                         session

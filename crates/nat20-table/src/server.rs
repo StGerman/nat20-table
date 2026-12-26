@@ -4,6 +4,7 @@
 //! - `GET /table/{id}/seat?token=…`: the seat wire, with the table's seat token.
 //! - `GET /table/{id}/relay?relay=…`: the relay wire, with the table's relay token.
 //! - `GET /table/{id}/agents?relay=…`: the agent wire, with the same token.
+//! - `GET /table/{id}/pack/{pack}`: the agents' prompt pack, with that token as the bearer's.
 //! - `GET /table/{id}/art/<path>`: a picture the seat was told of, with the seat token in an
 //!   `Authorization: Bearer` header (never in the URL).
 //!
@@ -238,6 +239,7 @@ fn table_routes(carrier: Carrier) -> Router<Arc<Shared>> {
     Router::new()
         .route("/table/{id}/seat", get(seat_socket))
         .route("/table/{id}/agents", get(agents_socket))
+        .route("/table/{id}/pack/{pack}", get(prompt_pack))
         .route("/table/{id}/art/{*art}", get(art_file))
         .layer(Extension(carrier))
 }
@@ -381,6 +383,30 @@ async fn agents_socket(
         token::same(&query.relay, &t.relay_token).then_some(Door::Agents(agents))
     };
     open_socket(&shared, &id, door, &headers, ws, agent_wire::MAX_FRAME)
+}
+
+/// The table's prompt pack (CON-97, protocol §10), by the id `welcome` named: every prompt, tool and
+/// rule the device's runtime writes the agents' model calls from. It opens with the token that runs
+/// the agents. The adventure is in it, so the seat's own token does not.
+async fn prompt_pack(
+    State(shared): State<Arc<Shared>>,
+    UrlPath((id, pack)): UrlPath<(String, String)>,
+    headers: HeaderMap,
+) -> Response {
+    let agents = {
+        let tables = shared.tables.lock().expect("registry lock");
+        let table = tables.get(&id);
+        table
+            .filter(|t| token::same(bearer(&headers), &t.relay_token))
+            .and_then(|t| t.agents.clone())
+    };
+    let Some(agents) = agents.filter(|_| !headers.contains_key(header::ORIGIN)) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    match agents.pack(&pack) {
+        Some(body) => ([(header::CONTENT_TYPE, "application/json")], body).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 /// Upgrades a socket for table `id` when `door` finds a good token and there is no `Origin`; else
