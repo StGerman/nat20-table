@@ -17,8 +17,8 @@ use std::time::Duration;
 use axum::body::Bytes;
 use nat20_runtime::{
     AgentRuntime, Cut, OUTBOX, Outbox, Outgoing, Pack, PackSource, SharedTransport, ToolResult,
-    ToolSet, TurnError, UsageSink, Written, can_read, error_of_failure, out_of_time, pack_id,
-    turn_clock, wake_name, wires,
+    ToolSet, TurnError, TurnTraces, UsageSink, Written, can_read, error_of_failure, out_of_time,
+    pack_id, turn_clock, wake_name, wires,
 };
 use nat20_seat_contract::{
     AgentPack, BriefingLine, CLOSE_AGENTS_OUTDATED, CLOSE_AGENTS_REFUSED, CLOSE_AGENTS_REPLACED,
@@ -151,8 +151,13 @@ impl AgentWire {
 
     /// A wire whose agents think in this process, over `transport`, until a device takes them over.
     pub fn here(transport: SharedTransport) -> Self {
+        AgentWire::here_traced(transport, None)
+    }
+
+    /// The same, with each turn they finish in this process told to `traces`.
+    pub fn here_traced(transport: SharedTransport, traces: Option<TurnTraces>) -> Self {
         let wire = AgentWire::new();
-        wire.run_here(transport);
+        wire.run_here(transport, traces);
         wire
     }
 
@@ -209,7 +214,7 @@ impl AgentWire {
 
     /// Runs the agents in this process, over `transport`, until another runtime takes over or the
     /// wire is dropped.
-    fn run_here(&self, transport: SharedTransport) {
+    fn run_here(&self, transport: SharedTransport, traces: Option<TurnTraces>) {
         let weak = Arc::downgrade(&self.inner);
         let packs: PackSource = {
             let weak = weak.clone();
@@ -220,7 +225,7 @@ impl AgentWire {
             })
         };
         let id = wires::agent();
-        let runtime = AgentRuntime::new((id.version, id.hash), packs, transport);
+        let runtime = AgentRuntime::traced((id.version, id.hash), packs, transport, traces);
         let (out, outbox) = mpsc::channel(OUTBOX);
         lock(&self.inner.state).strangers.insert(LOCAL, out);
         tokio::spawn(run_local(weak, runtime, outbox));

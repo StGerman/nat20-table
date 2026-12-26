@@ -14,7 +14,7 @@ use nat20_seat_contract::{
     AdminError, Language, NewTable, TableOpened, TableParty, TableSeat, TableSeats, TableSource,
     TableState,
 };
-use nat20_table::{art::ArtRoots, link, qr, server, token};
+use nat20_table::{art::ArtRoots, langfuse::LangfuseKeys, link, qr, server, token};
 use reqwest::Method;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -63,6 +63,8 @@ pub struct PlayOptions {
     pub runs: PathBuf,
     /// The ChatGPT sign-in an all-AI table calls the model with (`NAT20_CHATGPT_TOKEN_FILE`).
     pub token_file: Option<PathBuf>,
+    /// The Langfuse project the game's agent turns are traced to, if any.
+    pub traces: Option<LangfuseKeys>,
     /// Where the run goes once it is checked.
     pub upload: UploadTo,
     /// How long a phone's table stays open after its game ends.
@@ -315,6 +317,7 @@ async fn play_on(
         repo: options.repo.clone(),
         runs: run_dir.clone(),
         token_file: options.token_file.clone(),
+        traces: options.traces.clone(),
         remote: None,
     })
     .await
@@ -482,6 +485,7 @@ mod tests {
             repo: Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
             runs: runs.to_path_buf(),
             token_file: None,
+            traces: None,
             upload: UploadTo::Declined,
             stay_open: Duration::ZERO,
         }

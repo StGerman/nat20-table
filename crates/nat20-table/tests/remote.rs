@@ -75,6 +75,7 @@ async fn server_of(relay: &RelayUrl, repo: PathBuf, art: ArtRoots, root: &Path) 
         repo,
         runs: root.join("runs"),
         token_file: None,
+        traces: None,
         remote: Some(RemoteConfig {
             key: SecretKey::generate(),
             relay: relay.clone(),
