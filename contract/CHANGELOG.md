@@ -3,6 +3,10 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, every roll that uses an effect up is named (CON-112, 2026-12-26)
+- No wire type changes. Behaviour: `effect_ended.roll` names the roll that spent an effect which gives no Advantage too: the d6s that lose one of Mirror Image's duplicates, the attack that bursts a Bubble Wand's bubble, the check a Wood Woad Amulet or a Scrap of Forbidden Text adds to. It was absent there, so a client read those ends as time running out.
+- Fixture `mirror_image.jsonl`: the two duplicates' `effect_ended` cite `r22` and `r31`. No other line moves.
+
 ## Engine contract unchanged, names for two weapon attacks (API-83, 2026-12-26)
 - No wire type changes. The second form of a Push weapon's attack is named "Warhammer attack with a push", where it read "Melee Push Attack (Warhammer)", and the hit Cleave adds is "Greataxe follow-through", where it read "Cleave (Greataxe)". Ids are the same. The names move in `m5_fights.jsonl` and `shoved.jsonl`.
 
