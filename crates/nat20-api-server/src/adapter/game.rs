@@ -1843,25 +1843,30 @@ impl Game {
                     .last()
                     .copied()
                     .unwrap_or(here);
-                // Within reach the way core measures it: from the mover's shape standing there.
                 let target_point = target
                     .position(&self.engine.world)
                     .expect("a scene creature has a position");
-                let in_reach = systems::geometry::get_shape_at_point(
-                    &self.engine.world,
-                    &self.engine.geometry,
-                    entity,
-                    &end,
-                )
-                .is_some_and(|shape| {
-                    shape
-                        .shape
-                        .distance_to_point(&shape.transform, &target_point, true)
-                        <= reach.get::<uom::si::length::meter>() + 0.01
-                });
+                let in_reach = self.stands_beside(entity, &end, &target_point);
                 Ok((end, None, in_reach))
             }
         }
+    }
+
+    /// Whether `entity`, standing at `feet`, is within 5 feet of `point` the way core measures
+    /// it: from the creature's shape, not from its middle. It is where a `move` to a creature
+    /// ends.
+    fn stands_beside(&self, entity: Entity, feet: &Point3<f32>, point: &Point3<f32>) -> bool {
+        let reach = uom::si::f32::Length::new::<uom::si::length::foot>(5.0);
+        systems::geometry::get_shape_at_point(
+            &self.engine.world,
+            &self.engine.geometry,
+            entity,
+            feet,
+        )
+        .is_some_and(|shape| {
+            shape.shape.distance_to_point(&shape.transform, point, true)
+                <= reach.get::<uom::si::length::meter>() + 0.01
+        })
     }
 
     /// The furthest point along `path` where `entity` could end its move, and how far along the
@@ -3594,7 +3599,7 @@ impl Game {
                 if targets.is_empty() {
                     return Err(rejected(
                         RejectReason::NeedsTarget,
-                        "This option needs a target.",
+                        "This option needs a target: name one of its listed targets in targets.",
                     ));
                 }
                 for target in targets {
@@ -5132,7 +5137,7 @@ fn reason_for(debug: &str) -> (RejectReason, String) {
         (
             "NoTargetsProvided",
             RejectReason::NeedsTarget,
-            "This option needs a target.",
+            "This option needs a target: name one of its listed targets in targets.",
         ),
         (
             "ExceedsMaxTargets",
