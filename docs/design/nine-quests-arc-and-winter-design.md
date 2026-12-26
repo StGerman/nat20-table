@@ -1,6 +1,6 @@
 # Nine quests: the name that gets used, and the winter: system design
 
-Status: Proposed. Lev Neiman, 2026-12-26, second pass, after Zoya's and Vera's reads (§16); seat lines and §16 by the thread. Main 5a662816; nat20-studio 09b1b8a; contract 1.0.0-dev.96. The winter: decision 0162 (Proposed, same PR). Author's read: no verdict on itself.
+Status: Proposed. Lev Neiman, 2026-12-26, second pass, after Zoya's and Vera's reads (§16); seat lines and §16 by the thread. Main 5a662816; nat20-studio 09b1b8a; contract 1.0.0-dev.96. The winter: decision 0164 (Proposed, same PR). Author's read: no verdict on itself.
 
 ## 1. Summary
 
@@ -75,7 +75,7 @@ The son on the lighter is the second reader of his two deeds, for when «Пля�
 
 ## 6. B. Winter
 
-Decision 0162. Wend's seasons: `late_autumn`, `spring`, `late_spring`.
+Decision 0164. Wend's seasons: `late_autumn`, `spring`, `late_spring`.
 
 - W1. The world's memory holds `season`. A campaign block, a gate and a read may name their seasons; none means any.
 - W2. Only `turn_season` moves it, one step forward, at a place the map marks `winter` (Wendford, the Highsteads, Saltmouth), never while a contract is under way or a decision waits.
@@ -150,7 +150,7 @@ All additive (Rule 2); the roster stays format 2; `say_back` crosses no engine w
 - Still not held from the review: Fenn never leaves (a contract offer has no date); no detour inside a contract; the boatman's shout has no deed.
 - A dated promise, a letter, a carried message: a later box.
 - Word spread by a place ("the quay knows"): a teller is a person.
-- A winter table, a death over winter, lifestyle costs (0162, B and C); a second year.
+- A winter table, a death over winter, lifestyle costs (0164, B and C); a second year.
 - Other new people; scene text; rows and prices.
 
 ## 12. PRs
@@ -160,7 +160,7 @@ All additive (Rule 2); the roster stays format 2; `say_back` crosses no engine w
 | 1 | studio: nine places | the places, `the_dyke`, `flats_way`, the lighter's zone | Zoya's list accepted |
 | 2 | table: who told whom | `told`, `heard_from`, `gives`, N2 to N5, `names.md` | API-73 |
 | 3 | table: a `certain` scene with no contract | N6; 0130 gains the clause | API-77, API-73 |
-| 4 | table: the season | §9's season rows, W1, W2, W4, W5 | 0162 |
+| 4 | table: the season | §9's season rows, W1, W2, W4, W5 | 0164 |
 | 5 | table: the offer | W3, W7, W8, the seat lines | 3, 4; Vera's second read |
 | 6 | table: stale lines | W6 | 4 |
 | 7 | table: `say_back` | §8, Dina's two checks | nat20-studio #25 |
