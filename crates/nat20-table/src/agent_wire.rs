@@ -17,8 +17,8 @@ use std::time::Duration;
 use axum::body::Bytes;
 use nat20_runtime::{
     AgentRuntime, Cut, OUTBOX, Outbox, Outgoing, Pack, PackSource, SharedTransport, ToolResult,
-    ToolSet, TurnError, TurnTraces, UsageSink, Written, can_read, error_of_failure, out_of_time,
-    pack_id, turn_clock, wake_name, wires,
+    ToolSet, TracedTool, TurnError, TurnTraces, UsageRecord, UsageSink, Written, can_read,
+    error_of_failure, out_of_time, pack_id, turn_clock, wake_name, wires,
 };
 use nat20_seat_contract::{
     AgentPack, BriefingLine, CLOSE_AGENTS_OUTDATED, CLOSE_AGENTS_REFUSED, CLOSE_AGENTS_REPLACED,
@@ -29,8 +29,9 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
+use crate::heard_turns::{self, HeardTurn};
 use crate::referee::{
-    DEADLINE_GRACE, MAX_ARGUMENTS, Referee, TakenOver, TurnEnd, WakeSpec, epoch_of,
+    DEADLINE_GRACE, MAX_ARGUMENTS, Referee, TakenOver, TurnEnd, WakeSpec, epoch_of, wake_number,
 };
 
 /// The largest frame a runtime may send: a batch of calls, each up to [`MAX_ARGUMENTS`] characters.
@@ -67,12 +68,15 @@ struct Inner {
     /// The table's prompt pack, once its agents are seated: the same for the game's life.
     pack: watch::Sender<Option<CarriedPack>>,
     revision: Arc<Revision>,
+    /// Who is told of each finished turn; nobody when none.
+    traces: Option<TurnTraces>,
 }
 
-/// A pack as it is served.
+/// A pack as it is served, and as this process reads it.
 struct CarriedPack {
     id: String,
     body: Bytes,
+    read: Arc<Pack>,
 }
 
 /// What the table holds an agent's wakes to.
@@ -120,6 +124,9 @@ struct Session {
 
 /// Where a wake's own task hears of it.
 struct OpenWake {
+    agent: String,
+    /// What the runtime said the turn cost, just before it said the turn's end.
+    usage: Option<UsageRecord>,
     inbox: mpsc::Sender<RuntimeMessage>,
     ended: Option<oneshot::Sender<TurnEnd>>,
     cut: CancellationToken,
@@ -135,6 +142,10 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 impl AgentWire {
     /// A wire with nobody on it.
     pub fn new() -> Self {
+        AgentWire::traced(None)
+    }
+
+    fn traced(traces: Option<TurnTraces>) -> Self {
         let revision: Arc<Revision> = Arc::default();
         let read = revision.clone();
         AgentWire {
@@ -145,6 +156,7 @@ impl AgentWire {
                 nobody: CancellationToken::new(),
                 pack: watch::Sender::new(None),
                 revision,
+                traces,
             }),
         }
     }
@@ -154,9 +166,10 @@ impl AgentWire {
         AgentWire::here_traced(transport, None)
     }
 
-    /// The same, with each turn they finish in this process told to `traces`.
+    /// The same, with each finished turn told to `traces`: one thought here as its session had it,
+    /// one thought on a device as the table heard it ([`HeardTurn`]).
     pub fn here_traced(transport: SharedTransport, traces: Option<TurnTraces>) -> Self {
-        let wire = AgentWire::new();
+        let wire = AgentWire::traced(traces.clone());
         wire.run_here(transport, traces);
         wire
     }
@@ -176,13 +189,13 @@ impl AgentWire {
     pub fn carry(&self, pack: &AgentPack) -> Result<(), String> {
         let body = serde_json::to_vec(pack).map_err(|e| format!("the prompt pack: {e}"))?;
         let id = pack_id(&body);
-        Pack::read(&id, &body)?;
+        let read = Arc::new(Pack::read(&id, &body)?);
         self.inner.referee.carry(id.clone());
         self.inner.pack.send_if_modified(|carried| {
             let first = carried.is_none();
             if first {
                 let body = Bytes::from(body);
-                *carried = Some(CarriedPack { id, body });
+                *carried = Some(CarriedPack { id, body, read });
             }
             first
         });
@@ -407,12 +420,7 @@ impl Inner {
                 }
                 return self.tell_held(state);
             }
-            RuntimeMessage::Usage { record, .. } => {
-                if let Some(usage) = &state.usage {
-                    usage((**record).clone());
-                }
-                return;
-            }
+            RuntimeMessage::Usage { record, .. } => return spent(state, record),
             RuntimeMessage::Hello { .. } => return,
         };
         if stale {
@@ -511,6 +519,19 @@ impl Inner {
             *held = !ready;
             changed
         });
+    }
+}
+
+/// The runtime says what a turn cost. It thinks an agent's wakes one at a time in their order, so
+/// it is that of the agent's oldest wake with none yet.
+fn spent(state: &mut State, record: &UsageRecord) {
+    if let Some(usage) = &state.usage {
+        usage(record.clone());
+    }
+    let mine = |open: &&mut OpenWake| open.agent == record.agent && open.usage.is_none();
+    let open = state.wakes.iter_mut().filter(|(_, open)| mine(&open));
+    if let Some((_, open)) = open.min_by_key(|(wake, _)| wake_number(wake)) {
+        open.usage = Some(record.clone());
     }
 }
 
@@ -712,6 +733,8 @@ struct SentWake {
     wake: String,
     inbox: mpsc::Receiver<RuntimeMessage>,
     ended: oneshot::Receiver<TurnEnd>,
+    /// Its trace so far, when a device thinks it and the table traces.
+    turn: Option<Arc<HeardTurn>>,
 }
 
 /// One wake, from its opening to the runtime's last word on it.
@@ -746,31 +769,46 @@ impl WakeRun {
             wake,
             mut inbox,
             mut ended,
+            turn,
         } = sent;
         // Until the wake is over, or it was cut.
-        loop {
+        let end = loop {
             tokio::select! {
                 biased;
                 end = &mut ended => {
-                    self.ended(end.unwrap_or(TurnEnd::Cancelled));
-                    break;
+                    let end = end.unwrap_or(TurnEnd::Cancelled);
+                    self.ended(end.clone());
+                    break end;
                 }
                 () = self.cut.token().cancelled() => {
                     self.stop(&wake, &mut inbox, &mut held).await;
-                    break;
+                    break TurnEnd::Cancelled;
                 }
                 () = self.wire.nobody.cancelled() => {
                     self.nobody_thinks();
                     self.wire.referee.cancel(&wake).await;
-                    break;
+                    break TurnEnd::Interrupted;
                 }
                 message = inbox.recv() => match message {
-                    Some(message) => self.hear(message).await,
-                    None => break,
+                    Some(message) => self.hear(message, turn.as_ref()).await,
+                    None => break TurnEnd::Cancelled,
                 },
             }
+        };
+        let over = lock(&self.wire.state).wakes.remove(&wake);
+        if let (Some(turn), Some(traces)) = (turn, &self.wire.traces) {
+            traces(turn.over(end, over.and_then(|open| open.usage)));
         }
-        lock(&self.wire.state).wakes.remove(&wake);
+    }
+
+    /// What the table will hear of this wake's turn, for its trace; none when nobody traces, or
+    /// when the runtime in this process thinks it and traces it whole.
+    fn turn_to_hear(&self, state: &State) -> Option<Arc<HeardTurn>> {
+        self.wire.traces.as_ref()?;
+        state.device.as_ref().filter(|d| d.conn != LOCAL)?;
+        let pack = self.wire.pack.borrow().as_ref()?.read.clone();
+        let first = !state.sessions.get(&self.spec.agent)?.begun;
+        HeardTurn::new(&pack, &self.spec, first).map(Arc::new)
     }
 
     fn nobody_thinks(&self) {
@@ -792,12 +830,15 @@ impl WakeRun {
             return Ok(None);
         };
         let wake = wake.clone();
+        let turn = self.turn_to_hear(&state);
         if let Some(session) = state.sessions.get_mut(&self.spec.agent) {
             session.begun = true;
         }
         let (to_wake, inbox) = mpsc::channel(WAKE_INBOX);
         let (end, ended) = oneshot::channel();
         let open = OpenWake {
+            agent: self.spec.agent.clone(),
+            usage: None,
             inbox: to_wake,
             ended: Some(end),
             writing: self.cut.token().child_token(),
@@ -805,10 +846,15 @@ impl WakeRun {
         };
         state.wakes.insert(wake.clone(), open);
         self.wire.send(&mut state, &message);
-        Ok(Some(SentWake { wake, inbox, ended }))
+        Ok(Some(SentWake {
+            wake,
+            inbox,
+            ended,
+            turn,
+        }))
     }
 
-    async fn hear(&self, message: RuntimeMessage) {
+    async fn hear(&self, message: RuntimeMessage, turn: Option<&Arc<HeardTurn>>) {
         if let RuntimeMessage::Writing {
             epoch,
             wake,
@@ -829,6 +875,7 @@ impl WakeRun {
         }
         let run = |_: String, name: String, args: Value| {
             let (tools, cut, answer) = (self.tools.clone(), self.cut.clone(), self.answer.clone());
+            let heard = turn.map(|turn| (turn.clone(), args.clone(), heard_turns::now()));
             async move {
                 if cut.token().is_cancelled() {
                     return refused("not now: that wake is over");
@@ -841,6 +888,17 @@ impl WakeRun {
                         .is_none()
                 {
                     result.settles_as = None;
+                }
+                if let Some((turn, input, started)) = heard {
+                    turn.called(TracedTool {
+                        name,
+                        call: 0,
+                        started,
+                        ended: heard_turns::now(),
+                        input,
+                        output: result.text.clone(),
+                        refused: result.is_error,
+                    });
                 }
                 result
             }
@@ -1160,6 +1218,44 @@ mod tests {
         let _second = connect(&table, 2, &phone(&table, model(&[], "From another."))).await;
         assert_eq!(soon(first).await.unwrap(), CLOSE_AGENTS_REPLACED);
         assert!(session.lost());
+    }
+
+    /// The table traces each turn a phone thinks: one that ended with the tokens the phone said,
+    /// and one the phone went away in the middle of, once another phone takes the table.
+    #[tokio::test]
+    async fn a_phones_turns_are_traced_by_the_table() {
+        let (told, mut traced) = mpsc::unbounded_channel();
+        let table = seated(AgentWire::traced(Some(Arc::new(move |turn| {
+            let _ = told.send(turn);
+        }))));
+        let silent = Arc::new(Silent::default());
+        let struck = model(&["strike"], "I hit it.");
+        let first = connect(&table, 1, &phone(&table, struck)).await;
+        let session = open(&table);
+        soon(wake(&session, Arc::default())).await.unwrap().unwrap();
+        let turn = soon(traced.recv()).await.unwrap();
+        assert_eq!(
+            (turn.seat.as_str(), turn.final_text.as_str()),
+            ("maren", "I hit it.")
+        );
+        assert_eq!(
+            (turn.tools[0].name.as_str(), turn.tools[0].refused),
+            ("strike", false)
+        );
+        assert_eq!((turn.usage.session_turn, turn.usage.api_calls), (1, 2));
+        assert_eq!(turn.calls.len(), 1);
+        assert!(turn.system_prompt.is_some());
+
+        drops(&table, 1, first).await;
+        let _second = connect(&table, 2, &phone(&table, silent.clone())).await;
+        let session = open(&table);
+        let waking = wake(&session, Arc::default());
+        soon(silent.asked.notified()).await;
+        let _third = connect(&table, 3, &phone(&table, model(&[], "Here."))).await;
+        assert!(soon(waking).await.unwrap().is_err());
+        let turn = soon(traced.recv()).await.unwrap();
+        assert_eq!(turn.usage.outcome, nat20_runtime::Outcome::Cancelled);
+        assert!(turn.calls.is_empty(), "nobody said what it cost");
     }
 
     /// With no phone a wake waits and its time stands still; a table that stops waits no more.

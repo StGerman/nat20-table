@@ -562,7 +562,8 @@ fn parse(arguments: &str) -> Option<Value> {
         .filter(Value::is_object)
 }
 
-fn wake_number(wake: &str) -> u64 {
+/// A wake's place in the order the table opened them: `w7` is 7.
+pub fn wake_number(wake: &str) -> u64 {
     wake.trim_start_matches('w').parse().unwrap_or(u64::MAX)
 }
 

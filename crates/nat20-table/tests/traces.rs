@@ -1,6 +1,7 @@
 //! What a server started with Langfuse keys sends there (CON-128): every turn of a table's agents,
-//! a live game's and the arrivals clerk's, from a table opened as `nat20 new` opens it. A phone of
-//! this test answers the model calls, and Langfuse is a stand-in on `127.0.0.1`.
+//! a live game's and the arrivals clerk's, from a table opened as `nat20 new` opens it, whether the
+//! table thinks for them or the phone does. The phone is this test's, and Langfuse is a stand-in on
+//! `127.0.0.1`.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -9,8 +10,8 @@ use axum::{Json, Router, extract::State, http::HeaderMap, routing::post};
 use futures_util::{SinkExt, StreamExt};
 use nat20_table::{art::ArtRoots, langfuse::LangfuseKeys, server};
 use serde_json::{Value, json};
-use tokio::sync::mpsc;
-use tokio_tungstenite::tungstenite::Message;
+use tokio::{net::TcpStream, sync::mpsc};
+use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, tungstenite::Message};
 
 const ADMIN: &str = "admin-token";
 const SAID: &str = "The wheel stands still.";
@@ -60,47 +61,82 @@ async fn table_server(name: &str, traces: LangfuseKeys) -> (server::Running, Pat
     (running, runs)
 }
 
+type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
+
+/// A table this test opened, and its link's tokens.
+struct Table {
+    port: u16,
+    token: String,
+    relay: String,
+}
+
+impl Table {
+    async fn open(port: u16, source: Value) -> Self {
+        let opened: Value = nat20_table::http::builder()
+            .no_proxy()
+            .build()
+            .unwrap()
+            .post(format!("http://127.0.0.1:{port}/admin/tables"))
+            .bearer_auth(ADMIN)
+            .json(&json!({ "source": source }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let link = url::Url::parse(opened["link"].as_str().expect("the table's link")).unwrap();
+        let said = |key: &str| {
+            let found = link.query_pairs().find(|(k, _)| k == key);
+            found.expect("in the link").1.into_owned()
+        };
+        Table {
+            port,
+            token: said("token"),
+            relay: said("relay"),
+        }
+    }
+
+    /// Its window `door`, such as `seat?token=…`.
+    async fn window(&self, door: &str) -> Socket {
+        let url = format!("ws://127.0.0.1:{}/table/t1/{door}", self.port);
+        tokio_tungstenite::connect_async(url).await.unwrap().0
+    }
+}
+
+async fn say(window: &mut Socket, said: Value) {
+    let said = Message::text(said.to_string());
+    window.send(said).await.unwrap();
+}
+
+async fn next(window: &mut Socket) -> Value {
+    let heard = tokio::time::timeout(Duration::from_secs(60), window.next()).await;
+    let heard = heard
+        .expect("the table speaks")
+        .expect("the window is open");
+    serde_json::from_str(heard.unwrap().to_text().unwrap()).unwrap()
+}
+
 /// Opens a table and sits a phone down at it, whose model always says [`SAID`].
 async fn seated_phone(port: u16, source: Value) {
-    let opened: Value = nat20_table::http::builder()
-        .no_proxy()
-        .build()
-        .unwrap()
-        .post(format!("http://127.0.0.1:{port}/admin/tables"))
-        .bearer_auth(ADMIN)
-        .json(&json!({ "source": source }))
-        .send()
-        .await
-        .unwrap()
-        .json()
-        .await
-        .unwrap();
-    let link = url::Url::parse(opened["link"].as_str().expect("the table's link")).unwrap();
-    let said = |key: &str| {
-        let found = link.query_pairs().find(|(k, _)| k == key);
-        found.expect("in the link").1.into_owned()
-    };
-    let table = format!("ws://127.0.0.1:{port}/table/t1");
-    let seat = format!("{table}/seat?token={}", said("token"));
-    let relay = format!("{table}/relay?relay={}", said("relay"));
-    let (mut seat, _) = tokio_tungstenite::connect_async(seat).await.unwrap();
-    let (mut relay, _) = tokio_tungstenite::connect_async(relay).await.unwrap();
+    let table = Table::open(port, source).await;
+    let mut seat = table.window(&format!("seat?token={}", table.token)).await;
+    let mut relay = table.window(&format!("relay?relay={}", table.relay)).await;
     tokio::spawn(async move {
-        let resume = json!({"type": "resume", "seq": 0}).to_string();
-        seat.send(Message::text(resume)).await.unwrap();
+        say(&mut seat, json!({"type": "resume", "seq": 0})).await;
         while seat.next().await.is_some_and(|heard| heard.is_ok()) {}
     });
     tokio::spawn(async move {
         let id = nat20_runtime::wires::relay();
         let hello = json!({"type": "hello", "wire": id.version, "hash": id.hash});
-        relay.send(Message::text(hello.to_string())).await.unwrap();
+        say(&mut relay, hello).await;
         while let Some(Ok(heard)) = relay.next().await {
             let Ok(call) = serde_json::from_str::<Value>(heard.to_text().unwrap_or("")) else {
                 continue;
             };
             if call["type"] == "call" {
                 for answer in answers(&call["id"]) {
-                    relay.send(Message::text(answer.to_string())).await.unwrap();
+                    say(&mut relay, answer).await;
                 }
             }
         }
@@ -179,6 +215,58 @@ async fn the_clerks_turns_reach_langfuse() {
     let turn = spans.last().expect("the turn");
     assert!(turn["name"].as_str().unwrap().starts_with("clerk."));
     assert!(attribute(turn, "session.id").starts_with("arrivals-"));
+
+    stopped(running, &runs).await;
+}
+
+/// The usage a phone's runtime says of the Narrator's first turn.
+fn usage() -> Value {
+    json!({"agent": "dm", "model": "gpt-6.2-sol", "effort": "medium", "purpose": "scene_open",
+        "session_turn": 1, "outcome": "ok", "input_tokens": 2, "cache_read_tokens": 8,
+        "cache_write_tokens": 0, "output_tokens": 2, "api_calls": 2, "wall_ms": 5, "ttft_ms": 3,
+        "api_equivalent_usd": 0.0, "tools": ["narrate"], "at": "2026-12-26T13:00:00.000Z"})
+}
+
+/// The phone thinks for the Narrator: the table has no model call to trace, and traces what it
+/// heard.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_turn_thought_on_the_phone_reaches_langfuse() {
+    let (keys, mut taken) = langfuse().await;
+    let (running, runs) = table_server("phone", keys).await;
+    let mill = json!({"kind": "adventure", "adventure": "the_silent_mill"});
+    let table = Table::open(running.addr.port(), mill).await;
+    let mut agents = table.window(&format!("agents?relay={}", table.relay)).await;
+    let id = nat20_runtime::wires::agent();
+    let hello = json!({"type": "hello", "wire": id.version, "hash": id.hash,
+        "pack": nat20_seat_contract::PACK_VERSIONS});
+    say(&mut agents, hello).await;
+    let epoch = next(&mut agents).await["epoch"].clone();
+    let mut seat = table.window(&format!("seat?token={}", table.token)).await;
+    say(&mut seat, json!({"type": "resume", "seq": 0})).await;
+
+    let wake = next(&mut agents).await["wake"].clone();
+    let narrate = json!({"audience": "table", "text": SAID}).to_string();
+    let calls = json!([{"op": 1, "name": "narrate", "arguments": narrate}]);
+    let made = json!({"type": "tool_calls", "epoch": epoch, "wake": wake, "calls": calls});
+    say(&mut agents, made).await;
+    assert_eq!(next(&mut agents).await["type"], "tool_results");
+    let spent = json!({"type": "usage", "epoch": epoch, "record": usage()});
+    say(&mut agents, spent).await;
+    let done = json!({"type": "turn_done", "epoch": epoch, "wake": wake, "text": "The end."});
+    say(&mut agents, done).await;
+
+    let spans = first_turn(&mut taken).await;
+    let [model, tool, turn] = &spans[..] else {
+        panic!("the model's part, one tool and the turn: {spans:?}")
+    };
+    assert_eq!(turn["name"], "dm.scene_open");
+    let input = attribute(turn, "langfuse.observation.input");
+    assert!(input.contains("Osric") && input.starts_with(r#"{"system":"#));
+    assert_eq!(attribute(turn, "langfuse.observation.output"), "The end.");
+    assert_eq!(tool["name"], "narrate");
+    assert!(attribute(tool, "langfuse.observation.input").contains(SAID));
+    let tokens = attribute(model, "langfuse.observation.usage_details");
+    assert!(tokens.starts_with(r#"{"input":2,"output":2,"cache_read_input_tokens":8"#));
 
     stopped(running, &runs).await;
 }
