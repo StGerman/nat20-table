@@ -10,7 +10,8 @@
 //!   which `hello` carries and the app is built against, CON-48) and
 //!   `generated/Wire.generated.swift` (the app's types for the seat wire, and both wires' versions
 //!   and hashes, [`swift`]) and `generated/Admin.generated.swift` (the `/admin` wire's types, for
-//!   the Mac's table launcher, CON-106).
+//!   the Mac's table launcher, CON-106);
+//! - from `nat20-phone`, the Swift glue of the phone's library (`generated/phone/`, [`phone`]).
 //!
 //! `cargo run -p xtask -- check-breaking [--base <ref>]` holds the schemas against a base
 //! revision (Rule 2, [`breaking`]); `cargo run -p xtask -- tasks [list|check|next …]` reads the
@@ -18,6 +19,7 @@
 //! at the commit `content.lock` names ([`studio`], CON-60).
 
 mod breaking;
+mod phone;
 mod studio;
 mod swift;
 mod tasks;
@@ -188,6 +190,10 @@ fn gen_all(root: &Path) {
         .unwrap_or_else(|e| panic!("Swift (admin): {e}"));
     write(root, "generated/Admin.generated.swift", &swift);
     restamp_goldens(root, &wires);
+    std::fs::create_dir_all(root.join("generated/phone")).expect("generated/ is writable");
+    for (file, text) in phone::glue(root) {
+        write(root, &format!("generated/phone/{file}"), &text);
+    }
 }
 
 /// The app's golden tapes and screens (`contract/seat/goldens/`) were written by the TS page,

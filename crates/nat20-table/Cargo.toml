@@ -40,6 +40,8 @@ tokio-util = { workspace = true }
 yaml-rust2 = { version = "0.13.2", default-features = false }
 
 [dev-dependencies]
+# Played against this server in tests/remote.rs; the server itself never needs it.
+nat20-phone = { workspace = true }
 # A relay of our own on 127.0.0.1 for the iroh tests, so none of them leaves this machine.
 iroh-relay = { version = "1.7.0", default-features = false, features = ["server", "tls-ring-ml-kem"] }
 url = "2"
