@@ -78,6 +78,7 @@ impl Game {
         );
         let only_thief = Visibility::Owner {
             handle: Handle(actor.to_owned()),
+            also: None,
         };
         // The roll is the thief's and the DM's: the target doesn't know a hand was in its pocket.
         if let Some(roll) = self

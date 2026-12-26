@@ -77,6 +77,7 @@ impl Game {
                     round: None,
                     visibility: Visibility::Owner {
                         handle: handle.clone(),
+                        also: None,
                     },
                     kind: EventKind::XpAwarded {
                         actor: handle,
@@ -113,6 +114,7 @@ impl Game {
                 round: None,
                 visibility: Visibility::Owner {
                     handle: handle.clone(),
+                    also: None,
                 },
                 kind: EventKind::XpAwarded {
                     actor: handle,

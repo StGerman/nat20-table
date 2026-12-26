@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.101"
+    "version": "1.0.0-dev.102"
   },
   "$defs": {
     "Ability": {
@@ -3827,7 +3827,7 @@
           ]
         },
         {
-          "description": "A lasting effect began on a creature (Bless, a Help's Advantage, Rage). Owner and DM\nonly: the table hears the spell or action, not its numbers.",
+          "description": "A lasting effect began on a creature (Bless, a Help's Advantage, Rage). For the DM,\nthe target's owner and the source's: the table hears the spell or action, not its numbers.",
           "type": "object",
           "properties": {
             "effect": {
@@ -3860,7 +3860,7 @@
           ]
         },
         {
-          "description": "A lasting effect on a creature ended: it ran out, was used, or its Concentration ended.\nOwner and DM only.",
+          "description": "A lasting effect on a creature ended: it ran out, was used, or its Concentration ended.\nFor the DM, the target's owner and the owner of whoever laid it.",
           "type": "object",
           "properties": {
             "effect": {
@@ -3874,6 +3874,17 @@
             "name": {
               "description": "Its display name.",
               "type": "string"
+            },
+            "roll": {
+              "description": "The roll that used it up (a sapped creature's next attack), when one did.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/RollId"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "target": {
               "description": "On whom.",
@@ -10464,9 +10475,20 @@
           ]
         },
         {
-          "description": "The DM and the player of one creature.",
+          "description": "The DM and the player of one creature, or of two.",
           "type": "object",
           "properties": {
+            "also": {
+              "description": "A second creature whose player may see it: whoever laid an effect on the first.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Handle"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "handle": {
               "description": "The creature whose player may see it.",
               "$ref": "#/$defs/Handle"

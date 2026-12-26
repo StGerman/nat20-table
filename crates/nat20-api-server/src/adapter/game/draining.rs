@@ -241,6 +241,7 @@ impl Game {
                 round,
                 visibility: Visibility::Owner {
                     handle: Handle(c.handle.clone()),
+                    also: None,
                 },
                 kind: EventKind::HitPoints {
                     target: Handle(c.handle.clone()),

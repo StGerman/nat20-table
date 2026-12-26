@@ -41,10 +41,13 @@ pub enum Visibility {
     Public,
     /// The DM only.
     Dm,
-    /// The DM and the player of one creature.
+    /// The DM and the player of one creature, or of two.
     Owner {
         /// The creature whose player may see it.
         handle: Handle,
+        /// A second creature whose player may see it: whoever laid an effect on the first.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        also: Option<Handle>,
     },
 }
 
@@ -234,8 +237,8 @@ pub enum EventKind {
         /// Why it ended.
         reason: ConcentrationEndReason,
     },
-    /// A lasting effect began on a creature (Bless, a Help's Advantage, Rage). Owner and DM
-    /// only: the table hears the spell or action, not its numbers.
+    /// A lasting effect began on a creature (Bless, a Help's Advantage, Rage). For the DM,
+    /// the target's owner and the source's: the table hears the spell or action, not its numbers.
     EffectStarted {
         /// On whom.
         target: Handle,
@@ -247,7 +250,7 @@ pub enum EventKind {
         source: Handle,
     },
     /// A lasting effect on a creature ended: it ran out, was used, or its Concentration ended.
-    /// Owner and DM only.
+    /// For the DM, the target's owner and the owner of whoever laid it.
     EffectEnded {
         /// On whom.
         target: Handle,
@@ -255,6 +258,9 @@ pub enum EventKind {
         effect: String,
         /// Its display name.
         name: String,
+        /// The roll that used it up (a sapped creature's next attack), when one did.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        roll: Option<RollId>,
     },
     /// A creature used up a carried item, e.g. drank a Potion of Healing or gave it to someone.
     /// Public: it is seen at the table. Logged right after the `action` that used it.

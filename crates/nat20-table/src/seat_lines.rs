@@ -423,6 +423,22 @@ impl SeatNames {
             .unwrap_or_else(|| name.into())
     }
 
+    /// An effect by its wire id: by its own words, or as the spell (`spell/bane`), the Help or the
+    /// feature (`cleric/turned`) that laid it is called.
+    pub fn effect(&self, id: &str, name: &str) -> String {
+        let things = &ru_dictionary().things;
+        let mut parts = id.split('/');
+        let of = match (parts.next(), parts.next()) {
+            (Some("spell"), Some(spell)) => spell.to_owned(),
+            (Some("help"), _) => "help".to_owned(),
+            _ => id.replace('/', "."),
+        };
+        match things.get(id).or_else(|| things.get(&of)) {
+            Some(word) if self.ru() => word.clone(),
+            _ => self.thing(id, name),
+        }
+    }
+
     /// A weapon the engine names in an option (`Light Crossbow`), in small letters.
     fn weapon(&self, english: &str) -> String {
         let id = english.to_lowercase().replace(' ', "_");
@@ -891,6 +907,72 @@ fn you_or_name(ctx: &SeatContext, actor: &Handle) -> String {
     }
 }
 
+/// What a weapon's own way did to a creature, in plain words, and how it ended: spent on a roll or
+/// simply over (CON-112). `None`: another effect, told by its name.
+fn mastery_line(event: &Event, ctx: &SeatContext) -> Option<String> {
+    match &event.kind {
+        EventKind::EffectStarted {
+            target,
+            effect,
+            source,
+            ..
+        } => mastery_laid(effect, target, source, ctx),
+        EventKind::EffectEnded {
+            target,
+            effect,
+            roll,
+            ..
+        } => mastery_over(effect, target, roll.is_some(), ctx),
+        _ => None,
+    }
+}
+
+fn mastery_laid(effect: &str, on: &Handle, by: &Handle, ctx: &SeatContext) -> Option<String> {
+    let who = ctx.names.person(&on.0);
+    let yours = ctx.human == Some(by.0.as_str());
+    let striker = ctx.names.person(&by.0);
+    Some(match (effect, ctx.names.ru()) {
+        ("mastery/sap", true) => format!("{who} теряет равновесие и в следующий раз бьёт неточно."),
+        ("mastery/sap", false) => {
+            format!("{who} is knocked off balance and likelier to miss with the next attack.")
+        }
+        ("mastery/slow", true) => {
+            format!("{who} хромает и пробегает за ход на десять футов меньше.")
+        }
+        ("mastery/slow", false) => format!("{who} limps and covers ten feet less in a turn."),
+        ("mastery/vex", true) if yours => {
+            format!("{who} на миг раскрывается: твой следующий удар точнее.")
+        }
+        ("mastery/vex", true) => {
+            format!("{who} на миг раскрывается: {striker} в следующий раз бьёт точнее.")
+        }
+        ("mastery/vex", false) if yours => {
+            format!("{who} is caught off guard: your next attack is likelier to land.")
+        }
+        ("mastery/vex", false) => {
+            format!("{who} is caught off guard: {striker}'s next attack is likelier to land.")
+        }
+        _ => return None,
+    })
+}
+
+fn mastery_over(effect: &str, on: &Handle, spent: bool, ctx: &SeatContext) -> Option<String> {
+    let who = ctx.names.person(&on.0);
+    Some(match (effect, ctx.names.ru(), spent) {
+        ("mastery/sap", true, true) => format!("{who} бьёт, ещё не поймав равновесие."),
+        ("mastery/sap", false, true) => format!("{who} was still off balance for that strike."),
+        ("mastery/sap", true, false) => format!("{who} снова держит равновесие."),
+        ("mastery/sap", false, false) => format!("{who} is steady again."),
+        ("mastery/slow", true, _) => format!("{who} снова движется как прежде."),
+        ("mastery/slow", false, _) => format!("{who} moves as fast as before."),
+        ("mastery/vex", true, true) => "Этот удар шёл туда, где нет защиты.".into(),
+        ("mastery/vex", false, true) => format!("{who} was still off guard for that strike."),
+        ("mastery/vex", true, false) => format!("{who} снова настороже."),
+        ("mastery/vex", false, false) => format!("{who} is on guard again."),
+        _ => return None,
+    })
+}
+
 fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
     if let Some(mine) = ctx
         .human
@@ -914,6 +996,11 @@ fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         | EventKind::ItemPickedUp { .. } => thing_en(event, ctx),
         EventKind::Attuned { .. } | EventKind::AttunementEnded { .. } => serves_en(event, ctx),
         EventKind::Roll { roll } => Some(roll_en(event, &Roll::of(roll), ctx)),
+        EventKind::EffectStarted { .. } | EventKind::EffectEnded { .. }
+            if ctx.site == SeatSite::Seat =>
+        {
+            mastery_line(event, ctx).or_else(|| Some(road_en(event, ctx)))
+        }
         _ => Some(road_en(event, ctx)),
     }
 }
@@ -1176,11 +1263,12 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         | K::ConditionRemoved { .. }
         | K::ConcentrationStarted { .. }
         | K::ConcentrationEnded { .. }
-        | K::EffectStarted { .. }
-        | K::EffectEnded { .. }
         | K::LifeState { .. }
         | K::XpAwarded { .. }
         | K::LeveledUp { .. } => body_ru(event, ctx),
+        K::EffectStarted { .. } | K::EffectEnded { .. } => {
+            mastery_line(event, ctx).or_else(|| body_ru(event, ctx))
+        }
         K::ItemUsed { .. }
         | K::ItemDropped { .. }
         | K::ItemPlaced { .. }
@@ -1378,18 +1466,19 @@ fn body_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
             format!(
                 "{}: действует {}.",
                 who(target),
-                lower(&n.thing(effect, name))
+                lower(&n.effect(effect, name))
             )
         }
         EventKind::EffectEnded {
             target,
             effect,
             name,
+            ..
         } => {
             format!(
                 "{}: больше не действует {}.",
                 who(target),
-                lower(&n.thing(effect, name))
+                lower(&n.effect(effect, name))
             )
         }
         EventKind::LifeState { target, state } => life_ru(&who(target), *state),
@@ -2155,6 +2244,42 @@ mod tests {
         let slot = names.option("cast/unseen_servant/1", "Unseen Servant");
         let ritual = names.option("cast/unseen_servant/1/ritual", "Unseen Servant (Ritual)");
         assert_eq!(ritual, format!("{slot} (ритуал)"));
+    }
+
+    /// What a weapon's own way did to a foe is told in plain words, at the seat of whoever struck
+    /// too, and a spell's effect goes by the spell's Russian name (CON-112).
+    #[test]
+    fn an_effect_laid_on_a_foe_is_told_in_plain_words() {
+        let line = |language, kind: &str, effect: &str, human: Option<&str>| {
+            let names = SeatNames::new(language, Vec::new(), PeopleBook::default());
+            let event: Event = serde_json::from_value(serde_json::json!({
+                "seq": 1, "scene": "yard", "text": "the engine's own line", "kind": kind,
+                "visibility": {"scope": "owner", "handle": "goblin", "also": "bren"},
+                "target": "goblin", "effect": effect, "name": "Sap", "source": "bren",
+            }))
+            .expect("an event");
+            let ctx = SeatContext {
+                names: &names,
+                human,
+                site: SeatSite::Seat,
+                party: None,
+                card: None,
+            };
+            seat_line(&event, &ctx).unwrap_or_default()
+        };
+        for effect in ["mastery/sap", "mastery/slow", "mastery/vex"] {
+            for kind in ["effect_started", "effect_ended"] {
+                let ru = line(Language::Ru, kind, effect, Some("bren"));
+                assert!(!ru.contains(|c: char| c.is_ascii_alphabetic()), "{ru}");
+                let en = line(Language::En, kind, effect, Some("bren"));
+                assert!(en.starts_with("Goblin "), "{en}");
+            }
+        }
+        let vex = |human| line(Language::En, "effect_started", "mastery/vex", human);
+        assert!(vex(Some("bren")).contains("your next attack"));
+        assert!(vex(None).contains("Bren's next attack"));
+        let bane = line(Language::Ru, "effect_started", "spell/bane", None);
+        assert!(!bane.contains("Sap"), "{bane}");
     }
 
     /// A thing used up is told by what it is for: a flask is thrown, a scroll read, a potion drunk

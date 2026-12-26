@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "389ad3c1ded9619e7babc9c108282e6127103c7fa0a0720b60942ed3318d2157"
+    public static let hash = "f4e7fae6f0182a4712cf0257ca98795ee31204fb6240c9f0151f6fc1d6520cf2"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -1597,11 +1597,11 @@ public enum Wire {
         case concentrationStarted(ConcentrationStartedBody)
         /// A caster's concentration ended, and with it the spell's effects. Public.
         case concentrationEnded(ConcentrationEndedBody)
-        /// A lasting effect began on a creature (Bless, a Help's Advantage, Rage). Owner and DM
-        /// only: the table hears the spell or action, not its numbers.
+        /// A lasting effect began on a creature (Bless, a Help's Advantage, Rage). For the DM,
+        /// the target's owner and the source's: the table hears the spell or action, not its numbers.
         case effectStarted(EffectStartedBody)
         /// A lasting effect on a creature ended: it ran out, was used, or its Concentration ended.
-        /// Owner and DM only.
+        /// For the DM, the target's owner and the owner of whoever laid it.
         case effectEnded(EffectEndedBody)
         /// A creature used up a carried item, e.g. drank a Potion of Healing or gave it to someone.
         /// Public: it is seen at the table. Logged right after the `action` that used it.
@@ -2088,8 +2088,8 @@ public enum Wire {
             }
         }
 
-        /// A lasting effect began on a creature (Bless, a Help's Advantage, Rage). Owner and DM
-        /// only: the table hears the spell or action, not its numbers.
+        /// A lasting effect began on a creature (Bless, a Help's Advantage, Rage). For the DM,
+        /// the target's owner and the source's: the table hears the spell or action, not its numbers.
         public struct EffectStartedBody: Equatable, Sendable, Codable {
             /// The effect's id, as in `effects` on the sheet (`spell/bless`).
             public let effect: String
@@ -2109,18 +2109,21 @@ public enum Wire {
         }
 
         /// A lasting effect on a creature ended: it ran out, was used, or its Concentration ended.
-        /// Owner and DM only.
+        /// For the DM, the target's owner and the owner of whoever laid it.
         public struct EffectEndedBody: Equatable, Sendable, Codable {
             /// The effect's id, as in `effects` on the sheet (`spell/bless`).
             public let effect: String
             /// Its display name.
             public let name: String
+            /// The roll that used it up (a sapped creature's next attack), when one did.
+            public let roll: RollId?
             /// On whom.
             public let target: Handle
 
-            public init(effect: String, name: String, target: Handle) {
+            public init(effect: String, name: String, roll: RollId? = nil, target: Handle) {
                 self.effect = effect
                 self.name = name
+                self.roll = roll
                 self.target = target
             }
         }
@@ -7122,17 +7125,20 @@ public enum Wire {
         case `public`
         /// The DM only.
         case dm
-        /// The DM and the player of one creature.
+        /// The DM and the player of one creature, or of two.
         case owner(OwnerBody)
         /// A `scope` this build does not know: skipped by a reader, never sent.
         case unknown(String)
 
-        /// The DM and the player of one creature.
+        /// The DM and the player of one creature, or of two.
         public struct OwnerBody: Equatable, Sendable, Codable {
+            /// A second creature whose player may see it: whoever laid an effect on the first.
+            public let also: Handle?
             /// The creature whose player may see it.
             public let handle: Handle
 
-            public init(handle: Handle) {
+            public init(also: Handle? = nil, handle: Handle) {
+                self.also = also
                 self.handle = handle
             }
         }

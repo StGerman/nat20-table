@@ -1881,6 +1881,11 @@ impl Session {
                     .take()
                     .and_then(|key| self.roll_keys.get(&key.0).cloned());
             }
+            EventKind::EffectEnded { roll, .. } => {
+                *roll = roll
+                    .take()
+                    .and_then(|key| self.roll_keys.get(&key.0).cloned());
+            }
             EventKind::CheckResolved { roll_id, .. } => {
                 if let Some(real) = self.roll_keys.get(&roll_id.0) {
                     *roll_id = real.clone();
