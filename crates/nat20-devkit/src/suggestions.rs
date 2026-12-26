@@ -16,8 +16,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use nat20_runtime::{SessionConfig, SessionHandle, SharedTransport};
-use nat20_table::agents::player::OpenSession;
+use nat20_runtime::{SessionConfig, SharedTransport};
+use nat20_table::agent_wire::AgentWire;
 use nat20_table::prompts::{PromptName, parse_prompt_file};
 use nat20_table::responses::DirectTransport;
 use nat20_table::suggest::{LOG_FILE, NoRows, Suggestion, ask_rows, last_heard, seat_of};
@@ -359,8 +359,8 @@ pub async fn report(runs: &[Asked], replay: Option<&Replay>) -> Outcome {
 pub struct Replay {
     /// The new text of `prompts/suggest.md`.
     pub prompt: String,
-    /// Opens a question's session.
-    pub open: OpenSession,
+    /// Where a question's session is opened.
+    pub wire: AgentWire,
 }
 
 impl Replay {
@@ -371,7 +371,7 @@ impl Replay {
         let transport: SharedTransport = Arc::new(DirectTransport::new(token_file)?);
         Ok(Replay {
             prompt: parse_prompt_file(PromptName::Suggest, &raw).text,
-            open: Arc::new(move |c, tools| SessionHandle::open(c, transport.clone(), tools)),
+            wire: AgentWire::here(transport),
         })
     }
 
@@ -391,7 +391,7 @@ impl Replay {
             let r = &question.record;
             let config = SessionConfig::new(&seat_of(&r.hero), &r.model, &r.effort, prompt);
             let started = Instant::now();
-            let asking = ask_rows(&self.open, config, message);
+            let asking = ask_rows(&self.wire, config, message);
             let rows = tokio::time::timeout(REPLAY_LIMIT, asking).await;
             let rows = rows.unwrap_or(Err(NoRows::Timeout));
             let took = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
@@ -525,7 +525,7 @@ mod tests {
         let to = model.clone();
         let replay = Replay {
             prompt: "The new prompt.".into(),
-            open: Arc::new(move |c, tools| SessionHandle::open(c, to.clone(), tools)),
+            wire: AgentWire::here(to.clone()),
         };
         let report = report(&[asked], Some(&replay)).await;
         let from = report.lines.iter().position(|l| l.starts_with("a1 "));
@@ -574,7 +574,7 @@ mod tests {
         std::fs::remove_dir_all(&run).expect("cleaned");
         let replay = Replay {
             prompt: "The new prompt.".into(),
-            open: Arc::new(|c, tools| SessionHandle::open(c, Arc::new(Never), tools)),
+            wire: AgentWire::here(Arc::new(Never)),
         };
         let report = report(&[asked], Some(&replay)).await;
         let last = "  again with the new prompt, no rows: they took too long";
