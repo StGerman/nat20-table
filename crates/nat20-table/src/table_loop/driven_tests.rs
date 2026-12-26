@@ -185,7 +185,7 @@ async fn a_failed_try_gives_the_body_to_the_narrator_until_the_turn_ends() {
         text: "No! I hold on to the gate!".into(),
         suggestion: None,
     };
-    let (table, seat) = yard(352, (2, 23), dm.clone(), Some(vec![words])).await;
+    let (table, seat) = yard(590, (2, 21), dm.clone(), Some(vec![words])).await;
     // The Narrator has told all that led here.
     table.new_events("dm", "brief").await.expect("the log");
     let events = play_the_turn(&table).await;
@@ -213,7 +213,6 @@ async fn a_failed_try_gives_the_body_to_the_narrator_until_the_turn_ends() {
     assert!(shown.contains("another try"), "{shown}");
     assert_eq!(seat.prompts(), [HumanPrompt::CombatTurn {}], "asked once");
     assert_eq!(table.table(|s| s.fallbacks), 0);
-    eprintln!("{brief}\n=====\n{}\n=====\n{shown}", told[0]);
 }
 
 /// A Narrator with nothing to say, or one who twice names what the body can't do: it stands
@@ -226,7 +225,7 @@ async fn a_body_nobody_plays_stands_still() {
     };
     for steps in [vec![], vec![vec![nonsense(), nonsense(), walk_away()]]] {
         let dm = Drives::with(steps);
-        let (table, seat) = yard(352, (2, 23), dm.clone(), Some(vec![])).await;
+        let (table, seat) = yard(590, (2, 21), dm.clone(), Some(vec![])).await;
         let events = play_the_turn(&table).await;
         assert_eq!(dm.driven().len(), 1);
         let moved =
@@ -242,7 +241,7 @@ async fn a_body_nobody_plays_stands_still() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_ai_seats_try_costs_no_model_call() {
     let dm = Drives::with(vec![vec![walk_away()]]);
-    let (table, _) = yard(352, (2, 23), dm.clone(), None).await;
+    let (table, _) = yard(590, (2, 21), dm.clone(), None).await;
     let events = play_the_turn(&table).await;
     assert_eq!(did(&events, RESIST), 1);
     assert_eq!(dm.driven().len(), 1);
@@ -262,7 +261,7 @@ async fn an_ai_seats_try_costs_no_model_call() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_one_word_order_needs_nobody_to_choose() {
     let dm = Drives::with(vec![]);
-    let (table, seat) = yard(352, (2, 11), dm.clone(), Some(vec![])).await;
+    let (table, seat) = yard(590, (2, 8), dm.clone(), Some(vec![])).await;
     let events = play_the_turn(&table).await;
     assert_eq!(did(&events, "drop"), 1);
     assert!(
@@ -285,7 +284,7 @@ async fn a_one_word_order_needs_nobody_to_choose() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_try_that_works_gives_the_turn_back() {
     let dm = Drives::with(vec![]);
-    let (table, seat) = yard(352, (2, 39), dm.clone(), Some(vec![])).await;
+    let (table, seat) = yard(590, (2, 37), dm.clone(), Some(vec![])).await;
     let events = play_the_turn(&table).await;
     assert_eq!(did(&events, RESIST), 1);
     assert!(dm.driven().is_empty());
@@ -304,7 +303,7 @@ async fn a_course_that_is_run_gives_the_rest_of_the_turn_back() {
         ..DriveStep::default()
     };
     let dm = Drives::with(vec![vec![done]]);
-    let (table, seat) = yard(36, (45, 53), dm.clone(), Some(vec![])).await;
+    let (table, seat) = yard(6, (43, 51), dm.clone(), Some(vec![])).await;
     let events = play_the_turn(&table).await;
     let freed = |e: &Event| {
         matches!(

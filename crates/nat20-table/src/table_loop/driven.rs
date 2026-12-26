@@ -390,13 +390,22 @@ pub(super) fn telling_lines(part: &[Event]) -> Vec<String> {
                 "{a}'s turn was not {a}'s own: the body did what {by}'s one word told it and no more. Tell the body obeying, in one vivid detail."
             ));
         } else {
-            let doing = match hold {
-                CompelledKind::Possession => format!("{by} was in the body and moved it"),
-                CompelledKind::Curse => format!("the curse {by} left moved the body"),
-                CompelledKind::Word => format!("the body did as {by} told it"),
+            let (doing, how) = match hold {
+                CompelledKind::Possession => (
+                    format!("{by} was in the body and moved it"),
+                    "a stranger trying the body on: a gait that isn't theirs, hands that study themselves, a smile put on wrong",
+                ),
+                CompelledKind::Curse => (
+                    format!("the curse {by} left moved the body"),
+                    "scratching, sniffing, a howl out of a human throat",
+                ),
+                CompelledKind::Word => (
+                    format!("the body did as {by} told it"),
+                    "the odd, calm care with which the body goes about it while everyone looks on",
+                ),
             };
             lines.push(format!(
-                "{a}'s turn was not {a}'s own: {doing}. Tell it with relish and in close detail, on {a}'s own body as it is: hands that scratch, a nose that sniffs, a howl out of a human throat. The body does not change: no whiskers, tail or snout."
+                "{a}'s turn was not {a}'s own: {doing}. Tell it with relish and in close detail, on {a}'s own body as it is: {how}. The body does not change: no whiskers, tail or snout."
             ));
         }
         lines.push(format!(
