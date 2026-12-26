@@ -6,6 +6,11 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 ## Seat contract 1, the table suggests three moves (AGT-181, 2026-12-26; no type changed)
 - Behaviour (protocol §10, "Suggested moves"): at a table with a human, an `explore` ask out of a fight now gets `suggest`: `waiting`, then three rows of at most 60 characters or `none`; or the rows at once, with no `waiting`, when they are there already: written while the Narrator's turn went on after his line, or sent before at the same moment. No type and no hash changes. An all-AI table sends none.
 
+## Engine contract unchanged, the core pin with a spell's casts in order (CON-113, CON-114, 2026-12-26)
+- No wire type changes and no fixture changes. The core pin moves to core #269's head, d2232c01, with core #267 and core #268.
+- A spell a caster has twice, such as a Ranger's Hunter's Mark, lists its free cast before the slot's, every time: `cast/hunters_mark/1` is the free one and `cast/hunters_mark/1/1` spends a slot. The order was random at each asking, so either id could spend either.
+- A Druid in a Beast's form keeps her coins at hand, what she is given there, and her attunements over a rest. The form outlasts its Temporary Hit Points: the first blow that took them ended it.
+
 ## Agent wire 2, a wake says facts (CON-97, 2026-12-26; engine contract unchanged)
 - `wake` gains `context`: `BriefingLine`s, 114 kinds, each a name and its values. The sentences the table wrote into every briefing are templates of the same names in `prompts/briefing.md`, which the agent's runtime fills (protocol §10). New `WakeKind` `drive`, the Narrator playing a held hero's body, which the wire lacked.
 - The seat and relay wires, their hashes and the generated Swift are unchanged. No device speaks the agent wire yet.
