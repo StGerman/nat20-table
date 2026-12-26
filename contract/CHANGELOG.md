@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, the core pin with a turned Undead that flees (API-85, 2026-12-26)
+- No wire type changes and no fixture changes. The core pin moves to core #266's head, d8a6ee90. An Undead turned by Turn Undead keeps its turn while a walk takes it farther from the Cleric; core skipped that turn. So a turned creature the DM plays is asked to act: it may walk away or end its turn, and has no action. A scripted one ends its turn until the policy's own part (API-85) reads the walk.
+
 ## Engine contract unchanged, level 4 (API-84, ENG-50, 2026-12-26)
 - No wire type changes. Behaviour: `level_up` reaches level 4. The Ability Score Improvement, which answered `not_implemented`, is asked as two `LevelUpChoice`s of one pick each over the six abilities, and is recommended among the feats. A feat option now has a `summary`, as a spell has.
 - Behaviour: a class that may swap a known spell at a new level is not asked, and keeps its spells. It answered `not_implemented`.
