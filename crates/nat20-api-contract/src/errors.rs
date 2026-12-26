@@ -113,6 +113,8 @@ pub enum RejectReason {
     /// The actor is compelled and has still to `resist` before anything else this turn
     /// (protocol §4.22).
     ResistFirst,
+    /// The actor is in a Beast's shape, and casts no spell until it is itself again (CON-114).
+    InBeastShape,
     /// The actor does not know this spell or feature.
     NotKnown,
     /// The option needs a target.

@@ -2,9 +2,14 @@
 //! picks made in play, gear, attunements, charges spent, coins, Exhaustion and hunger. Hit Points are not kept.
 
 use nat20_api_contract::{EquipSlot, PregenItem, RosterCharacter};
-use nat20_core::components::{
-    items::{equipment::slots::EquipmentSlot, inventory::Inventory},
-    level::CharacterLevels,
+use nat20_core::{
+    components::{
+        effects::form::{BeastForm, beast_form},
+        id::ItemId,
+        items::{equipment::slots::EquipmentSlot, inventory::Inventory},
+        level::CharacterLevels,
+    },
+    registry::registry::MonstersRegistry,
 };
 
 use super::*;
@@ -106,9 +111,21 @@ fn gear(engine: &EngineState, entity: Entity) -> Vec<PregenItem> {
     let world = &engine.world;
     let mut items: Vec<PregenItem> = Vec::new();
     let mut carried: Vec<String> = Vec::new();
+    // A character in a Beast's shape: what merged into it is what it wears and carries, and the
+    // Beast's teeth are not its own.
+    let shape = beast_form(engine, entity);
+    let (merged, worn) = shape.as_ref().map(BeastForm::set_aside).unwrap_or_default();
+    let beasts: &[ItemId] = shape
+        .as_ref()
+        .and_then(|shape| MonstersRegistry::get(&shape.beast))
+        .map_or(&[], |block| &block.gear);
     let loadout = systems::loadout::loadout(world, entity);
     for (slot, wire) in ROSTER_SLOTS {
-        if let Some(id) = loadout.item_in_slot(&slot) {
+        let in_slot = match &shape {
+            Some(_) => worn.iter().find(|(s, _)| *s == slot).map(|(_, id)| id),
+            None => loadout.item_in_slot(&slot),
+        };
+        if let Some(id) = in_slot {
             items.push(PregenItem {
                 comment: None,
                 item: id.to_string(),
@@ -119,7 +136,8 @@ fn gear(engine: &EngineState, entity: Entity) -> Vec<PregenItem> {
     }
     drop(loadout);
     if let Ok(inventory) = world.get::<&Inventory>(entity) {
-        carried.extend(inventory.items().iter().map(|id| id.to_string()));
+        let own = inventory.items().iter().filter(|id| !beasts.contains(id));
+        carried.extend(merged.iter().chain(own).map(|id| id.to_string()));
     }
     for id in carried {
         match items

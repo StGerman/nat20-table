@@ -3,8 +3,8 @@
 
 use nat20_api_contract::{
     AgainstKind, ArrivalPurse, CardCame, CombatOverReason, CompelledKind, CompulsionEndReason,
-    ConcentrationEndReason, DamageType, DiceRolled, EventKind, Handle, LedgerGoods, LedgerReason,
-    LifeState, Lodging, Mode, RollKind, RollOutcome, RollView, Side,
+    ConcentrationEndReason, DamageType, DiceRolled, EventKind, Form, FormReason, Handle,
+    LedgerGoods, LedgerReason, LifeState, Lodging, Mode, RollKind, RollOutcome, RollView, Side,
 };
 
 /// The sentence for one event.
@@ -34,6 +34,12 @@ pub fn text(kind: &EventKind) -> String {
         EventKind::ConditionAdded { .. }
         | EventKind::ConditionRemoved { .. }
         | EventKind::ConditionImmune { .. } => condition_text(kind),
+        EventKind::FormChanged {
+            actor,
+            form,
+            was,
+            reason,
+        } => form_text(&actor.0, form.as_ref().or(was.as_ref()), *reason),
         EventKind::Roll { .. }
         | EventKind::CheckResolved { .. }
         | EventKind::ConcentrationStarted { .. }
@@ -226,6 +232,24 @@ fn condition_text(kind: &EventKind) -> String {
             source.0
         ),
         other => unreachable!("not a condition event: {other:?}"),
+    }
+}
+
+/// A Beast's shape taken or gone.
+fn form_text(who: &str, form: Option<&Form>, reason: FormReason) -> String {
+    let beast = form.map_or_else(|| "beast".to_owned(), |f| f.name.to_lowercase());
+    let article = if beast.starts_with(['a', 'e', 'i', 'o', 'u']) {
+        "an"
+    } else {
+        "a"
+    };
+    match reason {
+        FormReason::Taken => format!("{who} takes the shape of {article} {beast}."),
+        FormReason::Left => format!("{who} is no longer {article} {beast}."),
+        FormReason::Expired => {
+            format!("The shape runs out: {who} is no longer {article} {beast}.")
+        }
+        FormReason::Dropped => format!("The {beast}'s shape falls away from {who}."),
     }
 }
 
