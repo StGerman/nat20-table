@@ -490,12 +490,55 @@ mod tests {
             .collect()
     }
 
-    /// Takes every Hit Point `handle` has.
-    fn fall(game: &mut Game, handle: &str) {
-        let entity = game.entity(handle).unwrap();
-        let (hp, ..) = hit_points(&game.engine, entity);
-        systems::health::lose_hit_points(&mut game.engine, entity, hp);
-        game.drain();
+    /// Plays the fight on, `by` striking `target` whenever they can, until `target` is down or
+    /// stands up cursed; what was logged. Every other turn is passed.
+    fn struck_down(game: &mut Game, by: &[&str], target: &str) -> Vec<Pending> {
+        let mut entries = game.take_entries();
+        let rose = |entries: &[Pending]| {
+            entries.iter().any(|e| {
+                matches!(&e.kind, EventKind::EffectStarted { compelled: Some(_), target: t, .. } if t.0 == target)
+            })
+        };
+        for _ in 0..400 {
+            let body = game.entity(target).unwrap();
+            if life_state_name(&game.engine, body) != "normal" || rose(&entries) {
+                return entries;
+            }
+            match game.awaiting() {
+                Awaiting::Action { actor } => {
+                    let who = game.handle_of(actor);
+                    let blow = by
+                        .contains(&who.as_str())
+                        .then(|| blow_at(game, &who, target));
+                    if game.owes_resist(&who) {
+                        game.submit(&who, "resist", &[], With::default()).unwrap();
+                    } else if let Some(blow) = blow.flatten() {
+                        let at = [target.to_owned()];
+                        game.submit(&who, &blow, &at, With::default()).unwrap();
+                    } else {
+                        game.end_turn(&who).unwrap();
+                    }
+                }
+                Awaiting::Reaction { reactor, .. } => {
+                    let who = game.handle_of(reactor);
+                    game.react(&who, None).unwrap();
+                }
+                other => panic!("the fight stops at {other:?} before {target} falls"),
+            }
+            entries.extend(game.take_entries());
+        }
+        panic!("{target} never falls");
+    }
+
+    /// An attack of `who`'s that `target` is open to now.
+    fn blow_at(game: &mut Game, who: &str, target: &str) -> Option<String> {
+        let (options, _) = game.legal_actions(who).unwrap();
+        let strikes =
+            |id: &str| id.starts_with("melee_attack/") || id.starts_with("ranged_attack/");
+        options
+            .into_iter()
+            .find(|o| strikes(&o.option_id.0) && o.targets.iter().any(|t| t.handle.0 == target))
+            .map(|o| o.option_id.0)
     }
 
     /// Rules C3, C5 and C6: a possessed hero's turn opens with the save and nothing else. Failed,
@@ -574,8 +617,7 @@ mod tests {
         let mut game = yard();
         lay(&mut game, "fanatic", "bren", CURSE, NEVER);
         game.take_entries();
-        fall(&mut game, "bren");
-        let entries = game.take_entries();
+        let entries = struck_down(&mut game, &["fanatic"], "bren");
         let bren = game.entity("bren").unwrap();
         assert_eq!(hit_points(&game.engine, bren).0, 10);
         let hold = entries.iter().find_map(|e| match &e.kind {
@@ -598,14 +640,12 @@ mod tests {
     fn the_last_hero_standing_is_let_go() {
         let mut game = yard();
         lay(&mut game, "fanatic", "bren", POSSESSION, NEVER);
-        until(&mut game, "bren");
-        fall(&mut game, "ilsa");
-        assert!(!game.check_combat_over());
-        assert!(ends(&game.take_entries()).is_empty(), "Maren still stands");
-        fall(&mut game, "maren");
-        assert!(!game.check_combat_over(), "Bren fights on");
+        let entries = struck_down(&mut game, &["fanatic"], "ilsa");
+        assert!(ends(&entries).is_empty(), "Maren still stands");
+        let entries = struck_down(&mut game, &["fanatic"], "maren");
+        assert_eq!(game.winner, None, "Bren fights on");
         assert_eq!(
-            ends(&game.take_entries()),
+            ends(&entries),
             [("bren".to_owned(), CompulsionEndReason::Released)]
         );
         assert!(!game.owes_resist("bren"));
@@ -616,13 +656,13 @@ mod tests {
     #[test]
     fn a_fight_goes_on_while_a_hero_is_held() {
         let mut game = yard();
-        lay(&mut game, "ilsa", "bren", SUGGESTION, ALWAYS);
-        until(&mut game, "bren");
-        for foe in ["fanatic", "goblin"] {
-            fall(&mut game, foe);
+        lay(&mut game, "ilsa", "bren", SUGGESTION, NEVER);
+        for foe in ["goblin", "fanatic"] {
+            struck_down(&mut game, &["maren", "ilsa"], foe);
         }
-        assert!(!game.check_combat_over(), "Bren is not his own yet");
-        game.submit("bren", "resist", &[], With::default()).unwrap();
+        assert_eq!(game.winner, None, "Bren is not his own yet");
+        game.release("bren", ReleaseWhy::Completed).unwrap();
+        assert!(game.check_combat_over());
         assert_eq!(game.winner, Some(Some(Side::Party)));
     }
 

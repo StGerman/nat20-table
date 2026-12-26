@@ -790,6 +790,10 @@ pub enum RollKind {
     /// The d20 rolled when an item's last charge is spent, where the item says it may be destroyed
     /// (SRD 5.2.1, Charges): a `failure` destroys it. Public.
     LastCharge,
+    /// The d6s rolled for a creature's images when an attack roll hits it (SRD 5.2.1, Mirror
+    /// Image), one for each image: logged when a 3 or higher sends the hit into an image, which
+    /// is destroyed. Public.
+    MirrorImage,
     /// The d6 a monster rolls at the start of its turn for a spent Recharge X–Y action (SRD
     /// 5.2.1, Parts of a Stat Block). DM only: whether an ability is back is stat-block data.
     Recharge,

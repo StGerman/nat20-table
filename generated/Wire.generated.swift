@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "60cf73274b2e86d2e6138cad24fc86bf4d62cc2abe9d87f94151b3c2914e67de"
+    public static let hash = "692b81cc834a2f344e74425df9aba0eec1ff8aca8ba5e8b5b7ba42da4da1d360"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -5009,6 +5009,10 @@ public enum Wire {
         /// The d20 rolled when an item's last charge is spent, where the item says it may be destroyed
         /// (SRD 5.2.1, Charges): a `failure` destroys it. Public.
         case lastCharge
+        /// The d6s rolled for a creature's images when an attack roll hits it (SRD 5.2.1, Mirror
+        /// Image), one for each image: logged when a 3 or higher sends the hit into an image, which
+        /// is destroyed. Public.
+        case mirrorImage
         /// The d6 a monster rolls at the start of its turn for a spent Recharge X–Y action (SRD
         /// 5.2.1, Parts of a Stat Block). DM only: whether an ability is back is stat-block data.
         case recharge
@@ -5029,6 +5033,7 @@ public enum Wire {
             case .table: "table"
             case .itemRecharge: "item_recharge"
             case .lastCharge: "last_charge"
+            case .mirrorImage: "mirror_image"
             case .recharge: "recharge"
             case .unknown(let raw): raw
             }
@@ -5048,6 +5053,7 @@ public enum Wire {
             case "table": self = .table
             case "item_recharge": self = .itemRecharge
             case "last_charge": self = .lastCharge
+            case "mirror_image": self = .mirrorImage
             case "recharge": self = .recharge
             default: self = .unknown(rawValue)
             }
