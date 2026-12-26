@@ -30,6 +30,7 @@ pub mod briefing;
 pub mod relay;
 pub mod seat;
 pub mod table;
+pub mod usage;
 
 pub use admin::*;
 pub use agent::*;
@@ -37,6 +38,7 @@ pub use briefing::*;
 pub use relay::*;
 pub use seat::*;
 pub use table::*;
+pub use usage::*;
 
 /// Schema root: every message of the four wires. Exported by `xtask gen`; not itself sent.
 #[derive(JsonSchema)]

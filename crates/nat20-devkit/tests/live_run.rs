@@ -11,6 +11,7 @@ use std::{
 use nat20_devkit::{audit, digest};
 use nat20_runtime::{Outcome, UsageRecord};
 use nat20_table::{
+    agent_wire::AgentWire,
     live::{LiveOptions, cast, play},
     responses::{CallItem, FakeTransport, ScriptedAnswer},
 };
@@ -60,9 +61,10 @@ async fn played_and_checked(adventure: &str) {
         ..LiveOptions::for_seat(false)
     };
     let cast = cast(&repo(), adventure, false).expect("the cast");
+    let agents = AgentWire::here(fake);
     tokio::time::timeout(
         Duration::from_secs(120),
-        play(cast, options, &dir, fake, None, CancellationToken::new()),
+        play(cast, options, &dir, agents, None, CancellationToken::new()),
     )
     .await
     .expect("the run ends")

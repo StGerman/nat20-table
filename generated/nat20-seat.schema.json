@@ -64,7 +64,7 @@
     "hero_list"
   ],
   "x-nat20-wires": {
-    "agent": 2,
+    "agent": 3,
     "relay": 1,
     "seat": 1
   },
@@ -495,6 +495,59 @@
             "kind"
           ]
         }
+      ]
+    },
+    "ApiCallTiming": {
+      "description": "One API call of a turn (M10 S1): offsets in ms from sending the message.",
+      "type": "object",
+      "properties": {
+        "ended_ms": {
+          "description": "When its last content block came.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "first_token_ms": {
+          "description": "The first call's time to first token, when known.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "n": {
+          "description": "1 for the turn's first call.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "started_ms": {
+          "description": "When it started.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "tool_ms": {
+          "description": "Time inside our tool handlers for this call.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "tools": {
+          "description": "The tools it used; none for a closing call.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "n",
+        "started_ms",
+        "ended_ms",
+        "tools",
+        "tool_ms"
       ]
     },
     "ArrivalPurse": {
@@ -5995,6 +6048,27 @@
         }
       ]
     },
+    "HeldSession": {
+      "description": "An agent's session a device holds.",
+      "type": "object",
+      "properties": {
+        "agent": {
+          "description": "The agent.",
+          "type": "string"
+        },
+        "session": {
+          "description": "The session's number, as its wakes said it.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "agent",
+        "session"
+      ]
+    },
     "HeroInfo": {
       "description": "One made hero, as the owner sees their own (Rule 3: the owner's view of the human's hero).",
       "type": "object",
@@ -7598,7 +7672,7 @@
               }
             },
             "deadline_ms": {
-              "description": "How long the table waits for its calls, in milliseconds from now.",
+              "description": "How long the run may take, in milliseconds from now, time with the calls held not\ncounted. The table waits a little longer, then cancels the wake.",
               "type": "integer",
               "format": "uint64",
               "minimum": 0
@@ -7618,6 +7692,12 @@
             },
             "revision": {
               "description": "The table's revision the wake was opened at.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "session": {
+              "description": "The agent's session the wake belongs to. The runtime keeps an agent's history within one\nsession; a number it doesn't hold begins a new one, and `context` then opens with what\nthe agent is to know.",
               "type": "integer",
               "format": "uint64",
               "minimum": 0
@@ -7642,6 +7722,7 @@
             "type",
             "wake",
             "agent",
+            "session",
             "kind",
             "revision",
             "tools",
@@ -8194,6 +8275,13 @@
               "description": "The wire's hash: 64 lowercase hex digits.",
               "type": "string"
             },
+            "sessions": {
+              "description": "The agents' sessions this device holds. An agent whose session now is not among them\nbegins a new one with its next wake.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/HeldSession"
+              }
+            },
             "type": {
               "type": "string",
               "const": "hello"
@@ -8247,6 +8335,49 @@
           ]
         },
         {
+          "description": "The model is writing a call of a tool the table reads early (the Narrator's `narrate`): what\nit has of the arguments so far. A sign of what comes and no call: the call itself comes with\n`tool_calls` once it is whole, or never, when the reply fails or starts over.",
+          "type": "object",
+          "properties": {
+            "after": {
+              "description": "The tools the same reply called before it; none of them has run yet.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "arguments": {
+              "description": "Its arguments from their start: JSON cut anywhere, at most 64,000 characters.",
+              "type": "string"
+            },
+            "epoch": {
+              "description": "The epoch.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "name": {
+              "description": "The tool.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "writing"
+            },
+            "wake": {
+              "description": "The wake.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "epoch",
+            "wake",
+            "name",
+            "arguments"
+          ]
+        },
+        {
           "description": "The agent's run ended: the runtime has finished draining the wake. Whether the agent's move\ncounted is the table's settlement, said with each tool result, never this.",
           "type": "object",
           "properties": {
@@ -8281,6 +8412,10 @@
           "description": "The agent's run ended without finishing.",
           "type": "object",
           "properties": {
+            "detail": {
+              "description": "What happened, in the runtime's own words, for the run's log: at most 500 characters,\nnever a request, a reply or a token.",
+              "type": "string"
+            },
             "epoch": {
               "description": "The epoch.",
               "type": "integer",
@@ -8337,6 +8472,58 @@
             "type",
             "epoch",
             "wake"
+          ]
+        },
+        {
+          "description": "Whether the device can make model calls now: `held` while it is signed out or offline. The\nagents' calls wait on the device meanwhile, and no wake's time runs. Not held until said.",
+          "type": "object",
+          "properties": {
+            "epoch": {
+              "description": "The epoch.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "held": {
+              "description": "Whether the calls wait.",
+              "type": "boolean"
+            },
+            "type": {
+              "type": "string",
+              "const": "held"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "epoch",
+            "held"
+          ]
+        },
+        {
+          "description": "What one run cost and how long it took, once it is over: for the run's records only. The\ndevice may leave it out, and nothing waits for it.",
+          "type": "object",
+          "properties": {
+            "epoch": {
+              "description": "The epoch.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "record": {
+              "description": "The record.",
+              "$ref": "#/$defs/UsageRecord"
+            },
+            "type": {
+              "type": "string",
+              "const": "usage"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "epoch",
+            "record"
           ]
         }
       ]
@@ -11441,12 +11628,17 @@
           "const": "plan_limit"
         },
         {
+          "description": "The player's plan can't be used to play.",
+          "type": "string",
+          "const": "plan_not_eligible"
+        },
+        {
           "description": "The model answered with an error, or nothing, after the runtime's retries.",
           "type": "string",
           "const": "model_error"
         },
         {
-          "description": "The run reached the budget the wake gave it.",
+          "description": "The run reached the time the wake gave it.",
           "type": "string",
           "const": "budget_spent"
         },
@@ -11455,6 +11647,186 @@
           "type": "string",
           "const": "stopped"
         }
+      ]
+    },
+    "TurnOutcome": {
+      "description": "How a turn ended.",
+      "oneOf": [
+        {
+          "description": "With its result.",
+          "type": "string",
+          "const": "ok"
+        },
+        {
+          "description": "Past its timeout.",
+          "type": "string",
+          "const": "timeout"
+        },
+        {
+          "description": "Called off.",
+          "type": "string",
+          "const": "cancelled"
+        },
+        {
+          "description": "Failed.",
+          "type": "string",
+          "const": "failed"
+        },
+        {
+          "description": "Stopped at the plan's limit.",
+          "type": "string",
+          "const": "limit"
+        },
+        {
+          "description": "A settled-early turn whose drain was cut at the turn's limit.",
+          "type": "string",
+          "const": "drained"
+        }
+      ]
+    },
+    "UsageRecord": {
+      "description": "One turn's record, a line of `usage.jsonl`.",
+      "type": "object",
+      "properties": {
+        "agent": {
+          "description": "The seat the agent plays: `dm` or a character handle.",
+          "type": "string"
+        },
+        "api_calls": {
+          "description": "API calls the turn made.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "api_equivalent_usd": {
+          "description": "API list price of the tokens, in US dollars (reference only, decision 0036).",
+          "type": "number",
+          "format": "double"
+        },
+        "at": {
+          "description": "When it was written.",
+          "type": "string"
+        },
+        "cache_read_tokens": {
+          "description": "Input tokens read from the cache.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "cache_write_tokens": {
+          "description": "Input tokens written to the cache.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "calls": {
+          "description": "Each API call of the turn, in order.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/ApiCallTiming"
+          }
+        },
+        "effort": {
+          "description": "The reasoning effort.",
+          "type": "string"
+        },
+        "input_tokens": {
+          "description": "Input tokens not read from the cache.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "model": {
+          "description": "The model that answered, as the API reported it.",
+          "type": "string"
+        },
+        "outcome": {
+          "description": "How the turn ended.",
+          "$ref": "#/$defs/TurnOutcome"
+        },
+        "output_tokens": {
+          "description": "Output tokens.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "purpose": {
+          "description": "What the turn was for, such as `combat_turn` or `narration`.",
+          "type": "string"
+        },
+        "session_turn": {
+          "description": "1 for the first turn of a session (cold cache), counting up.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "settled_early": {
+          "description": "A settling tool ended the turn before its result (decision 0053).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "tool_ms": {
+          "description": "Time inside our tool handlers in the turn.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "tools": {
+          "description": "The tools the agent called during the turn, in order.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ttft_ms": {
+          "description": "Time to the first token of the first API call, when known.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "waited_ms": {
+          "description": "For a settled-early turn: how long the table waited.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "wall_ms": {
+          "description": "Time from sending the message to the turn's result.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "agent",
+        "model",
+        "effort",
+        "purpose",
+        "session_turn",
+        "outcome",
+        "input_tokens",
+        "cache_read_tokens",
+        "cache_write_tokens",
+        "output_tokens",
+        "api_calls",
+        "wall_ms",
+        "api_equivalent_usd",
+        "tools",
+        "at"
       ]
     },
     "Visibility": {

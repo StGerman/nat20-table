@@ -12,14 +12,21 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::BriefingLine;
+use crate::{BriefingLine, UsageRecord};
 
 /// The agent wire's version: bumped on any change to a message, with the hash.
-pub const AGENT_VERSION: u32 = 2;
+pub const AGENT_VERSION: u32 = 3;
+
+/// A runtime closed because another device runs the table's agents now.
+pub const CLOSE_AGENTS_REPLACED: u16 = 4001;
+
+/// A runtime that did not open with a good `hello` in time, sent what the wire has no word for, or
+/// left what the table sent it unread.
+pub const CLOSE_AGENTS_REFUSED: u16 = 4400;
 
 /// What the device's agent runtime sends. Every message after `hello` carries the epoch the
 /// table's `welcome` gave it; one with an older epoch is answered `stale` and changes nothing.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum RuntimeMessage {
     /// A runtime is here, built against this wire. Saying it takes the table over: the table
@@ -29,6 +36,10 @@ pub enum RuntimeMessage {
         wire: u32,
         /// The wire's hash: 64 lowercase hex digits.
         hash: String,
+        /// The agents' sessions this device holds. An agent whose session now is not among them
+        /// begins a new one with its next wake.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        sessions: Vec<HeldSession>,
         /// The open wakes this device holds a checkpoint of and can resume. Every other open
         /// wake is interrupted and its agent gets a `scene_reset`.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -43,6 +54,22 @@ pub enum RuntimeMessage {
         wake: String,
         /// The calls.
         calls: Vec<AgentToolCall>,
+    },
+    /// The model is writing a call of a tool the table reads early (the Narrator's `narrate`): what
+    /// it has of the arguments so far. A sign of what comes and no call: the call itself comes with
+    /// `tool_calls` once it is whole, or never, when the reply fails or starts over.
+    Writing {
+        /// The epoch.
+        epoch: u64,
+        /// The wake.
+        wake: String,
+        /// The tool.
+        name: String,
+        /// The tools the same reply called before it; none of them has run yet.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        after: Vec<String>,
+        /// Its arguments from their start: JSON cut anywhere, at most 64,000 characters.
+        arguments: String,
     },
     /// The agent's run ended: the runtime has finished draining the wake. Whether the agent's move
     /// counted is the table's settlement, said with each tool result, never this.
@@ -64,6 +91,10 @@ pub enum RuntimeMessage {
         failure: TurnFailure,
         /// Whether waking the agent again could get further.
         retryable: bool,
+        /// What happened, in the runtime's own words, for the run's log: at most 500 characters,
+        /// never a request, a reply or a token.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        detail: String,
     },
     /// The runtime stopped the wake the table cancelled; nothing more comes for it.
     Cancelled {
@@ -72,6 +103,32 @@ pub enum RuntimeMessage {
         /// The wake.
         wake: String,
     },
+    /// Whether the device can make model calls now: `held` while it is signed out or offline. The
+    /// agents' calls wait on the device meanwhile, and no wake's time runs. Not held until said.
+    Held {
+        /// The epoch.
+        epoch: u64,
+        /// Whether the calls wait.
+        held: bool,
+    },
+    /// What one run cost and how long it took, once it is over: for the run's records only. The
+    /// device may leave it out, and nothing waits for it.
+    Usage {
+        /// The epoch.
+        epoch: u64,
+        /// The record.
+        record: Box<UsageRecord>,
+    },
+}
+
+/// An agent's session a device holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct HeldSession {
+    /// The agent.
+    pub agent: String,
+    /// The session's number, as its wakes said it.
+    pub session: u64,
 }
 
 /// One tool call the model made.
@@ -96,9 +153,11 @@ pub enum TurnFailure {
     SignedOut,
     /// The player's plan is out of model calls for now.
     PlanLimit,
+    /// The player's plan can't be used to play.
+    PlanNotEligible,
     /// The model answered with an error, or nothing, after the runtime's retries.
     ModelError,
-    /// The run reached the budget the wake gave it.
+    /// The run reached the time the wake gave it.
     BudgetSpent,
     /// The runtime stopped the run itself: the app went to the background or closed.
     Stopped,
@@ -119,6 +178,10 @@ pub enum RefereeMessage {
         wake: String,
         /// Who: `dm` for the Narrator, else the AI player's handle.
         agent: String,
+        /// The agent's session the wake belongs to. The runtime keeps an agent's history within one
+        /// session; a number it doesn't hold begins a new one, and `context` then opens with what
+        /// the agent is to know.
+        session: u64,
         /// What for.
         kind: WakeKind,
         /// The table's revision the wake was opened at.
@@ -134,7 +197,8 @@ pub enum RefereeMessage {
         tools: Vec<String>,
         /// How many tool calls it may make.
         budget: u32,
-        /// How long the table waits for its calls, in milliseconds from now.
+        /// How long the run may take, in milliseconds from now, time with the calls held not
+        /// counted. The table waits a little longer, then cancels the wake.
         deadline_ms: u64,
     },
     /// The answers to one `tool_calls`, in its order.

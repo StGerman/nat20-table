@@ -298,6 +298,7 @@ mod tests {
     };
 
     use crate::agents::{DmAgent, Seat, WakeResult};
+    use crate::briefing::{BriefingLine, render};
     use crate::engine::GameEngine;
     use crate::pack::pick::{PlacePicture, PlacePlan, ScenePictures};
     use crate::pack::place::{Focus, Frame, Theme, Time};
@@ -319,14 +320,14 @@ mod tests {
         fn wake<'a>(
             &'a self,
             wake: DmWake,
-            briefing: &'a str,
+            briefing: &'a [BriefingLine],
             tools: &'a Arc<DmTools>,
         ) -> BoxFuture<'a, WakeResult> {
             if wake == DmWake::SceneOpen {
                 self.openings
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
-                    .push(briefing.into());
+                    .push(render(briefing));
             }
             self.dm.wake(wake, briefing, tools)
         }

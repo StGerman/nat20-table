@@ -3,6 +3,14 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Agent wire 3, the table wakes its agents over it (CON-96, 2026-12-26; engine contract unchanged)
+- New route `GET /table/{id}/agents?relay=…`, over TCP and over iroh (protocol §10): a device says `hello` and the table's agents think there. Close codes 4001 (another device took over) and 4400 (no good `hello`, or a message the wire has no word for).
+- `wake` gains `session`, required: an agent's history lives on the device, within one numbered session. `hello` gains `sessions`, the ones the device holds.
+- New runtime messages: `writing` (a narration as it is written), `held` (the device can't call the model now, so no wake's time runs) and `usage` (one run's tokens and times: `UsageRecord`, as `usage.jsonl` always had it). `turn_failed` gains `detail`, and `TurnFailure` gains `plan_not_eligible`.
+- `deadline_ms` is the time the run may take with the calls held not counted; the table waits 2 s more before it cancels.
+- Behaviour at the table: none meant. Until a device takes them, the agents think in the table's process and speak this wire there, over the relay or the server's sign-in as before. The relay, the seat wire, their hashes and the generated Swift are unchanged.
+- Fixture `contract/seat/agent/turn.jsonl`: every message above.
+
 ## Engine contract unchanged, the core pin with a spell's casts in order (CON-113, CON-114, 2026-12-26)
 - No wire type changes and no fixture changes. The core pin moves to core #269's head, d2232c01, with core #267 and core #268.
 - A spell a caster has twice, such as a Ranger's Hunter's Mark, lists its free cast before the slot's, every time: `cast/hunters_mark/1` is the free one and `cast/hunters_mark/1/1` spends a slot. The order was random at each asking, so either id could spend either.

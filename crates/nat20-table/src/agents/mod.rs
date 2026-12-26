@@ -14,7 +14,7 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 
 use nat20_api_contract::Handle;
-use nat20_seat_contract::{HumanPrompt, PlayerIntent, TableEvent};
+use nat20_seat_contract::{BriefingLine, HumanPrompt, PlayerIntent, TableEvent, WakeKind};
 use serde::{Deserialize, Serialize};
 
 use crate::seat::{SeatHandle, Waits};
@@ -109,6 +109,21 @@ impl PlayerWake {
         }
     }
 
+    /// The wake on the agent wire.
+    pub fn kind(self) -> WakeKind {
+        match self {
+            PlayerWake::CombatTurn => WakeKind::CombatTurn,
+            PlayerWake::Reaction => WakeKind::Reaction,
+            PlayerWake::Hand => WakeKind::Hand,
+            PlayerWake::Declare => WakeKind::Declare,
+            PlayerWake::Granted => WakeKind::Granted,
+            PlayerWake::Bark => WakeKind::Bark,
+            PlayerWake::Summary => WakeKind::Summary,
+            PlayerWake::Card => WakeKind::Card,
+            PlayerWake::Road => WakeKind::Road,
+        }
+    }
+
     /// Whether the story is waiting for what it says or does: it has the floor, the turn, a
     /// granted action or the road's word. In the other wakes it thinks to itself, and most end
     /// with nothing told.
@@ -151,6 +166,25 @@ pub fn dm_wake_name(wake: DmWake) -> &'static str {
     }
 }
 
+/// A DM wake on the agent wire.
+pub fn dm_wake_kind(wake: DmWake) -> WakeKind {
+    match wake {
+        DmWake::SceneOpen => WakeKind::SceneOpen,
+        DmWake::TableTurn => WakeKind::TableTurn,
+        DmWake::MapCombat => WakeKind::MapCombat,
+        DmWake::Narrate => WakeKind::Narrate,
+        DmWake::SurrenderWords => WakeKind::SurrenderWords,
+        DmWake::CombatOver => WakeKind::CombatOver,
+        DmWake::Road => WakeKind::Road,
+        DmWake::Pick => WakeKind::Pick,
+        DmWake::Drive => WakeKind::Drive,
+        DmWake::Card => WakeKind::Card,
+        DmWake::CardWords => WakeKind::CardWords,
+        DmWake::Suggest => WakeKind::Suggest,
+        DmWake::Summary => WakeKind::Summary,
+    }
+}
+
 /// An AI player (spec §3.2): it acts only through its tools, bound to its own handle.
 pub trait PlayerAgent: Send + Sync {
     /// Its character.
@@ -167,7 +201,7 @@ pub trait PlayerAgent: Send + Sync {
     fn wake<'a>(
         &'a self,
         wake: PlayerWake,
-        briefing: &'a str,
+        briefing: &'a [BriefingLine],
         tools: &'a Arc<PlayerTools>,
     ) -> BoxFuture<'a, WakeResult>;
     /// Ends the wake in flight, if any: its answer is no longer wanted.
@@ -188,7 +222,7 @@ pub trait DmAgent: Send + Sync {
     fn wake<'a>(
         &'a self,
         wake: DmWake,
-        briefing: &'a str,
+        briefing: &'a [BriefingLine],
         tools: &'a Arc<DmTools>,
     ) -> BoxFuture<'a, WakeResult>;
     /// A scene changed: start again from the summary (AGT-6).
