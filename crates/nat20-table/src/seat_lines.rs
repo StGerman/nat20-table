@@ -53,6 +53,24 @@ pub fn ru_dictionary() -> &'static RuDictionary {
     })
 }
 
+/// The Russian words of an act the engine does not resolve, by the English ones it sends
+/// (`ru/narrated.json`, CON-112). A spell's are in the dictionary, by its id.
+fn narrated_ru(english: &str) -> Option<&'static str> {
+    #[derive(Deserialize)]
+    struct File {
+        words: HashMap<String, String>,
+    }
+    static WORDS: OnceLock<HashMap<String, String>> = OnceLock::new();
+    WORDS
+        .get_or_init(|| {
+            serde_json::from_str::<File>(include_str!("ru/narrated.json"))
+                .expect("ru/narrated.json maps English words to Russian")
+                .words
+        })
+        .get(english)
+        .map(String::as_str)
+}
+
 /// An option's entry by its id. A listing tells a second option of one id apart with a number at
 /// the end (`cast/healing_word/1/1`, the one that spends a slot): it is called the same.
 fn by_option<'a, T>(map: &'a HashMap<String, T>, id: &str) -> Option<&'a T> {
@@ -499,6 +517,9 @@ impl SeatNames {
     /// level-up line.
     pub fn summary(&self, id: &str, summary: Option<&str>) -> Option<String> {
         if self.ru() {
+            if let Some(words) = summary.and_then(narrated_ru) {
+                return Some(words.into());
+            }
             by_option(&ru_dictionary().summaries, id)
                 .or_else(|| ru_dictionary().level_up.get(spell_of(id)?))
                 .cloned()
@@ -587,8 +608,12 @@ pub fn narrated_words(event: &Event, names: &SeatNames) -> Option<String> {
     if !names.ru() {
         return Some(format!("The rule says: \u{201c}{words}\u{201d}"));
     }
-    let words = variant_told(&option_id.0, name)
-        .and_then(|id| ru_dictionary().summaries.get(&id).cloned())
+    let words = narrated_ru(words)
+        .map(String::from)
+        .or_else(|| {
+            let id = variant_told(&option_id.0, name)?;
+            ru_dictionary().summaries.get(&id).cloned()
+        })
         .or_else(|| names.summary(&option_id.0, None))?;
     Some(format!("Правило говорит: «{words}»"))
 }
@@ -2232,6 +2257,20 @@ mod tests {
             line.ends_with(": чудотворство, хлопнувшая дверь."),
             "{line}"
         );
+        // Two acts of one item share an option id: the English words say which it was (CON-112).
+        let whistle = "Break the whistle: a large flock of birds comes to surround you.";
+        let mut broken = thaumaturgy(Some(whistle));
+        if let EventKind::Action {
+            option_id, name, ..
+        } = &mut broken.kind
+        {
+            option_id.0 = "use/birdsong_whistle".into();
+            *name = "Birdsong Whistle".into();
+        }
+        let ru = narrated_words(&broken, &names_ru).expect("Russian words");
+        assert!(ru.contains("Сломать свисток"), "{ru}");
+        let card = names_ru.summary("use/birdsong_whistle/0", Some(whistle));
+        assert!(card.is_some_and(|c| c.starts_with("Сломать свисток")));
         let resolved = thaumaturgy(None);
         assert_eq!(told_line(&resolved), event_line(&resolved));
         assert_eq!(narrated_words(&resolved, &names(Language::En)), None);
