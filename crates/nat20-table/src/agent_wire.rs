@@ -24,7 +24,9 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
-use crate::referee::{DEADLINE_GRACE, MAX_ARGUMENTS, Referee, TurnEnd, WakeSpec, epoch_of};
+use crate::referee::{
+    DEADLINE_GRACE, MAX_ARGUMENTS, Referee, TakenOver, TurnEnd, WakeSpec, epoch_of,
+};
 use crate::seat::{OUTBOX, Outbox, Outgoing};
 use crate::wire;
 
@@ -328,37 +330,26 @@ impl Inner {
                     .iter()
                     .any(|held| held.agent == *agent && held.session == now.number)
         });
+        // The epoch turns with the device, under one lock: a handler of the device before finds
+        // itself out of date and changes nothing.
+        let taken = self.referee.take_over();
         let inner = self.clone();
-        tokio::spawn(async move { inner.welcome(conn, checkpoints).await });
+        tokio::spawn(async move { inner.welcome(conn, taken, checkpoints).await });
     }
 
     /// Says `welcome` and what became of each open wake, unless another runtime came meanwhile.
-    async fn welcome(self: Arc<Self>, conn: u64, checkpoints: Vec<String>) {
-        loop {
-            let hello = RuntimeMessage::Hello {
-                wire: 0,
-                hash: String::new(),
-                sessions: Vec::new(),
-                checkpoints: checkpoints.clone(),
-            };
-            let said = self.referee.handle(hello, no_tools).await;
-            let mut state = lock(&self.state);
-            self.tell_ends(&mut state);
-            let Some(device) = state.device.as_mut().filter(|d| d.conn == conn) else {
-                return;
-            };
-            // A `hello` before this one took its epoch after it: this one asks for a newer one.
-            if !matches!(said.first(), Some(RefereeMessage::Welcome { epoch }) if *epoch == self.referee.epoch())
-            {
-                continue;
-            }
-            device.welcomed = true;
-            for message in said {
-                self.send(&mut state, &message);
-            }
-            self.tell_held(&state);
+    async fn welcome(self: Arc<Self>, conn: u64, taken: TakenOver, checkpoints: Vec<String>) {
+        let said = self.referee.settle(taken, &checkpoints).await;
+        let mut state = lock(&self.state);
+        self.tell_ends(&mut state);
+        let Some(device) = state.device.as_mut().filter(|d| d.conn == conn) else {
             return;
+        };
+        device.welcomed = true;
+        for message in said {
+            self.send(&mut state, &message);
         }
+        self.tell_held(&state);
     }
 
     /// A message of the runtime that is here.
@@ -404,15 +395,20 @@ impl Inner {
         }
     }
 
-    /// Hands one message to the referee and sends what it answers.
+    /// Hands one message to the referee and sends what it answers, unless another `hello` came
+    /// meanwhile: that runtime sends each call it still waits for again, and hears it then.
     async fn refer<R, F>(&self, message: RuntimeMessage, run: R)
     where
         R: Fn(String, String, Value) -> F,
         F: Future<Output = ToolResult> + Send + 'static,
     {
+        let epoch = epoch_of(&message);
         let said = self.referee.handle(message, run).await;
         let mut state = lock(&self.state);
         self.tell_ends(&mut state);
+        if epoch != Some(self.referee.epoch()) {
+            return;
+        }
         for message in said {
             self.send(&mut state, &message);
         }
@@ -460,7 +456,7 @@ impl Inner {
         if state.stopping && state.device.is_none() {
             self.nobody.cancel();
         }
-        let ready = matches!(&state.device, Some(device) if device.welcomed && !device.held);
+        let ready = ready(state);
         self.held.send_if_modified(|held| {
             let changed = *held == ready;
             if changed && ready {
@@ -470,6 +466,11 @@ impl Inner {
             changed
         });
     }
+}
+
+/// Whether a runtime can think now.
+fn ready(state: &State) -> bool {
+    matches!(&state.device, Some(device) if device.welcomed && !device.held)
 }
 
 /// The tools of a message whose wake is over: the referee runs none.
@@ -624,6 +625,16 @@ fn holds(state: &State, agent: &str, number: u64) -> bool {
         .is_some_and(|now| now.number == number)
 }
 
+/// The agent's session is another now.
+struct SessionGone;
+
+/// A wake a runtime was sent, and where its own task hears of it.
+struct SentWake {
+    wake: String,
+    inbox: mpsc::Receiver<RuntimeMessage>,
+    ended: oneshot::Receiver<TurnEnd>,
+}
+
 /// One wake, from its opening to the runtime's last word on it.
 struct WakeRun {
     wire: Arc<Inner>,
@@ -637,18 +648,26 @@ struct WakeRun {
 impl WakeRun {
     async fn go(self) {
         let mut held = self.wire.held.subscribe();
-        tokio::select! {
-            biased;
-            // Cut before any runtime heard of it.
-            () = self.cut.token().cancelled() => return,
-            () = self.wire.nobody.cancelled() => return self.nobody_thinks(),
-            _ = held.wait_for(|held| !held) => {}
-        }
-        let (inbox_in, mut inbox) = mpsc::channel(WAKE_INBOX);
-        let (ended_in, mut ended) = oneshot::channel();
-        let Some(wake) = self.open(inbox_in, ended_in) else {
-            return self.nobody_thinks();
+        let sent = loop {
+            tokio::select! {
+                biased;
+                // Cut before any runtime heard of it.
+                () = self.cut.token().cancelled() => return,
+                () = self.wire.nobody.cancelled() => return self.nobody_thinks(),
+                _ = held.wait_for(|held| !held) => {}
+            }
+            match self.open() {
+                Ok(Some(sent)) => break sent,
+                // The runtime went as the wake was on its way: it waits for the next one.
+                Ok(None) => {}
+                Err(SessionGone) => return self.nobody_thinks(),
+            }
         };
+        let SentWake {
+            wake,
+            mut inbox,
+            mut ended,
+        } = sent;
         // Until the wake is over, or it was cut.
         loop {
             tokio::select! {
@@ -680,28 +699,32 @@ impl WakeRun {
         answer_with(&self.answer, Err(TurnError::ConnectionLost(why)));
     }
 
-    /// Opens the wake at the referee and sends it; none when the agent's session is another now.
-    fn open(
-        &self,
-        inbox: mpsc::Sender<RuntimeMessage>,
-        ended: oneshot::Sender<TurnEnd>,
-    ) -> Option<String> {
+    /// Opens the wake at the referee and sends it; none while no runtime can think.
+    fn open(&self) -> Result<Option<SentWake>, SessionGone> {
         let mut state = lock(&self.wire.state);
-        if state.device.is_none() || !holds(&state, &self.spec.agent, self.session) {
-            return None;
+        if !holds(&state, &self.spec.agent, self.session) {
+            return Err(SessionGone);
+        }
+        if !ready(&state) {
+            return Ok(None);
         }
         let message = self.wire.referee.wake(self.spec.clone());
         let RefereeMessage::Wake { wake, .. } = &message else {
-            return None;
+            return Ok(None);
         };
         let wake = wake.clone();
         if let Some(session) = state.sessions.get_mut(&self.spec.agent) {
             session.begun = true;
         }
-        let ended = Some(ended);
-        state.wakes.insert(wake.clone(), OpenWake { inbox, ended });
+        let (to_wake, inbox) = mpsc::channel(WAKE_INBOX);
+        let (end, ended) = oneshot::channel();
+        let open = OpenWake {
+            inbox: to_wake,
+            ended: Some(end),
+        };
+        state.wakes.insert(wake.clone(), open);
         self.wire.send(&mut state, &message);
-        Some(wake)
+        Ok(Some(SentWake { wake, inbox, ended }))
     }
 
     async fn hear(&self, message: RuntimeMessage) {
@@ -816,10 +839,15 @@ mod tests {
     const SOON: Duration = Duration::from_secs(5);
 
     /// A model that never answers, until its call is cancelled.
-    struct Silent;
+    #[derive(Default)]
+    struct Silent {
+        /// Told of each call.
+        asked: Notify,
+    }
 
     impl Transport for Silent {
         fn post(&self, _: &Value, cancel: CancellationToken) -> ResponsesCall {
+            self.asked.notify_one();
             streamed(Vec::new(), cancel.clone(), async move {
                 cancel.cancelled().await;
                 CallEnd::of(0, None)
@@ -994,10 +1022,11 @@ mod tests {
     /// lost with its session, and a new session thinks on the phone.
     #[tokio::test]
     async fn a_phone_takes_the_agents_over() {
-        let table = AgentWire::here(Arc::new(Silent));
+        let model_here = Arc::new(Silent::default());
+        let table = AgentWire::here(model_here.clone());
         let old = Arc::new(table.open(setup()));
         let waking = wake(&old, Arc::default());
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        soon(model_here.asked.notified()).await;
         let first = connect(&table, 1, &phone(model(&[], "From the phone."))).await;
         let lost = soon(waking).await.unwrap();
         assert!(
@@ -1015,7 +1044,7 @@ mod tests {
     }
 
     /// With no phone a wake waits and its time stands still; a table that stops waits no more.
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_wake_waits_for_a_phone_until_the_table_stops() {
         let table = AgentWire::new();
         let mut quick = setup();
@@ -1037,10 +1066,11 @@ mod tests {
     #[tokio::test]
     async fn a_stopped_table_leaves_no_wake_behind() {
         let table = AgentWire::new();
-        let link = connect(&table, 1, &phone(Arc::new(Silent))).await;
+        let silent = Arc::new(Silent::default());
+        let link = connect(&table, 1, &phone(silent.clone())).await;
         let session = Arc::new(table.open(setup()));
         let waking = wake(&session, Arc::default());
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        soon(silent.asked.notified()).await;
         table.stop_waiting();
         assert!(!waking.is_finished(), "the phone still thinks");
         drops(&table, 1, link).await;
@@ -1050,10 +1080,11 @@ mod tests {
     /// The table calls a wake off: it hears so at once, and the agent wakes again after it.
     #[tokio::test]
     async fn a_cancelled_wake_ends_at_once() {
-        let table = AgentWire::here(Arc::new(Silent));
+        let silent = Arc::new(Silent::default());
+        let table = AgentWire::here(silent.clone());
         let session = Arc::new(table.open(setup()));
         let waking = wake(&session, Arc::default());
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        soon(silent.asked.notified()).await;
         session.cancel();
         let answer = soon(waking).await.unwrap();
         assert!(matches!(answer, Err(TurnError::Cancelled(_))), "{answer:?}");
@@ -1082,5 +1113,110 @@ mod tests {
         }
         let answer = soon(wake(&session, Arc::default())).await.unwrap();
         assert_eq!(answer, Ok("Still here.".into()));
+    }
+
+    /// A socket that says what a test tells it to.
+    async fn socket(table: &AgentWire, conn: u64) -> mpsc::Receiver<Outgoing> {
+        let (out, outbox) = mpsc::channel(OUTBOX);
+        table.connect(conn, out).await;
+        outbox
+    }
+
+    fn hello(sessions: &Value, checkpoints: &Value) -> String {
+        let own = wire::agent();
+        json!({"type": "hello", "wire": own.version, "hash": own.hash,
+            "sessions": sessions, "checkpoints": checkpoints})
+        .to_string()
+    }
+
+    async fn heard(outbox: &mut mpsc::Receiver<Outgoing>) -> Value {
+        match soon(outbox.recv()).await {
+            Some(Outgoing::Text(text)) => serde_json::from_str(&text).expect("a message"),
+            Some(Outgoing::Close(code, why)) => panic!("closed with {code}: {why}"),
+            _ => panic!("the wire let go"),
+        }
+    }
+
+    /// A second device takes the table before the first one was welcomed: the first one's answer,
+    /// still on its way, changes nothing for the second.
+    #[tokio::test]
+    async fn a_late_welcome_leaves_the_next_device_alone() {
+        let table = AgentWire::new();
+        let mut first = socket(&table, 1).await;
+        let mut second = socket(&table, 2).await;
+        // Neither welcome has run yet: nothing here waits for them.
+        table.inner.frame(1, &hello(&json!([]), &json!([])));
+        table.inner.frame(2, &hello(&json!([]), &json!([])));
+        assert_eq!(
+            heard(&mut second).await,
+            json!({"type": "welcome", "epoch": 2})
+        );
+        let closed = soon(first.recv()).await;
+        assert!(matches!(
+            closed,
+            Some(Outgoing::Close(CLOSE_AGENTS_REPLACED, _))
+        ));
+        assert_eq!(table.inner.referee.epoch(), 2);
+    }
+
+    /// A phone comes back while the first call of a batch still runs: the batch it sent before is
+    /// out of date, and the phone hears nothing of that, only its own answers.
+    #[tokio::test]
+    async fn an_old_batch_tells_the_new_connection_nothing() {
+        let table = AgentWire::new();
+        let session = Arc::new(table.open(setup()));
+        let go = Arc::new(Notify::new());
+        let strike = Arc::new(Strike {
+            slow: Some(go.clone()),
+            ..Strike::default()
+        });
+        let mut before = socket(&table, 1).await;
+        table.frame(1, hello(&json!([]), &json!([]))).await;
+        assert_eq!(heard(&mut before).await["type"], "welcome");
+        let _waking = wake(&session, strike.clone());
+        let sent = heard(&mut before).await;
+        let call = |op: u64| json!({"op": op, "name": "strike", "arguments": "{}"});
+        let calls = |epoch: u64, calls: Value| {
+            json!({"type": "tool_calls", "epoch": epoch, "wake": sent["wake"], "calls": calls})
+                .to_string()
+        };
+        table.frame(1, calls(1, json!([call(1), call(2)]))).await;
+        soon(strike.started.notified()).await;
+        table.gone(1).await;
+        let mut now = socket(&table, 2).await;
+        let held = json!([{"agent": "maren", "session": sent["session"]}]);
+        table.frame(2, hello(&held, &json!([sent["wake"]]))).await;
+        assert_eq!(heard(&mut now).await["type"], "welcome");
+        assert_eq!(heard(&mut now).await["type"], "resumed");
+        table.frame(2, calls(2, json!([call(1)]))).await;
+        go.notify_one();
+        let answer = heard(&mut now).await;
+        assert_eq!(answer["type"], "tool_results", "{answer}");
+        assert_eq!(answer["results"][0]["op"], 1);
+        assert_eq!(strike.struck.load(Ordering::SeqCst), 1);
+    }
+
+    /// The connection is away for longer than the wake may take: the phone's own clock stands
+    /// still too, and the wake goes on.
+    #[tokio::test(start_paused = true)]
+    async fn a_long_way_off_the_line_is_no_timeout() {
+        let table = AgentWire::new();
+        let phone = phone(model(&["strike"], "It is done."));
+        let link = connect(&table, 1, &phone).await;
+        let mut quick = setup();
+        quick.config.turn_timeout_ms = Some(1_000);
+        let session = Arc::new(table.open(quick));
+        let go = Arc::new(Notify::new());
+        let strike = Arc::new(Strike {
+            slow: Some(go.clone()),
+            ..Strike::default()
+        });
+        let waking = wake(&session, strike.clone());
+        soon(strike.started.notified()).await;
+        drops(&table, 1, link).await;
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        let _link = connect(&table, 2, &phone).await;
+        go.notify_one();
+        assert_eq!(soon(waking).await.unwrap(), Ok("It is done.".into()));
     }
 }
