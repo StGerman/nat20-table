@@ -5,9 +5,11 @@
 //! 2026-12-11; decision 0124): a pack that does not load fails at load. nat20-studio's CI runs it
 //! with no model.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use indexmap::IndexMap;
 use nat20_api_contract::{Request, Response};
 use nat20_api_server::Engine;
 use serde::Serialize;
@@ -201,9 +203,32 @@ fn file_problems(pack: &PackText) -> Vec<String> {
             .values()
             .flat_map(|scene| variant_problems(adventure, scene)),
     );
+    problems.extend(person_problems(adventure, &pack.text_scenes));
     let scenes = scene_places(adventure, &pack.text_scenes);
     problems.extend(pack_place_problems(dir, world.as_deref(), &scenes, &names));
     problems
+}
+
+/// Everybody who stands at a text scene's opening has a `stat_block` of the pack's list: without one the
+/// Narrator stands them as whatever entry it picks, with that creature's Hit Points (MAP-71).
+fn person_problems(adventure: &Adventure, scenes: &IndexMap<String, TextScene>) -> Vec<String> {
+    let listed = |entry: &str| adventure.stat_blocks.iter().any(|b| b.id == entry);
+    let has_block = |person: &String| {
+        let npc = adventure.npcs.iter().find(|n| n.id == *person);
+        npc.and_then(|n| n.stat_block.as_deref())
+            .is_some_and(listed)
+    };
+    let without: BTreeSet<&String> = scenes
+        .values()
+        .flat_map(|s| &s.header.here)
+        .filter(|p| !has_block(p))
+        .collect();
+    let said = |p| {
+        format!(
+            "npc {p} stands at a scene's opening and names no entry of the pack's stat_blocks as stat_block"
+        )
+    };
+    without.into_iter().map(said).collect()
 }
 
 /// A scene's variants against the pack's creature list (API-98, rule V1): each entry a variant
@@ -602,6 +627,24 @@ mod tests {
             report.problems,
             [
                 "the pack does not read: scenes/s3_mill_yard.md stands.all: 3 kinds of creature, and 2 is the most"
+            ]
+        );
+    }
+
+    /// The Yellow Flag as it was first played (MAP-71): its girl named no stat block, so the
+    /// Narrator stood her as a weretiger.
+    #[test]
+    fn a_person_who_stands_at_an_opening_has_a_stat_block() {
+        let dir = crate::pack::studio().join("scenarios/the_yellow_flag");
+        let mut adventure = crate::pack::read::read_skeleton(&dir).expect("the quest reads");
+        let scenes = crate::pack::read::read_text_scenes(&dir).expect("its scenes read");
+        assert_eq!(person_problems(&adventure, &scenes), Vec::<String>::new());
+        let girl = adventure.npcs.iter_mut().find(|n| n.id == "loras_girl");
+        girl.expect("the girl").stat_block = None;
+        assert_eq!(
+            person_problems(&adventure, &scenes),
+            [
+                "npc loras_girl stands at a scene's opening and names no entry of the pack's stat_blocks as stat_block"
             ]
         );
     }
