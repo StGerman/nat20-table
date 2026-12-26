@@ -1,9 +1,9 @@
 # The library the Fine Print app links (crates/nat20-phone, CON-98), built on a Mac: for the iPhone,
 # its simulator and the Mac. A PR that touches it is built and nothing more. On main the same build
 # becomes the release `phone-<commit>`, which nat20-app names by its address and checksum
-# (Packages/TableKit, `ci/pull-phone.sh` there), so the app's own builds need no Rust.
+# (Packages/PhoneKit, `ci/pull-phone.sh` there), so the app's own builds need no Rust.
 #
-# Not one of ci-ok's jobs: it runs only when the library changes.
+# Not one of ci-ok's jobs: it runs only when the library changes, or what it is built with.
 name: phone-lib
 
 on:
@@ -11,6 +11,9 @@ on:
     branches: [main]
     paths: &paths
       - .github/workflows/phone-lib.yml
+      - Cargo.lock
+      - Cargo.toml
+      - rust-toolchain.toml
       - crates/nat20-phone/**
       - crates/nat20-runtime/**
       - crates/nat20-seat-contract/**
