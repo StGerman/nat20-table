@@ -5,7 +5,7 @@ title: "A healer may heal themselves: spells that may take the caster as a targe
 pri: P1
 dest: Ours
 size: S
-state: todo
+state: done
 area: "1. API contract and server (E1 follow-ups)"
 ---
 
@@ -17,4 +17,4 @@ Check: a conformance fixture where a hurt Cleric casts Cure Wounds and Healing W
 
 ## Status
 
-todo.
+done, 2026-12-26. Core's data tells: `only_helps` (`adapter/game/on_self.rs`) takes a spell none of whose variants has an attack roll, a saving throw, damage or an effect of kind `debuff`, and core's own target rules then refuse the caster where the text says "another creature" (Warding Bond). A scroll or a wand of an attack spell no longer lists its wielder either. At the seat such a spell is one line that opens on the caster, then friends, then foes, and its line for several targets takes no foe; an AI player reads `maren (self)`. Fixture `heal_yourself.jsonl`; a test names 20 spells that may take their caster and 17 that never may.

@@ -772,7 +772,7 @@ impl PlayerTools {
 
     async fn options(&self, described: Option<&Mutex<HashSet<String>>>) -> Outcome {
         let cmd = json!({"cmd": "legal_actions", "actor": self.me});
-        let text = |r: &Response| options_text(r, described);
+        let text = |r: &Response| options_text(&self.me, r, described);
         send(&self.game, self.me(), cmd, text, None, None).await
     }
 
@@ -1230,7 +1230,11 @@ fn level_up_text(r: &Response, cmd: &str) -> String {
     }
 }
 
-fn options_text(r: &Response, described: Option<&Mutex<HashSet<String>>>) -> String {
+fn options_text(
+    actor: &Handle,
+    r: &Response,
+    described: Option<&Mutex<HashSet<String>>>,
+) -> String {
     match &r.result {
         Some(CommandResult::LegalActions {
             options,
@@ -1240,9 +1244,15 @@ fn options_text(r: &Response, described: Option<&Mutex<HashSet<String>>>) -> Str
         }) => match described {
             Some(seen) => {
                 let mut seen = seen.lock().unwrap_or_else(PoisonError::into_inner);
-                format_options(options, budget.as_ref(), *can_end_turn, Some(&mut seen))
+                format_options(
+                    actor,
+                    options,
+                    budget.as_ref(),
+                    *can_end_turn,
+                    Some(&mut seen),
+                )
             }
-            None => format_options(options, budget.as_ref(), *can_end_turn, None),
+            None => format_options(actor, options, budget.as_ref(), *can_end_turn, None),
         },
         _ => String::new(),
     }
@@ -2733,7 +2743,7 @@ impl DmTools {
             return Ok(refused);
         }
         let cmd = json!({"cmd": "legal_actions", "actor": human});
-        self.send(cmd, |r| options_text(r, described)).await
+        self.send(cmd, |r| options_text(&human, r, described)).await
     }
 
     /// The prompt while the engine waits on the human's action.
@@ -2909,7 +2919,7 @@ impl DmTools {
                         ..
                     })
                 );
-                options_text(r, None)
+                options_text(actor, r, None)
             })
             .await?;
         if !held {

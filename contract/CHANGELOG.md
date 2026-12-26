@@ -16,6 +16,10 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - With a campaign the world clock moves on too, with one `time_passed` after the `rest`, and the rest is `rejected` with `card_pending` while a road card waits and `night_falls` when it would reach midnight. **A client that sent `pass_time` for a rest's hour stops doing so**, or the hour counts twice.
 - New fixture `rest_hour.jsonl`; `road_cards` asks for a rest while a card waits. `m4_party`, `m5_fights`, `rest` and `scene_deeds`: what ran out ends at the rest, so later roll ids move, and `scene_deeds` has the clock's hour.
 
+## Engine contract unchanged, a caster may take their own help (API-82, 2026-12-26)
+- No wire type changes. `legal_actions` lists the actor among the `targets` of a spell that only helps and whose rule lets it take its caster (Cure Wounds, Healing Word, Bless, Guidance, Mage Armor), at `distance_ft: 0` (protocol, `Option`). A Wand of Magic Missiles no longer lists its own wielder. A client that took `targets` for creatures other than the actor now finds the actor there.
+- New fixture `heal_yourself.jsonl`: a hurt Cleric casts Cure Wounds and Healing Word on herself, then Bless on herself and a friend. The listings of 13 fixtures have the caster in them.
+
 ## Engine contract unchanged, the clerk's book is visited at home (CON-129, 2026-12-26)
 - No wire type changes and no wire's hash moves. On a server started with `nat20 serve --remote`, the link to an arrivals book with the model's clerk has no `peer`, `via` or `pass`: his calls need the relay wire, which iroh does not carry (protocol, the seat server). A device that dialled such a link would wait for him for ever. Every other table's link is as it was.
 
