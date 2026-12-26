@@ -438,6 +438,11 @@ fn scene_text(kind: &EventKind) -> String {
         EventKind::SceneStands { variant, .. } => {
             format!("This visit to the scene has its variant {variant}.")
         }
+        EventKind::Moved {
+            actor,
+            forced: Some(true),
+            ..
+        } => format!("{} is sent flying.", actor.0),
         EventKind::Moved { actor, anchor, .. } => match anchor {
             Some(anchor) => format!("{} moves to {anchor}.", actor.0),
             None => format!("{} moves.", actor.0),

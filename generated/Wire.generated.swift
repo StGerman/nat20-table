@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "d603cc9d6730f83693af5de5c09d93f9d43ceee202dcf66fb376b3e9909e74fe"
+    public static let hash = "e37f3a75aaf408dd601c9399c638cc4549119d144492e730cea339f3646eca1a"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -1771,7 +1771,8 @@ public enum Wire {
         case lifeState(LifeStateBody)
         /// A creature moved: by a `move`, or on its own on the way to an option's target (a
         /// `submit` on a target out of reach, a scripted monster's approach), logged once it stopped
-        /// and before the `action` it walked for (protocol §4.1).
+        /// and before the `action` it walked for (protocol §4.1). Also when a blow or a spell
+        /// shoved it (`forced`), after what is said of the blow.
         case moved(MovedBody)
         /// A check resolved. DM only: `check_id` is scenario data.
         case checkResolved(CheckResolvedBody)
@@ -2514,20 +2515,25 @@ public enum Wire {
 
         /// A creature moved: by a `move`, or on its own on the way to an option's target (a
         /// `submit` on a target out of reach, a scripted monster's approach), logged once it stopped
-        /// and before the `action` it walked for (protocol §4.1).
+        /// and before the `action` it walked for (protocol §4.1). Also when a blow or a spell
+        /// shoved it (`forced`), after what is said of the blow.
         public struct MovedBody: Equatable, Sendable, Codable {
             /// Who.
             public let actor: Handle
             /// The anchor it moved to, when it moved to one and got there.
             public let anchor: String?
+            /// True when it did not go by itself: a blow or a spell pushed or pulled it. Absent
+            /// otherwise.
+            public let forced: Bool?
             /// From, in feet.
             public let from: PointFt
             /// To, in feet.
             public let to: PointFt
 
-            public init(actor: Handle, anchor: String? = nil, from: PointFt, to: PointFt) {
+            public init(actor: Handle, anchor: String? = nil, forced: Bool? = nil, from: PointFt, to: PointFt) {
                 self.actor = actor
                 self.anchor = anchor
+                self.forced = forced
                 self.from = from
                 self.to = to
             }

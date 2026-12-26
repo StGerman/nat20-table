@@ -91,6 +91,7 @@ mod npcs;
 mod options;
 mod policy;
 mod roster;
+mod shoves;
 #[cfg(test)]
 mod things_file;
 mod wear;
@@ -406,6 +407,8 @@ pub struct Game {
     walk_then_act: Option<WalkThenAct>,
     /// Walks core is making for an option, not yet logged (API-32).
     walks: Vec<Walk>,
+    /// Creatures shoved out of their place, until the batch that tells it is logged.
+    shoves: Vec<shoves::Shove>,
     /// While a `move` runs: the mover, and every creature its walk gave an opportunity attack
     /// window so far, in prompt order (`provoked`, protocol §4.1).
     provokers: Option<(Entity, Vec<Entity>)>,
@@ -492,6 +495,7 @@ impl Game {
             area_caught: Vec::new(),
             walk_then_act: None,
             walks: Vec::new(),
+            shoves: Vec::new(),
             provokers: None,
             spawn_round: 0,
             yielded: HashSet::new(),
@@ -631,6 +635,7 @@ impl Game {
                             actor: walker,
                             to: paused_at,
                             anchor: paused_anchor @ None,
+                            forced: None,
                             ..
                         },
                     ..
@@ -640,6 +645,7 @@ impl Game {
                     from,
                     to,
                     anchor,
+                    forced: None,
                 },
             ) = (entries.last_mut(), &entry.kind)
                 && walker == actor
@@ -1696,6 +1702,7 @@ impl Game {
                 from: from_core_point(from),
                 to: from_core_point(landed),
                 anchor: anchor.filter(|_| arrived),
+                forced: None,
             },
         ));
         self.drain();
@@ -3806,7 +3813,7 @@ impl Game {
             if tick >= 2 && self.quiescent() {
                 return;
             }
-            self.engine.update(TICK_SECONDS);
+            self.tick();
         }
         self.stalls += 1;
         crate::log::log_line!(
@@ -4340,6 +4347,7 @@ impl Game {
                 from: from_core_point(here),
                 to: from_core_point(landed),
                 anchor: None,
+                forced: None,
             },
         ));
         self.drain();

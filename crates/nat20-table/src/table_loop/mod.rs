@@ -614,7 +614,17 @@ fn quiet(event: &Event) -> bool {
 /// `movedLine`).
 pub fn moved_line(events: &[Event]) -> String {
     let mut movers: Vec<String> = Vec::new();
+    let mut shoved: Vec<&str> = Vec::new();
     for e in events {
+        if let EventKind::Moved {
+            actor,
+            forced: Some(true),
+            ..
+        } = &e.kind
+        {
+            shoved.push(&actor.0);
+            continue;
+        }
         let handles: Vec<&Handle> = match &e.kind {
             EventKind::Moved { actor, .. } => vec![actor],
             EventKind::Fled { handles, .. } => handles.iter().collect(),
@@ -626,11 +636,24 @@ pub fn moved_line(events: &[Event]) -> String {
             }
         }
     }
-    if movers.is_empty() {
+    let shoved = if shoved.is_empty() {
+        String::new()
+    } else {
+        shoved.dedup();
+        format!(
+            "Shoved out of their place by a blow or a spell, not by a step of their own: {}. ",
+            shoved.join(", ")
+        )
+    };
+    if movers.is_empty() && !shoved.is_empty() {
+        format!(
+            "{shoved}Nobody else changed place: no one backs away, flees, ducks behind something or closes in."
+        )
+    } else if movers.is_empty() {
         "Nobody moved in these lines: no one backs away, flees, ducks behind something or closes in.".into()
     } else {
         format!(
-            "Moved in these lines: {}. Nobody else changed place: no one else backs away, flees, ducks behind something or closes in.",
+            "{shoved}Moved in these lines: {}. Nobody else changed place: no one else backs away, flees, ducks behind something or closes in.",
             movers.join(", ")
         )
     }

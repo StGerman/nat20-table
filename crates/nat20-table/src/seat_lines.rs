@@ -1472,6 +1472,11 @@ fn fight_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
                 lower(&n.option(&option_id.0, name))
             )
         }
+        EventKind::Moved {
+            actor,
+            forced: Some(true),
+            ..
+        } => format!("{} отлетает прочь.", who(actor)),
         EventKind::Moved { actor, anchor, .. } => match anchor.as_deref().filter(|a| !a.is_empty())
         {
             Some(anchor) => format!(
@@ -2402,6 +2407,46 @@ mod tests {
         assert!(vex(None).contains("Bren's next attack"));
         let bane = line(Language::Ru, "effect_started", "spell/bane", None);
         assert!(!bane.contains("Sap"), "{bane}");
+    }
+
+    /// A goblin a blow knocks away didn't walk: the seat says so, and so does the fact the Narrator
+    /// reads (CON-127). It was told that nobody moved.
+    #[test]
+    fn a_shove_is_no_step_of_ones_own() {
+        let mover = |who: &str, forced: bool| -> Event {
+            let at = serde_json::json!({"x_ft": 0.0, "y_ft": 0.0, "z_ft": 0.0});
+            let mut event = serde_json::json!({
+                "seq": 1, "scene": "yard", "text": "goblin is sent flying.", "kind": "moved",
+                "visibility": {"scope": "public"}, "actor": who, "from": at, "to": at,
+            });
+            if forced {
+                event["forced"] = true.into();
+            }
+            serde_json::from_value(event).expect("an event")
+        };
+        let line = |language| {
+            let names = SeatNames::new(language, Vec::new(), PeopleBook::default());
+            let ctx = SeatContext {
+                names: &names,
+                human: None,
+                site: SeatSite::Seat,
+                party: None,
+                card: None,
+            };
+            seat_line(&mover("goblin", true), &ctx).unwrap_or_default()
+        };
+        assert_eq!(line(Language::Ru), "Гоблин отлетает прочь.");
+        assert_eq!(line(Language::En), "Goblin is sent flying.");
+        let fact = crate::table_loop::moved_line;
+        let shoved = fact(&[mover("goblin", true)]);
+        assert!(shoved.starts_with("Shoved out of their place by a blow or a spell"));
+        assert!(
+            shoved.contains("goblin. Nobody else changed place"),
+            "{shoved}"
+        );
+        let both = fact(&[mover("goblin", true), mover("bren", false)]);
+        assert!(both.contains("Moved in these lines: bren."), "{both}");
+        assert!(fact(&[]).starts_with("Nobody moved"));
     }
 
     /// A thing used up is told by what it is for: a flask is thrown, a scroll read, a potion drunk
