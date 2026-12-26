@@ -204,6 +204,9 @@ pub struct BareScene {
     pub endings: Vec<nat20_api_contract::SceneEnding>,
     /// The ids of the header's variants (API-98), for the engine to roll among.
     pub stands: Vec<String>,
+    /// The pack's first scene only: the party it seats, each handle with the build it is made
+    /// from. Every later scene has the party carried in.
+    pub party: Vec<(String, String)>,
 }
 
 /// A skeleton scene's place links.
@@ -221,6 +224,29 @@ pub struct ScenePlace {
     pub bare: Option<BareScene>,
 }
 
+/// The party's handles with their builds. A character whose build does not read is left out here
+/// and named by the load (`seated_characters`).
+fn seats(adventure: &super::adventure::Adventure) -> Vec<(String, String)> {
+    let root = super::characters::characters_dir();
+    adventure
+        .party
+        .iter()
+        .filter_map(|p| {
+            let character = super::characters::read_character_in(&root, &p.handle).ok()?;
+            Some((p.handle.clone(), character.build?.0))
+        })
+        .collect()
+}
+
+/// Where the first scene's party stands around its way in, in feet: two abreast, 5 ft apart.
+fn seat_spot(enter: Feet, seat: u8) -> Feet {
+    Feet {
+        x_ft: enter.x_ft + 5.0 * f64::from(seat % 2),
+        y_ft: enter.y_ft - 5.0 * f64::from(seat / 2),
+        z_ft: enter.z_ft,
+    }
+}
+
 /// A pack's scenes with their place links, text scenes with what their headers give.
 pub fn scene_places(
     adventure: &super::adventure::Adventure,
@@ -229,7 +255,8 @@ pub fn scene_places(
     adventure
         .scenes
         .iter()
-        .map(|s| ScenePlace {
+        .enumerate()
+        .map(|(i, s)| ScenePlace {
             id: s.id.clone(),
             place: s.place.clone(),
             anchors_used: s.anchors_used.clone(),
@@ -240,13 +267,14 @@ pub fn scene_places(
                 light: t.header.light,
                 endings: t.header.endings.clone(),
                 stands: t.header.stands.keys().cloned().collect(),
+                party: if i == 0 { seats(adventure) } else { vec![] },
             }),
         })
         .collect()
 }
 
 /// A text scene's engine file (MAP-45, design §3.3 step 1): every anchor of its place, the way in
-/// as the one `party_start`, and the header's typed checks.
+/// as the one `party_start`, the party in the pack's first scene, and the header's typed checks.
 fn bare_scene(scene: &str, place: &PlaceRecord, bare: &BareScene) -> Result<Json, String> {
     let door = place
         .anchors
@@ -259,12 +287,12 @@ fn bare_scene(scene: &str, place: &PlaceRecord, bare: &BareScene) -> Result<Json
             place.id
         ));
     };
-    if !place.anchors.iter().any(|a| a.id == enter) {
+    let Some(way_in) = place.anchors.iter().find(|a| a.id == enter) else {
         return Err(format!(
             "scene {scene} enters by {enter}, which place {} doesn't have",
             place.id
         ));
-    }
+    };
     let mut file: IndexMap<String, Json> = IndexMap::new();
     file.insert("id".into(), Json::String(scene.into()));
     file.insert(
@@ -293,6 +321,21 @@ fn bare_scene(scene: &str, place: &PlaceRecord, bare: &BareScene) -> Result<Json
     }
     let json =
         |value: serde_json::Value| -> Json { serde_json::from_value(value).unwrap_or(Json::Null) };
+    if !bare.party.is_empty() {
+        let creatures: Vec<serde_json::Value> = bare
+            .party
+            .iter()
+            .zip(0u8..)
+            .map(|((handle, pregen), seat)| {
+                let point = seat_spot(way_in.position_ft, seat);
+                serde_json::json!({
+                    "handle": handle, "pregen": pregen, "side": "party", "control": "client",
+                    "at": {"kind": "point", "point": point},
+                })
+            })
+            .collect();
+        file.insert("creatures".into(), json(creatures.into()));
+    }
     if !bare.endings.is_empty() {
         file.insert("endings".into(), json(serde_json::json!(bare.endings)));
     }
@@ -555,6 +598,44 @@ mod tests {
             "the record as written reads"
         );
         std::fs::remove_dir_all(&world).unwrap();
+    }
+
+    /// A quest that opens on a text scene seats the world's table at its way in; a later scene
+    /// has the party carried, so it seats nobody (MAP-71).
+    #[test]
+    fn the_first_text_scene_seats_the_party() {
+        let dir = crate::pack::studio().join("scenarios/the_silent_mill");
+        let adventure = crate::pack::read::read_skeleton(&dir).expect("the Mill reads");
+        let text = "---\nplace: mill_yard\ntitle: The yard\n---\n\nThe yard.\n";
+        let scenes = &adventure.scenes;
+        let ids = [&scenes[0].id, &scenes[1].id];
+        let text = ids.map(|id| {
+            (
+                id.clone(),
+                super::super::text_scene::parse(id, text).unwrap(),
+            )
+        });
+        let bare: Vec<BareScene> = scene_places(&adventure, &IndexMap::from(text))
+            .into_iter()
+            .filter_map(|s| s.bare)
+            .collect();
+        let (places, _) = read_place_records(&crate::pack::studio().join("worlds/wend"));
+        let yard = &places["mill_yard"];
+        let file = |bare| {
+            let file = bare_scene("s", yard, bare).expect("the bare scene");
+            serde_json::to_value(file).unwrap()["creatures"].clone()
+        };
+        let seated = file(&bare[0]);
+        let seated = seated.as_array().expect("creatures");
+        let handles: Vec<&str> = seated.iter().filter_map(|c| c["handle"].as_str()).collect();
+        let table: Vec<&str> = adventure.party.iter().map(|p| p.handle.as_str()).collect();
+        assert_eq!(handles, table);
+        assert!(
+            seated
+                .iter()
+                .all(|c| c["pregen"].is_string() && c["side"] == "party")
+        );
+        assert_eq!(file(&bare[1]), serde_json::Value::Null);
     }
 
     #[test]
