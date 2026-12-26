@@ -1021,6 +1021,10 @@ fn refused(reason: RejectReason) -> (&'static str, &'static str) {
             "Your condition won't let you do this now.",
             "Твоё состояние сейчас не даёт это сделать.",
         ),
+        R::InBeastShape => (
+            "Not in a beast's shape. Return to your own first.",
+            "В зверином облике так не выйдет. Сначала верни свой.",
+        ),
         R::ResistFirst => (
             "Your body isn't yours yet: try to break free first.",
             "Тело пока не твоё: сначала попробуй вырваться.",

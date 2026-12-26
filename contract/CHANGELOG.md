@@ -3,6 +3,13 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.107, the shape a creature is in (CON-114, 2026-12-26)
+- New struct `Form{id, name}` and an optional `form` on `CreatureFull`, `CreatureObserved` and `Sheet`: the Beast whose shape a creature is in (Wild Shape). Public, and nothing of the Beast's numbers with it (protocol §4.2, §5). Additive.
+- New public event `form_changed{actor, form?, was?, reason}`, `reason` one of `taken`, `left`, `expired`, `dropped`. Additive.
+- New reject reason `in_beast_shape`: a creature in a Beast's shape casts no spell and puts nothing on. A spell was refused as `invalid_target` or `insufficient_resource`, and a wolf could take up a sword it was given. Additive.
+- Behaviour: a shape is no longer listed in `effects`. `save_roster` writes a Druid's own gear and attunements while the Druid is a wolf; it wrote the wolf's.
+- Fixture `beast_shape.jsonl`: Teasel becomes a wolf, can't cast, is saved with the gear that merged, is a Druid again by choice, then a wolf brought to 0 Hit Points: unconscious first, and then the shape falls away. Scene `wolfs_yard`.
+
 ## 1.0.0-dev.106, what a hunter knows of the quarry (CON-113, 2026-12-26)
 - New `Sheet.revealed` and struct `Revealed`: what a feature has shown the sheet's owner of another creature, its immunities, resistances and vulnerabilities. Absent when there is nothing. The owner's and the DM's (protocol §4.2, §5). Additive.
 - Behaviour: a Ranger with Hunter's Lore has an entry for the creature their Hunter's Mark is on. The engine knew it and told nobody.
