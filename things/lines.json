@@ -86,8 +86,8 @@
       "en": "Even a miss hurts them a little."
     },
     "mastery_nick": {
-      "ru": "Когда в каждой руке лёгкое оружие, второй удар выходит сам собой, без лишней траты.",
-      "en": "With a light weapon in each hand, the second strike comes for free."
+      "ru": "Когда в каждой руке лёгкое оружие, второй удар не тратит быстрое действие. Раз за ход.",
+      "en": "With a light weapon in each hand, the second strike doesn't take your Bonus Action. Once a turn."
     },
     "mastery_push": {
       "ru": "Попадание может отбросить врага на десять футов, если он не крупнее лошади.",
