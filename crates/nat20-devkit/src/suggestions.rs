@@ -124,7 +124,7 @@ fn lines_of<T: serde::de::DeserializeOwned>(
 
 /// What the player sent, beside the rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Sent {
+pub(crate) enum Sent {
     /// A row as it was offered.
     Offered(u32),
     /// Words that began as a row.
@@ -135,7 +135,7 @@ enum Sent {
     Else,
 }
 
-fn sent(record: &Suggestion) -> Sent {
+pub(crate) fn sent(record: &Suggestion) -> Sent {
     let sent = &record.sent;
     if sent["kind"] != "text" {
         return Sent::Else;

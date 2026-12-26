@@ -21,7 +21,7 @@ What a reader needs is in the run folder as the game goes on: each question's me
 - Pro: no call on the player's ChatGPT plan, nothing added to the table, no new agent.
 - Pro: she can read a scene while the next one is played, or all of them after the game.
 - Con: somebody has to start her; nothing at the table waits for her or changes by itself.
-- Con: she runs on Haiku and will miss some and invent some, as with the narration.
+- Con: she will miss some and invent some, as with the narration.
 
 ### C. A judge at the table after each scene
 - Pro: every game is read, and the next scene's rows could answer what she found.
@@ -30,6 +30,8 @@ What a reader needs is in the run folder as the game goes on: each question's me
 ## Decision
 
 B. Dina reads each finished scene from the run folder, flags the rows that are wrong on the page the suggester itself read, and leaves a note of two or three sentences on how the player used them. Her flags are highlights, as in 0110. Decision 0156 stands: no agent at the table reads the record or hears that a line was suggested.
+
+She reads the suggester on Sonnet, not on Haiku as the narration. Both read the first live scene (the Mill, 13 questions, rows at 6) with the same rules: Haiku flagged 4 rows, all rightly, and passed over the help offered again and again to a miller who never asked, which is what Vera had complained of first; Sonnet flagged those 4 and 4 more, that one included, and one of them ("no row answers the offer") is arguable. One reading took 25 to 60 seconds.
 
 ## Consequences
 

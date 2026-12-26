@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::Outcome;
-use crate::suggestions::{Asked, Question, offered_lines, read, sent_line};
+use crate::suggestions::{Asked, Question, Sent, offered_lines, read, sent, sent_line};
 
 /// The scenes to read, in the run folder.
 pub const SCENES: &str = "suggestion-scenes.md";
@@ -60,6 +60,12 @@ pub struct SceneCheck {
     pub prompt: String,
     /// How many questions it had.
     pub questions: usize,
+    /// How many of them were offered rows.
+    pub offered: usize,
+    /// How many were answered with a row, as it was offered or changed.
+    pub taken: usize,
+    /// How many were answered in the player's own words.
+    pub own_words: usize,
     /// What she flagged.
     pub flags: Vec<Flag>,
     /// What the scene says about how the suggester works.
@@ -239,9 +245,14 @@ pub fn read_answers(run: &Path) -> Result<Outcome, String> {
             .map_err(|e| format!("{ANSWERS} has no valid {key}: {e}"))?;
         valid(&report, &scene).map_err(|why| format!("{ANSWERS}, {key}: {why}"))?;
         checks.push(SceneCheck {
-            scene: scene.key,
+            scene: scene.key.clone(),
             prompt: scene.questions[0].record.prompt.clone(),
             questions: scene.questions.len(),
+            offered: count(&scene, |q| q.record.rows.is_some()),
+            taken: count(&scene, |q| {
+                matches!(sent(&q.record), Sent::Offered(_) | Sent::Changed(_))
+            }),
+            own_words: count(&scene, |q| sent(&q.record) == Sent::Own),
             flags: report.flags,
             note: report.note,
         });
@@ -259,6 +270,10 @@ pub fn read_answers(run: &Path) -> Result<Outcome, String> {
         lines,
         passed: true,
     })
+}
+
+fn count(scene: &Scene, holds: impl Fn(&&Question) -> bool) -> usize {
+    scene.questions.iter().filter(holds).count()
 }
 
 /// A flag stands on a question of its scene, and one on a row on a row that was offered there.
@@ -295,9 +310,12 @@ fn check_lines(check: &SceneCheck, asked: &Asked) -> Vec<String> {
     let mut lines = vec![
         String::new(),
         format!(
-            "{}: {} questions, {} flags. {}",
+            "{}: {} questions, rows at {}, a row sent {}, own words {}; {} flags. {}",
             check.scene,
             check.questions,
+            check.offered,
+            check.taken,
+            check.own_words,
             check.flags.len(),
             check.note.trim()
         ),
@@ -407,10 +425,7 @@ mod tests {
         assert_eq!(asked.matches("> dm: The wheel has stopped.").count(), 1);
         assert!(asked.contains("The character sees the same as before."));
 
-        answer(
-            &run,
-            json!({"s1@a1": {"flags": [], "note": "Took none of 2."}}),
-        );
+        answer(&run, json!({"s1@a1": {"flags": [], "note": "Sat down."}}));
         fs::write(
             run.join("run.json"),
             r#"{"ended_at": "2026-12-27T19:00:00Z"}"#,
@@ -435,8 +450,8 @@ mod tests {
         answer(
             &run,
             json!({
-                "s1@a1": {"flags": [missed], "note": "Took none of 2."},
-                "s2@a3": {"flags": [flag], "note": "Took none of 1."},
+                "s1@a1": {"flags": [missed], "note": "Sat down."},
+                "s2@a3": {"flags": [flag], "note": "Asked for the reeve."},
             }),
         );
         let found = read_answers(&run).expect("the check");
@@ -444,7 +459,7 @@ mod tests {
             found.lines[4..],
             [
                 "",
-                "s2@a3: 1 questions, 1 flags. Took none of 1.",
+                "s2@a3: 1 questions, rows at 1, a row sent 0, own words 1; 1 flags. Asked for the reeve.",
                 "  a3 absent: \"Ask the reeve\" the reeve is gone",
             ]
         );
@@ -459,7 +474,7 @@ mod tests {
     #[test]
     fn an_answer_out_of_shape_is_refused() {
         let run = run_of("bad", true);
-        let good = json!({"flags": [], "note": "Took none."});
+        let good = json!({"flags": [], "note": "Sat down."});
         let on = |ask: &str, row: Value, kind: &str| json!({"flags": [{"ask": ask, "row": row, "kind": kind, "claim": "c"}], "note": "n"});
         for bad in [
             Value::Null,

@@ -37,7 +37,7 @@ Return: the counts it printed, then each flag as `id (line, kind): claim`, with 
 
 # How you work `/dina moves <run>`
 
-At a table with a human, the suggester (Подсказчик) offers three short moves at each open question out of a fight. You read what it offered against the page it read, one scene at a time. Here the record is that page: what stands on it was known, what doesn't was not. The run may still be playing: only its finished scenes are laid out, and only those you have not read.
+At a table with a human, the suggester (Подсказчик) offers three short moves at each open question out of a fight. You are called on Sonnet for this one. You read what it offered against the page it read, one scene at a time. Here the record is that page: what stands on it was known, what doesn't was not. The run may still be playing: only its finished scenes are laid out, and only those you have not read.
 
 1. `cargo run -q --release --locked -p nat20-devkit -- suggestions <run> --scenes`. It writes `suggestion-scenes.md` in the run folder: your rules, then every scene to read. No scene to read: say so and stop.
 2. Read `suggestion-scenes.md` whole and follow its rules exactly.

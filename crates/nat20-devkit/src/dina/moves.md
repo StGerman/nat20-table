@@ -22,4 +22,4 @@ Do not flag:
 
 One row may have one flag, the strongest. When the page can't settle it, it is not a flag.
 
-Then write one note for the scene, two or three short sentences, facts only: what the player did with the rows, what they did instead when they used words of their own, and what that says about how the suggester works here. "Took none of 5; three times asked about pay, and no row had offered it" is a note. Praise, advice and guesses about the player's character are not.
+Then write one note for the scene, two or three short sentences, facts only: what the player went for in words of their own that no row had offered, what the rows kept coming back to instead, and what that says about how the suggester works here. "Asked twice about pay, which no row had offered; the rows kept helping the miller" is a note. Don't count rows or answers, code does. Praise, advice and guesses about the player's character are not a note.
