@@ -20,6 +20,8 @@ use nat20_core::{
 
 use super::{names, sheet};
 
+mod gifts;
+
 /// The id a skill prompt goes by, which core asks without one.
 pub const SKILLS_PROMPT: &str = "choice.skills";
 
@@ -320,12 +322,16 @@ fn ability_option(ability: Ability, now: i32) -> LevelUpOption {
 fn choice_option(item: &ChoiceItem) -> LevelUpOption {
     let full = item.to_string();
     let last = full.rsplit(['.', ':']).next().unwrap_or(&full);
-    // Magic Initiate is one feat per spell list: its last part alone would read "Cleric"
-    let id = match item {
+    let named = |id: String| (id.clone(), names::title(&id.replace('_', " ")));
+    let (id, name) = match item {
+        // Magic Initiate is one feat per spell list: its last part alone would read "Cleric"
         ChoiceItem::Feat(_) if full.contains(".magic_initiate.") => {
-            format!("magic_initiate_{last}")
+            named(format!("magic_initiate_{last}"))
         }
-        _ => last.to_owned(),
+        ChoiceItem::Feat(_) => {
+            gifts::for_a_cantrip(&full).unwrap_or_else(|| named(last.to_owned()))
+        }
+        _ => named(last.to_owned()),
     };
     let summary = match item {
         ChoiceItem::Spell(spell, _) => {
@@ -334,17 +340,16 @@ fn choice_option(item: &ChoiceItem) -> LevelUpOption {
         ChoiceItem::Feat(feat) => FeatsRegistry::get(feat).map(|f| feat_line(&id, f.description())),
         _ => None,
     };
-    LevelUpOption {
-        name: names::title(&id.replace('_', " ")),
-        id,
-        summary,
-    }
+    LevelUpOption { id, name, summary }
 }
 
 /// A feat's rule as a line in a list. The feats most heroes are offered at level 4 have a line of
 /// ours, since their rules run long; of any other long rule its first sentence stands.
 fn feat_line(id: &str, rule: &str) -> String {
     const LINE: usize = 240;
+    if let Some(line) = gifts::metamagic_line(id).or_else(|| gifts::invocation_line(id)) {
+        return line.to_owned();
+    }
     match id {
         IMPROVEMENT => {
             "Two points for your abilities: both to one, or one each to two. You say where each goes \

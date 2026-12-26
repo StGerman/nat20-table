@@ -3,6 +3,10 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, a Warlock's gifts told apart (API-102, 2026-12-26)
+- No wire type changes. At a Warlock's level-up the invocations taken for one cantrip (Agonizing Blast, Eldritch Spear, Repelling Blast) had the same option id, the cantrip's, so a pick could not say which. Each now has both in its id and its name: `agonizing_blast_eldritch_blast`, "Agonizing Blast (Eldritch Blast)". Metamagic options and invocations have a line of ours for `summary`, where core's rule stood.
+- Fixture `gifts.jsonl`: a Sorcerer picks two Metamagic options and a Warlock two invocations at level 2. Two characters for it, `sorcerer_l1` and `warlock_l1`; `cast.jsonl`'s list of known pregens has them.
+
 ## 1.0.0-dev.105, options that go to a free space (API-101, 2026-12-26)
 - New `ActionOption.spots`: the free spaces an option with `targeting: "point"` can go to, each with the `aim` that names it. Absent on every other option. Additive.
 - New aim `{kind: away}`: as far from the other side as the option reaches. New reject reason `no_free_space`. Additive.
