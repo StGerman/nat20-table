@@ -146,7 +146,7 @@ fn format_option(option: &ActionOption) -> String {
             wire(&area.shape),
             area.size_ft
         ));
-    } else if !option.spots.is_empty() {
+    } else if option.targeting == Targeting::Point {
         parts.push(format_spots(&option.spots));
     } else if !option.targets.is_empty() {
         let most = if option.max_targets > 1 {
@@ -189,6 +189,9 @@ fn format_option(option: &ActionOption) -> String {
 
 /// The free spaces an option can go to (protocol §4.4), as a tool names them.
 fn format_spots(spots: &[Spot]) -> String {
+    if spots.is_empty() {
+        return "goes to one free space, and there is none to name now".to_owned();
+    }
     let spots: Vec<String> = spots
         .iter()
         .map(|spot| {
@@ -1577,10 +1580,9 @@ pub fn offered_line(c: &nat20_api_contract::OfferedCard, n: usize) -> String {
 mod tests {
     use super::*;
 
-    /// A `pick_up` option names the items it can take, as a creature option names its targets.
     #[test]
     fn an_option_that_goes_to_a_free_space_lists_the_spaces() {
-        let option: ActionOption = serde_json::from_value(serde_json::json!({
+        let mut option: ActionOption = serde_json::from_value(serde_json::json!({
             "action": "nat20_core::action.misty_step", "name": "Misty Step",
             "option_id": "cast/misty_step/2", "targeting": "point", "max_targets": 0,
             "cost": {"action": 0, "bonus_action": 1, "movement_ft": 0, "reaction": 0},
@@ -1601,8 +1603,15 @@ mod tests {
              aim_place away (far from the other side) 30 ft, aim_creature maren 15 ft, \
              aim_place post 5 ft"
         );
+        option.spots.clear();
+        assert_eq!(
+            format_option(&option),
+            "- cast/misty_step/2: Misty Step (bonus action); goes to one free space, and there is \
+             none to name now"
+        );
     }
 
+    /// A `pick_up` option names the items it can take, as a creature option names its targets.
     #[test]
     fn a_pick_up_option_lists_the_items_on_the_ground() {
         let recorded = include_str!("../../../contract/fixtures/ground_fight.jsonl")

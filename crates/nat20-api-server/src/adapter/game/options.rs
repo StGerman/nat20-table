@@ -129,14 +129,11 @@ impl Start<'_> {
                 ..
             } => {
                 let Some((shape, size_m)) = wire_area_shape(&shape) else {
-                    let found = self
-                        .leap(engine, variant, range_m)
-                        .spots(&around.creatures, &around.anchors);
-                    if found.is_empty() {
-                        return;
-                    }
+                    // Offered with no space worth naming too: `submit` still takes a point.
                     if reach.spots.is_empty() {
-                        reach.spots = found;
+                        reach.spots = self
+                            .leap(engine, variant, range_m)
+                            .spots(&around.creatures, &around.anchors);
                     }
                     reach.usable.extend(variant.cloned());
                     reach.shape.get_or_insert((Targeting::Point, 0, range_m));

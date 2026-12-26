@@ -679,7 +679,7 @@ pub struct ActionOption {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<ItemCandidate>,
     /// Free spaces the option can take the actor to, for an option whose `targeting` is `point`
-    /// (protocol §4.4). Left out when none.
+    /// (protocol §4.4). Left out when none is worth naming; `submit.aim` still takes a point.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spots: Vec<Spot>,
     /// Whether `submit.words` may carry the course its target is told to follow (Suggestion,

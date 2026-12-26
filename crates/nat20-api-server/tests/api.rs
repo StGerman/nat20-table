@@ -3919,29 +3919,13 @@ fn a_mentioned_owner_joins_the_wagon_fight_as_one_creature() {
     assert_eq!(tobins[0]["side"], "party", "{state}");
 }
 
-/// "Beside a creature" means one square from it: a creature whose nearest reachable space is two
-/// squares off is not offered (protocol §4.4).
-#[test]
-fn a_leap_beside_a_creature_lands_next_to_it() {
+/// Bren of the Wizard pregen at 0 ft with a Scroll of Misty Step in hand, and the scroll's option.
+fn leaper(name: &str, others: Vec<Value>) -> (Api, Value) {
     const SCROLL: &str = "spell_scroll_misty_step";
-    let goblin = |handle: &str, x_ft| {
-        let mut goblin = creature(handle, ("monster", "goblin_warrior"), "hostile", x_ft);
-        goblin["control"] = json!("client");
-        goblin
-    };
-    let dir = data_dir(
-        "leap",
-        &[(
-            "leap",
-            json!({ "id": "leap",
-                "creatures": [
-                    creature("bren", ("pregen", "wizard_l2"), "party", 0.0),
-                    goblin("in_reach", 20.0),
-                    goblin("too_far", 39.5)
-                ],
-                "anchors": [anchor("start", 0.0)] }),
-        )],
-    );
+    let mut creatures = vec![creature("bren", ("pregen", "wizard_l2"), "party", 0.0)];
+    creatures.extend(others);
+    let scene = json!({ "id": "leap", "creatures": creatures, "anchors": [anchor("start", 0.0)] });
+    let dir = data_dir(name, &[("leap", scene)]);
     let mut api = Api::new(Server::with_data_dir(dir.clone()));
     for request in [
         json!({ "cmd": "load_scene", "scene_id": "leap" }),
@@ -3951,6 +3935,7 @@ fn a_leap_beside_a_creature_lands_next_to_it() {
         let done = api.call("dm", request);
         assert_eq!(done["ok"], true, "{done}");
     }
+    std::fs::remove_dir_all(dir).unwrap();
     let legal = api.call("dm", json!({ "cmd": "legal_actions", "actor": "bren" }));
     let option = legal["result"]["options"]
         .as_array()
@@ -3958,6 +3943,22 @@ fn a_leap_beside_a_creature_lands_next_to_it() {
         .iter()
         .find(|o| o["option_id"] == format!("use/{SCROLL}"))
         .unwrap_or_else(|| panic!("{legal}"));
+    (api, option.clone())
+}
+
+/// "Beside a creature" means one square from it: a creature whose nearest reachable space is two
+/// squares off is not offered (protocol §4.4).
+#[test]
+fn a_leap_beside_a_creature_lands_next_to_it() {
+    let goblin = |handle: &str, x_ft| {
+        let mut goblin = creature(handle, ("monster", "goblin_warrior"), "hostile", x_ft);
+        goblin["control"] = json!("client");
+        goblin
+    };
+    let (_, option) = leaper(
+        "leap_beside",
+        vec![goblin("in_reach", 20.0), goblin("too_far", 39.5)],
+    );
     let beside: Vec<(&str, f64)> = option["spots"]
         .as_array()
         .unwrap()
@@ -3969,5 +3970,20 @@ fn a_leap_beside_a_creature_lands_next_to_it() {
         })
         .collect();
     assert_eq!(beside, [("in_reach", 15.0)], "{option}");
-    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// Alone at the only anchor there is no space worth naming, and a point still works (protocol §4.4).
+#[test]
+fn a_leap_with_no_space_to_name_still_takes_a_point() {
+    let (mut api, option) = leaper("leap_alone", Vec::new());
+    assert_eq!(option["targeting"], "point", "{option}");
+    assert!(option["spots"].is_null(), "{option}");
+    let gone = api.call(
+        "dm",
+        json!({ "cmd": "submit", "actor": "bren", "option_id": option["option_id"],
+            "aim": { "kind": "point", "point": { "x_ft": 20.0, "y_ft": 0.0, "z_ft": 0.0 } } }),
+    );
+    assert_eq!(gone["ok"], true, "{gone}");
+    // Whether the scroll works is a roll here, a level 2 spell for a level 2 Wizard.
+    assert_eq!(gone["events"][0]["kind"], "action", "{gone}");
 }

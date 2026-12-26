@@ -233,7 +233,7 @@
           ]
         },
         "spots": {
-          "description": "Free spaces the option can take the actor to, for an option whose `targeting` is `point`\n(protocol §4.4). Left out when none.",
+          "description": "Free spaces the option can take the actor to, for an option whose `targeting` is `point`\n(protocol §4.4). Left out when none is worth naming; `submit.aim` still takes a point.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Spot"
