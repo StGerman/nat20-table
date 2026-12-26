@@ -239,6 +239,7 @@ A scene creature with `pregen: "<id>"` is built from the build whose `id` is `<i
 - An option is listed only when it has a target, if it needs one. `targets` are the creatures in the scene that the action may target, except the actor and dead creatures: a creature at 0 Hit Points is a target, for Help's stabilize and for an attack.
 - An option with `variants` (Help's skills, §4.7) needs one in `submit.variant`: without one it is `rejected` with `needs_variant`, and a variant the option does not list answers `unknown_option`. A `variant` on an option without variants answers `bad_request`.
 - A dying creature's turn is its death save: the engine rolls it at the start of the turn (`death_save`, DC 10, `dc_source: "rule"`) and ends the turn, so the creature gets no prompt.
+- **A scripted creature and its conditions (API-85).** The engine never sends for it what a condition refuses. Turned by Turn Undead, it walks away from the Cleric and ends its turn. Charmed, it goes for anyone but the charmer. Frightened, it strikes whom it can and walks to nobody closer to the source of its fear. Of the creatures it can reach, one Invisible to it comes last. An Incapacitated one has no turn.
 
 ### 4.5 Short rest
 
