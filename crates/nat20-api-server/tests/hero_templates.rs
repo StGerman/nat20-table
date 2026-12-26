@@ -140,9 +140,8 @@ fn every_set_of_arms_stands_and_the_first_levels(
     }
 }
 
-/// Every choice the hero answered on the way to level 3 is one the template recommends an answer
-/// to. At level 4 the engine has its own rule for the feat, and the templates' spells and cantrips
-/// are nat20-studio's to add.
+/// Every choice the hero answered on the way is one the template recommends an answer to, but for
+/// the feat of level 4 and its two points, which the engine recommends by its own rule.
 fn picked_what_the_template_recommends(api: &mut Api, t: &HeroTemplate, what: &str) {
     let saved = api.ok("dm", json!({ "cmd": "save_roster" }), what);
     let chosen = saved["result"]["roster"]["characters"][0]["choices"]
@@ -151,10 +150,16 @@ fn picked_what_the_template_recommends(api: &mut Api, t: &HeroTemplate, what: &s
         .unwrap_or_default();
     for c in chosen {
         let level = c["level"].as_u64().unwrap();
-        if level > 3 {
+        let prompt = c["prompt_id"].as_str().unwrap();
+        if [
+            "choice.feat",
+            "choice.ability_first",
+            "choice.ability_second",
+        ]
+        .contains(&prompt)
+        {
             continue;
         }
-        let prompt = c["prompt_id"].as_str().unwrap();
         let picks: Vec<String> = serde_json::from_value(c["picks"].clone()).unwrap();
         assert!(
             t.hero
