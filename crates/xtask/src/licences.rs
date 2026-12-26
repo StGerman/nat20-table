@@ -5,6 +5,8 @@
 //! An entry is the licence's name, its crates one to a line, and the text; a line of 80 `=` stands
 //! between two. nat20-app reads that form.
 
+mod standard_library;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Command;
@@ -34,13 +36,7 @@ pub fn run(root: &Path, out: &str) -> Result<(), String> {
     let metadata: Value = serde_json::from_str(&metadata).map_err(|e| e.to_string())?;
     let packages = metadata["packages"].as_array().ok_or("no packages")?;
     let mut entries = Entries::new();
-    // The standard library is linked in too and is no crate of Cargo.lock.
-    add(
-        &mut entries,
-        "MIT",
-        mit("The Rust Project Contributors"),
-        "The Rust standard library",
-    );
+    standard_library::add_to(&mut entries, root)?;
     let others = packages.iter().filter(|p| !p["source"].is_null());
     for package in others {
         let name = format!("{} {}", word(package, "name"), word(package, "version"));
@@ -80,11 +76,9 @@ fn cargo(root: &Path, args: &[&str]) -> Result<String, String> {
     String::from_utf8(out.stdout).map_err(|e| e.to_string())
 }
 
-/// A crate's licences by name and text. Where it offers MIT among others, MIT is the one we take.
+/// A crate's licences by name and text.
 fn texts(package: &Value) -> Result<Vec<(String, String)>, String> {
     let terms = word(package, "license");
-    let takes_mit = !terms.contains("AND") && terms.split([' ', '/']).any(|term| term == "MIT");
-    let licence = if takes_mit { "MIT" } else { terms };
     let dir = Path::new(word(package, "manifest_path"))
         .parent()
         .ok_or("no folder")?;
@@ -96,26 +90,33 @@ fn texts(package: &Value) -> Result<Vec<(String, String)>, String> {
             .iter()
             .any(|start| name.starts_with(start));
         if is_licence && file.path().is_file() {
-            files.push((name, file.path()));
+            let text = std::fs::read_to_string(file.path()).map_err(|e| e.to_string())?;
+            files.push((name, text.replace("\r\n", "\n")));
         }
     }
-    if takes_mit && files.iter().any(|(name, _)| name.contains("MIT")) {
-        files.retain(|(name, _)| name.contains("MIT"));
+    files.sort();
+    let (licence, files) = prefer_mit(terms, files);
+    // Some crates name their licence and ship no text of it.
+    if files.is_empty() && licence == "MIT" {
+        return Ok(vec![(licence, mit(&holder(package)))]);
     }
     if files.is_empty() {
-        // Some crates name their licence and ship no text of it.
-        return if takes_mit {
-            Ok(vec![(licence.to_owned(), mit(&holder(package)))])
-        } else {
-            Err(format!("ships no text of its licence, {terms}"))
-        };
+        return Err(format!("ships no text of its licence, {terms}"));
     }
-    files.sort();
-    let read = files.into_iter().map(|(_, path)| {
-        let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-        Ok((licence.to_owned(), text.replace("\r\n", "\n")))
-    });
-    read.collect()
+    let texts = files.into_iter().map(|(_, text)| (licence.clone(), text));
+    Ok(texts.collect())
+}
+
+/// Where a crate offers MIT among others, MIT is the one we take: its name, and of the crate's files
+/// (by upper-case name) the one that holds it.
+fn prefer_mit(terms: &str, mut files: Vec<(String, String)>) -> (String, Vec<(String, String)>) {
+    if terms.contains("AND") || !terms.split([' ', '/']).any(|term| term == "MIT") {
+        return (terms.to_owned(), files);
+    }
+    if files.iter().any(|(name, _)| name.contains("MIT")) {
+        files.retain(|(name, _)| name.contains("MIT"));
+    }
+    ("MIT".to_owned(), files)
 }
 
 /// Who holds the rights to a crate that ships no licence text: its authors, else its contributors.
@@ -185,6 +186,20 @@ mod tests {
                 "{name}"
             );
         }
+        // The standard library's own, which are no crates of Cargo.lock.
+        for notice in [
+            "2014 Alex Crichton",
+            "Unicode, Inc",
+            "- gimli ",
+            "- addr2line\n",
+        ] {
+            assert!(file.contains(notice), "{notice}");
+        }
+        assert!(
+            !file.contains("- clap "),
+            "what only builds Rust is not in the library"
+        );
+
         let line = format!("\n{}\n", "=".repeat(80));
         let mut entries = file.split(&line);
         let roots = entries.find(|entry| entry.contains("- webpki-roots "));
