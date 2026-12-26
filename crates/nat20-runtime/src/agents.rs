@@ -24,6 +24,7 @@ use crate::pack::{Pack, PackSource};
 use crate::session::{
     Cut, NOT_RUN, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture, TurnResult,
 };
+use crate::traced::TurnTraces;
 use crate::transport::SharedTransport;
 use crate::writing::Written;
 
@@ -66,6 +67,8 @@ struct Inner {
     wire: (u32, String),
     packs: PackSource,
     transport: SharedTransport,
+    /// Who is told of each finished turn, whole; nobody when none.
+    traces: Option<TurnTraces>,
     /// Whether no run's time counts now: the table is not on the line, or the calls are held.
     paused: watch::Sender<bool>,
     state: Mutex<State>,
@@ -128,11 +131,22 @@ impl AgentRuntime {
     /// A runtime that speaks `wire` (its version and hash), gets a table's pack from `packs` and
     /// calls the model over `transport`.
     pub fn new(wire: (u32, String), packs: PackSource, transport: SharedTransport) -> Self {
+        AgentRuntime::traced(wire, packs, transport, None)
+    }
+
+    /// The same, with every agent's finished turns told to `traces`.
+    pub fn traced(
+        wire: (u32, String),
+        packs: PackSource,
+        transport: SharedTransport,
+        traces: Option<TurnTraces>,
+    ) -> Self {
         AgentRuntime {
             inner: Arc::new(Inner {
                 wire,
                 packs,
                 transport,
+                traces,
                 paused: watch::Sender::new(true),
                 state: Mutex::default(),
             }),
@@ -426,6 +440,7 @@ impl Inner {
     fn open(self: &Arc<Self>, agent: &str, pack: Arc<Pack>) -> Option<mpsc::UnboundedSender<Job>> {
         let mut setup = pack.setup(agent)?.clone();
         setup.config.held = Some(self.paused.subscribe());
+        setup.config.tracer.clone_from(&self.traces);
         let inner = Arc::downgrade(self);
         setup.config.usage = Some(Arc::new(move |record| {
             if let Some(inner) = inner.upgrade() {

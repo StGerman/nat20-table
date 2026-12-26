@@ -27,6 +27,13 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - The seat and relay wires, their hashes and the generated Swift are unchanged. No device speaks the agent wire yet.
 - Fixture `contract/seat/agent/turn.jsonl`: `hello` and `welcome` carry `pack`.
 
+## 1.0.0-dev.108, the sheet says what each spell and feature does (CHR-33, 2026-12-26)
+- New `summary` on `SpellLine` and `FeatureLine`: one to three plain sentences, no DC and no odds. For a spell and for a feature that is an action it is the text their option carries; for a feat and a lasting trait, a line of the engine's own. Additive.
+- New `mastery` on `ItemLine`: the mastery property of a weapon the creature has mastered, as a `FeatureLine`. Additive.
+- Behaviour: a Sorcerer's `features` list the trade of a spell slot for Sorcery Points only for the levels of slot they have, not for all nine.
+- Seat contract 1, additive: a `sheet` gains `told`, what each spell and feature does by its id, in the run's language; a thing's `state` also says what the weapon's mastery does.
+- Every fixture with a sheet is recorded again: only these fields differ. `contract/seat/things.jsonl` shows `told`.
+
 ## 1.0.0-dev.107, the shape a creature is in (CON-114, 2026-12-26)
 - New struct `Form{id, name}` and an optional `form` on `CreatureFull`, `CreatureObserved` and `Sheet`: the Beast whose shape a creature is in (Wild Shape). Public, and nothing of the Beast's numbers with it (protocol §4.2, §5). Additive.
 - New public event `form_changed{actor, form?, was?, reason}`, `reason` one of `taken`, `left`, `expired`, `dropped`. Additive.

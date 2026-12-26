@@ -339,8 +339,8 @@ fn times(n: u32, language: Language) -> String {
     }
 }
 
-/// What the thing has in it now: whether it serves its owner, what its charges allow, and for a
-/// tool whether the owner has learned it. None for a thing there is nothing to say of.
+/// What the thing has in it now: whether it serves its owner, what a weapon its owner has mastered
+/// does besides the wound, what its charges allow, and for a tool whether the owner has learned it. None for a thing there is nothing to say of.
 fn state_of(item: &ItemLine, found: &Known, sheet: &Sheet, language: Language) -> Option<String> {
     let bond = item.attunement.map(|a| match a {
         Attunement::Needed => "attunement_needed",
@@ -366,9 +366,14 @@ fn state_of(item: &ItemLine, found: &Known, sheet: &Sheet, language: Language) -
         let known = sheet.tools.iter().any(|t| bare(&t.id) == bare(&item.id));
         state(if known { "tool_known" } else { "tool_unknown" }, language).to_owned()
     });
+    let mastery = item
+        .mastery
+        .as_ref()
+        .map(|m| state(&format!("mastery_{}", m.id), language).to_owned());
     let said: Vec<String> = bond
         .map(|id| state(id, language).to_owned())
         .into_iter()
+        .chain(mastery)
         .chain(charges)
         .chain(tool)
         .collect();
@@ -676,6 +681,7 @@ mod tests {
             equipped,
             attunement,
             charges: charges.map(|(left, max)| ItemCharges { left, max }),
+            mastery: None,
         }];
         let names = SeatNames::new(language, Vec::new(), PeopleBook::default());
         things_of(&sheet, &names, &BTreeMap::new()).remove(0)
@@ -786,6 +792,7 @@ mod tests {
             equipped: false,
             attunement: None,
             charges: None,
+            mastery: None,
         }];
         sheet.hp = sheet.hp_max;
         let whole = potion(&sheet, Language::Ru);

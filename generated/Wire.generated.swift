@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "f1503b50267a41fcf1f1d092d7b1d3bf13b210bf4b6aa71758f9b17e2fd736c0"
+    public static let hash = "83b920464f206e7b12eb1ff5607752b7d407c52e3b84ea90043745b3c12738d9"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -3401,10 +3401,14 @@ public enum Wire {
         public let id: String
         /// Display name.
         public let name: String
+        /// What the feature does, in one to three plain sentences. It never carries a DC, odds or a
+        /// computed number.
+        public let summary: String?
 
-        public init(id: String, name: String) {
+        public init(id: String, name: String, summary: String? = nil) {
             self.id = id
             self.name = name
+            self.summary = summary
         }
     }
 
@@ -3928,16 +3932,20 @@ public enum Wire {
         public let equipped: Bool
         /// Item id from the registry, e.g. `longsword`.
         public let id: String
+        /// The weapon's mastery property, e.g. `sap`, with what it does (SRD 5.2.1, Weapon Mastery).
+        /// Left out when the creature can't use it: not a weapon, or not a kind it has mastered.
+        public let mastery: FeatureLine?
         /// Display name.
         public let name: String
         /// How many.
         public let quantity: Int
 
-        public init(attunement: Attunement? = nil, charges: ItemCharges? = nil, equipped: Bool, id: String, name: String, quantity: Int) {
+        public init(attunement: Attunement? = nil, charges: ItemCharges? = nil, equipped: Bool, id: String, mastery: FeatureLine? = nil, name: String, quantity: Int) {
             self.attunement = attunement
             self.charges = charges
             self.equipped = equipped
             self.id = id
+            self.mastery = mastery
             self.name = name
             self.quantity = quantity
         }
@@ -6096,12 +6104,17 @@ public enum Wire {
         /// The things the human's character has, each in its group with one line of what it is for,
         /// in the run's language and in «ты» (CON-58); left out when none.
         public let things: [SeatThing]?
+        /// What each spell and feature on the sheet does, by its id: one to three sentences in the
+        /// run's language, to open under its name. An id the seat has no words for is left out
+        /// (CHR-33).
+        public let told: [String: String]?
 
-        public init(purse: String? = nil, sheet: Sheet, shown: [String: String], things: [SeatThing]? = nil) {
+        public init(purse: String? = nil, sheet: Sheet, shown: [String: String], things: [SeatThing]? = nil, told: [String: String]? = nil) {
             self.purse = purse
             self.sheet = sheet
             self.shown = shown
             self.things = things
+            self.told = told
         }
     }
 
@@ -6862,13 +6875,17 @@ public enum Wire {
         /// Whether it can be cast now: a cantrip, or a prepared spell. A known spell that is not
         /// prepared (a Wizard's spellbook) is `false`.
         public let prepared: Bool
+        /// What the spell does, in one to three plain sentences: the text its option carries. It never
+        /// carries a DC, odds or a computed number.
+        public let summary: String?
 
-        public init(concentration: Bool, id: String, level: Int, name: String, prepared: Bool) {
+        public init(concentration: Bool, id: String, level: Int, name: String, prepared: Bool, summary: String? = nil) {
             self.concentration = concentration
             self.id = id
             self.level = level
             self.name = name
             self.prepared = prepared
+            self.summary = summary
         }
     }
 
