@@ -11,6 +11,7 @@
 //! - [`AgentRuntime`]: a table's agents, woken over the agent wire (CON-96).
 //! - [`SessionHandle`]: one agent's session, its turns in order.
 //! - [`Transport`]: where a call goes; [`FakeTransport`] answers from a script.
+//! - [`TableLine`]: a phone's way to its table from any network, over iroh (decision 0142).
 //! - [`UsageRecord`], [`UsageLog`]: what a turn cost and how long it took; [`TracedTurn`]: all of
 //!   it, for a trace.
 
@@ -18,6 +19,7 @@ mod agents;
 mod body;
 mod briefing;
 mod clock;
+mod line;
 mod session;
 pub mod template;
 mod traced;
@@ -30,6 +32,9 @@ pub use agents::{AgentRuntime, AgentSetup, AgentSetups, LinkEnd, error_of_failur
 pub use body::{FunctionTool, RETRY_DELAYS_MS, STOP_CODES, TurnError, error_of, retryable};
 pub use briefing::BriefingTemplates;
 pub use clock::{iso, now_iso, now_ms};
+pub use line::{
+    ALPN, Answer, Heard, LineError, NotAnAddress, TableAddress, TableLine, TableWindow, Ways,
+};
 pub use session::{
     Cut, NOT_RUN, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture, TurnResult,
     UsageSink, out_of_time, outcome_of, turn_clock,
