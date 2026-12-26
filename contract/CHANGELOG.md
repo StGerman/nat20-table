@@ -7,6 +7,8 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - New `Sheet.revealed` and struct `Revealed`: what a feature has shown the sheet's owner of another creature, its immunities, resistances and vulnerabilities. Absent when there is nothing. The owner's and the DM's (protocol §4.2, §5). Additive.
 - Behaviour: a Ranger with Hunter's Lore has an entry for the creature their Hunter's Mark is on. The engine knew it and told nobody.
 - Fixture `hunters_lore.jsonl`: Reed marks a skeleton and his sheet has its nature, which Bren's views never have; then he marks a goblin boss, and the entry says there is nothing to know. Scene `hunters_lane`.
+## Engine contract unchanged, the core pin with a spell's casts in order (CON-113, 2026-12-26)
+- No wire type changes and no fixture changes. The core pin moves to core #267's head, 2dd45e2d. A spell a caster has twice, such as a Ranger's Hunter's Mark, lists its free cast before the slot's, every time: `cast/hunters_mark/1` is the free one and `cast/hunters_mark/1/1` spends a slot. The order was random at each asking, so either id could spend either.
 
 ## Engine contract unchanged, a Druid's forms and a Ranger's prey say what they do (API-103, 2026-12-26)
 - No wire type changes. At a level-up the Hunter's Prey options and the lands of the Circle of the Land had no `summary`, and a form of Wild Shape had "You know the form of a Rat for your Wild Shape." Each now has a line of ours, in no numbers of the stat block.
