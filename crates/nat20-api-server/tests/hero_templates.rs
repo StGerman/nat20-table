@@ -1,5 +1,6 @@
 //! CHR-16, own-hero exit row 1 (design §7.1): every trade's template builds at level 1 with
-//! every species and every set of arms, and levels to 3 on its `recommended` picks alone.
+//! every species and every set of arms, and levels to 4 on its `recommended` picks alone
+//! (API-84, new-trades design rule T7).
 //!
 //! One test in its own binary: it points `NAT20_PREGENS_DIR` at a temporary directory, writes
 //! each composed hero there as `hero/build.json`, and plays it through the engine's own commands.
@@ -17,7 +18,7 @@ use serde_json::{Value, json};
 
 const SCENE: &str = r#"{
     "id": "hero_yard",
-    "description": "A yard where a made hero stands alone (CHR-16): two written endings carry it to level 3.",
+    "description": "A yard where a made hero stands alone (CHR-16): three written endings carry it to level 4.",
     "anchors": [
         { "id": "yard", "name": "The yard", "position_ft": { "x_ft": 0.0, "y_ft": 0.0, "z_ft": 0.0 } }
     ],
@@ -27,7 +28,9 @@ const SCENE: &str = r#"{
     ],
     "endings": [
         { "id": "to_two", "xp": 300 },
-        { "id": "to_three", "xp": 600 }
+        { "id": "to_three", "xp": 600 },
+        { "id": "to_four", "xp": 900 },
+        { "id": "and_on", "xp": 900 }
     ]
 }"#;
 
@@ -119,13 +122,17 @@ fn every_set_of_arms_stands_and_the_first_levels(
             &what,
         );
         level_up(&mut api, &format!("{what}, level 3"));
+        for ending in ["to_four", "and_on"] {
+            api.ok("dm", json!({ "cmd": "end_scene", "ending": ending }), &what);
+        }
+        level_up(&mut api, &format!("{what}, level 4"));
 
         let sheet = api.ok(
             "hero",
             json!({ "cmd": "get_sheet", "actor": "hero" }),
             &what,
         );
-        assert_eq!(sheet["result"]["sheet"]["level"], 3, "{what}: {sheet}");
+        assert_eq!(sheet["result"]["sheet"]["level"], 4, "{what}: {sheet}");
         if s.species == "nat20_demo::species.goblin" {
             // Our overlay's goblin (CHR-17) has the Goblin Warrior's Nimble Escape.
             let text = sheet.to_string();
@@ -135,7 +142,9 @@ fn every_set_of_arms_stands_and_the_first_levels(
     }
 }
 
-/// Every choice the hero answered on the way is one the template recommends an answer to.
+/// Every choice the hero answered on the way to level 3 is one the template recommends an answer
+/// to. At level 4 the engine has its own rule for the feat, and the templates' spells and cantrips
+/// are nat20-studio's to add.
 fn picked_what_the_template_recommends(api: &mut Api, t: &HeroTemplate, what: &str) {
     let saved = api.ok("dm", json!({ "cmd": "save_roster" }), what);
     let chosen = saved["result"]["roster"]["characters"][0]["choices"]
@@ -144,6 +153,9 @@ fn picked_what_the_template_recommends(api: &mut Api, t: &HeroTemplate, what: &s
         .unwrap_or_default();
     for c in chosen {
         let level = c["level"].as_u64().unwrap();
+        if level > 3 {
+            continue;
+        }
         let prompt = c["prompt_id"].as_str().unwrap();
         let picks: Vec<String> = serde_json::from_value(c["picks"].clone()).unwrap();
         assert!(
@@ -340,7 +352,7 @@ fn stands_on_its_background(
 }
 
 #[test]
-fn every_template_builds_with_every_species_and_levels_to_three_on_its_recommended_picks() {
+fn every_template_builds_with_every_species_and_levels_to_four_on_its_recommended_picks() {
     let species = template::read_species().expect("species defaults");
     let templates: Vec<_> = TRADES
         .iter()

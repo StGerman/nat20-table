@@ -521,7 +521,11 @@ impl SeatNames {
     /// shows no English line.
     pub fn level_up_line(&self, id: &str, summary: Option<&str>) -> Option<String> {
         if self.ru() {
-            ru_dictionary().level_up.get(id).cloned()
+            let line = ru_dictionary().level_up.get(id)?;
+            Some(match summary.and_then(score_ru) {
+                Some(score) => format!("{line} {score}"),
+                None => line.clone(),
+            })
         } else {
             summary.map(String::from)
         }
@@ -542,6 +546,24 @@ impl SeatNames {
             summary.map(String::from)
         }
     }
+}
+
+/// An ability's point at a level-up in Russian, without what the ability is for: the engine's
+/// "Health and stamina. 17 now, 18 after: +4 to its rolls, up from +3." or "... 16 now, 17 after:
+/// its rolls stay at +3 until 18." Any other line is no score's.
+fn score_ru(summary: &str) -> Option<String> {
+    let (_, score) = summary.split_once(". ")?;
+    let (now, rest) = score.split_once(" now, ")?;
+    let (after, rolls) = rest.split_once(" after: ")?;
+    let rolls = rolls.strip_suffix('.')?;
+    let rolls = if let Some(stay) = rolls.strip_prefix("its rolls stay at ") {
+        let (bonus, next) = stay.split_once(" until ")?;
+        format!("к броскам по-прежнему {bonus}, прибавит на {next}")
+    } else {
+        let (bonus, was) = rolls.split_once(" to its rolls, up from ")?;
+        format!("к броскам {bonus} вместо {was}")
+    };
+    Some(format!("Сейчас {now}, станет {after}: {rolls}."))
 }
 
 /// Where a line goes: the seat's story, or `/log`.
@@ -2478,17 +2500,44 @@ mod tests {
     fn every_recorded_level_up_choice_reads_in_russian() {
         let words = ru_dictionary();
         let mut offered = 0;
-        for line in include_str!("../../../contract/fixtures/level_up.jsonl").lines() {
+        let fixtures = concat!(
+            include_str!("../../../contract/fixtures/level_up.jsonl"),
+            include_str!("../../../contract/fixtures/level_four.jsonl"),
+        );
+        for line in fixtures.lines() {
             let line: serde_json::Value = serde_json::from_str(line).expect("a fixture line");
             let options = line.pointer("/response/result/choice/options");
             for option in options.and_then(|o| o.as_array()).into_iter().flatten() {
                 let id = option["id"].as_str().expect("an option id");
                 assert!(words.things.contains_key(id), "{id} has no Russian name");
                 assert!(words.level_up.contains_key(id), "{id} has no Russian line");
+                let summary = option["summary"].as_str().unwrap_or_default();
+                assert!(
+                    !summary.contains(" after: ") || score_ru(summary).is_some(),
+                    "{id}: {summary}"
+                );
                 offered += 1;
             }
         }
         assert!(offered > 0);
+    }
+
+    #[test]
+    fn an_ability_point_says_the_score_before_and_after_in_russian() {
+        assert_eq!(
+            score_ru("Words and presence. 17 now, 18 after: +4 to its rolls, up from +3.")
+                .as_deref(),
+            Some("Сейчас 17, станет 18: к броскам +4 вместо +3.")
+        );
+        assert_eq!(
+            score_ru("Force and lifting. 8 now, 9 after: its rolls stay at -1 until 10.")
+                .as_deref(),
+            Some("Сейчас 8, станет 9: к броскам по-прежнему -1, прибавит на 10.")
+        );
+        assert_eq!(
+            score_ru("You move first. Your next attack hits harder."),
+            None
+        );
     }
 
     #[test]

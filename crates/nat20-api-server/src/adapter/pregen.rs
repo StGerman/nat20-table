@@ -131,11 +131,12 @@ fn grow(
 ) -> Result<(), String> {
     for level in from + 1..=saved.level {
         let mut session = LevelUpSession::new(&engine.world, entity);
+        let mut points = Vec::new();
         while let Some(prompt) = session.pending_prompts().first().cloned() {
             let decision = match choices::automatic(&engine.world, entity, &prompt) {
                 Ok(Some(decision)) => decision,
                 Ok(None) => {
-                    let offer = choices::offer(&prompt);
+                    let offer = choices::offer(&engine.world, entity, &prompt, &points);
                     let made = saved
                         .choices
                         .iter()
@@ -154,7 +155,11 @@ fn grow(
                             offer.id
                         )
                     })?;
-                    choices::decision(&offer, &chosen)
+                    match choices::decision(&prompt, &offer, &chosen, &mut points) {
+                        Some(decision) => decision,
+                        // The improvement's second point is asked next.
+                        None => continue,
+                    }
                 }
                 Err(why) => return Err(format!("level {level}: {why}")),
             };
