@@ -22,6 +22,10 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - The seat and relay wires, their hashes and the generated Swift are unchanged. No device speaks the agent wire yet.
 - Fixture `contract/seat/agent/turn.jsonl`: `hello` and `welcome` carry `pack`.
 
+## 1.0.0-dev.109, a player draws a weapon on its own turn (AGT-203, 2026-12-26)
+- Behaviour: in a fight `equip` and `unequip` are the actor's own viewer's to send too, on its own turn and at the same cost (protocol §4.20). They were `not_visible`. Another creature's viewer, and the actor's out of a fight, still get that. Additive.
+- Fixture `weapon_in_hand.jsonl`: Kit takes a javelin from his pack and throws it. `equip.jsonl`: the refusal's words.
+
 ## 1.0.0-dev.108, the sheet says what each spell and feature does (CHR-33, 2026-12-26)
 - New `summary` on `SpellLine` and `FeatureLine`: one to three plain sentences, no DC and no odds. For a spell and for a feature that is an action it is the text their option carries; for a feat and a lasting trait, a line of the engine's own. Additive.
 - New `mastery` on `ItemLine`: the mastery property of a weapon the creature has mastered, as a `FeatureLine`. Additive.
