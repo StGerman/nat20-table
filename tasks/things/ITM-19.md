@@ -5,7 +5,7 @@ title: "A5E-only magic items that cast New trades' spells: batch D, 4 items, 2 f
 pri: P1
 dest: Fork
 size: S
-state: todo
+state: done
 area: "2. Items"
 ---
 
@@ -13,4 +13,4 @@ Done: the four magic items DAT-12 sorts into batch D, and two from batch B (`srd
 
 ## Status
 
-todo, after DAT-12 and New trades' spells, with ITM-14. Written 2026-12-25 from DAT-12's sort.
+done 2026-12-26: the six items, the Joybuzzer's shock, the Scrapbook's page and the Wand of the Scribe's Illusory Script (a Bard may attune to it) in core #275, pinned here; `core/tests/a5e_item_spells.rs` plays each. The shock found that Great Weapon Fighting raised its dice and never the damage: core #274, pinned here too. New small rule: a spell attack with the highest of Intelligence, Wisdom and Charisma. Not offered, for want of a spell of level 3 or 4 in core: the Clockwork Calendar's Haste, the Glasses of Rodentius' Charm Monster, the Fire Charm's Protection from Energy and the Focusing Eye's Clairvoyance. Speak with Dead behind the Skull Liqueur stays told. The rest left out is in ITM-15. Written 2026-12-25 from DAT-12's sort.
