@@ -3,7 +3,7 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
-## 1.0.0-dev.98: a compelled creature on the wire (CON-124, 2026-12-26)
+## 1.0.0-dev.99: a compelled creature on the wire (CON-124, 2026-12-26)
 - New (protocol §4.22, decision 0157), all additive. An effect that compels a creature has `compelled{kind, words?, one_turn?}` on its line in `effects` and on `effect_started`; `effect_ended` gives its `reason`. These are public, and another player's view of a creature gains `effects` with such lines only. New event `turn_driven{actor, by, hold, one_turn?}`. `legal_actions` gains `driven{by, kind, words?, one_turn?, walk_to?}`. An option may say `takes_words`, and `submit` takes `words`. New command `release{actor, why}`. New reject reason `resist_first`.
 - Behaviour: a turn of a creature that a hold keeps from turn to turn opens with the option `resist` and nothing else. On a failed save, and on a turn under Command, only `dm` decides for the creature, and `give`, `steal`, `loot`, `drop`, `equip` and `unequip` by it are refused.
 - Behaviour: out of a fight an option that compels never lists a creature of the party's side among its targets. A fight with no foe left goes on while a standing hero is held.
