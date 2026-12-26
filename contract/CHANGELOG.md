@@ -9,6 +9,10 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - Behaviour: `break_ensnaring_vines`, an action every creature has, is offered only while the vines of Ensnaring Strike hold somebody in reach, the actor included, and is never listed as unavailable.
 - Burning Hands from a level 1 slot deals 3d6, as the SRD says; core had 4d6. Fixtures re-recorded at their seeds: `area.jsonl` and `m4_party.jsonl` roll one die fewer, so the rolls after it move. In `m4_party.jsonl` Ilsa now sends all three of her Magic Missile's darts at the last goblin, which ends the fight on the same line, and Maren spends a Hit Point Die in the short rest too, so that her save to keep Concentration still fails. `level_up.jsonl` and `roster.jsonl` list the new spells among the choices.
 
+## 1.0.0-dev.97, a scene's variants of who stands in it (API-98, 2026-12-25)
+- New optional `SceneFile.stands`: one to three plain ids, DM only. Loading such a scene logs a d6 (`roll`, roller `world`, DM only) and the new event `scene_stands{variant, roll}` (DM only) right after `scene_loaded`. A scene without it loads as before and logs neither.
+- Fixture `scene_stands.jsonl`: two different picks from one seed, and a player's `events` with neither the roll nor the variant.
+
 ## Engine contract unchanged, the core pin with the Bard, Druid, Monk and Rogue (CHR-24 to CHR-27, 2026-12-25)
 - No wire type changes and no fixture changes. The core pin moves to fork `master` 70731ca, which brings New trades' core #245, #246, #248 and #249: four new classes, levels 1 to 4, with the College of Lore, the Circle of the Land, the Warrior of the Open Hand and the Thief. A pregen file may name any of the twelve SRD classes; no pregen, pack or hero template does yet for these four.
 - Weapon Mastery takes only kinds of weapon the hero is proficient with, for every class.

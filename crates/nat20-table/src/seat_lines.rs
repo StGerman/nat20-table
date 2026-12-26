@@ -423,20 +423,36 @@ impl SeatNames {
             .unwrap_or_else(|| name.into())
     }
 
+    /// A weapon the engine names in an option (`Light Crossbow`), in small letters.
+    fn weapon(&self, english: &str) -> String {
+        let id = english.to_lowercase().replace(' ', "_");
+        crate::things::name_of(&id, self.language)
+            .map_or_else(|| english.into(), |name| name.to_lowercase())
+    }
+
     /// An option by id; `name` is the engine's English name. A spell with no entry of its own is
-    /// called what the level-up page calls it.
+    /// called what the level-up page calls it, with the weapon it is cast with, if the engine
+    /// names one (`True Strike (Longsword)`).
     pub fn option(&self, id: &str, name: &str) -> String {
         if self.ru() {
             by_option(&ru_dictionary().options, id)
-                .or_else(|| ru_dictionary().things.get(spell_of(id)?))
                 .cloned()
+                .or_else(|| {
+                    let spell = ru_dictionary().things.get(spell_of(id)?)?;
+                    let weapon = name.strip_suffix(')').and_then(|n| n.split_once(" ("));
+                    Some(match weapon {
+                        Some((_, weapon)) => format!("{spell} ({})", self.weapon(weapon)),
+                        None => spell.clone(),
+                    })
+                })
                 .unwrap_or_else(|| name.into())
         } else {
             name.into()
         }
     }
 
-    /// A variant of an option: a skill (`help/athletics`), or the dictionary's word.
+    /// A variant of an option: a skill (`help/athletics`), a kind of
+    /// damage (`chromatic_orb/cold`), or the dictionary's word.
     pub fn variant(&self, id: &str, name: &str) -> String {
         if !self.ru() {
             return name.into();
@@ -444,8 +460,11 @@ impl SeatNames {
         if let Some(word) = ru_dictionary().variants.get(id) {
             return word.clone();
         }
-        let last = id.rsplit('/').next().unwrap_or(id);
-        serde_json::from_value::<Skill>(serde_json::Value::String(last.into()))
+        let last = serde_json::Value::from(id.rsplit('/').next().unwrap_or(id));
+        if let Ok(damage) = serde_json::from_value::<DamageType>(last.clone()) {
+            return damage_ru(damage).into();
+        }
+        serde_json::from_value::<Skill>(last)
             .map_or_else(|_| name.into(), |skill| skill_ru(skill).into())
     }
 
@@ -1081,6 +1100,7 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         | K::HazardTriggered { .. }
         | K::Spawned { .. }
         | K::CreaturePlaced { .. }
+        | K::SceneStands { .. }
         | K::CardsOffered { .. }
         | K::CardPicked { .. }
         | K::CardShown { .. }
@@ -2096,6 +2116,17 @@ mod tests {
             names.summary("cast/bane/2", Some("English")),
             names.level_up_line("bane", None)
         );
+        // Cast with a weapon in hand, one option for each
+        assert_eq!(
+            names.option("cast/true_strike", "True Strike (Longsword)"),
+            "Верный удар (длинный меч)"
+        );
+        assert_eq!(
+            names.option("cast/true_strike", "True Strike (Light Crossbow)"),
+            "Верный удар (лёгкий арбалет)"
+        );
+        assert_eq!(names.variant("chromatic_orb/cold", "Cold"), "холод");
+        assert_eq!(names.variant("hex/strength", "Strength"), "сила");
         // Its own entry wins, and an option that casts nothing keeps the engine's name
         assert_eq!(names.option("cast/guidance", "Guidance"), "Напутствие");
         assert_eq!(names.option("bane", "Bane"), "Bane");

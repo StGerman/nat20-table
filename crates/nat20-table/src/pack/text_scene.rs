@@ -79,6 +79,12 @@ pub struct Header {
     /// People who may come, or whom a creature may come to be.
     #[serde(default)]
     pub later: Vec<String>,
+    /// The scene's variants (API-98; rules V1 and V2 of
+    /// `docs/design/tier-one-in-the-world-design.md`): each variant's id, and the entries of the
+    /// pack's `stat_blocks` it stands, two at most. The engine rolls which one a visit has, and
+    /// the Narrator is given that one's block of the prose ([`Blocks`]) and no other.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub stands: IndexMap<String, Vec<String>>,
     /// What the world remembers when the scene's fight ends.
     #[serde(default)]
     pub on_end: Vec<OnEnd>,
@@ -128,14 +134,8 @@ pub fn file_of(scene: &str) -> String {
     format!("scenes/{scene}.md")
 }
 
-/// A text scene's header and prose, or what is wrong with the file.
-pub fn parse(scene: &str, text: &str) -> Result<TextScene, Vec<String>> {
-    let at = file_of(scene);
-    let Some((head, prose)) = split(text) else {
-        return Err(vec![format!(
-            "{at} has no header: it starts with --- and the header ends with ---"
-        )]);
-    };
+/// The header `head` of the scene file `at`, by its shape alone.
+fn read_header(at: &str, head: &str) -> Result<Header, Vec<String>> {
     let raw = match yaml_rust2::YamlLoader::load_from_str(head) {
         Ok(docs) => docs.first().map_or(Json::Null, Json::from_yaml),
         Err(error) => {
@@ -157,7 +157,33 @@ pub fn parse(scene: &str, text: &str) -> Result<TextScene, Vec<String>> {
             check.shift_insert(0, "id".into(), id);
         }
     }
-    let faults = problems(&header);
+    Ok(header)
+}
+
+/// A text scene's header and prose, or what is wrong with the file.
+pub fn parse(scene: &str, text: &str) -> Result<TextScene, Vec<String>> {
+    let at = file_of(scene);
+    let Some((head, prose)) = split(text) else {
+        return Err(vec![format!(
+            "{at} has no header: it starts with --- and the header ends with ---"
+        )]);
+    };
+    let header = read_header(&at, head)?;
+    let mut faults = problems(&header);
+    if !header.stands.is_empty() {
+        // YAML spells a key in more ways than [`without_stands`] takes out. A header it does not
+        // take `stands` out of, and nothing else, would tell the Narrator every variant.
+        let rest = Header {
+            stands: IndexMap::new(),
+            ..header.clone()
+        };
+        if read_header(&at, &without_stands(head)) != Ok(rest) {
+            faults.push(
+                "stands: every key of this header starts its line, without quotes or indent".into(),
+            );
+        }
+    }
+    faults.extend(stands_problems(&header.stands, &Blocks::of(prose)));
     if !faults.is_empty() {
         return Err(faults.into_iter().map(|f| format!("{at} {f}")).collect());
     }
@@ -233,6 +259,147 @@ fn problems(h: &Header) -> Vec<String> {
         out.push("here: a person is listed twice in here and later".into());
     }
     out
+}
+
+/// The most variants a scene may have: the engine's own limit.
+pub const MAX_VARIANTS: usize = nat20_api_server::scene::MAX_VARIANTS;
+/// The most creature entries a variant may stand.
+pub const MAX_KINDS: usize = 2;
+
+/// Rule V1 on a header and its prose: three variants at most, two kinds each at most, and one
+/// block of prose for each.
+fn stands_problems(stands: &IndexMap<String, Vec<String>>, blocks: &Blocks) -> Vec<String> {
+    let mut out = Vec::new();
+    if stands.len() > MAX_VARIANTS {
+        out.push(format!(
+            "stands: {} variants, and {MAX_VARIANTS} is the most",
+            stands.len()
+        ));
+    }
+    for (variant, entries) in stands {
+        if !snake_id(variant) {
+            out.push(format!("stands.{variant}: a plain snake_case id"));
+        }
+        if entries.len() > MAX_KINDS {
+            out.push(format!(
+                "stands.{variant}: {} kinds of creature, and {MAX_KINDS} is the most",
+                entries.len()
+            ));
+        }
+        let named: Vec<&str> = entries.iter().map(String::as_str).collect();
+        if unique(&named) != named.len() {
+            out.push(format!("stands.{variant}: names a creature twice"));
+        }
+        match blocks.of_variant(variant).as_slice() {
+            [] => out.push(format!(
+                "stands.{variant}: the prose has no part **{WHO}: {variant}**"
+            )),
+            [""] => out.push(format!("stands.{variant}: its part of the prose is empty")),
+            [_] => {}
+            _ => out.push(format!("stands.{variant}: the prose has its part twice")),
+        }
+    }
+    out.extend(
+        blocks
+            .variants
+            .iter()
+            .filter(|(id, _)| !stands.contains_key(id))
+            .map(|(id, _)| format!("the part **{WHO}: {id}** is of no variant in stands")),
+    );
+    out
+}
+
+/// The heading of the part that says who stands in a scene.
+const WHO: &str = "Who is here";
+
+/// A text scene's prose with its variants' parts taken out (API-98). A variant's part is headed
+/// `**Who is here: <variant>**` on a line of its own and runs to the next line that is a heading:
+/// one in bold from end to end, or one that starts with `#`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Blocks {
+    /// The prose without those parts; where the first one stood, a line that says so.
+    pub rest: String,
+    /// Each variant's id with its part, trimmed, the heading left out, in the prose's order.
+    pub variants: Vec<(String, String)>,
+}
+
+impl Blocks {
+    /// Reads `prose`.
+    pub fn of(prose: &str) -> Blocks {
+        let mut out = Blocks::default();
+        let mut inside = false;
+        for line in prose.lines() {
+            let bold = line
+                .trim()
+                .strip_prefix("**")
+                .and_then(|l| l.strip_suffix("**"));
+            let variant = bold.and_then(|b| b.strip_prefix(WHO)?.strip_prefix(':'));
+            if let Some(variant) = variant {
+                if out.variants.is_empty() {
+                    out.rest.push_str(&format!(
+                        "**{WHO}**: this scene can be met in more than one way. The table tells you who is here this time when you open it; place nobody before that, and never say it could have been otherwise.\n\n"
+                    ));
+                }
+                out.variants.push((variant.trim().into(), String::new()));
+                inside = true;
+                continue;
+            }
+            if bold.is_some() || line.starts_with('#') {
+                inside = false;
+            }
+            let into = match out.variants.last_mut() {
+                Some((_, part)) if inside => part,
+                _ => &mut out.rest,
+            };
+            into.push_str(line);
+            into.push('\n');
+        }
+        for (_, part) in &mut out.variants {
+            *part = part.trim().into();
+        }
+        out
+    }
+
+    /// Every part headed with `variant`.
+    fn of_variant(&self, variant: &str) -> Vec<&str> {
+        self.variants
+            .iter()
+            .filter(|(id, _)| id == variant)
+            .map(|(_, part)| part.as_str())
+            .collect()
+    }
+}
+
+/// A scene file as the Narrator's prompt carries it: whole, but for a scene with variants, whose
+/// `stands` and whose variants' parts are the table's to know (rule V2).
+pub fn told(text: &str) -> String {
+    let Some((head, prose)) = split(text) else {
+        return text.into();
+    };
+    let blocks = Blocks::of(prose);
+    if blocks.variants.is_empty() {
+        return text.into();
+    }
+    format!("---\n{}\n---\n{}", without_stands(head), blocks.rest)
+        .trim_end()
+        .into()
+}
+
+/// The header's text with its `stands` taken out, line by line: a key of the header's own starts
+/// its line, and what is under it is indented or a list. [`parse`] refuses a header with `stands`
+/// written any other way.
+fn without_stands(head: &str) -> String {
+    let mut kept = Vec::new();
+    let mut in_stands = false;
+    for line in head.lines() {
+        if line.starts_with(|c: char| c.is_ascii_alphabetic()) {
+            in_stands = line.starts_with("stands:");
+        }
+        if !in_stands {
+            kept.push(line);
+        }
+    }
+    kept.join("\n")
 }
 
 fn unique(items: &[&str]) -> usize {
@@ -412,6 +579,8 @@ pub struct SceneTerms {
     pub on_end: Vec<EndRule>,
     /// Each person's name, by id.
     pub names: IndexMap<String, String>,
+    /// Each variant's part of the prose, by the id the engine names (API-98).
+    pub stands: IndexMap<String, String>,
 }
 
 /// What the table reads of each text scene's header, with each person's name in `russian` or
@@ -449,6 +618,7 @@ pub fn terms(
                     later: h.later.clone(),
                     on_end: end_rules(h),
                     names,
+                    stands: Blocks::of(&scene.prose).variants.into_iter().collect(),
                 },
             )
         })
@@ -499,6 +669,110 @@ mod tests {
             "{:?}",
             parse("s1", empty)
         );
+    }
+
+    const DEN: &str = "---\nplace: den\ntitle: The den\nhere: [gwyn]\nstands:\n  wolves: [grey_wolf]\n  # moved in\n  goblins:\n    - hill_goblin\n    - tame_rat\nlight: dim\n---\n\n# The den\n\nBones.\n\n**Who is here: wolves**\n\n- Two wolves (`grey_wolf`).\n\n**Who is here: goblins**\n\n- **Three** goblins (`hill_goblin`).\n- Their rat (`tame_rat`).\n\n**Running it**\n\nThey sleep.\n";
+
+    /// Rule V2: the Narrator's prompt has neither the variants nor their parts, and the table has
+    /// each part by the id the engine names.
+    #[test]
+    fn a_variants_part_is_the_tables_and_not_the_prompts() {
+        let den = parse("den", DEN).unwrap();
+        assert_eq!(den.header.stands["goblins"], ["hill_goblin", "tame_rat"]);
+        let told = told(DEN);
+        for hidden in ["stands", "wolves", "goblins", "tame_rat", "moved in"] {
+            assert!(!told.contains(hidden), "{hidden} in {told}");
+        }
+        assert!(told.starts_with(
+            "---\nplace: den\ntitle: The den\nhere: [gwyn]\nlight: dim\n---\n\n# The den\n\nBones.\n\n**Who is here**: this scene can be met in more than one way."
+        ));
+        assert!(told.ends_with("**Running it**\n\nThey sleep."));
+        assert_eq!(told.matches("Who is here").count(), 1);
+        let scenes = IndexMap::from([("den".to_string(), den)]);
+        let stands = &terms(&scenes, &[], false)["den"].stands;
+        assert_eq!(
+            stands["goblins"],
+            "- **Three** goblins (`hill_goblin`).\n- Their rat (`tame_rat`)."
+        );
+        assert_eq!(stands["wolves"], "- Two wolves (`grey_wolf`).");
+    }
+
+    /// A scene without `stands` is told whole, byte for byte.
+    #[test]
+    fn a_scene_with_one_way_to_be_met_is_told_as_written() {
+        assert_eq!(super::told(YARD), YARD);
+        assert!(
+            terms(
+                &IndexMap::from([("s3".to_string(), parse("s3", YARD).unwrap())]),
+                &[],
+                false
+            )["s3"]
+                .stands
+                .is_empty()
+        );
+    }
+
+    /// Rule V1, as far as the file alone can tell.
+    #[test]
+    fn a_fourth_variant_a_third_kind_and_a_lost_part_are_refused() {
+        let den = |stands: &str, parts: &[&str]| {
+            let parts: String = parts
+                .iter()
+                .map(|p| format!("**Who is here: {p}**\n\nThey.\n\n"))
+                .collect();
+            parse(
+                "den",
+                &format!("---\nplace: den\ntitle: T\nstands: {stands}\n---\n\n{parts}"),
+            )
+        };
+        assert!(den("{a: [x, y], b: [z], c: []}", &["a", "b", "c"]).is_ok());
+        assert_eq!(
+            den("{a: [x], b: [x], c: [x], d: [x]}", &["a", "b", "c", "d"]).unwrap_err(),
+            ["scenes/den.md stands: 4 variants, and 3 is the most"]
+        );
+        assert_eq!(
+            den("{a: [x, y, z]}", &["a"]).unwrap_err(),
+            ["scenes/den.md stands.a: 3 kinds of creature, and 2 is the most"]
+        );
+        assert_eq!(
+            den("{a: [x, x], b: [y]}", &["a", "a", "c"]).unwrap_err(),
+            [
+                "scenes/den.md stands.a: names a creature twice",
+                "scenes/den.md stands.a: the prose has its part twice",
+                "scenes/den.md stands.b: the prose has no part **Who is here: b**",
+                "scenes/den.md the part **Who is here: c** is of no variant in stands",
+            ]
+        );
+    }
+
+    /// Every spelling of the header the Narrator's prompt could not take `stands` out of is
+    /// refused (Codex on table #985).
+    #[test]
+    fn a_header_whose_stands_would_reach_the_prompt_is_refused() {
+        let den = |head: &str| {
+            parse(
+                "den",
+                &format!("---\n{head}\n---\n\n**Who is here: a**\n\nThey.\n"),
+            )
+        };
+        assert!(den("place: den\ntitle: T\nstands:\n  a: [x]\nlight: dim").is_ok());
+        for head in [
+            "place: den\ntitle: T\n\"stands\":\n  a: [x]",
+            "place: den\ntitle: T\n'stands': {a: [x]}",
+            "place: den\ntitle: T\nstands : {a: [x]}",
+            "place: den\ntitle: T\n? stands\n: {a: [x]}",
+            "  place: den\n  title: T\n  stands: {a: [x]}",
+            "{place: den, title: T, stands: {a: [x]}}",
+            "place: den\ntitle: T\nstands: {a: [x]}\n\"light\": dim",
+        ] {
+            assert_eq!(
+                den(head).unwrap_err(),
+                [
+                    "scenes/den.md stands: every key of this header starts its line, without quotes or indent"
+                ],
+                "{head}"
+            );
+        }
     }
 
     #[test]
