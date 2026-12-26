@@ -468,6 +468,7 @@ Core owns both rules (`systems::attunement`, `systems::charges`; SRD 5.2.1, Magi
 | A `recharge` roll (a monster's d6 for a spent Recharge X–Y action at its turn's start) | yes | no | no (whether an ability is back is stat-block data) |
 | An `item_recharge` roll (the dice an item rolls at dawn for its charges, §4.21) | yes | no; the charges are on the sheet | no |
 | A `last_charge` roll, and a magic item gone for good (`item_destroyed`, §4.21) | yes | yes | yes (a wand that crumbles is seen) |
+| A `mirror_image` roll (the d6s for a creature's images when a hit lands on one, §6) | yes | yes | yes (the table sees the image vanish) |
 | What a creature is attuned to and an item's charges (the sheet's `equipment`), and the events `attuned` and `attunement_ended` (§4.21) | yes | yes | no |
 | Damage or healing amount | yes | yes | yes (it is said at the table) |
 | Which spell a creature concentrates on, and when it starts and ends (`concentration_started`, `concentration_ended`) | yes | yes | yes (a caster visibly maintains a spell) |
@@ -592,7 +593,7 @@ Every event: `{ seq, kind, round?, scene?, visibility, text }` plus a kind-speci
 
 `RollView` with `view: "full"`, unchanged from v0 except for the id format and the added fields (the `player` view drops `modifiers`, `against`, `dc_source` and `advantage_sources`):
 ```json
-{ "view": "full", "id": "r412", "kind": "attack|saving_throw|ability_check|skill_check|initiative|damage|healing|death_save|table|recharge",
+{ "view": "full", "id": "r412", "kind": "attack|saving_throw|ability_check|skill_check|initiative|damage|healing|death_save|table|recharge|item_recharge|last_charge|mirror_image",
   "label": "Longsword attack vs goblin_1", "roller": "bren", "target": "goblin_1",
   "dice": [{"source":"d20","dice":"1d20","results":[14,6],"kept":14}],
   "modifiers": [{"source":"Strength","value":3},{"source":"Proficiency","value":2}],
@@ -600,9 +601,11 @@ Every event: `{ seq, kind, round?, scene?, visibility, text }` plus a kind-speci
   "advantage": "advantage", "dc_source": "scenario|ladder|stat_block|rule|spell_save_dc|passive",
   "advantage_sources": ["Effect: some_effect (advantage)"] }
 ```
-In the `full` view, `against` is always present for `attack` (AC), `saving_throw`, `death_save`, `ability_check` and `skill_check` (DC), and `dc_source` is present for every DC: `rule` for the fixed DC 10 of a death save and of Help's stabilize, and for a Concentration save; `spell_save_dc` for a save against a caster's spell save DC (Sacred Flame, Divine Spark's damage); `stat_block` for a monster's own DC, however the engine builds it (a breath's 8 + ability modifier + Proficiency Bonus too), and for an Escape's check against a grapple's escape DC; `passive` for a passive score used as the DC (a `steal`'s target's passive Perception, §4.9). A `last_charge` roll has its DC too, with `rule`. Only `initiative`, `damage`, `healing`, `table` and `item_recharge` rolls have no `against`.
+In the `full` view, `against` is always present for `attack` (AC), `saving_throw`, `death_save`, `ability_check` and `skill_check` (DC), and `dc_source` is present for every DC: `rule` for the fixed DC 10 of a death save and of Help's stabilize, and for a Concentration save; `spell_save_dc` for a save against a caster's spell save DC (Sacred Flame, Divine Spark's damage); `stat_block` for a monster's own DC, however the engine builds it (a breath's 8 + ability modifier + Proficiency Bonus too), and for an Escape's check against a grapple's escape DC; `passive` for a passive score used as the DC (a `steal`'s target's passive Perception, §4.9). A `last_charge` roll and a `mirror_image` roll have their DC too, with `rule`. Only `initiative`, `damage`, `healing`, `table` and `item_recharge` rolls have no `against`.
 
 A `recharge` roll (CON-71, SRD 5.2.1 Parts of a Stat Block, Recharge X–Y) is the 1d6 the engine rolls at the start of a monster's turn for each of its spent Recharge actions, logged right after that `turn_start` with an `rN` id, the monster as `roller`, `against` the DC X with `dc_source: "stat_block"`, and `outcome` `success` when the action is back. It is **DM only**, as the world `table` roll is (§4.13): whether an ability is back is stat-block data, so it reaches no player view and no seat; the players learn of the ability when it is used.
+
+A `mirror_image` roll (CON-126, SRD 5.2.1 Mirror Image) is one d6 for each image a creature has left when an attack roll hits it, logged right after that `attack` roll with an `rN` id of its own, the creature with the images as `roller`, `kept` and `total` the highest die, `against` the DC 3 with `dc_source: "rule"`. The `attack` roll keeps `outcome` `hit`, a natural 20 included, because it beat the AC, and no damage follows: the hit landed on an image, which is gone. The roll is logged only when an image is struck, so its `outcome` is always `success`. When no die shows a 3, core lets the hit through and doesn't report the dice, so the log has the hit and its damage alone. The images left are not counted in it: the owner's `effects` have one `spell/mirror_image` for each.
 
 Audit rule (demo pass criterion): every `[rN]` cited in a transcript exists with the same `total`, and with the same `against` when the transcript states it. Every roll in the session log is cited. A plain transcript (the Milestone 1 to 5 drivers) is audited against the `dm` projection. A game transcript is audited per channel against the projection for whoever hears it, so a line a player saw matches the `player` roll view and gains nothing hidden (decision 0033, `nat20-dev audit`).
 

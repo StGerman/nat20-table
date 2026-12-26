@@ -638,6 +638,7 @@ pub fn roll_kind_word(kind: RollKind) -> &'static str {
         RollKind::Recharge => "recharge roll",
         RollKind::ItemRecharge => "charges regained",
         RollKind::LastCharge => "last charge roll",
+        RollKind::MirrorImage => "roll for the images",
     }
 }
 
