@@ -156,6 +156,7 @@ pub fn effects_of(
                     compelled: i.effect().compelled.as_ref().map(|c| Compelled {
                         kind: wire_kind(c.kind),
                         words: i.words.clone(),
+                        one_turn: !c.resisted,
                     }),
                 },
                 ends_at: match i.lifetime {

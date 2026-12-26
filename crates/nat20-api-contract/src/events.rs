@@ -258,6 +258,10 @@ pub enum EventKind {
         by: Handle,
         /// What kind of hold it is.
         hold: CompelledKind,
+        /// True when the hold takes this one turn only (Command). Left out when the creature may
+        /// try again to shake it off on its next turn.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        one_turn: bool,
     },
     /// A creature used up a carried item, e.g. drank a Potion of Healing or gave it to someone.
     /// Public: it is seen at the table. Logged right after the `action` that used it.

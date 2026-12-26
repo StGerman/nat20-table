@@ -2294,6 +2294,10 @@
           "description": "What kind of hold it is.",
           "$ref": "#/$defs/CompelledKind"
         },
+        "one_turn": {
+          "description": "True for a hold of one turn (Command): its save was made when it was laid, and no turn\nopens with another. Left out for one that holds from turn to turn.",
+          "type": "boolean"
+        },
         "words": {
           "description": "The course it was told to follow, as `submit.words` gave it (Suggestion).",
           "type": [
@@ -2887,6 +2891,10 @@
           "description": "What kind of hold it is.",
           "$ref": "#/$defs/CompelledKind"
         },
+        "one_turn": {
+          "description": "True when the hold takes this one turn only (Command): the order is all the body does.",
+          "type": "boolean"
+        },
         "walk_to": {
           "description": "Where the order has it walk now, a point `move` takes: toward `by` (Command's Approach) or\naway from them (Flee). Left out when no walk is ordered or none is left.",
           "anyOf": [
@@ -2896,6 +2904,13 @@
             {
               "type": "null"
             }
+          ]
+        },
+        "words": {
+          "description": "The course the creature was told to follow (Suggestion).",
+          "type": [
+            "string",
+            "null"
           ]
         }
       },
@@ -4047,6 +4062,10 @@
             "kind": {
               "type": "string",
               "const": "turn_driven"
+            },
+            "one_turn": {
+              "description": "True when the hold takes this one turn only (Command). Left out when the creature may\ntry again to shake it off on its next turn.",
+              "type": "boolean"
             }
           },
           "required": [

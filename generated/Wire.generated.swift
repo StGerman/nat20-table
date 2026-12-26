@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "796614059fb2c29b67e9bb90a750f17b9cb2366f5e69acb6e3491612f1255bb6"
+    public static let hash = "99120ab828766a06edd34150920c8bb5b27efec2974e8c6b12de8297b677fccf"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -1073,12 +1073,22 @@ public enum Wire {
     public struct Compelled: Equatable, Sendable, Codable {
         /// What kind of hold it is.
         public let kind: CompelledKind
+        /// True for a hold of one turn (Command): its save was made when it was laid, and no turn
+        /// opens with another. Left out for one that holds from turn to turn.
+        public let oneTurn: Bool?
         /// The course it was told to follow, as `submit.words` gave it (Suggestion).
         public let words: String?
 
-        public init(kind: CompelledKind, words: String? = nil) {
+        public init(kind: CompelledKind, oneTurn: Bool? = nil, words: String? = nil) {
             self.kind = kind
+            self.oneTurn = oneTurn
             self.words = words
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case kind
+            case oneTurn = "one_turn"
+            case words
         }
     }
 
@@ -2234,11 +2244,22 @@ public enum Wire {
             public let by: Handle
             /// What kind of hold it is.
             public let hold: CompelledKind
+            /// True when the hold takes this one turn only (Command). Left out when the creature may
+            /// try again to shake it off on its next turn.
+            public let oneTurn: Bool?
 
-            public init(actor: Handle, by: Handle, hold: CompelledKind) {
+            public init(actor: Handle, by: Handle, hold: CompelledKind, oneTurn: Bool? = nil) {
                 self.actor = actor
                 self.by = by
                 self.hold = hold
+                self.oneTurn = oneTurn
+            }
+
+            private enum CodingKeys: String, CodingKey {
+                case actor
+                case by
+                case hold
+                case oneTurn = "one_turn"
             }
         }
 

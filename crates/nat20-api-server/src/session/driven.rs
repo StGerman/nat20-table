@@ -82,7 +82,9 @@ impl Session {
     /// nobody there to see, there is none.
     pub(super) fn follow_driven(&mut self, kind: &EventKind) -> Vec<(String, Vec<String>)> {
         match kind {
-            EventKind::TurnDriven { actor, by, hold } => {
+            EventKind::TurnDriven {
+                actor, by, hold, ..
+            } => {
                 self.driven.now = Some((actor.0.clone(), by.0.clone()));
                 let hero = self
                     .game
@@ -153,6 +155,7 @@ mod tests {
             actor: Handle(actor.to_owned()),
             by: Handle(by.to_owned()),
             hold: CompelledKind::Possession,
+            one_turn: false,
         }
     }
 

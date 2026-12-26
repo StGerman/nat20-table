@@ -763,6 +763,10 @@ pub struct Compelled {
     /// The course it was told to follow, as `submit.words` gave it (Suggestion).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<String>,
+    /// True for a hold of one turn (Command): its save was made when it was laid, and no turn
+    /// opens with another. Left out for one that holds from turn to turn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub one_turn: bool,
 }
 
 /// A turn that is not the creature's own: who drives it (protocol §4.22).
@@ -772,6 +776,12 @@ pub struct Driven {
     pub by: Handle,
     /// What kind of hold it is.
     pub kind: CompelledKind,
+    /// The course the creature was told to follow (Suggestion).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<String>,
+    /// True when the hold takes this one turn only (Command): the order is all the body does.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub one_turn: bool,
     /// Where the order has it walk now, a point `move` takes: toward `by` (Command's Approach) or
     /// away from them (Flee). Left out when no walk is ordered or none is left.
     #[serde(default, skip_serializing_if = "Option::is_none")]

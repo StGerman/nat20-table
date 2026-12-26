@@ -118,6 +118,8 @@ impl Game {
         Some(Driven {
             by: self.source_of(entity, compelled.by),
             kind: wire_kind(compelled.definition.kind),
+            words: compelled.words.clone(),
+            one_turn: !compelled.definition.resisted,
             walk_to: walk_to.map(from_core_point),
         })
     }
@@ -169,6 +171,7 @@ impl Game {
                 actor: Handle(self.handle_of(actor)),
                 by: self.source_of(actor, compelled.by),
                 hold: wire_kind(compelled.definition.kind),
+                one_turn: !compelled.definition.resisted,
             },
         ));
     }
