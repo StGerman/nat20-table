@@ -2879,6 +2879,10 @@ mod tests {
             names(Language::Ru).level_up_label(label),
             "что выучить вместо заклинания «Огненная искра»"
         );
+        for feat in ["Druidic Warrior", "Blessed Warrior"] {
+            let label = format!("{feat}: a cantrip to trade for another");
+            assert_ne!(names(Language::Ru).level_up_label(&label), "выбор");
+        }
         assert_eq!(names(Language::Ru).level_up_label("Something new"), "выбор");
     }
 
