@@ -8858,7 +8858,7 @@
           ]
         },
         {
-          "description": "Whether the device can make model calls now: `held` while it is signed out or offline. The\nagents' calls wait on the device meanwhile, and no wake's time runs. Not held until said.",
+          "description": "Whether the agents wait on the device now: `held` while it is signed out, offline or still\ngetting the prompt pack. No wake's time runs meanwhile. Not held until said.",
           "type": "object",
           "properties": {
             "epoch": {

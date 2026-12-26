@@ -109,8 +109,8 @@ pub enum RuntimeMessage {
         /// The wake.
         wake: String,
     },
-    /// Whether the device can make model calls now: `held` while it is signed out or offline. The
-    /// agents' calls wait on the device meanwhile, and no wake's time runs. Not held until said.
+    /// Whether the agents wait on the device now: `held` while it is signed out, offline or still
+    /// getting the prompt pack. No wake's time runs meanwhile. Not held until said.
     Held {
         /// The epoch.
         epoch: u64,

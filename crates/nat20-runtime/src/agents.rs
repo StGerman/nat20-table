@@ -158,8 +158,8 @@ impl AgentRuntime {
                     if matches!(message, RefereeMessage::Stale { .. }) {
                         break LinkEnd::Replaced;
                     }
-                    if let RefereeMessage::Welcome { pack, .. } = &message
-                        && let Err(why) = inner.take_pack(pack).await
+                    if let RefereeMessage::Welcome { epoch, pack } = &message
+                        && let Err(why) = inner.take_pack(*epoch, pack).await
                     {
                         break LinkEnd::NoPack(why);
                     }
@@ -258,11 +258,19 @@ impl Inner {
         send(&out, &hello).await;
     }
 
-    /// Gets the table's pack, unless it is the one held.
-    async fn take_pack(&self, id: &str) -> Result<(), String> {
-        if self.state().pack.as_ref().is_some_and(|p| p.id() == id) {
-            return Ok(());
+    /// Gets the table's pack, unless it is the one held. No agent can think before it is here, so
+    /// the table holds its wakes' time meanwhile.
+    async fn take_pack(&self, epoch: u64, id: &str) -> Result<(), String> {
+        {
+            let mut state = self.state();
+            if state.pack.as_ref().is_some_and(|p| p.id() == id) {
+                return Ok(());
+            }
+            if let Some(link) = &mut state.link {
+                link.epoch = Some(epoch);
+            }
         }
+        self.say_held(true).await;
         let bytes = (self.packs)(id.into()).await?;
         let pack = Pack::read(id, &bytes)?;
         self.state().pack = Some(Arc::new(pack));
@@ -317,9 +325,7 @@ impl Inner {
                 }
                 let held = held.as_ref().is_some_and(|h| *h.borrow());
                 self.tell_paused(held);
-                if held {
-                    self.say_held(true).await;
-                }
+                self.say_held(held).await;
                 self.say_again(epoch).await;
             }
             RefereeMessage::Wake {

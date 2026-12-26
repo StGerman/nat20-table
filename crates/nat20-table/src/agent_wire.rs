@@ -1388,6 +1388,37 @@ mod tests {
         assert_eq!(*lock(&slow.shown), [true, false]);
     }
 
+    /// The pack takes longer to come than the wake may take: the wake's time starts once it is here.
+    #[tokio::test(start_paused = true)]
+    async fn a_slow_pack_costs_no_wake_its_time() {
+        let table = seated(AgentWire::new());
+        let own = wire::agent();
+        let packs: PackSource = {
+            let table = table.clone();
+            Arc::new(move |id| {
+                let table = table.clone();
+                Box::pin(async move {
+                    tokio::time::sleep(Duration::from_secs(60)).await;
+                    let body = table.pack(&id).ok_or("no such pack")?;
+                    Ok(Vec::from(body))
+                })
+            })
+        };
+        let slow = AgentRuntime::new((own.version, own.hash), packs, model(&[], "Here now."));
+        let _link = connect(&table, 1, &slow).await;
+        let quick = WakeRules {
+            limit_ms: Some(1_000),
+            ..rules()
+        };
+        let session = Arc::new(table.open("maren", quick));
+        let answer = tokio::time::timeout(
+            Duration::from_secs(90),
+            wake(&session, Arc::<Strike>::default()),
+        );
+        let answer = answer.await.expect("in time").unwrap();
+        assert_eq!(answer, Ok("Here now.".into()));
+    }
+
     /// The connection is away for longer than the wake may take: the phone's own clock stands
     /// still too, and the wake goes on.
     #[tokio::test(start_paused = true)]
