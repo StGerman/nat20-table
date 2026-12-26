@@ -1515,12 +1515,7 @@ impl TableLoop {
                     names: &s.names,
                 };
                 let choices = level_up_choices(&choice, &picked, talk);
-                let fallback = if s.names.language == Language::Ru {
-                    "выбор"
-                } else {
-                    choice.label.as_str()
-                };
-                let label = s.names.thing(&choice.label, fallback);
+                let label = s.names.level_up_label(&choice.label);
                 let more = i64::from(choice.picks) - i64::try_from(picked.len()).unwrap_or(0);
                 let title = w.level_title(
                     i64::from(choice.level),

@@ -12,6 +12,11 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - No type changes; the seat, relay and agent wires and their hashes are unchanged.
 - Fixture `contract/seat/admin-lists.jsonl`: the two 404s, a name that is no folder name and a hero nobody made.
 
+## Engine contract unchanged, a spell swapped at a new level (API-100, 2026-12-26)
+- No wire type changes. A level-up of a Bard, a Sorcerer or a Warlock asks what spell to trade for another and what to learn for it, then the same about a cantrip; a Cleric or a Druid is asked about a cantrip only (protocol §4.14). The swap comes last, `keep` is the first option of every step and the recommended one, and a client that sends no `picks` goes on as before, an answer or two later.
+- `save_roster` writes the answers as `choice.spell_swap`, `choice.spell_swap_for`, `choice.cantrip_swap` and `choice.cantrip_swap_for`; a roster without them replays with every spell kept.
+- Fixture `spell_swap.jsonl`: a Sorcerer gives Shield for Thunderwave and Mage Hand for Light, a Warlock picks Hex to give up and keeps it after all, and both come back from the roster the same; a roster that learns a spell the class can't is refused. The level-ups of `beast_shape`, `gifts`, `level_four`, `level_up`, `roster` and `wilds` answer the new choice, so their later prompt ids move.
+
 ## Agent wire 4, the prompt pack (CON-97, 2026-12-26; engine contract unchanged)
 - New route `GET /table/{id}/pack/{pack}`, over TCP and over iroh (protocol §10): `AgentPack`, the prompt files, each agent's prompt as pieces of them, its model, effort and tools, and the settlements its wakes end on. The agent wire's hash covers the pack.
 - `welcome` gains `pack`, the pack's id (its sha256), and comes once the table's agents are seated. `hello` gains `pack`, the four versions the runtime knows (`templates`, `variables`, `tools`, `results`, all 1 now), required.

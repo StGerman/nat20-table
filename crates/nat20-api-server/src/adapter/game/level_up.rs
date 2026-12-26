@@ -3,12 +3,12 @@
 
 use nat20_api_contract::{LevelUpChoice, PromptId, RosterChoice, XpReason};
 use nat20_core::{
-    components::{ability::Ability, level::CharacterLevels, level_up::LevelUpPrompt},
+    components::{level::CharacterLevels, level_up::LevelUpPrompt},
     systems::level_up::{LevelUpDecision, LevelUpSession},
 };
 
 use super::*;
-use crate::adapter::choices::{self, Offer};
+use crate::adapter::choices::{self, Offer, Steps};
 
 /// A level-up in progress: core's session and the choice the player is asked.
 pub(super) struct OpenLevelUp {
@@ -17,8 +17,8 @@ pub(super) struct OpenLevelUp {
     /// The level it reaches.
     level: u8,
     session: LevelUpSession,
-    /// The abilities an improvement has raised so far, until core has both points.
-    points: Vec<Ability>,
+    /// What the player has said so far of a choice asked in steps, until core has all of it.
+    steps: Steps,
     /// The choice asked now, with core's options in wire order.
     asked: Option<Asked>,
 }
@@ -185,7 +185,7 @@ impl Game {
             handle: handle.to_owned(),
             level,
             session: LevelUpSession::new(&self.engine.world, entity),
-            points: Vec::new(),
+            steps: Steps::default(),
             asked: None,
         });
         self.next_level_up_choice()
@@ -206,11 +206,11 @@ impl Game {
                 "A fight is running; finish the level-up once it is over.",
             ));
         }
-        let Some((asked, points)) = self
+        let Some((asked, steps)) = self
             .level_up
             .as_mut()
             .filter(|open| open.handle == handle)
-            .and_then(|open| Some((open.asked.as_ref()?, &mut open.points)))
+            .and_then(|open| Some((open.asked.as_ref()?, &mut open.steps)))
         else {
             return Err(rejected(
                 RejectReason::NoLevelUp,
@@ -234,7 +234,7 @@ impl Game {
         let Some(chosen) = choices::pick(&asked.offer, &picks) else {
             return Err(bad_picks(&asked.choice));
         };
-        let decision = choices::decision(&asked.prompt, &asked.offer, &chosen, points);
+        let decision = choices::decision(&asked.prompt, &asked.offer, &chosen, steps);
         let made = RosterChoice {
             level: asked.choice.level,
             prompt_id: asked.offer.id.clone(),
@@ -286,7 +286,7 @@ impl Game {
     fn continue_level_up(&mut self) -> Result<Option<LevelUpChoice>, ApiError> {
         loop {
             let open = self.level_up.as_ref().expect("a level-up is open");
-            let Some(prompt) = open.session.pending_prompts().first().cloned() else {
+            let Some(prompt) = choices::next(&open.session).cloned() else {
                 let open = self.level_up.take().expect("a level-up is open");
                 self.drain();
                 self.pending.push(Pending::public(
@@ -324,7 +324,7 @@ impl Game {
     fn ask(&mut self, prompt: &LevelUpPrompt) -> Asked {
         self.level_up_prompts += 1;
         let open = self.level_up.as_ref().expect("a level-up is open");
-        let offer = choices::offer(&self.engine.world, open.entity, prompt, &open.points);
+        let offer = choices::offer(&self.engine.world, open.entity, prompt, &open.steps);
         let options: Vec<_> = offer.options.iter().map(|(o, _)| o.clone()).collect();
         let recommended = self.recommended(open, &offer, &options);
         Asked {
@@ -343,7 +343,7 @@ impl Game {
     }
 
     /// The pregen file's recommended picks for this level and prompt, when they are options;
-    /// else the rule's pick at level 4 ([`choices::recommended`]), else the first options.
+    /// else the rule's pick ([`choices::recommended`]), else the first options.
     fn recommended(
         &self,
         open: &OpenLevelUp,
@@ -364,7 +364,7 @@ impl Game {
                     && p.iter().all(|id| options.iter().any(|o| o.id == *id))
             });
         let by_rule = || {
-            choices::recommended(&self.engine.world, open.entity, offer, &open.points)
+            choices::recommended(&self.engine.world, open.entity, offer, &open.steps)
                 .filter(|_| offer.picks == 1)
                 .map(|id| vec![id])
         };
