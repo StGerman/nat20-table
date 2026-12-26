@@ -1259,6 +1259,8 @@ pub struct TextSceneTerms {
     pub on_end: Vec<Value>,
     /// What the table calls each of those people, by id, in the run's language.
     pub names: HashMap<String, String>,
+    /// The `stat_blocks` entry each of those people has, by id: what they carry and fight as.
+    pub blocks: HashMap<String, String>,
     /// Who is here in each of its variants, by the id the engine names (API-98).
     pub stands: HashMap<String, String>,
 }
@@ -1932,7 +1934,7 @@ impl DmTools {
         let cmd = json!({"cmd": "end_scene", "ending": ending});
         self.send(cmd, |_| {
             format!(
-                "the scene ended ({ending}); the engine has written what the world remembers of it"
+                "the scene ended ({ending}); the engine has written what the world remembers of it. Nothing in it is left to settle: narrate its close, then load the scene its text goes on to as soon as nobody waits for an answer"
             )
         })
         .await
@@ -2112,6 +2114,10 @@ impl DmTools {
                 "{person} stands in the scene already, under that handle: nothing to place."
             )));
         }
+        // A person has their own stat block and coin, whatever entry the DM named: in the first
+        // live Yellow Flag every person stood as a weretiger with an empty purse (MAP-71).
+        let own = person.and_then(|p| text.as_ref()?.blocks.get(p));
+        let entry = own.map_or(entry, String::as_str);
         let list = self.stat_blocks();
         let Some(found) = list.iter().find(|s| s.id == entry) else {
             if list.is_empty() {
@@ -2971,13 +2977,38 @@ impl DmTools {
     }
 
     /// Lets an AI player take one of its own options out of combat (spec §3.3 step 4).
-    pub fn grant_action(&self, actor: &str) -> ToolOutcome {
+    pub async fn grant_action(&self, actor: &str) -> Outcome {
+        if let Some(refused) = self.no_grant(actor) {
+            return Ok(refused);
+        }
+        let others: Vec<String> = self
+            .scene_handles()
+            .await?
+            .into_iter()
+            .filter(|h| h != actor)
+            .collect();
+        self.game.with(|s| s.grants.insert(Handle(actor.into())));
+        let place = if self.stat_blocks().is_empty() {
+            String::new()
+        } else {
+            format!(
+                " If {actor} means it for someone else the story has here, place them now with place_creature."
+            )
+        };
+        Ok(ToolOutcome::ok(&format!(
+            "{actor} may take one action once you are done. It reaches only who stands in the scene: {}.{place}",
+            others.join(", ")
+        )))
+    }
+
+    /// Why `actor` gets no action from the DM now, if they don't.
+    fn no_grant(&self, actor: &str) -> Option<ToolOutcome> {
         self.game.with(|s| {
             if s.exhausted("dm") {
-                return spent();
+                return Some(spent());
             }
             if s.in_combat() {
-                return not_now("in a fight each player acts on its own turn");
+                return Some(not_now("in a fight each player acts on its own turn"));
             }
             let handle = Handle(actor.into());
             if !s.players.contains(&handle) {
@@ -2986,21 +3017,19 @@ impl DmTools {
                     &format!("dm: grant refused: {actor} is not an AI player"),
                 );
                 let players: Vec<&str> = s.players.iter().map(|p| p.0.as_str()).collect();
-                return ToolOutcome::refused(
+                return Some(ToolOutcome::refused(
                     true,
                     &format!(
                         "{actor} is not an AI player; AI players: {}",
                         players.join(", ")
                     ),
-                );
-            }
-            if s.is_away(&handle) {
-                return not_now(&format!(
-                    "{actor} is away from the company; companion_returns brings them back"
                 ));
             }
-            s.grants.insert(handle);
-            ToolOutcome::ok(&format!("{actor} may take one action now"))
+            s.is_away(&handle).then(|| {
+                not_now(&format!(
+                    "{actor} is away from the company; companion_returns brings them back"
+                ))
+            })
         })
     }
 
@@ -3441,8 +3470,12 @@ mod tests {
         }
         let options = TableOptions::new(Arc::new(engine), human.then_some(bren), players);
         let (game, _emits) = GameState::new(options);
+        let townsman = serde_json::from_value(json!({"id": "townsman", "monster": "commoner",
+            "side": "neutral", "name": "Townsman"}))
+        .expect("an entry");
         let passes = ScenePasses {
             finale: Some("s6_wrap_up".into()),
+            stat_blocks: vec![townsman],
             ..Default::default()
         };
         let dm = DmTools::new(game.clone(), Some(passes));
@@ -3476,7 +3509,7 @@ mod tests {
             dm.companion_leaves("kit", "the mill lane", "to find Wenna")
                 .ok
         );
-        let granted = dm.grant_action("kit");
+        let granted = dm.grant_action("kit").await.expect("answered");
         assert!(!granted.ok, "{}", granted.text);
         let left: Vec<String> = ["bren", "torva", "ilsa"].map(String::from).to_vec();
         let loaded = dm.load_scene("s2_mill_road", Some(&left)).await;
@@ -3486,6 +3519,42 @@ mod tests {
         assert!(!dm.companion_returns("kit").ok);
         let state = dm.get_state().await.expect("answered");
         assert!(state.text.contains("kit"), "{}", state.text);
+    }
+
+    /// In the Yellow Flag Kit laid hands on a sick man who was only in the scene's text: no option
+    /// could reach him, and Kit passed (AGT-204). The grant now tells the DM who can be reached,
+    /// and someone placed after it can be.
+    #[tokio::test]
+    async fn a_granted_power_reaches_someone_the_dm_places_from_the_story() {
+        let (game, dm) = green(true).await;
+        let granted = dm.grant_action("kit").await.expect("answered");
+        assert!(granted.ok, "{}", granted.text);
+        assert!(granted.text.contains("bren"), "{}", granted.text);
+        assert!(granted.text.contains("place_creature"), "{}", granted.text);
+        assert!(!granted.text.contains("sick_man"), "{}", granted.text);
+
+        let kit = PlayerTools::new("kit", game.clone());
+        let hands = |targets: Value| json!({"option_id": "paladin/lay_on_hands", "variant": "lay_on_hands/one", "targets": targets});
+        let nobody = kit.submit_decision(&hands(json!([]))).await;
+        let nobody = nobody.expect("answered");
+        assert!(!nobody.ok);
+        assert!(nobody.text.contains("in targets"), "{}", nobody.text);
+
+        let placed = dm
+            .place_creature(
+                "townsman",
+                "sick_man",
+                None,
+                Some("kit"),
+                Some("Sick man"),
+                None,
+            )
+            .await
+            .expect("answered");
+        assert!(placed.ok, "{}", placed.text);
+        let healed = kit.submit_decision(&hands(json!(["sick_man"]))).await;
+        let healed = healed.expect("answered");
+        assert!(healed.ok, "{}", healed.text);
     }
 
     /// Two loads of one scene queued in the same wake: the second waits for the DM's permit and

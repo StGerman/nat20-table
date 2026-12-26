@@ -193,7 +193,9 @@ impl Game {
     }
 
     /// The two creatures of a hand-to-hand exchange: explore mode, two different creatures,
-    /// within 5 feet of each other.
+    /// within 5 feet of each other. Off the grid's squares a `move` to a creature can end with
+    /// their middles a little over 5 feet apart, and that is beside it here too: "move there
+    /// first" would otherwise ask for a move already made.
     fn hand_to_hand(
         &self,
         actor: &str,
@@ -214,13 +216,27 @@ impl Game {
                 format!("{actor} cannot {verb} with itself."),
             ));
         }
-        if grid_distance_ft(&self.engine, a, b).is_none_or(|ft| ft > REACH_FT) {
+        let near = grid_distance_ft(&self.engine, a, b).is_some_and(|ft| ft <= REACH_FT)
+            || self.beside(a, b);
+        if !near {
             return Err(rejected(
                 RejectReason::OutOfRange,
                 format!("{actor} must be within 5 feet of {other}; move there first."),
             ));
         }
         Ok((a, b))
+    }
+
+    /// Whether `a` stands where a `move` to `b` would have left it.
+    fn beside(&self, a: Entity, b: Entity) -> bool {
+        let world = &self.engine.world;
+        let feet = systems::geometry::get_foot_position(world, a);
+        let target = TargetInstance::Entity {
+            entity: EntityIdentifier::from_world(world, b),
+            point_on_entity: None,
+        };
+        feet.zip(target.position(world))
+            .is_some_and(|(feet, point)| self.stands_beside(a, &feet, &point))
     }
 
     pub(super) fn require_conscious(
@@ -475,5 +491,59 @@ mod carries_tests {
         let err = check_carries(&carries(&[MAX_CARRIED, MAX_CARRIED])).unwrap_err();
         assert!(err.contains("at most 100"), "{err}");
         assert!(check_carries(&carries(&[u32::MAX, 1])).is_err());
+    }
+}
+
+#[cfg(test)]
+mod hand_tests {
+    use std::path::Path;
+
+    use super::*;
+
+    /// Whoever has just moved to a creature can hand it something, wherever the two stand: in a
+    /// Yellow Flag game Bren stood 6 feet from Kit, was told to move there first, moved, stayed
+    /// where he was and was refused again (MAP-71).
+    #[test]
+    fn a_creature_that_moved_to_another_is_near_enough_to_give() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let scene = scene::read(&data, "crowded_yard").unwrap();
+        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+            panic!("crowded_yard loads");
+        };
+        let (bren, maren) = (game.entity("bren").unwrap(), game.entity("maren").unwrap());
+        let hers = from_core_point(
+            systems::geometry::get_foot_position(&game.engine.world, maren).unwrap(),
+        );
+        let six_feet_off = MoveTarget::Point {
+            point: PointFt {
+                x_ft: hers.x_ft - 1.2,
+                y_ft: hers.y_ft - 6.0,
+                z_ft: hers.z_ft,
+            },
+        };
+        game.move_to("bren", &six_feet_off, false).unwrap();
+        let to_maren = MoveTarget::Creature {
+            handle: Handle("maren".to_owned()),
+        };
+        let (_, _, reached, _) = game.move_to("bren", &to_maren, false).unwrap();
+        assert!(reached);
+        assert!(
+            grid_distance_ft(&game.engine, bren, maren).unwrap() > REACH_FT,
+            "the walk ends over 5 feet from middle to middle, the case this test is for"
+        );
+        assert!(game.hand_to_hand("bren", "maren", "give").is_ok());
+        assert!(game.hand_to_hand("maren", "bren", "give").is_ok());
+    }
+
+    /// Two creatures across a yard are still too far apart.
+    #[test]
+    fn a_creature_across_the_yard_is_out_of_reach() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let scene = scene::read(&data, "crowded_yard").unwrap();
+        let Ok(game) = Game::load(None, &scene, &[], &[]) else {
+            panic!("crowded_yard loads");
+        };
+        let refused = game.hand_to_hand("bren", "maren", "give").unwrap_err();
+        assert_eq!(refused.reason, Some(RejectReason::OutOfRange));
     }
 }

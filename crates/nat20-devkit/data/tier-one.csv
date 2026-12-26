@@ -48,7 +48,7 @@ monster,nat20_core::monster.darkmantle,Darkmantle,,MAP-80
 monster,nat20_core::monster.death_dog,Death Dog,,MAP-69
 monster,nat20_core::monster.deer,Deer,,MAP-69
 monster,nat20_core::monster.dire_wolf,Dire Wolf,,MAP-69
-monster,nat20_core::monster.doppelganger,Doppelganger,,MAP-72
+monster,nat20_core::monster.doppelganger,Doppelganger,,
 monster,nat20_core::monster.draft_horse,Draft Horse,,
 monster,nat20_core::monster.dretch,Dretch,,MAP-70
 monster,nat20_core::monster.druid,Druid,,MAP-82
@@ -105,7 +105,7 @@ monster,nat20_core::monster.grick,Grick,,MAP-69
 monster,nat20_core::monster.griffon,Griffon,,MAP-81
 monster,nat20_core::monster.grimlock,Grimlock,,MAP-69
 monster,nat20_core::monster.guard,Guard,,
-monster,nat20_core::monster.guard_captain,Guard Captain,,MAP-72
+monster,nat20_core::monster.guard_captain,Guard Captain,,
 monster,nat20_core::monster.harpy,Harpy,,MAP-75
 monster,nat20_core::monster.hawk,Hawk,,MAP-75
 monster,nat20_core::monster.hell_hound,Hell Hound,,MAP-70
@@ -121,7 +121,7 @@ monster,nat20_core::monster.imp,Imp,,MAP-84
 monster,nat20_core::monster.incubus,Incubus,,MAP-75
 monster,nat20_core::monster.jackal,Jackal,,MAP-69
 monster,nat20_core::monster.killer_whale,Killer Whale,,MAP-76
-monster,nat20_core::monster.knight,Knight,,MAP-72
+monster,nat20_core::monster.knight,Knight,,
 monster,nat20_core::monster.kobold_warrior,Kobold Warrior,,MAP-80
 monster,nat20_core::monster.lamia,Lamia,,MAP-84
 monster,nat20_core::monster.lemure,Lemure,,MAP-70
@@ -189,7 +189,7 @@ monster,nat20_core::monster.swarm_of_bats,Swarm of Bats,,MAP-80
 monster,nat20_core::monster.swarm_of_crawling_claws,Swarm of Crawling Claws,,MAP-69
 monster,nat20_core::monster.swarm_of_insects,Swarm of Insects,,MAP-81
 monster,nat20_core::monster.swarm_of_piranhas,Swarm of Piranhas,,MAP-76
-monster,nat20_core::monster.swarm_of_rats,Swarm of Rats,,MAP-69
+monster,nat20_core::monster.swarm_of_rats,Swarm of Rats,,
 monster,nat20_core::monster.swarm_of_ravens,Swarm of Ravens,,MAP-83
 monster,nat20_core::monster.swarm_of_venomous_snakes,Swarm of Venomous Snakes,,MAP-69
 monster,nat20_core::monster.tiger,Tiger,,MAP-69
@@ -206,7 +206,7 @@ monster,nat20_core::monster.warrior_infantry,Warrior Infantry,,MAP-70
 monster,nat20_core::monster.warrior_veteran,Warrior Veteran,,MAP-70
 monster,nat20_core::monster.weasel,Weasel,,MAP-69
 monster,nat20_core::monster.wereboar,Wereboar,,MAP-86
-monster,nat20_core::monster.wererat,Wererat,,MAP-86
+monster,nat20_core::monster.wererat,Wererat,,
 monster,nat20_core::monster.weretiger,Weretiger,,
 monster,nat20_core::monster.werewolf,Werewolf,,MAP-86
 monster,nat20_core::monster.white_dragon_wyrmling,White Dragon Wyrmling,,MAP-75
@@ -221,13 +221,13 @@ spell,nat20_core::spell.acid_splash,Acid Splash,,
 spell,nat20_core::spell.aid,Aid,yes,MAP-70
 spell,nat20_core::spell.alarm,Alarm,,
 spell,nat20_core::spell.alter_self,Alter Self,,
-spell,nat20_core::spell.animal_friendship,Animal Friendship,,MAP-74
-spell,nat20_core::spell.animal_messenger,Animal Messenger,,MAP-74
+spell,nat20_core::spell.animal_friendship,Animal Friendship,,
+spell,nat20_core::spell.animal_messenger,Animal Messenger,,
 spell,nat20_core::spell.arcane_lock,Arcane Lock,,
 spell,nat20_core::spell.arcanists_magic_aura,Arcanist's Magic Aura,,
 spell,nat20_core::spell.augury,Augury,,
 spell,nat20_core::spell.bane,Bane,,
-spell,nat20_core::spell.barkskin,Barkskin,,MAP-74
+spell,nat20_core::spell.barkskin,Barkskin,,
 spell,nat20_core::spell.bless,Bless,,
 spell,nat20_core::spell.blindness_deafness,Blindness/Deafness,,
 spell,nat20_core::spell.blur,Blur,,
@@ -251,7 +251,7 @@ spell,nat20_core::spell.detect_poison_and_disease,Detect Poison and Disease,,
 spell,nat20_core::spell.detect_thoughts,Detect Thoughts,,
 spell,nat20_core::spell.disguise_self,Disguise Self,yes,MAP-84
 spell,nat20_core::spell.dissonant_whispers,Dissonant Whispers,,MAP-74
-spell,nat20_core::spell.divine_favor,Divine Favor,,MAP-74
+spell,nat20_core::spell.divine_favor,Divine Favor,,
 spell,nat20_core::spell.divine_smite,Divine Smite,yes,MAP-70
 spell,nat20_core::spell.dragons_breath,Dragon's Breath,,
 spell,nat20_core::spell.druidcraft,Druidcraft,yes,MAP-70
@@ -259,9 +259,9 @@ spell,nat20_core::spell.eldritch_blast,Eldritch Blast,yes,MAP-70
 spell,nat20_core::spell.elementalism,Elementalism,,
 spell,nat20_core::spell.enhance_ability,Enhance Ability,,
 spell,nat20_core::spell.enlarge_reduce,Enlarge/Reduce,yes,MAP-78
-spell,nat20_core::spell.ensnaring_strike,Ensnaring Strike,,MAP-74
+spell,nat20_core::spell.ensnaring_strike,Ensnaring Strike,,
 spell,nat20_core::spell.entangle,Entangle,yes,MAP-82
-spell,nat20_core::spell.enthrall,Enthrall,,MAP-74
+spell,nat20_core::spell.enthrall,Enthrall,,
 spell,nat20_core::spell.expeditious_retreat,Expeditious Retreat,,
 spell,nat20_core::spell.faerie_fire,Faerie Fire,yes,MAP-70
 spell,nat20_core::spell.false_life,False Life,,
@@ -270,7 +270,7 @@ spell,nat20_core::spell.find_familiar,Find Familiar,yes,MAP-77
 spell,nat20_core::spell.find_steed,Find Steed,yes,MAP-77
 spell,nat20_core::spell.find_traps,Find Traps,,
 spell,nat20_core::spell.fire_bolt,Fire Bolt,,
-spell,nat20_core::spell.flame_blade,Flame Blade,,MAP-74
+spell,nat20_core::spell.flame_blade,Flame Blade,,
 spell,nat20_core::spell.flaming_sphere,Flaming Sphere,yes,MAP-77
 spell,nat20_core::spell.floating_disk,Floating Disk,yes,MAP-82
 spell,nat20_core::spell.fog_cloud,Fog Cloud,yes,MAP-75
@@ -281,13 +281,13 @@ spell,nat20_core::spell.guidance,Guidance,,
 spell,nat20_core::spell.guiding_bolt,Guiding Bolt,,
 spell,nat20_core::spell.gust_of_wind,Gust of Wind,yes,MAP-75
 spell,nat20_core::spell.healing_word,Healing Word,,
-spell,nat20_core::spell.heat_metal,Heat Metal,,MAP-74
+spell,nat20_core::spell.heat_metal,Heat Metal,,
 spell,nat20_core::spell.hellish_rebuke,Hellish Rebuke,yes,MAP-70
-spell,nat20_core::spell.heroism,Heroism,,MAP-74
+spell,nat20_core::spell.heroism,Heroism,,
 spell,nat20_core::spell.hex,Hex,yes,MAP-70
 spell,nat20_core::spell.hideous_laughter,Hideous Laughter,,
 spell,nat20_core::spell.hold_person,Hold Person,yes,MAP-70
-spell,nat20_core::spell.hunters_mark,Hunter's Mark,,MAP-74
+spell,nat20_core::spell.hunters_mark,Hunter's Mark,,
 spell,nat20_core::spell.ice_knife,Ice Knife,,
 spell,nat20_core::spell.identify,Identify,,
 spell,nat20_core::spell.illusory_script,Illusory Script,,
@@ -298,7 +298,7 @@ spell,nat20_core::spell.knock,Knock,,
 spell,nat20_core::spell.lesser_restoration,Lesser Restoration,yes,MAP-70
 spell,nat20_core::spell.levitate,Levitate,yes,MAP-75
 spell,nat20_core::spell.light,Light,,
-spell,nat20_core::spell.locate_animals_or_plants,Locate Animals or Plants,,MAP-74
+spell,nat20_core::spell.locate_animals_or_plants,Locate Animals or Plants,,
 spell,nat20_core::spell.locate_object,Locate Object,,
 spell,nat20_core::spell.longstrider,Longstrider,,
 spell,nat20_core::spell.mage_armor,Mage Armor,,
@@ -318,7 +318,7 @@ spell,nat20_core::spell.phantasmal_force,Phantasmal Force,yes,MAP-78
 spell,nat20_core::spell.poison_spray,Poison Spray,,
 spell,nat20_core::spell.prayer_of_healing,Prayer of Healing,,
 spell,nat20_core::spell.prestidigitation,Prestidigitation,,
-spell,nat20_core::spell.produce_flame,Produce Flame,,MAP-74
+spell,nat20_core::spell.produce_flame,Produce Flame,,
 spell,nat20_core::spell.protection_from_evil_and_good,Protection from Evil and Good,,
 spell,nat20_core::spell.protection_from_poison,Protection from Poison,,
 spell,nat20_core::spell.purify_food_and_drink,Purify Food and Drink,,
@@ -330,30 +330,30 @@ spell,nat20_core::spell.rope_trick,Rope Trick,,
 spell,nat20_core::spell.sacred_flame,Sacred Flame,,
 spell,nat20_core::spell.sanctuary,Sanctuary,,MAP-74
 spell,nat20_core::spell.scorching_ray,Scorching Ray,yes,MAP-70
-spell,nat20_core::spell.searing_smite,Searing Smite,,MAP-74
+spell,nat20_core::spell.searing_smite,Searing Smite,,
 spell,nat20_core::spell.see_invisibility,See Invisibility,,
 spell,nat20_core::spell.shatter,Shatter,,
 spell,nat20_core::spell.shield,Shield,,
 spell,nat20_core::spell.shield_of_faith,Shield of Faith,,
-spell,nat20_core::spell.shillelagh,Shillelagh,,MAP-74
-spell,nat20_core::spell.shining_smite,Shining Smite,,MAP-74
+spell,nat20_core::spell.shillelagh,Shillelagh,,
+spell,nat20_core::spell.shining_smite,Shining Smite,,
 spell,nat20_core::spell.shocking_grasp,Shocking Grasp,,
 spell,nat20_core::spell.silence,Silence,yes,MAP-75
 spell,nat20_core::spell.silent_image,Silent Image,yes,MAP-74
 spell,nat20_core::spell.sleep,Sleep,yes,MAP-74
-spell,nat20_core::spell.sorcerous_burst,Sorcerous Burst,,MAP-74
+spell,nat20_core::spell.sorcerous_burst,Sorcerous Burst,,
 spell,nat20_core::spell.spare_the_dying,Spare the Dying,,
 spell,nat20_core::spell.speak_with_animals,Speak with Animals,yes,MAP-70
 spell,nat20_core::spell.spider_climb,Spider Climb,yes,MAP-78
 spell,nat20_core::spell.spike_growth,Spike Growth,yes,MAP-82
 spell,nat20_core::spell.spiritual_weapon,Spiritual Weapon,,MAP-74
-spell,nat20_core::spell.starry_wisp,Starry Wisp,,MAP-74
+spell,nat20_core::spell.starry_wisp,Starry Wisp,,
 spell,nat20_core::spell.suggestion,Suggestion,yes,MAP-84
 spell,nat20_core::spell.thaumaturgy,Thaumaturgy,,
 spell,nat20_core::spell.thunderwave,Thunderwave,,
 spell,nat20_core::spell.true_strike,True Strike,,
 spell,nat20_core::spell.unseen_servant,Unseen Servant,,
-spell,nat20_core::spell.vicious_mockery,Vicious Mockery,,MAP-74
+spell,nat20_core::spell.vicious_mockery,Vicious Mockery,,
 spell,nat20_core::spell.warding_bond,Warding Bond,,
 spell,nat20_core::spell.web,Web,,MAP-74
 spell,nat20_core::spell.zone_of_truth,Zone of Truth,,

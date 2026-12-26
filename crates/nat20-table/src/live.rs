@@ -47,16 +47,20 @@ use crate::table_loop::{CampaignLoop, LoopOptions, OnNight, RunReport, SceneTime
 use crate::tools::TextSceneTerms;
 use crate::transcript::RecordKind;
 
-/// The model every seat plays on but the Narrator of a human's table ([`HUMAN_DM_MODEL`]).
+/// The model of an all-AI table, and of the arrivals clerk.
 pub const MODEL: &str = "gpt-6.1-terra";
 
-/// The Narrator's model when a human is at the table (AGT-198, a trial): it tells a scene better
-/// than [`MODEL`] and costs the plan more, so an all-AI table stays on [`MODEL`].
-pub const HUMAN_DM_MODEL: &str = "gpt-6.2-sol";
+/// The Narrator's model when a human is at the table (decision 0166): a token of it costs the plan
+/// eight times [`MODEL`]'s, so an all-AI table stays on [`MODEL`].
+pub const HUMAN_DM_MODEL: &str = "gpt-6.3-astra";
+
+/// The model of the AI players and of the suggested moves when a human is at the table, twice
+/// [`MODEL`]'s price a token.
+pub const HUMAN_PLAYER_MODEL: &str = "gpt-6.2-sol";
 
 /// The AI players who play on their own model and effort when a human is at the table: Kit, the
-/// party's clever one (Stas, 2026-12-25; the same trial).
-const HUMAN_TABLE_PLAYERS: [(&str, &str, &str); 1] = [("kit", "gpt-6.2-sol", "medium")];
+/// party's clever one (Stas, 2026-12-25), on the Narrator's.
+const HUMAN_TABLE_PLAYERS: [(&str, &str, &str); 1] = [("kit", HUMAN_DM_MODEL, "low")];
 
 /// How a live game is played: the TS table's `full.ts` defaults.
 #[derive(Debug, Clone)]
@@ -105,25 +109,27 @@ impl Default for LiveOptions {
 }
 
 impl LiveOptions {
-    /// The efforts of TS's run profile for this seat: a phone at the table plays on `phone.json`
-    /// (Narrator medium, players low, the defaults) with the Narrator on [`HUMAN_DM_MODEL`] and
-    /// the players of `HUMAN_TABLE_PLAYERS` on their own (AGT-198); an all-AI table plays on the
-    /// default models and `unattended.json` (Narrator low, decision 0046; players medium, decision
-    /// 0047). TS's all-AI runs played on `unattended` or `cheap` (players high); the live table has
-    /// no profile flag, so an all-AI table takes `unattended`'s. A phone's table suggests moves
-    /// to the human, the one side agent on without being asked for (agent harness design §3.3).
+    /// The models and efforts for this seat, from TS's run profiles: a phone at the table plays on
+    /// `phone.json` (players low, the default) with the Narrator on [`HUMAN_DM_MODEL`] at low, the
+    /// players on [`HUMAN_PLAYER_MODEL`] and those of `HUMAN_TABLE_PLAYERS` on their own (AGT-198);
+    /// an all-AI table plays on the default models and `unattended.json` (Narrator low, decision
+    /// 0046; players medium, decision 0047). TS's all-AI runs played on `unattended` or `cheap`
+    /// (players high); the live table has no profile flag, so an all-AI table takes `unattended`'s.
+    /// A phone's table suggests moves to the human, the one side agent on without being asked for
+    /// (agent harness design §3.3).
     pub fn for_seat(phone: bool) -> Self {
         let options = LiveOptions::default();
         if phone {
             return LiveOptions {
-                dm: (HUMAN_DM_MODEL.into(), options.dm.1.clone()),
+                dm: (HUMAN_DM_MODEL.into(), "low".into()),
+                players: (HUMAN_PLAYER_MODEL.into(), options.players.1.clone()),
                 own_models: HUMAN_TABLE_PLAYERS
                     .iter()
                     .map(|(who, model, effort)| {
                         ((*who).into(), ((*model).into(), (*effort).into()))
                     })
                     .collect(),
-                suggest: Some((MODEL.into(), "low".into())),
+                suggest: Some((HUMAN_PLAYER_MODEL.into(), "low".into())),
                 ..options
             };
         }
@@ -1058,6 +1064,7 @@ fn loop_options(
                     .map(|r| serde_json::to_value(r).unwrap_or(Value::Null))
                     .collect(),
                 names: t.names.into_iter().collect(),
+                blocks: t.blocks.into_iter().collect(),
                 stands: t.stands.into_iter().collect(),
             };
             (id, terms)
@@ -1377,31 +1384,37 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
     }
 
-    /// An all-AI table plays on TS's unattended efforts, a phone's table on the defaults with the
-    /// Narrator and Kit alone on Sol; its run record says so.
+    /// An all-AI table plays on TS's unattended efforts, a phone's table on low, with the
+    /// Narrator and Kit on Astra and everybody else on Sol; its run record says so.
     #[test]
-    fn only_a_humans_table_has_its_narrator_and_kit_on_sol() {
+    fn only_a_humans_table_plays_on_astra_and_sol() {
         let ai = LiveOptions::for_seat(false);
         assert_eq!((ai.dm.1.as_str(), ai.players.1.as_str()), ("low", "medium"));
         assert_eq!((ai.dm.0.as_str(), ai.players.0.as_str()), (MODEL, MODEL));
         let phone = LiveOptions::for_seat(true);
         assert_eq!(
             (phone.dm.1.as_str(), phone.players.1.as_str()),
-            ("medium", "low")
+            ("low", "low")
         );
         assert_eq!(
             (phone.dm.0.as_str(), phone.players.0.as_str()),
-            ("gpt-6.2-sol", MODEL)
+            ("gpt-6.3-astra", "gpt-6.2-sol")
         );
         let on = |options: &LiveOptions, who: &str| {
             let (model, effort) = options.player(who).clone();
             format!("{model} {effort}")
         };
-        assert_eq!(on(&phone, "kit"), "gpt-6.2-sol medium");
-        assert_eq!(on(&phone, "torva"), "gpt-6.1-terra low");
+        assert_eq!(on(&phone, "kit"), "gpt-6.3-astra low");
+        for player in ["torva", "bren", "ilsa", "maren"] {
+            assert_eq!(on(&phone, player), "gpt-6.2-sol low");
+        }
+        let (model, effort) = phone.suggest.as_ref().expect("a human gets moves");
+        assert_eq!((model.as_str(), effort.as_str()), ("gpt-6.2-sol", "low"));
         assert_eq!(on(&ai, "kit"), "gpt-6.1-terra medium");
         let mill = cast(&repo(), "the_silent_mill", true).expect("the cast");
-        assert_eq!(settings(&mill, &phone)["kit-model"]["value"], "gpt-6.2-sol");
+        let said = settings(&mill, &phone);
+        assert_eq!(said["player-model"]["value"], "gpt-6.2-sol");
+        assert_eq!(said["kit-model"]["value"], "gpt-6.3-astra");
         assert_eq!(settings(&mill, &ai)["kit-model"], Value::Null);
         assert_eq!(ai.time_limit, phone.time_limit);
     }

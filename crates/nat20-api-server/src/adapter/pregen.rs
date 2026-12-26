@@ -131,33 +131,36 @@ fn grow(
 ) -> Result<(), String> {
     for level in from + 1..=saved.level {
         let mut session = LevelUpSession::new(&engine.world, entity);
-        let mut points = Vec::new();
-        while let Some(prompt) = session.pending_prompts().first().cloned() {
+        let mut steps = choices::Steps::default();
+        while let Some(prompt) = choices::next(&session).cloned() {
             let decision = match choices::automatic(&engine.world, entity, &prompt) {
                 Ok(Some(decision)) => decision,
                 Ok(None) => {
-                    let offer = choices::offer(&engine.world, entity, &prompt, &points);
+                    let offer = choices::offer(&engine.world, entity, &prompt, &steps);
                     let made = saved
                         .choices
                         .iter()
                         .find(|c| c.level == level && c.prompt_id == offer.id)
+                        .map(|c| c.picks.clone())
+                        // A roster of before API-100 was never asked: every spell stayed.
+                        .or_else(|| choices::keeps_all(&offer))
                         .ok_or_else(|| {
                             format!(
                                 "level {level} asks {} and the roster has no answer",
                                 offer.id
                             )
                         })?;
-                    let chosen = choices::pick(&offer, &made.picks).ok_or_else(|| {
+                    let chosen = choices::pick(&offer, &made).ok_or_else(|| {
                         format!(
                             "level {level}: {} are not {} options of {}",
-                            made.picks.join(", "),
+                            made.join(", "),
                             offer.picks,
                             offer.id
                         )
                     })?;
-                    match choices::decision(&prompt, &offer, &chosen, &mut points) {
+                    match choices::decision(&prompt, &offer, &chosen, &mut steps) {
                         Some(decision) => decision,
-                        // The improvement's second point is asked next.
+                        // The prompt's next step is asked.
                         None => continue,
                     }
                 }
@@ -329,6 +332,8 @@ impl<'a> Answers<'a> {
             LevelUpPrompt::ReplaceSpells { .. } => {
                 Ok(LevelUpDecision::ReplaceSpells { spells: Vec::new() })
             }
+            // So is a feat's: a file names the feat it wants at the level that gives it.
+            LevelUpPrompt::ReplaceFeat { choice, .. } => Ok(choices::keep_feat(choice)),
             LevelUpPrompt::AbilityScoreImprovement { .. } => Err(format!(
                 "core asks for an Ability Score Improvement at level {level}, which pregen files \
                  cannot answer yet"
@@ -530,6 +535,7 @@ fn refusal(prompt: &LevelUpPrompt, level: u8, error: LevelUpPromptError) -> Stri
         LevelUpPrompt::SkillProficiency { .. } => "skills".into(),
         LevelUpPrompt::AbilityScoreImprovement { .. } => "an Ability Score Improvement".into(),
         LevelUpPrompt::ReplaceSpells { .. } => "a spell replacement".into(),
+        LevelUpPrompt::ReplaceFeat { choice, .. } => format!("a replacement in {choice}"),
     };
     let why = match error {
         LevelUpPromptError::InvalidDecision {

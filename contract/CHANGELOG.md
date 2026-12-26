@@ -3,6 +3,13 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, the clerk's book is visited at home (CON-129, 2026-12-26)
+- No wire type changes and no wire's hash moves. On a server started with `nat20 serve --remote`, the link to an arrivals book with the model's clerk has no `peer`, `via` or `pass`: his calls need the relay wire, which iroh does not carry (protocol, the seat server). A device that dialled such a link would wait for him for ever. Every other table's link is as it was.
+
+## Engine contract unchanged, Magic Initiate's Druid list (ENG-98, 2026-12-26)
+- No wire type changes. The core pin moves to a7076d3b (core #276, #277): wherever a feat of Origin is offered (level 4, a Human's Versatile), `magic_initiate_druid` is one more option. Its two choices, its free spell and its spell swap go by the same ids as the Cleric's and the Wizard's lists.
+- Fixtures `level_four` and `wilds`: the option is in their lists of feats.
+
 ## Seat contract 1, the table suggests three moves (AGT-181, 2026-12-26; no type changed)
 - Behaviour (protocol §10, "Suggested moves"): at a table with a human, an `explore` ask out of a fight now gets `suggest`: `waiting`, then three rows of at most 60 characters or `none`; or the rows at once, with no `waiting`, when they are there already: written while the Narrator's turn went on after his line, or sent before at the same moment. No type and no hash changes. An all-AI table sends none.
 - The suggester, `suggest:<handle>`, is one more agent on the agent wire: in the prompt pack with its file `suggest`, woken with a `wake` of kind `suggest` and one `text` line, no tools, a new session at each question. `turn_done` brings its three rows.
@@ -11,10 +18,20 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - Changed, admin only (protocol §10): `GET /admin/heroes/{id}/doodle` answers the whole pencil figure, the light page's `heroes/light/<figure>.webp`, instead of a square of the head and shoulders, because a bust does not show the trade (Stas). A launcher from before this draws the figure squeezed into its circle, so the Mac's menu is updated with the table.
 - No type changes; the seat, relay and agent wires and their hashes are unchanged.
 
+## Engine contract unchanged, a feat's spell swapped at a new level (ENG-92, 2026-12-26)
+- No wire type changes. The core pin moves to 7a632853 (core #272): Magic Initiate changes one of its spells at any new level, Druidic Warrior a cantrip at a Ranger's and Blessed Warrior at a Paladin's (SRD 5.2.1). Each asks one more choice after the class's swaps, `keep` first and recommended, then what to learn for it (protocol §4.14). A client that sends no `picks` goes on as before, an answer later.
+- `save_roster` writes the answers as `choice.spell_swap.<feat>` and `choice.spell_swap_for.<feat>`; a roster without them replays with every spell kept.
+- Fixture `spell_swap.jsonl`: the Sorcerer also gives Magic Initiate's Healing Word for Guiding Bolt, and has it again from the roster. The level-ups of `beast_shape`, `gifts` and `wilds` answer the new choice, so their later prompt ids move.
+
 ## Admin, a hero's drawn head (2026-12-26; engine contract unchanged)
 - Additive, admin only (protocol §10): `GET /admin/heroes/{id}/doodle` answers a character's head and shoulders as `image/webp`, or 404 `not_found`. The Mac's launcher draws it in the middle of the table's round code, and draws an F on a 404, so an older server is no refusal.
 - No type changes; the seat, relay and agent wires and their hashes are unchanged.
 - Fixture `contract/seat/admin-lists.jsonl`: the two 404s, a name that is no folder name and a hero nobody made.
+
+## Engine contract unchanged, a spell swapped at a new level (API-100, 2026-12-26)
+- No wire type changes. A level-up of a Bard, a Sorcerer or a Warlock asks what spell to trade for another and what to learn for it, then the same about a cantrip; a Cleric or a Druid is asked about a cantrip only (protocol §4.14). The swap comes last, `keep` is the first option of every step and the recommended one, and a client that sends no `picks` goes on as before, an answer or two later.
+- `save_roster` writes the answers as `choice.spell_swap`, `choice.spell_swap_for`, `choice.cantrip_swap` and `choice.cantrip_swap_for`; a roster without them replays with every spell kept.
+- Fixture `spell_swap.jsonl`: a Sorcerer gives Shield for Thunderwave and Mage Hand for Light, a Warlock picks Hex to give up and keeps it after all, and both come back from the roster the same; a roster that learns a spell the class can't is refused. The level-ups of `beast_shape`, `gifts`, `level_four`, `level_up`, `roster` and `wilds` answer the new choice, so their later prompt ids move.
 
 ## Agent wire 4, the prompt pack (CON-97, 2026-12-26; engine contract unchanged)
 - New route `GET /table/{id}/pack/{pack}`, over TCP and over iroh (protocol §10): `AgentPack`, the prompt files, each agent's prompt as pieces of them, its model, effort and tools, and the settlements its wakes end on. The agent wire's hash covers the pack.

@@ -141,7 +141,8 @@ fn every_set_of_arms_stands_and_the_first_levels(
 }
 
 /// Every choice the hero answered on the way is one the template recommends an answer to, but for
-/// the feat of level 4 and its two points, which the engine recommends by its own rule.
+/// the feat of level 4 and its two points, and the spell a new level may swap, which the engine
+/// recommends by its own rule.
 fn picked_what_the_template_recommends(api: &mut Api, t: &HeroTemplate, what: &str) {
     let saved = api.ok("dm", json!({ "cmd": "save_roster" }), what);
     let chosen = saved["result"]["roster"]["characters"][0]["choices"]
@@ -157,6 +158,8 @@ fn picked_what_the_template_recommends(api: &mut Api, t: &HeroTemplate, what: &s
             "choice.ability_second",
         ]
         .contains(&prompt)
+            || prompt.starts_with("choice.spell_swap")
+            || prompt.starts_with("choice.cantrip_swap")
         {
             continue;
         }

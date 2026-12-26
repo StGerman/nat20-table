@@ -579,6 +579,8 @@ pub struct SceneTerms {
     pub on_end: Vec<EndRule>,
     /// Each person's name, by id.
     pub names: IndexMap<String, String>,
+    /// The `stat_blocks` entry each of those people has, by id (MAP-71).
+    pub blocks: IndexMap<String, String>,
     /// Each variant's part of the prose, by the id the engine names (API-98).
     pub stands: IndexMap<String, String>,
 }
@@ -605,11 +607,13 @@ pub fn terms(
         .iter()
         .map(|(id, scene)| {
             let h = &scene.header;
-            let names = h
-                .here
-                .iter()
-                .chain(&h.later)
-                .map(|p| (p.clone(), called(p)))
+            let people = || h.here.iter().chain(&h.later);
+            let names = people().map(|p| (p.clone(), called(p))).collect();
+            let blocks = people()
+                .filter_map(|p| {
+                    let npc = npcs.iter().find(|n| n.id == *p)?;
+                    Some((p.clone(), npc.stat_block.clone()?))
+                })
                 .collect();
             (
                 id.clone(),
@@ -618,6 +622,7 @@ pub fn terms(
                     later: h.later.clone(),
                     on_end: end_rules(h),
                     names,
+                    blocks,
                     stands: Blocks::of(&scene.prose).variants.into_iter().collect(),
                 },
             )

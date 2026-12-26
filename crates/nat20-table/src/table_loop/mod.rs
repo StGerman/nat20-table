@@ -2382,10 +2382,19 @@ mod variant_tests {
             "den_variants".to_string(),
             TextSceneTerms {
                 here: vec!["hild".into(), "odo".into()],
+                blocks: HashMap::from([("hild".to_string(), "villager".to_string())]),
                 stands: stands.into(),
                 ..TextSceneTerms::default()
             },
         )]);
+        let entries = [("wolf", "wolf", 0), ("villager", "commoner", 20)];
+        lo.stat_blocks = entries
+            .map(|(id, monster, gp)| {
+                json!({"id": id, "monster": monster, "side": "neutral", "carries": {"coins": {"gp": gp}}})
+            })
+            .into_iter()
+            .map(|entry| serde_json::from_value(entry).expect("an entry"))
+            .collect();
         let table = TableLoop::new(lo);
         let load = json!({"cmd": "load_scene", "scene_id": "den_variants"});
         let answer = table.observed("dm", load).await.expect("the den");
@@ -2439,5 +2448,29 @@ mod variant_tests {
         assert_eq!(heard, [true, true, false]);
         let who = format!("- Persons: hild, odo\n{part}");
         assert_eq!(table.dm_tools.who_here(), Some(who));
+    }
+
+    /// A person stands with their own stat block and coin, whatever entry the Narrator names
+    /// (MAP-71): in the first live Yellow Flag each stood as the pack's weretiger, with no coin
+    /// to pay a wage from.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_person_stands_as_themselves_whatever_entry_is_named() {
+        let (table, _told, _variant) = den(1, 0).await;
+        let tools = &table.dm_tools;
+        let placed = tools
+            .place_creature("wolf", "hild", None, Some("bren"), None, Some("hild"))
+            .await
+            .expect("an answer");
+        assert!(placed.ok, "{placed:?}");
+        let ask = json!({"cmd": "get_state"});
+        let state = table.observed("dm", ask).await.expect("the state");
+        let state = serde_json::to_value(&state).expect("a value");
+        let creatures = state["result"]["state"]["creatures"].as_array();
+        let hild = creatures.and_then(|c| c.iter().find(|c| c["handle"] == "hild"));
+        assert_eq!(hild.expect("Hild")["hp_max"], 4, "a commoner's: {hild:?}");
+        let gives = json!({"cmd": "give", "actor": "hild", "to": "bren",
+            "what": {"kind": "coins", "coins": {"gp": 2}}});
+        let paid = table.observed("dm", gives).await.expect("the wage");
+        assert!(paid.ok, "{paid:?}");
     }
 }
