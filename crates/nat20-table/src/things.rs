@@ -82,6 +82,8 @@ struct Thing {
     /// What its last charge does: `crumbles` (it may), `ends` (it does), `fades` (the thing
     /// stays, and its power never returns).
     last: Option<String>,
+    /// The charges its cheapest use takes, when more than one.
+    takes: Option<u32>,
     ru: Words,
     en: Words,
 }
@@ -124,6 +126,8 @@ struct Known {
     on: Option<&'static str>,
     using: Option<&'static str>,
     last: Option<&'static str>,
+    /// The charges its cheapest use takes.
+    takes: u32,
 }
 
 /// What the lines file says of `id`: its own entry, or its family's.
@@ -147,6 +151,7 @@ fn known(id: &str, language: Language) -> Option<Known> {
             on: thing.on.as_deref(),
             using: thing.using.as_deref(),
             last: thing.last.as_deref(),
+            takes: thing.takes.unwrap_or(1),
         });
     }
     file.families.values().find_map(|family| {
@@ -166,6 +171,7 @@ fn known(id: &str, language: Language) -> Option<Known> {
                 on: None,
                 using: family.using.as_deref(),
                 last: None,
+                takes: 1,
             });
         }
         let base = file.things.get(rest)?;
@@ -178,6 +184,7 @@ fn known(id: &str, language: Language) -> Option<Known> {
             on: base.on.as_deref(),
             using: None,
             last: None,
+            takes: 1,
         })
     })
 }
@@ -360,12 +367,12 @@ fn state_of(item: &ItemLine, found: &Known, sheet: &Sheet, language: Language) -
     let charges = item.charges.filter(|_| serves).map(|c| {
         let id = match (c.left, found.last) {
             (0, Some("fades" | "ends")) => "gone_for_good",
-            (0, _) => "no_charges",
-            (1, Some("crumbles")) => "last_charge",
-            (1, Some(_)) => "last_charge_ends",
+            (left, _) if left < found.takes => "no_charges",
+            (left, Some("crumbles")) if left == found.takes => "last_charge",
+            (left, Some(_)) if left == found.takes => "last_charge_ends",
             _ => "charges",
         };
-        state(id, language).replace("{times}", &times(c.left, language))
+        state(id, language).replace("{times}", &times(c.left / found.takes, language))
     });
     let tool = matches!(found.kind, "tool" | "instrument" | "game").then(|| {
         let known = sheet.tools.iter().any(|t| bare(&t.id) == bare(&item.id));
@@ -406,8 +413,9 @@ fn moves_of(
         Some(Attunement::Needed | Attunement::Pending)
     );
     // A thing with a slot works only while it is on.
-    let ready =
-        serves && item.charges.is_none_or(|c| c.left > 0) && (found.on.is_none() || item.equipped);
+    let ready = serves
+        && item.charges.is_none_or(|c| c.left >= found.takes)
+        && (found.on.is_none() || item.equipped);
     let wasted = heals(&item.id) && sheet.hp >= sheet.hp_max;
     let using = found.using.filter(|by| ready && !wasted && *by != "throw");
     let bond = item.attunement.and_then(|a| match a {
@@ -752,6 +760,12 @@ mod tests {
             Some("It will work once more, and that will be all.")
         );
         assert!(boots(0).state.unwrap().contains("for good"));
+        // The opal eye takes two charges at a time and keeps an odd one until dawn.
+        let eye = |left| row(Language::Ru, "focusing_eye", false, None, Some((left, 3)));
+        assert_eq!(eye(3).state.as_deref(), Some("Хватит ещё на один раз."));
+        assert!(eye(2).state.unwrap().contains("на этом всё"));
+        assert!(eye(1).state.unwrap().contains("К рассвету"));
+        assert!(eye(1).moves.is_empty());
         let bound = row(
             Language::En,
             "wand_of_erudition",

@@ -13,4 +13,4 @@ Done (design PR 13): Eyes of Charming (Charm Person), Hat of Disguise (Disguise 
 
 ## Status
 
-done 2026-12-26: the five items in core #273, pinned here, each with its account; the Spell Scrolls came with the spells themselves. New small rule: a spell that ends when its item is taken off (the Hat of Disguise). Left out: the Bonus Action of drinking the potion before the spell's own Action. Their names and lines at the table are the next PR. Written 2026-12-24 from `docs/design/things-design.md` §14 and Stas's answers in the Things thread (table #904).
+done 2026-12-26: the five items in core #273, pinned here, each with its account; the Spell Scrolls came with the spells themselves. New small rule: a spell that ends when its item is taken off (the Hat of Disguise). Left out: the Bonus Action of drinking the potion before the spell's own Action.. Written 2026-12-24 from `docs/design/things-design.md` §14 and Stas's answers in the Things thread (table #904).

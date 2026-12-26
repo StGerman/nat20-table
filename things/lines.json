@@ -1,5 +1,5 @@
 {
-  "_comment": "The things a hero carries, as the seat names and explains them (CON-116, design docs/design/things-design.md §10): our own words, Russian in «ты» and English. `kind` groups a thing and gives it its kind's line when it has none of its own; a thing that does nothing has no line. `acc` is the Russian name after «беру», where it differs. A family names its members by the end or the start of the id: {base} is the base thing's name, {spell} the spell's. `use` is the move that spends the thing or sets it off, for a thing with an action of its own; `on` is `wear` or `wield`, for a thing with a slot; `last` says what its last charge does: `crumbles` (it may), `ends` (it does), `fades` (the thing stays, and its power never returns). `spells` are English spell names an id can't spell. {times} is a count in words («три раза», \"three more times\"). A name goes into a sentence in small letters. `states` are what a thing has in it now, `moves` a row's buttons with the words each sends as the hero's. `rarity` is the engine's, left out when common. Read by crates/nat20-table/src/things.rs; checked against the engine's registry in crates/nat20-api-server.",
+  "_comment": "The things a hero carries, as the seat names and explains them (CON-116, design docs/design/things-design.md §10): our own words, Russian in «ты» and English. `kind` groups a thing and gives it its kind's line when it has none of its own; a thing that does nothing has no line. `acc` is the Russian name after «беру», where it differs. A family names its members by the end or the start of the id: {base} is the base thing's name, {spell} the spell's. `use` is the move that spends the thing or sets it off, for a thing with an action of its own; `on` is `wear` or `wield`, for a thing with a slot; `last` says what its last charge does: `crumbles` (it may), `ends` (it does), `fades` (the thing stays, and its power never returns); `takes` is how many charges its cheapest use takes, when more than one. `spells` are English spell names an id can't spell. {times} is a count in words («три раза», \"three more times\"). A name goes into a sentence in small letters. `states` are what a thing has in it now, `moves` a row's buttons with the words each sends as the hero's. `rarity` is the engine's, left out when common. Read by crates/nat20-table/src/things.rs; checked against the engine's registry in crates/nat20-api-server.",
   "kinds": {
     "weapon": {
       "ru": "Этим ты бьёшь в бою.",
@@ -489,7 +489,7 @@
       "en": {"name": "Shield Brooch", "line": "Softens blows of pure magic. The glowing darts that wizards loose can't harm you at all."}
     },
     "bubble_wand": {
-      "kind": "wand", "rarity": "uncommon", "use": "use", "last": "crumbles",
+      "kind": "wand", "rarity": "uncommon", "use": "use", "last": "crumbles", "takes": 2,
       "ru": {"name": "палочка пузырей", "acc": "палочку пузырей", "line": "Пускает цветные пузыри, а в опасный миг может спрятать тебя в большом пузыре."},
       "en": {"name": "Bubble Wand", "line": "Blows colored bubbles, and at a bad moment can close you inside a big one."}
     },
@@ -652,6 +652,11 @@
       "kind": "plain",
       "ru": {"name": "мешочек для заклинаний", "line": "Щепотки, перья и порошки, без которых иные заклинания не идут."},
       "en": {"name": "Component Pouch", "line": "The pinches, feathers and powders some spells won't work without."}
+    },
+    "contract_of_indentured_service": {
+      "kind": "plain", "use": "use",
+      "ru": {"name": "договор о службе", "line": "Раз в день зовёт невидимого слугу, и он целый час носит, подаёт и прибирает. Бедняга умер, не отдав долга."},
+      "en": {"name": "Contract of Service", "line": "Once a day it calls an unseen servant to fetch, carry and tidy for an hour. The poor soul died in debt."}
     },
     "cooks_utensils": {
       "kind": "tool",
@@ -818,6 +823,11 @@
       "ru": {"name": "повязка на глаз", "acc": "повязку на глаз"},
       "en": {"name": "Eyepatch"}
     },
+    "eyes_of_charming": {
+      "kind": "worn", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "линзы очарования", "line": "Взгляни на человека, и он примет тебя за друга. Можно очаровать и троих сразу, но тогда вся сила уйдёт до рассвета."},
+      "en": {"name": "Lenses of Charming", "line": "Look at someone, and they think you a friend. You can win over three at once, but that takes all the power until dawn."}
+    },
     "eyes_of_minute_seeing": {
       "kind": "worn", "rarity": "uncommon",
       "ru": {"name": "линзы ювелира", "line": "Вблизи видишь каждую царапину, даже в темноте."},
@@ -835,8 +845,8 @@
     },
     "family_scrapbook": {
       "kind": "plain", "rarity": "uncommon", "use": "use",
-      "ru": {"name": "альбом старых приключений", "line": "Полистай минуту: вдруг кто-то уже попадал в такую историю."},
-      "en": {"name": "Scrapbook of Old Adventures", "line": "Leaf through it for a minute: someone may have been in this same trouble."}
+      "ru": {"name": "альбом старых приключений", "line": "Полистай минуту: вдруг кто-то уже попадал в такую историю. Или вырви страницу: на ней одно заклинание, а альбом потом станет простой бумагой."},
+      "en": {"name": "Scrapbook of Old Adventures", "line": "Leaf through it for a minute: someone may have been in this same trouble. Or tear out a page: it holds one spell, and after that the book is plain paper."}
     },
     "fathomers_ring": {
       "kind": "worn", "on": "wear", "use": "use",
@@ -862,6 +872,11 @@
       "kind": "plain",
       "ru": {"name": "нарядная одежда", "acc": "нарядную одежду"},
       "en": {"name": "Fine Clothes"}
+    },
+    "fire_charm": {
+      "kind": "plain", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "огненная монета", "acc": "огненную монету", "line": "Монета из застывшей лавы. По слову зажигает и гасит свечу. Расколи монету, и она снимет хворь или выпустит четыре огненных луча. Только что-то далеко отсюда это заметит."},
+      "en": {"name": "Fire Coin", "line": "A coin of cooled lava. It lights and snuffs a candle at a word. Crack the coin, and it cures an ailment or throws four rays of fire. But something far away will notice."}
     },
     "firearm_bullet_plus_1": {
       "kind": "ammunition", "rarity": "uncommon",
@@ -918,6 +933,11 @@
       "ru": {"name": "чародейская татуировка", "acc": "чародейскую татуировку", "line": "Коснись её свободной рукой, когда творишь заклинание. Жезл уже не нужен."},
       "en": {"name": "Spellcaster's Tattoo", "line": "Touch it with a free hand when you cast. You need no wand."}
     },
+    "focusing_eye": {
+      "kind": "plain", "rarity": "uncommon", "use": "use", "last": "ends", "takes": 2,
+      "ru": {"name": "опаловый глаз", "line": "Приложи ко лбу и загляни в чужие мысли. Истратишь всю силу, и он останется простым камнем."},
+      "en": {"name": "Opal Eye", "line": "Hold it to your brow and look into someone's thoughts. Spend all its power, and it is only a stone."}
+    },
     "forgery_kit": {
       "kind": "tool",
       "ru": {"name": "набор для подделки бумаг"},
@@ -925,8 +945,8 @@
     },
     "friendly_joybuzzer": {
       "kind": "worn", "rarity": "uncommon", "on": "wear", "use": "use",
-      "ru": {"name": "кольцо с сюрпризом", "line": "Пожми кому-нибудь руку, и он на минуту к тебе потеплеет, если не заметит подвоха."},
-      "en": {"name": "Prank Ring", "line": "Shake someone's hand, and for a minute they warm to you, unless they catch the trick."}
+      "ru": {"name": "кольцо с сюрпризом", "line": "Пожми кому-нибудь руку, и он на минуту к тебе потеплеет, если не заметит подвоха. Или ударь через неё молнией, но всего раз: кольцо сгорит."},
+      "en": {"name": "Prank Ring", "line": "Shake someone's hand, and for a minute they warm to you, unless they catch the trick. Or strike through it with lightning, just once: the ring burns out."}
     },
     "gallow_hand": {
       "kind": "light", "rarity": "uncommon", "use": "light",
@@ -1083,6 +1103,11 @@
       "ru": {"name": "арфа", "acc": "арфу"},
       "en": {"name": "Harp"}
     },
+    "hat_of_disguise": {
+      "kind": "worn", "rarity": "uncommon", "on": "wear", "use": "use",
+      "ru": {"name": "шляпа маскировки", "acc": "шляпу маскировки", "line": "В ней ты выглядишь кем захочешь, сколько угодно раз. Снимешь её, и ты снова ты."},
+      "en": {"name": "Hat of Disguise", "line": "Under it you look like anyone you please, as often as you like. Take it off, and you are yourself again."}
+    },
     "hat_of_grand_entrances": {
       "kind": "worn", "on": "wear", "use": "use",
       "ru": {"name": "шляпа парадного выхода", "acc": "шляпу парадного выхода", "line": "Протрубит и объявит твоё имя и подвиги, как ты её научишь."},
@@ -1102,6 +1127,11 @@
       "kind": "weapon", "on": "wield",
       "ru": {"name": "тяжёлый арбалет"},
       "en": {"name": "Heavy Crossbow"}
+    },
+    "helm_of_comprehending_languages": {
+      "kind": "worn", "rarity": "uncommon", "on": "wear", "use": "use",
+      "ru": {"name": "шлем языков", "line": "В нём понятна любая речь и любая страница, если вести по строчкам рукой."},
+      "en": {"name": "Helm of Languages", "line": "In it you understand any speech, and any page you run your hand along."}
     },
     "herbalism_kit": {
       "kind": "tool",
@@ -1222,6 +1252,11 @@
       "kind": "flask", "use": "eat",
       "ru": {"name": "жёлудь железного дуба", "line": "Проглоти целиком: час тебя труднее сбить с ног и сдвинуть с места."},
       "en": {"name": "Ironwood Acorn", "line": "Swallow it whole: for an hour you are harder to knock down or drag away."}
+    },
+    "ivory_knights": {
+      "kind": "plain", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "костяной шахматный конь", "acc": "костяного шахматного коня", "line": "Таких коней два. Шепни своему на ухо, и тот, у кого второй, услышит тебя шагов за сорок и ответит."},
+      "en": {"name": "Ivory Chess Knight", "line": "There are two of these. Whisper in this one's ear, and whoever has the other hears you, up to 120 feet away, and can answer."}
     },
     "jade_tiger": {
       "kind": "plain", "rarity": "uncommon",
@@ -1423,6 +1458,11 @@
       "ru": {"name": "двуручный молот"},
       "en": {"name": "Maul"}
     },
+    "medallion_of_thoughts": {
+      "kind": "worn", "rarity": "uncommon", "on": "wear", "use": "use",
+      "ru": {"name": "медальон мыслей", "line": "Слышишь, о чём думают рядом. Можно копнуть глубже, но тогда человек это почувствует."},
+      "en": {"name": "Medallion of Thoughts", "line": "You hear what people near you are thinking. You can dig deeper, but then they will feel it."}
+    },
     "merchants_scale": {
       "kind": "plain",
       "ru": {"name": "торговые весы"},
@@ -1563,6 +1603,11 @@
       "ru": {"name": "жемчужина силы", "acc": "жемчужину силы", "line": "Раз в день возвращает заклинателю потраченные силы на одно заклинание."},
       "en": {"name": "Pearl of Power", "line": "Once a day it gives a spellcaster back the strength for one spent spell."}
     },
+    "perfect_disguise": {
+      "kind": "worn", "rarity": "uncommon", "on": "wear", "use": "use", "last": "crumbles",
+      "ru": {"name": "очки с накладным носом", "line": "На час дают тебе чужой облик, какой захочешь. Правда, очки и нос останутся при тебе."},
+      "en": {"name": "Glasses with a False Nose", "line": "For an hour they give you any face you like. The glasses and the nose stay on it, though."}
+    },
     "perfume": {
       "kind": "plain",
       "ru": {"name": "духи"},
@@ -1642,6 +1687,11 @@
       "kind": "potion", "rarity": "uncommon", "use": "drink",
       "ru": {"name": "зелье от кислоты", "line": "Выпей, и целый час кислота будет жечь тебя вдвое слабее."},
       "en": {"name": "Potion of Acid Resistance", "line": "Drink it, and for an hour acid does you half the harm."}
+    },
+    "potion_of_animal_friendship": {
+      "kind": "potion", "rarity": "uncommon", "use": "drink",
+      "ru": {"name": "зелье дружбы со зверями", "line": "Выпей, и звери рядом, до трёх, целый день будут считать тебя своим."},
+      "en": {"name": "Potion of Animal Friendship", "line": "Drink it, and up to three beasts in sight will trust you for a day."}
     },
     "potion_of_cold_resistance": {
       "kind": "potion", "rarity": "uncommon", "use": "drink",
@@ -1963,6 +2013,11 @@
       "ru": {"name": "шёлковая верёвка", "acc": "шёлковую верёвку"},
       "en": {"name": "Silk Rope"}
     },
+    "skeleton_key": {
+      "kind": "plain", "rarity": "uncommon", "use": "use",
+      "ru": {"name": "ключ-скелетик", "line": "Смажь его кровью, и он сам дойдёт до ближайшего замка, с грохотом откроет его и растает красным туманом."},
+      "en": {"name": "Little Skeleton Key", "line": "A key shaped like a tiny skeleton. Smear it with blood, and it walks to the nearest lock, opens it with a bang, and is gone in a red mist."}
+    },
     "skull_liqueur": {
       "kind": "potion", "rarity": "uncommon", "use": "use",
       "ru": {"name": "ликёр для мертвеца", "line": "Влей мёртвому в рот, и он ответит на несколько вопросов."},
@@ -2200,8 +2255,8 @@
     },
     "wand_of_the_scribe": {
       "kind": "wand", "use": "use", "last": "crumbles",
-      "ru": {"name": "палочка писаря", "acc": "палочку писаря", "line": "Пишет сама: перепишет бумагу или запишет минуту разговора."},
-      "en": {"name": "Wand of the Scribe", "line": "It writes by itself: copies a paper, or takes down a minute of talk."}
+      "ru": {"name": "палочка писаря", "acc": "палочку писаря", "line": "Сама скопирует бумагу, занесёт на лист минуту разговора или спрячет письмо от чужих глаз."},
+      "en": {"name": "Wand of the Scribe", "line": "It works by itself: copies a paper, takes down a minute of talk, or hides a letter from the wrong eyes."}
     },
     "wand_of_the_war_mage_plus_1": {
       "kind": "wand", "rarity": "uncommon",
