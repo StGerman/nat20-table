@@ -1,0 +1,20 @@
+{"admin":{"method":"POST","path":"/admin/tables","body":{"source":{"kind":"replay","tape":"$TAPE","pace_ms":0}}},"answer":{"status":201,"body":{"table":{"id":"t1","title":"suggestions-tape","kind":"replay","state":"waiting","seated":false},"link":"fineprint://table?host=127.0.0.1&port=$PORT&token=$TOKEN&table=t1"}}}
+{"connect":{"table":"t1"}}
+{"host":{"type":"hello","wire":1,"hash":"$SEAT_HASH","seq":0,"run":"suggestions-tape","language":"en","handle":"bren","title":""}}
+{"host":{"type":"event","seq":1,"event":{"kind":"narration","speaker":"dm","text":"A cart lies on its side by the ford. Bertil stands over it, cap in hand."}}}
+{"host":{"type":"ask","id":"a1","prompt":{"kind":"explore"}}}
+{"host":{"type":"suggest","state":"waiting"}}
+{"host":{"type":"suggest","state":"rows","rows":["Look over the cart's broken wheel","Ask Bertil who drove it last","Follow the wheel marks back to the ford"]}}
+{"page":{"type":"resume","seq":1}}
+{"host":{"type":"ask","id":"a1","prompt":{"kind":"explore"}}}
+{"host":{"type":"suggest","state":"rows","rows":["Look over the cart's broken wheel","Ask Bertil who drove it last","Follow the wheel marks back to the ford"]}}
+{"page":{"type":"intent","id":"a1","intent":{"kind":"text","text":"Ask Bertil who drove it last, and where he is now","suggestion":{"n":2,"edited":true}},"suggestions":{"seen":true,"tapped":[0]}}}
+{"host":{"type":"refused","why":"not a seat-wire message"}}
+{"page":{"type":"intent","id":"a1","intent":{"kind":"text","text":"Ask Bertil who drove it last, and where he is now","suggestion":{"n":2,"edited":true}},"suggestions":{"seen":true,"tapped":[1,2]}}}
+{"host":{"type":"event","seq":2,"event":{"kind":"said","intent":{"kind":"text","text":"Ask Bertil who drove it last, and where he is now","suggestion":{"n":2,"edited":true}},"text":"Ask Bertil who drove it last, and where he is now"}}}
+{"host":{"type":"event","seq":3,"event":{"kind":"narration","speaker":"dm","text":"\"My brother,\" says Bertil. \"He went back for the horse.\""}}}
+{"host":{"type":"ask","id":"a2","prompt":{"kind":"explore"}}}
+{"host":{"type":"suggest","state":"waiting"}}
+{"host":{"type":"suggest","state":"none"}}
+{"page":{"type":"intent","id":"a2","intent":{"kind":"text","text":"I go and look for the brother."},"suggestions":{"seen":false,"tapped":[]}}}
+{"host":{"type":"event","seq":4,"event":{"kind":"said","intent":{"kind":"text","text":"I go and look for the brother."},"text":"I go and look for the brother."}}}
