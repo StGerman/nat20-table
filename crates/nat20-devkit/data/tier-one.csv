@@ -216,48 +216,48 @@ monster,nat20_core::monster.winter_wolf,Winter Wolf,,MAP-69
 monster,nat20_core::monster.wolf,Wolf,,
 monster,nat20_core::monster.worg,Worg,,MAP-69
 monster,nat20_core::monster.zombie,Zombie,,MAP-83
-spell,nat20_core::spell.acid_arrow,Acid Arrow,,MAP-74
+spell,nat20_core::spell.acid_arrow,Acid Arrow,,
 spell,nat20_core::spell.acid_splash,Acid Splash,,
 spell,nat20_core::spell.aid,Aid,yes,MAP-70
 spell,nat20_core::spell.alarm,Alarm,,
-spell,nat20_core::spell.alter_self,Alter Self,,MAP-74
+spell,nat20_core::spell.alter_self,Alter Self,,
 spell,nat20_core::spell.animal_friendship,Animal Friendship,,MAP-74
 spell,nat20_core::spell.animal_messenger,Animal Messenger,,MAP-74
-spell,nat20_core::spell.arcane_lock,Arcane Lock,,MAP-74
-spell,nat20_core::spell.arcanists_magic_aura,Arcanist's Magic Aura,,MAP-74
-spell,nat20_core::spell.augury,Augury,,MAP-74
-spell,nat20_core::spell.bane,Bane,,MAP-74
+spell,nat20_core::spell.arcane_lock,Arcane Lock,,
+spell,nat20_core::spell.arcanists_magic_aura,Arcanist's Magic Aura,,
+spell,nat20_core::spell.augury,Augury,,
+spell,nat20_core::spell.bane,Bane,,
 spell,nat20_core::spell.barkskin,Barkskin,,MAP-74
 spell,nat20_core::spell.bless,Bless,,
 spell,nat20_core::spell.blindness_deafness,Blindness/Deafness,,
-spell,nat20_core::spell.blur,Blur,,MAP-74
+spell,nat20_core::spell.blur,Blur,,
 spell,nat20_core::spell.burning_hands,Burning Hands,,
-spell,nat20_core::spell.calm_emotions,Calm Emotions,,MAP-74
+spell,nat20_core::spell.calm_emotions,Calm Emotions,,
 spell,nat20_core::spell.charm_person,Charm Person,yes,MAP-74
 spell,nat20_core::spell.chill_touch,Chill Touch,yes,MAP-70
-spell,nat20_core::spell.chromatic_orb,Chromatic Orb,,MAP-74
-spell,nat20_core::spell.color_spray,Color Spray,,MAP-74
+spell,nat20_core::spell.chromatic_orb,Chromatic Orb,,
+spell,nat20_core::spell.color_spray,Color Spray,,
 spell,nat20_core::spell.command,Command,,
-spell,nat20_core::spell.comprehend_languages,Comprehend Languages,,MAP-74
-spell,nat20_core::spell.continual_flame,Continual Flame,,MAP-74
-spell,nat20_core::spell.create_or_destroy_water,Create or Destroy Water,,MAP-74
+spell,nat20_core::spell.comprehend_languages,Comprehend Languages,,
+spell,nat20_core::spell.continual_flame,Continual Flame,,
+spell,nat20_core::spell.create_or_destroy_water,Create or Destroy Water,,
 spell,nat20_core::spell.cure_wounds,Cure Wounds,,
 spell,nat20_core::spell.dancing_lights,Dancing Lights,yes,MAP-70
 spell,nat20_core::spell.darkness,Darkness,yes,MAP-70
-spell,nat20_core::spell.darkvision,Darkvision,,MAP-74
-spell,nat20_core::spell.detect_evil_and_good,Detect Evil and Good,,MAP-74
+spell,nat20_core::spell.darkvision,Darkvision,,
+spell,nat20_core::spell.detect_evil_and_good,Detect Evil and Good,,
 spell,nat20_core::spell.detect_magic,Detect Magic,yes,MAP-70
 spell,nat20_core::spell.detect_poison_and_disease,Detect Poison and Disease,,
-spell,nat20_core::spell.detect_thoughts,Detect Thoughts,,MAP-74
+spell,nat20_core::spell.detect_thoughts,Detect Thoughts,,
 spell,nat20_core::spell.disguise_self,Disguise Self,yes,MAP-84
 spell,nat20_core::spell.dissonant_whispers,Dissonant Whispers,,MAP-74
 spell,nat20_core::spell.divine_favor,Divine Favor,,MAP-74
 spell,nat20_core::spell.divine_smite,Divine Smite,yes,MAP-70
-spell,nat20_core::spell.dragons_breath,Dragon's Breath,,MAP-74
+spell,nat20_core::spell.dragons_breath,Dragon's Breath,,
 spell,nat20_core::spell.druidcraft,Druidcraft,yes,MAP-70
 spell,nat20_core::spell.eldritch_blast,Eldritch Blast,yes,MAP-70
-spell,nat20_core::spell.elementalism,Elementalism,,MAP-74
-spell,nat20_core::spell.enhance_ability,Enhance Ability,,MAP-74
+spell,nat20_core::spell.elementalism,Elementalism,,
+spell,nat20_core::spell.enhance_ability,Enhance Ability,,
 spell,nat20_core::spell.enlarge_reduce,Enlarge/Reduce,yes,MAP-78
 spell,nat20_core::spell.ensnaring_strike,Ensnaring Strike,,MAP-74
 spell,nat20_core::spell.entangle,Entangle,yes,MAP-82
@@ -268,13 +268,13 @@ spell,nat20_core::spell.false_life,False Life,,
 spell,nat20_core::spell.feather_fall,Feather Fall,yes,MAP-75
 spell,nat20_core::spell.find_familiar,Find Familiar,yes,MAP-77
 spell,nat20_core::spell.find_steed,Find Steed,yes,MAP-77
-spell,nat20_core::spell.find_traps,Find Traps,,MAP-74
+spell,nat20_core::spell.find_traps,Find Traps,,
 spell,nat20_core::spell.fire_bolt,Fire Bolt,,
 spell,nat20_core::spell.flame_blade,Flame Blade,,MAP-74
 spell,nat20_core::spell.flaming_sphere,Flaming Sphere,yes,MAP-77
 spell,nat20_core::spell.floating_disk,Floating Disk,yes,MAP-82
 spell,nat20_core::spell.fog_cloud,Fog Cloud,yes,MAP-75
-spell,nat20_core::spell.gentle_repose,Gentle Repose,,MAP-74
+spell,nat20_core::spell.gentle_repose,Gentle Repose,,
 spell,nat20_core::spell.goodberry,Goodberry,yes,MAP-78
 spell,nat20_core::spell.grease,Grease,yes,MAP-75
 spell,nat20_core::spell.guidance,Guidance,,
@@ -285,59 +285,59 @@ spell,nat20_core::spell.heat_metal,Heat Metal,,MAP-74
 spell,nat20_core::spell.hellish_rebuke,Hellish Rebuke,yes,MAP-70
 spell,nat20_core::spell.heroism,Heroism,,MAP-74
 spell,nat20_core::spell.hex,Hex,yes,MAP-70
-spell,nat20_core::spell.hideous_laughter,Hideous Laughter,,MAP-74
+spell,nat20_core::spell.hideous_laughter,Hideous Laughter,,
 spell,nat20_core::spell.hold_person,Hold Person,yes,MAP-70
 spell,nat20_core::spell.hunters_mark,Hunter's Mark,,MAP-74
 spell,nat20_core::spell.ice_knife,Ice Knife,,
-spell,nat20_core::spell.identify,Identify,,MAP-74
-spell,nat20_core::spell.illusory_script,Illusory Script,,MAP-74
-spell,nat20_core::spell.inflict_wounds,Inflict Wounds,,MAP-74
+spell,nat20_core::spell.identify,Identify,,
+spell,nat20_core::spell.illusory_script,Illusory Script,,
+spell,nat20_core::spell.inflict_wounds,Inflict Wounds,,
 spell,nat20_core::spell.invisibility,Invisibility,yes,MAP-74
 spell,nat20_core::spell.jump,Jump,yes,MAP-78
-spell,nat20_core::spell.knock,Knock,,MAP-74
+spell,nat20_core::spell.knock,Knock,,
 spell,nat20_core::spell.lesser_restoration,Lesser Restoration,yes,MAP-70
 spell,nat20_core::spell.levitate,Levitate,yes,MAP-75
-spell,nat20_core::spell.light,Light,,MAP-74
+spell,nat20_core::spell.light,Light,,
 spell,nat20_core::spell.locate_animals_or_plants,Locate Animals or Plants,,MAP-74
-spell,nat20_core::spell.locate_object,Locate Object,,MAP-74
+spell,nat20_core::spell.locate_object,Locate Object,,
 spell,nat20_core::spell.longstrider,Longstrider,,
-spell,nat20_core::spell.mage_armor,Mage Armor,,MAP-74
-spell,nat20_core::spell.mage_hand,Mage Hand,,MAP-74
+spell,nat20_core::spell.mage_armor,Mage Armor,,
+spell,nat20_core::spell.mage_hand,Mage Hand,,
 spell,nat20_core::spell.magic_missile,Magic Missile,,
-spell,nat20_core::spell.magic_mouth,Magic Mouth,,MAP-74
-spell,nat20_core::spell.magic_weapon,Magic Weapon,,MAP-74
+spell,nat20_core::spell.magic_mouth,Magic Mouth,,
+spell,nat20_core::spell.magic_weapon,Magic Weapon,,
 spell,nat20_core::spell.mending,Mending,,
-spell,nat20_core::spell.message,Message,,MAP-74
-spell,nat20_core::spell.mind_spike,Mind Spike,,MAP-74
+spell,nat20_core::spell.message,Message,,
+spell,nat20_core::spell.mind_spike,Mind Spike,,
 spell,nat20_core::spell.minor_illusion,Minor Illusion,,
-spell,nat20_core::spell.mirror_image,Mirror Image,,MAP-74
+spell,nat20_core::spell.mirror_image,Mirror Image,,
 spell,nat20_core::spell.misty_step,Misty Step,yes,MAP-70
 spell,nat20_core::spell.moonbeam,Moonbeam,yes,MAP-82
 spell,nat20_core::spell.pass_without_trace,Pass without Trace,yes,MAP-70
 spell,nat20_core::spell.phantasmal_force,Phantasmal Force,yes,MAP-78
 spell,nat20_core::spell.poison_spray,Poison Spray,,
-spell,nat20_core::spell.prayer_of_healing,Prayer of Healing,,MAP-74
+spell,nat20_core::spell.prayer_of_healing,Prayer of Healing,,
 spell,nat20_core::spell.prestidigitation,Prestidigitation,,
 spell,nat20_core::spell.produce_flame,Produce Flame,,MAP-74
-spell,nat20_core::spell.protection_from_evil_and_good,Protection from Evil and Good,,MAP-74
-spell,nat20_core::spell.protection_from_poison,Protection from Poison,,MAP-74
-spell,nat20_core::spell.purify_food_and_drink,Purify Food and Drink,,MAP-74
+spell,nat20_core::spell.protection_from_evil_and_good,Protection from Evil and Good,,
+spell,nat20_core::spell.protection_from_poison,Protection from Poison,,
+spell,nat20_core::spell.purify_food_and_drink,Purify Food and Drink,,
 spell,nat20_core::spell.ray_of_enfeeblement,Ray of Enfeeblement,yes,MAP-70
 spell,nat20_core::spell.ray_of_frost,Ray of Frost,,
 spell,nat20_core::spell.ray_of_sickness,Ray of Sickness,,
-spell,nat20_core::spell.resistance,Resistance,,MAP-74
-spell,nat20_core::spell.rope_trick,Rope Trick,,MAP-74
+spell,nat20_core::spell.resistance,Resistance,,
+spell,nat20_core::spell.rope_trick,Rope Trick,,
 spell,nat20_core::spell.sacred_flame,Sacred Flame,,
 spell,nat20_core::spell.sanctuary,Sanctuary,,MAP-74
 spell,nat20_core::spell.scorching_ray,Scorching Ray,yes,MAP-70
 spell,nat20_core::spell.searing_smite,Searing Smite,,MAP-74
 spell,nat20_core::spell.see_invisibility,See Invisibility,,
-spell,nat20_core::spell.shatter,Shatter,,MAP-74
+spell,nat20_core::spell.shatter,Shatter,,
 spell,nat20_core::spell.shield,Shield,,
 spell,nat20_core::spell.shield_of_faith,Shield of Faith,,
 spell,nat20_core::spell.shillelagh,Shillelagh,,MAP-74
 spell,nat20_core::spell.shining_smite,Shining Smite,,MAP-74
-spell,nat20_core::spell.shocking_grasp,Shocking Grasp,,MAP-74
+spell,nat20_core::spell.shocking_grasp,Shocking Grasp,,
 spell,nat20_core::spell.silence,Silence,yes,MAP-75
 spell,nat20_core::spell.silent_image,Silent Image,yes,MAP-74
 spell,nat20_core::spell.sleep,Sleep,yes,MAP-74
@@ -351,12 +351,12 @@ spell,nat20_core::spell.starry_wisp,Starry Wisp,,MAP-74
 spell,nat20_core::spell.suggestion,Suggestion,yes,MAP-84
 spell,nat20_core::spell.thaumaturgy,Thaumaturgy,,
 spell,nat20_core::spell.thunderwave,Thunderwave,,
-spell,nat20_core::spell.true_strike,True Strike,,MAP-74
+spell,nat20_core::spell.true_strike,True Strike,,
 spell,nat20_core::spell.unseen_servant,Unseen Servant,,
 spell,nat20_core::spell.vicious_mockery,Vicious Mockery,,MAP-74
-spell,nat20_core::spell.warding_bond,Warding Bond,,MAP-74
+spell,nat20_core::spell.warding_bond,Warding Bond,,
 spell,nat20_core::spell.web,Web,,MAP-74
-spell,nat20_core::spell.zone_of_truth,Zone of Truth,,MAP-74
+spell,nat20_core::spell.zone_of_truth,Zone of Truth,,
 item,nat20_core::item.adamantine_breastplate nat20_core::item.adamantine_chain_mail nat20_core::item.adamantine_chain_shirt nat20_core::item.adamantine_half_plate_armor nat20_core::item.adamantine_plate_armor nat20_core::item.adamantine_ring_mail nat20_core::item.adamantine_scale_mail nat20_core::item.adamantine_splint_armor,Adamantine Armor,,MAP-73
 item,nat20_core::item.arrow_plus_1 nat20_core::item.bolt_plus_1 nat20_core::item.needle_plus_1 nat20_core::item.sling_bullet_plus_1 nat20_core::item.firearm_bullet_plus_1,Ammunition +1,,MAP-73
 item,nat20_core::item.amulet_of_proof_against_detection_and_location,Amulet of Proof against Detection and Location,,MAP-73

@@ -13,6 +13,7 @@ use nat20_api_contract::{
 use nat20_seat_contract::{Choice, ChoiceAbout, ChoiceAct, ChoiceTarget, DecisionInput, Language};
 
 use crate::go_menu::go_choice;
+use crate::hold_lines::{RESIST, resist_words};
 use crate::pack::place::AnchorKind;
 use crate::seat_lines::SeatNames;
 use crate::view::feet;
@@ -74,7 +75,12 @@ pub fn build_choices(
                 .map(move |item| tagged(item, &own))
         })
         .collect();
-    if combat && let Some(state) = state {
+    // A held creature resists before anything else, a walk too (protocol §4.22).
+    let resists = |o: &ActionOption| o.option_id.0 == RESIST;
+    if combat
+        && !result.options.iter().any(resists)
+        && let Some(state) = state
+    {
         items.extend(go_choice(result, state, kinds, talk));
     }
     if combat && result.can_end_turn {
@@ -101,9 +107,11 @@ pub fn fight_only(id: &str) -> bool {
         "barbarian/rage",
         "barbarian/extend_rage",
     ];
-    const ATTACKS: [&str; 6] = [
+    const ATTACKS: [&str; 8] = [
         "melee_attack",
+        "melee_push_attack",
         "ranged_attack",
+        "ranged_push_attack",
         "unarmed_attack",
         "opportunity_attack",
         "barbarian/reckless_attack",
@@ -149,12 +157,15 @@ pub(crate) fn about_of(option: &ActionOption, names: &SeatNames) -> ChoiceAbout 
     } else {
         option.summary.as_deref()
     };
+    let summary = if option.option_id.0 == RESIST {
+        Some(resist_words(names.language).1.to_owned())
+    } else {
+        names.summary(&option.option_id.0, english)
+    };
     ChoiceAbout {
         id: option.option_id.0.clone(),
         cost: Some(option.cost.clone()),
-        summary: names
-            .summary(&option.option_id.0, english)
-            .filter(|s| !s.is_empty()),
+        summary: summary.filter(|s| !s.is_empty()),
         heals: heals(option).then_some(true),
         recommended: None,
     }
@@ -618,7 +629,12 @@ fn target_items(
 }
 
 fn option_items(option: &ActionOption, talk: SeatTalk<'_>, rested: bool) -> Vec<Item> {
-    let name = talk.names.option(&option.option_id.0, &option.name);
+    let mut name = talk.names.option(&option.option_id.0, &option.name);
+    // "(Ritual)" alone doesn't say why the spell is listed twice (Vera on CON-112).
+    if option.spell.as_ref().is_some_and(|s| s.ritual) {
+        let spell = name.split(" (").next().unwrap_or(&name);
+        name = format!("{spell} ({})", talk.words.ritual());
+    }
     match option.targeting {
         Targeting::None | Targeting::OnSelf if option.variants.is_empty() => vec![Item {
             label: name,

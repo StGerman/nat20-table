@@ -76,4 +76,4 @@ Build order. One row per design §13 PR, except T2, split into four (server `hel
 
 # Status
 
-open, no number. Filed 2026-12-13 by Yan from design §13 and §15 on Stas's yes of 2026-12-13 to rows after the folding pass, "with the 200 seeded fights as the first step". Can start now: ENG-64 (C2), MAP-53 (T7), API-73 (T1a). Open for Stas: design §16 items 3 to 7; each row that touches one names it.
+open, no number. Filed 2026-12-13 by Yan from design §13 and §15 on Stas's yes of 2026-12-13 to rows after the folding pass, "with the 200 seeded fights as the first step". Can start now: MAP-53 (T7), API-73 (T1a). Open for Stas: design §16 items 3 to 7; each row that touches one names it.

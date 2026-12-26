@@ -92,7 +92,7 @@ pub struct Party {
     /// What the engine's session starts from; none for a new party.
     pub loaded: Option<SavedRoster>,
     /// The lock on `<name>.lock`, shared by every copy: let go when the last one goes.
-    _lock: Arc<File>,
+    _lock: Arc<Lock>,
 }
 
 impl Party {
@@ -190,8 +190,21 @@ pub fn is_roster_name(name: &str) -> bool {
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
+/// A lock on an open file, let go by name when it is dropped. Closing the file is not enough: a
+/// process started at that moment (`git`, for a run's record) has its own copy of the open file
+/// until it becomes its program, and the lock would last as long as that copy.
+#[derive(Debug)]
+struct Lock(File);
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        // Closing the file lets it go too, if a moment later.
+        let _ = self.0.unlock();
+    }
+}
+
 /// The lock on `<name>.lock` in `dir`, taken now or refused.
-fn lock(dir: &Path, name: &str) -> Result<File, String> {
+fn lock(dir: &Path, name: &str) -> Result<Lock, String> {
     std::fs::create_dir_all(dir)
         .map_err(|e| format!("{name}: cannot make {}: {e}", dir.display()))?;
     let path = dir.join(format!("{name}.lock"));
@@ -202,7 +215,7 @@ fn lock(dir: &Path, name: &str) -> Result<File, String> {
         .open(&path)
         .map_err(|e| format!("{name}: cannot open {}: {e}", path.display()))?;
     match file.try_lock() {
-        Ok(()) => Ok(file),
+        Ok(()) => Ok(Lock(file)),
         Err(TryLockError::WouldBlock) => Err(format!(
             "{name}: another table is playing this party, or a stopped one is still saving it: a `nat20 serve` table (`nat20 ls` lists it, `nat20 stop` ends it; a stopped one leaves the list while it saves) or a `nat20-dev play` (Ctrl+C ends it). Stop it, or try again shortly."
         )),
@@ -492,6 +505,18 @@ mod tests {
         assert!(Party::open(&dir, "crew", PartyChoice::New).is_err());
         drop(copy);
         Party::open(&dir, "crew", PartyChoice::New).expect("free again");
+    }
+
+    /// A process started while a game ends holds a copy of the party's lock file for a moment, as
+    /// this clone does: the party is free all the same.
+    #[test]
+    fn a_copy_of_the_lock_file_does_not_keep_the_party() {
+        let dir = dir("lock-copy");
+        let party = Party::open(&dir, "crew", PartyChoice::New).expect("opens");
+        let copy = party._lock.0.try_clone().expect("a copy");
+        drop(party);
+        Party::open(&dir, "crew", PartyChoice::New).expect("free at once");
+        drop(copy);
     }
 
     #[test]

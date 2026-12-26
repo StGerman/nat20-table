@@ -364,6 +364,7 @@ mod tests {
         let mut owner_only = log();
         owner_only[0].visibility = Visibility::Owner {
             handle: Handle("bren".into()),
+            also: None,
         };
         let hidden = audit_game(&[line("table", "narration", cites, 3)], &owner_only, false);
         assert!(

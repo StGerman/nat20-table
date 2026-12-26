@@ -309,6 +309,13 @@ impl Seat {
     pub fn walk(self) -> &'static str {
         self.pick(" (walk)", " (подойти)")
     }
+    /// Why a spell stands in the list again as a Ritual: what it costs instead.
+    pub fn ritual(self) -> &'static str {
+        self.pick(
+            "a ritual: ten more minutes to cast, spends nothing",
+            "ритуал: колдовать на десять минут дольше, зато без затрат",
+        )
+    }
     /// The way out of a grapple the hero is better at, on its Escape line (CON-72).
     pub fn strong_side(self) -> &'static str {
         self.pick(" (you do this better)", " (тебе это лучше удаётся)")
@@ -1002,6 +1009,10 @@ fn refused(reason: RejectReason) -> (&'static str, &'static str) {
             "Your condition won't let you do this now.",
             "Твоё состояние сейчас не даёт это сделать.",
         ),
+        R::ResistFirst => (
+            "Your body isn't yours yet: try to break free first.",
+            "Тело пока не твоё: сначала попробуй вырваться.",
+        ),
         R::NotKnown => (
             "Your character can't do this.",
             "Твой персонаж этого не умеет.",
@@ -1616,6 +1627,14 @@ impl Panel {
             format!("ячейка круга {level}")
         } else {
             format!("level {level} slot")
+        }
+    }
+    /// What an option takes from a pool of limited uses: a price, not what is left (Vera).
+    pub fn spends(self, pool: &str, amount: u32) -> String {
+        if self.ru() {
+            format!("тратит: {pool}, {amount}")
+        } else {
+            format!("spends {amount} {pool}")
         }
     }
     /// A levelled spell cast without one.

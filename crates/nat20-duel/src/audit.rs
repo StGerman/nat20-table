@@ -307,6 +307,50 @@ mod tests {
         }]
     }
 
+    /// Mirror Image (CON-126): a hit that lands on an image, a natural 20 included, or passes the
+    /// last one (ENG-94), and the d6s that settled it add up, each in a roll of its own. The
+    /// attack written as a miss doesn't.
+    #[test]
+    fn a_hit_on_an_image_or_past_it_and_its_dice_add_up() {
+        let fixture = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../contract/fixtures/mirror_image.jsonl"
+        );
+        let rolls: Vec<RollView> = std::fs::read_to_string(fixture)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+            .flat_map(|step| step["response"]["events"].as_array().unwrap().clone())
+            .filter(|event| event["kind"] == "roll")
+            .map(|event| serde_json::from_value(event["roll"].clone()).unwrap())
+            .collect();
+        for roll in &rolls {
+            check_roll_arithmetic(roll).unwrap();
+        }
+        let hits: Vec<RollView> = rolls
+            .windows(2)
+            .filter(|pair| {
+                matches!(
+                    pair[1],
+                    RollView::Full {
+                        kind: RollKind::MirrorImage,
+                        ..
+                    }
+                )
+            })
+            .map(|pair| pair[0].clone())
+            .collect();
+        assert_eq!(hits.len(), 3);
+        for mut attack in hits {
+            let RollView::Full { outcome, .. } = &mut attack else {
+                unreachable!("the driver sees full rolls")
+            };
+            assert_eq!(*outcome, RollOutcome::Hit);
+            *outcome = RollOutcome::Miss;
+            assert!(check_roll_arithmetic(&attack).is_err());
+        }
+    }
+
     #[test]
     fn a_label_naming_a_die_is_not_extra_arithmetic() {
         let mut log = log_with_roll();

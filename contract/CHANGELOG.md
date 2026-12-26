@@ -3,6 +3,74 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, names for two weapon attacks (API-83, 2026-12-26)
+- No wire type changes. The second form of a Push weapon's attack is named "Warhammer attack with a push", where it read "Melee Push Attack (Warhammer)", and the hit Cleave adds is "Greataxe follow-through", where it read "Cleave (Greataxe)". Ids are the same. The names move in `m5_fights.jsonl` and `shoved.jsonl`.
+
+## 1.0.0-dev.104, a shove is told (CON-127, 2026-12-26)
+- New optional `moved.forced`: true when a blow or a spell pushed or pulled the creature. Absent on a walk. Additive.
+- Behaviour: a creature shoved by a Push weapon, Thunderwave or a monster's kick logs a `moved`, after the damage. The engine moved it and the log said nothing, so a view of the map kept it where it had stood and the Narrator was told that nobody moved.
+- Fixture `shoved.jsonl`: Bren picks up a Warhammer and hits a goblin with its Push attack; every view has the goblin's `moved`, 10 feet back.
+
+## Engine contract unchanged, a scripted creature minds its conditions (API-85, 2026-12-26)
+- No wire type changes and no fixture changes. Behaviour: a scripted creature turned by Turn Undead walks away from the Cleric; a charmed one goes for anyone but its charmer, where it did nothing or roared at the charmer; a Frightened one strikes whom it can from where it stands; a target Invisible to it comes last (protocol §4.4).
+
+## Engine contract unchanged, the core pin with a turned Undead that flees (API-85, 2026-12-26)
+- No wire type changes and no fixture changes. The core pin moves to core #266's head, d8a6ee90. An Undead turned by Turn Undead keeps its turn while a walk takes it farther from the Cleric; core skipped that turn. So a turned creature the DM plays is asked to act: it may walk away or end its turn, and has no action. A scripted one ends its turn until the policy's own part (API-85) reads the walk.
+
+## Engine contract unchanged, level 4 (API-84, ENG-50, 2026-12-26)
+- No wire type changes. Behaviour: `level_up` reaches level 4. The Ability Score Improvement, which answered `not_implemented`, is asked as two `LevelUpChoice`s of one pick each over the six abilities, and is recommended among the feats. A feat option now has a `summary`, as a spell has.
+- Behaviour: a class that may swap a known spell at a new level is not asked, and keeps its spells. It answered `not_implemented`.
+- Fixture `level_four.jsonl`: Maren reaches level 4 on every recommended pick, Torva by hand with one point in each of two abilities; two picks for one point are refused; a saved party loads with the same scores.
+
+## 1.0.0-dev.103, what did not take (CON-112, ENG-94, 2026-12-26)
+- New event `condition_immune{target, condition, source}`, DM only: a condition `source` tried to lay on `target` did not take, because `target` is immune to it. The Narrator had a failed save and no Prone, and no word that they belong together. Additive.
+- Behaviour: a `mirror_image` roll is logged with `failure` too, when no die turns the hit aside. The engine rolled those dice and the log had none of them.
+- Fixture `condition_immune.jsonl`: Bren topples a Swarm of Rats, which can't be prone; the DM reads it, Bren's and Maren's views have the hit and the save alone. In `mirror_image.jsonl` the last image's die shows a 1 before the goblin's damage; the lines after it move by one.
+
+## Engine contract unchanged, the core pin with Mirror Image's other dice and blocked conditions (ENG-94, CON-112, 2026-12-26)
+- No wire type changes and no fixture changes. The core pin moves to core #265's head, 4afd771f, which brings core #264 and #265. Core now keeps the d6s of a Mirror Image that did not turn a hit aside, and logs a condition an immunity kept off. The table reads neither yet: the wire's part is dev.103.
+
+## 1.0.0-dev.102, whoever laid an effect hears of it (CON-112, 2026-12-26)
+- New optional `also` on the visibility scope `owner`: a second creature whose player may see the event. `effect_started` and `effect_ended` carry the effect's `source` there, so a Fighter's player hears that the goblin they hit is sapped, and when it no longer is. Absent when a creature lays an effect on itself, and when the target is dead. Additive.
+- New optional `effect_ended.roll`: the roll that used the effect up, such as the sapped goblin's next attack, a helped check or the d6s that lose one of Mirror Image's duplicates. Absent when time, Concentration or a rest ended it. Additive.
+- Fixture `sapped.jsonl`: Bren saps a goblin, which spends it on its next attack; Bren's view and the goblin's have both events, Maren's has neither. The older fixtures gain `also` and `roll` on the same events; no other line moves.
+
+## 1.0.0-dev.101, the words of what the engine leaves to the Narrator (CON-112, ENG-83, 2026-12-26)
+- New optional `action.narrated`, public: the option's `summary`, or the chosen variant's own rule, on an act whose effect the engine records and does not resolve (Thaumaturgy, Disguise Self, a whistle that calls birds). Absent on every other act. Additive.
+- New optional `OptionSpell.ritual`: true on a spell offered as a Ritual, which spends no slot and no use. Additive.
+- Behaviour: a Ritual has its own option id and name, `cast/unseen_servant/1/ritual`, "Unseen Servant (Ritual)". It was one more `cast/unseen_servant/1`, told from the others by nothing but its cost, and the ids of the casts beside it moved with it.
+- Fixture `narrated_cast.jsonl`: Kit calls an Unseen Servant as a Ritual, which stays on him as an effect, and slams a door with Thaumaturgy; a companion's view has the words and not the effect; a Cure Wounds has none; in a fight the Ritual is not offered. In `item_charges.jsonl` the broken whistle has its words.
+
+## 1.0.0-dev.100, the pool an option spends from (CON-112, API-88, 2026-12-26)
+- New optional `ActionCost.pool`: `PoolCost{id, amount}`, the uses of a limited feature an option spends, by the id of the sheet's `resources` line. On options and on reaction offers. Additive.
+- Behaviour: a reaction that spends only a pool, such as Tactical Mind or a Monk's redirect, now carries `cost`.
+- Behaviour: a Warlock's Pact Magic slots are on the sheet as `spell_slots`, and a cast from one has `cost.spell_slot`. Neither was on the wire.
+- Behaviour: a pregen of a class that may swap a spell at a level (Bard, Sorcerer, Warlock, Ranger) loads, keeping the spells its file names. It was refused.
+- Fixture `monk.jsonl`: a Monk deflects a goblin's hit, sends it back for a Focus Point, then spends one on a Flurry of Blows. The fixtures' options gain `pool`; no other line moves, but `cast.jsonl`'s list of known pregens, which has the new `monk_l3`.
+
+## 1.0.0-dev.99: a compelled creature on the wire (CON-124, 2026-12-26)
+- New (protocol §4.22, decision 0157), all additive. An effect that compels a creature has `compelled{kind, words?, one_turn?}` on its line in `effects` and on `effect_started`; `effect_ended` gives its `reason`. These are public, and another player's view of a creature gains `effects` with such lines only. New event `turn_driven{actor, by, hold, one_turn?}`. `legal_actions` gains `driven{by, kind, words?, one_turn?, walk_to?}`. An option may say `takes_words`, and `submit` takes `words`, which never name a DC or an AC. New command `release{actor, why}`. New reject reason `resist_first`.
+- Behaviour: a turn of a creature that a hold keeps from turn to turn opens with the option `resist` and nothing else. On a failed save, and on a turn under Command, only `dm` decides for the creature, and `give`, `steal`, `loot`, `drop`, `equip` and `unequip` by it are refused.
+- Behaviour: out of a fight an option that compels never lists a creature of the party's side among its targets, and refuses one sent anyway (`invalid_target`). A fight with no foe left goes on while a standing hero is held.
+- Behaviour: the options of Command's words are `drop` and `grovel`, and a scripted creature under a word follows it, where it stood still.
+- New fixture `compelled.jsonl` (scene `word_yard`): a Command that drops a sword, a Suggestion resisted on its second turn, and one the DM releases. `errors.jsonl` line 3 lists the new command.
+
+## Engine contract unchanged, the core pin with Compelled (ENG-65, ENG-93, MON-28, API-99, 2026-12-26)
+- No wire type changes and no fixture changes. The core pin moves to fork `master` 68470061, which brings core #261 to #263. #261 and #262 (decision 0157): one effect, Compelled, by which a creature's turn is not its own. Command lays it for one turn, and Suggestion, Dominate Person, a possession and a lycanthrope's curse until it is resisted or ends.
+- Behaviour: Command's five words are five effects, `spell/command/approach` and so on, where one narrated `spell/command` stood. A creature a word holds is offered only what the word allows. A scripted one stands still on that turn, and a party member is offered `compelled/drop`, `compelled/grovel` or `compelled/resist` by its core name, until the wire has its own part of this (CON-124).
+- New content: the four lycanthropes as `monster`s, `werewolf`, `wererat`, `wereboar` and `weretiger`, each with its three forms as Bonus Actions and the bite that lays the curse.
+
+## 1.0.0-dev.98, the dice of Mirror Image (CON-126, 2026-12-26)
+- New roll kind `mirror_image`, public: the d6s rolled for a creature's images when a hit lands on one of them, logged right after the attack. Additive.
+- Behaviour: an attack that hits a creature and strikes one of its images reads `hit`, with no damage after it. It read `miss` for a total that beat the AC, and its d6s were in no event.
+- Fixture `mirror_image.jsonl`: Ilsa reads a scroll of Mirror Image, and a goblin's hits land on her images.
+
+## Engine contract unchanged, the core pin with the spells of levels 0 to 2 (DAT-7 to DAT-11, 2026-12-25)
+- No wire type changes. The core pin moves to fork `master` 6fb2cbf, which brings New trades' core #251, #257, #258 and #259: core has 119 of the SRD's 141 spells of levels 0 to 2, each on its classes' lists. The other 22 wait for rules core lacks (`tasks/new-trades/DAT-11.md`). It also brings core #260, monster spellcasting with the Cultist Fanatic (ENG-64), which no scene uses yet.
+- Behaviour: a spell cast with a weapon in hand names it: True Strike is one option for each weapon, "True Strike (Longsword)". Option ids keep their shape.
+- Behaviour: `break_ensnaring_vines`, an action every creature has, is offered only while the vines of Ensnaring Strike hold somebody in reach, the actor included, and is never listed as unavailable.
+- Burning Hands from a level 1 slot deals 3d6, as the SRD says; core had 4d6. Fixtures re-recorded at their seeds: `area.jsonl` and `m4_party.jsonl` roll one die fewer, so the rolls after it move. In `m4_party.jsonl` Ilsa now sends all three of her Magic Missile's darts at the last goblin, which ends the fight on the same line, and Maren spends a Hit Point Die in the short rest too, so that her save to keep Concentration still fails. `level_up.jsonl` and `roster.jsonl` list the new spells among the choices.
+
 ## 1.0.0-dev.97, a scene's variants of who stands in it (API-98, 2026-12-25)
 - New optional `SceneFile.stands`: one to three plain ids, DM only. Loading such a scene logs a d6 (`roll`, roller `world`, DM only) and the new event `scene_stands{variant, roll}` (DM only) right after `scene_loaded`. A scene without it loads as before and logs neither.
 - Fixture `scene_stands.jsonl`: two different picks from one seed, and a player's `events` with neither the roll nor the variant.

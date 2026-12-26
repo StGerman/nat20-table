@@ -16,7 +16,7 @@ Lowest layer (decision 0080): a test with no model (a fixture tree, in CI); exit
 
 ## Status
 
-done 2026-12-25 (table #983). `cargo run -p nat20-devkit -- coverage`, in CI's `rust-test` on core's pin and `content.lock`. Core at 70731ca and nat20-studio at fd5b3e0: 9 monsters, 31 spells and no item placed, 397 rows waiting, 2 held. How it reads what the design left open:
+done 2026-12-26 (table #983). `cargo run -p nat20-devkit -- coverage`, in CI's `rust-test` on core's pin and `content.lock`. Core at d8a6ee9 and nat20-studio at fd5b3e0: 9 monsters, 77 spells and no item placed, 351 rows waiting, 2 held. How it reads what the design left open:
 
 - An SRD entry that is many core items lists every id, with a space between ("Weapon +1", "Weapon of Warning", Adamantine and Mithral Armor, Ammunition +1, Potion of Resistance): registered when core has them all, placed when the world has one.
 - `needs_caster` marks 42 spells: the 18 of Wave 0 and 24 that shape a scene. The thread that owns the content checked the list and every `waits_on`; Sleep, Silent Image, Invisibility and the Tiger have a provisional home its content PRs may change.

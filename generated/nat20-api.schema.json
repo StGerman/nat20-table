@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.97"
+    "version": "1.0.0-dev.104"
   },
   "$defs": {
     "Ability": {
@@ -121,6 +121,17 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "pool": {
+          "description": "The pool of limited uses it spends from, such as a Monk's Focus Points. Absent for an\noption that spends none.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PoolCost"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "reaction": {
           "description": "Reactions spent.",
@@ -227,6 +238,10 @@
             "string",
             "null"
           ]
+        },
+        "takes_words": {
+          "description": "Whether `submit.words` may carry the course its target is told to follow (Suggestion,\nprotocol §4.22). Left out while false.",
+          "type": "boolean"
         },
         "targeting": {
           "description": "What `submit` must name as targets.",
@@ -1543,12 +1558,23 @@
               ]
             },
             "can_end_turn": {
-              "description": "Whether `end_turn` is accepted now; always false in explore mode.",
+              "description": "Whether `end_turn` is accepted now; always false in explore mode, for a creature that\nhas still to `resist`, and for the owner of one that is `driven`.",
               "type": "boolean"
             },
             "cmd": {
               "type": "string",
               "const": "legal_actions"
+            },
+            "driven": {
+              "description": "Present on a turn that is not the actor's own (protocol §4.22): the DM is given what\nthe body can do, its owner no options and no budget.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Driven"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "options": {
               "description": "Options the actor can take now.",
@@ -1610,6 +1636,19 @@
             "cmd": {
               "type": "string",
               "const": "end_turn"
+            }
+          },
+          "required": [
+            "cmd"
+          ]
+        },
+        {
+          "description": "The creature was let go; `effect_ended` is in `events`.",
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "release"
             }
           },
           "required": [
@@ -2258,6 +2297,95 @@
         }
       ]
     },
+    "Compelled": {
+      "description": "The hold an effect has on a creature: on the creature's turns in a fight its body is not its\nown (decision 0157; protocol §4.22). Public.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "description": "What kind of hold it is.",
+          "$ref": "#/$defs/CompelledKind"
+        },
+        "one_turn": {
+          "description": "True for a hold of one turn (Command): its save was made when it was laid, and no turn\nopens with another. Left out for one that holds from turn to turn.",
+          "type": "boolean"
+        },
+        "words": {
+          "description": "The course it was told to follow, as `submit.words` gave it (Suggestion).",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    },
+    "CompelledKind": {
+      "description": "What kind of hold compels a creature (decision 0157; protocol §4.22).",
+      "oneOf": [
+        {
+          "description": "Something else is in the body (a ghost's Possession).",
+          "type": "string",
+          "const": "possession"
+        },
+        {
+          "description": "A curse moves the body (a lycanthrope's bite, once it has stood its victim up).",
+          "type": "string",
+          "const": "curse"
+        },
+        {
+          "description": "A word it was told holds it (Command, Suggestion, Dominate Person).",
+          "type": "string",
+          "const": "word"
+        }
+      ]
+    },
+    "CompulsionEndReason": {
+      "description": "Why an effect that compelled a creature ended (decision 0157; protocol §4.22).",
+      "oneOf": [
+        {
+          "description": "The creature resisted: its save succeeded.",
+          "type": "string",
+          "const": "resisted"
+        },
+        {
+          "description": "The creature dropped to 0 Hit Points.",
+          "type": "string",
+          "const": "zero_hit_points"
+        },
+        {
+          "description": "The fight ended.",
+          "type": "string",
+          "const": "fight_over"
+        },
+        {
+          "description": "Whoever was in the body is dead or gone.",
+          "type": "string",
+          "const": "source_gone"
+        },
+        {
+          "description": "Whoever compelled it, or a friend of theirs, hurt it (Suggestion).",
+          "type": "string",
+          "const": "hurt_by_source"
+        },
+        {
+          "description": "It did what it was told to (`release`).",
+          "type": "string",
+          "const": "completed"
+        },
+        {
+          "description": "It was let go: whoever compelled it left (`release`), or nobody else of the party stands.",
+          "type": "string",
+          "const": "released"
+        },
+        {
+          "description": "Its time, or its caster's Concentration, ran out.",
+          "type": "string",
+          "const": "ran_out"
+        }
+      ]
+    },
     "ConcentrationEndReason": {
       "description": "Why concentration ended (SRD 5.2.1, Concentration).",
       "oneOf": [
@@ -2417,7 +2545,7 @@
           }
         },
         "effects": {
-          "description": "Lasting effects on it that run out or end, such as Bless or a Help's Advantage, in the\norder they began. Owner and DM only: other players learn of them from the table.",
+          "description": "Lasting effects on it that run out or end, such as Bless or a Help's Advantage, in the\norder they began. Owner and DM only: other players learn of them from the table, and see\nonly those that compel it.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/EffectLine"
@@ -2518,6 +2646,13 @@
           "description": "Distance from the viewer, in feet.",
           "type": "number",
           "format": "float"
+        },
+        "effects": {
+          "description": "The effects that compel it, each with `compelled` (CON-124); left out when none. Its other\neffects are its owner's and the DM's.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EffectLine"
+          }
         },
         "handle": {
           "description": "Session handle.",
@@ -2755,10 +2890,61 @@
         "kept"
       ]
     },
+    "Driven": {
+      "description": "A turn that is not the creature's own: who drives it (protocol §4.22).",
+      "type": "object",
+      "properties": {
+        "by": {
+          "description": "Whoever laid the effect that drives it.",
+          "$ref": "#/$defs/Handle"
+        },
+        "kind": {
+          "description": "What kind of hold it is.",
+          "$ref": "#/$defs/CompelledKind"
+        },
+        "one_turn": {
+          "description": "True when the hold takes this one turn only (Command): the order is all the body does.",
+          "type": "boolean"
+        },
+        "walk_to": {
+          "description": "Where the order has it walk now, a point `move` takes: toward `by` (Command's Approach) or\naway from them (Flee). Left out when no walk is ordered or none is left.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PointFt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "words": {
+          "description": "The course the creature was told to follow (Suggestion).",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "by",
+        "kind"
+      ]
+    },
     "EffectLine": {
       "description": "A lasting effect on a creature.",
       "type": "object",
       "properties": {
+        "compelled": {
+          "description": "Present when the effect compels the creature: `source` is whoever compels it (CON-124).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Compelled"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "id": {
           "description": "Effect id from the registry with `/` for dots, e.g. `spell/bless`, `help/attack_roll`.",
           "type": "string"
@@ -3496,6 +3682,13 @@
               "description": "Its display name.",
               "type": "string"
             },
+            "narrated": {
+              "description": "What the option does that the engine records and does not resolve (a disguise, a sound,\na lock that opens), for whoever tells the story: the option's `summary`\n(protocol §4.4), or the chosen variant's own rule. Absent when the engine resolves all\nof it.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "option_id": {
               "description": "The option taken.",
               "$ref": "#/$defs/OptionId"
@@ -3758,6 +3951,34 @@
           ]
         },
         {
+          "description": "A condition a creature tried to lay on another did not take, because the target is immune to\nit, by its nature or by an effect on it. DM only: an immunity is stat-block data.",
+          "type": "object",
+          "properties": {
+            "condition": {
+              "description": "The condition that did not take.",
+              "$ref": "#/$defs/Condition"
+            },
+            "kind": {
+              "type": "string",
+              "const": "condition_immune"
+            },
+            "source": {
+              "description": "The creature that tried to lay it.",
+              "$ref": "#/$defs/Handle"
+            },
+            "target": {
+              "description": "Who is as they were.",
+              "$ref": "#/$defs/Handle"
+            }
+          },
+          "required": [
+            "kind",
+            "target",
+            "condition",
+            "source"
+          ]
+        },
+        {
           "description": "A caster started concentrating on a spell. Public: a caster visibly maintains a spell.",
           "type": "object",
           "properties": {
@@ -3809,9 +4030,20 @@
           ]
         },
         {
-          "description": "A lasting effect began on a creature (Bless, a Help's Advantage, Rage). Owner and DM\nonly: the table hears the spell or action, not its numbers.",
+          "description": "A lasting effect began on a creature (Bless, a Help's Advantage, Rage). For the DM,\nthe target's owner and the source's: the table hears the spell or action, not its numbers. Public\nwhen it compels the creature (`compelled`).",
           "type": "object",
           "properties": {
+            "compelled": {
+              "description": "Present when the effect compels the creature: `source` is whoever compels it\n(CON-124).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Compelled"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "effect": {
               "description": "The effect's id, as in `effects` on the sheet (`spell/bless`).",
               "type": "string"
@@ -3842,7 +4074,7 @@
           ]
         },
         {
-          "description": "A lasting effect on a creature ended: it ran out, was used, or its Concentration ended.\nOwner and DM only.",
+          "description": "A lasting effect on a creature ended: it ran out, was used, or its Concentration ended.\nFor the DM, the target's owner and the owner of whoever laid it; public\nwhen it compelled the creature (`reason`).",
           "type": "object",
           "properties": {
             "effect": {
@@ -3857,6 +4089,28 @@
               "description": "Its display name.",
               "type": "string"
             },
+            "reason": {
+              "description": "Why it let go, for an effect that compelled the creature (CON-124).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CompulsionEndReason"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "roll": {
+              "description": "The roll that used it up (a sapped creature's next attack), when one did.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/RollId"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "target": {
               "description": "On whom.",
               "$ref": "#/$defs/Handle"
@@ -3867,6 +4121,38 @@
             "target",
             "effect",
             "name"
+          ]
+        },
+        {
+          "description": "A creature's turn is not its own (protocol §4.22): it is compelled and has not shaken it\noff. What the body does follows as ordinary events. Public.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Whose turn.",
+              "$ref": "#/$defs/Handle"
+            },
+            "by": {
+              "description": "Whoever laid the effect that drives it.",
+              "$ref": "#/$defs/Handle"
+            },
+            "hold": {
+              "description": "What kind of hold it is.",
+              "$ref": "#/$defs/CompelledKind"
+            },
+            "kind": {
+              "type": "string",
+              "const": "turn_driven"
+            },
+            "one_turn": {
+              "description": "True when the hold takes this one turn only (Command). Left out when the creature may\ntry again to shake it off on its next turn.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "by",
+            "hold"
           ]
         },
         {
@@ -4192,7 +4478,7 @@
           ]
         },
         {
-          "description": "A creature moved: by a `move`, or on its own on the way to an option's target (a\n`submit` on a target out of reach, a scripted monster's approach), logged once it stopped\nand before the `action` it walked for (protocol §4.1).",
+          "description": "A creature moved: by a `move`, or on its own on the way to an option's target (a\n`submit` on a target out of reach, a scripted monster's approach), logged once it stopped\nand before the `action` it walked for (protocol §4.1). Also when a blow or a spell\nshoved it (`forced`), after what is said of the blow.",
           "type": "object",
           "properties": {
             "actor": {
@@ -4203,6 +4489,13 @@
               "description": "The anchor it moved to, when it moved to one and got there.",
               "type": [
                 "string",
+                "null"
+              ]
+            },
+            "forced": {
+              "description": "True when it did not go by itself: a blow or a spell pushed or pulled it. Absent\notherwise.",
+              "type": [
+                "boolean",
                 "null"
               ]
             },
@@ -6467,6 +6760,10 @@
           "format": "uint8",
           "maximum": 255,
           "minimum": 0
+        },
+        "ritual": {
+          "description": "Cast as a Ritual: ten minutes longer, with no slot and no use spent. Offered only out of a\nfight; absent when it is not one.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -6755,6 +7052,26 @@
         "z_ft"
       ]
     },
+    "PoolCost": {
+      "description": "What an option spends from a pool of limited uses.",
+      "type": "object",
+      "properties": {
+        "amount": {
+          "description": "Uses or points spent.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "id": {
+          "description": "The pool's id, as the sheet's `resources` has it, e.g. `monk.focus_point`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "amount"
+      ]
+    },
     "PregenItem": {
       "description": "One item the character carries.",
       "type": "object",
@@ -6986,6 +7303,11 @@
           "const": "condition_prevents"
         },
         {
+          "description": "The actor is compelled and has still to `resist` before anything else this turn\n(protocol §4.22).",
+          "type": "string",
+          "const": "resist_first"
+        },
+        {
           "description": "The actor does not know this spell or feature.",
           "type": "string",
           "const": "not_known"
@@ -7194,6 +7516,21 @@
           "description": "`own_move` whose success and failure are the same choice, or whose failure breaks a\ncustom (API-56), or whose skill and success choice were already rolled on this card\nor already fell twice (decision 0081); the message says which, so the DM can correct\nit or answer the player from it.",
           "type": "string",
           "const": "bad_own_move"
+        }
+      ]
+    },
+    "ReleaseWhy": {
+      "description": "Why `release` lets go of a compelled creature.",
+      "oneOf": [
+        {
+          "description": "It has done what it was told to: a Suggestion ends when the course has been run.",
+          "type": "string",
+          "const": "completed"
+        },
+        {
+          "description": "Whoever compelled it left it.",
+          "type": "string",
+          "const": "released"
         }
       ]
     },
@@ -7415,6 +7752,13 @@
                 "string",
                 "null"
               ]
+            },
+            "words": {
+              "description": "The course a Suggestion tells its target to follow, for an option with `takes_words`:\nat most 25 words (`bad_request` over that, or for an option that takes none). Shown to\neveryone in the effect's `compelled.words`.",
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [
@@ -7476,6 +7820,29 @@
             "cmd",
             "actor",
             "prompt_id"
+          ]
+        },
+        {
+          "description": "Lets go of a creature an effect holds from turn to turn, for an ending the engine can't see\n(protocol §4.22). The DM's command.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "The compelled creature.",
+              "$ref": "#/$defs/Handle"
+            },
+            "cmd": {
+              "type": "string",
+              "const": "release"
+            },
+            "why": {
+              "description": "Why it is let go.",
+              "$ref": "#/$defs/ReleaseWhy"
+            }
+          },
+          "required": [
+            "cmd",
+            "actor",
+            "why"
           ]
         },
         {
@@ -8684,6 +9051,11 @@
           "description": "The d20 rolled when an item's last charge is spent, where the item says it may be destroyed\n(SRD 5.2.1, Charges): a `failure` destroys it. Public.",
           "type": "string",
           "const": "last_charge"
+        },
+        {
+          "description": "The d6s rolled for a creature's images when an attack roll hits it (SRD 5.2.1, Mirror\nImage), one for each image. `success`: a 3 or higher sent the hit into an image, which is\ndestroyed. `failure`: none did, and the hit stands. Public.",
+          "type": "string",
+          "const": "mirror_image"
         },
         {
           "description": "The d6 a monster rolls at the start of its turn for a spent Recharge X–Y action (SRD\n5.2.1, Parts of a Stat Block). DM only: whether an ability is back is stat-block data.",
@@ -10417,9 +10789,20 @@
           ]
         },
         {
-          "description": "The DM and the player of one creature.",
+          "description": "The DM and the player of one creature, or of two.",
           "type": "object",
           "properties": {
+            "also": {
+              "description": "A second creature whose player may see it: whoever laid an effect on the first.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Handle"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "handle": {
               "description": "The creature whose player may see it.",
               "$ref": "#/$defs/Handle"

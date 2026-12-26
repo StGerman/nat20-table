@@ -3,7 +3,7 @@
 
 use nat20_api_contract::{LevelUpChoice, PromptId, RosterChoice, XpReason};
 use nat20_core::{
-    components::{level::CharacterLevels, level_up::LevelUpPrompt},
+    components::{ability::Ability, level::CharacterLevels, level_up::LevelUpPrompt},
     systems::level_up::{LevelUpDecision, LevelUpSession},
 };
 
@@ -17,6 +17,8 @@ pub(super) struct OpenLevelUp {
     /// The level it reaches.
     level: u8,
     session: LevelUpSession,
+    /// The abilities an improvement has raised so far, until core has both points.
+    points: Vec<Ability>,
     /// The choice asked now, with core's options in wire order.
     asked: Option<Asked>,
 }
@@ -35,7 +37,8 @@ impl OpenLevelUp {
 
 struct Asked {
     choice: LevelUpChoice,
-    /// The prompt as offered, with core's options.
+    /// Core's prompt, and it as offered, with core's options.
+    prompt: LevelUpPrompt,
     offer: Offer,
 }
 
@@ -77,6 +80,7 @@ impl Game {
                     round: None,
                     visibility: Visibility::Owner {
                         handle: handle.clone(),
+                        also: None,
                     },
                     kind: EventKind::XpAwarded {
                         actor: handle,
@@ -113,6 +117,7 @@ impl Game {
                 round: None,
                 visibility: Visibility::Owner {
                     handle: handle.clone(),
+                    also: None,
                 },
                 kind: EventKind::XpAwarded {
                     actor: handle,
@@ -180,6 +185,7 @@ impl Game {
             handle: handle.to_owned(),
             level,
             session: LevelUpSession::new(&self.engine.world, entity),
+            points: Vec::new(),
             asked: None,
         });
         self.next_level_up_choice()
@@ -200,11 +206,11 @@ impl Game {
                 "A fight is running; finish the level-up once it is over.",
             ));
         }
-        let Some(asked) = self
+        let Some((asked, points)) = self
             .level_up
-            .as_ref()
+            .as_mut()
             .filter(|open| open.handle == handle)
-            .and_then(|open| open.asked.as_ref())
+            .and_then(|open| Some((open.asked.as_ref()?, &mut open.points)))
         else {
             return Err(rejected(
                 RejectReason::NoLevelUp,
@@ -228,13 +234,13 @@ impl Game {
         let Some(chosen) = choices::pick(&asked.offer, &picks) else {
             return Err(bad_picks(&asked.choice));
         };
-        let decision = choices::decision(&asked.offer, &chosen);
+        let decision = choices::decision(&asked.prompt, &asked.offer, &chosen, points);
         let made = RosterChoice {
             level: asked.choice.level,
             prompt_id: asked.offer.id.clone(),
             picks,
         };
-        if let Err(e) = self.advance_level_up(&decision) {
+        if let Some(Err(e)) = decision.map(|d| self.advance_level_up(&d)) {
             self.level_up = None;
             return Err(e);
         }
@@ -318,9 +324,9 @@ impl Game {
     fn ask(&mut self, prompt: &LevelUpPrompt) -> Asked {
         self.level_up_prompts += 1;
         let open = self.level_up.as_ref().expect("a level-up is open");
-        let offer = choices::offer(prompt);
+        let offer = choices::offer(&self.engine.world, open.entity, prompt, &open.points);
         let options: Vec<_> = offer.options.iter().map(|(o, _)| o.clone()).collect();
-        let recommended = self.recommended(open, &offer.id, offer.picks, &options);
+        let recommended = self.recommended(open, &offer, &options);
         Asked {
             choice: LevelUpChoice {
                 prompt_id: PromptId(format!("l{}", self.level_up_prompts)),
@@ -331,17 +337,17 @@ impl Game {
                 options,
                 recommended,
             },
+            prompt: prompt.clone(),
             offer,
         }
     }
 
     /// The pregen file's recommended picks for this level and prompt, when they are options;
-    /// else the first options.
+    /// else the rule's pick at level 4 ([`choices::recommended`]), else the first options.
     fn recommended(
         &self,
         open: &OpenLevelUp,
-        prompt_id: &str,
-        picks: u8,
+        offer: &Offer,
         options: &[nat20_api_contract::LevelUpOption],
     ) -> Vec<String> {
         let from_file = self
@@ -350,17 +356,22 @@ impl Game {
             .and_then(|file| {
                 file.recommended
                     .into_iter()
-                    .find(|r| r.level == open.level && r.prompt_id == prompt_id)
+                    .find(|r| r.level == open.level && r.prompt_id == offer.id)
             })
             .map(|r| r.picks)
             .filter(|p| {
-                p.len() == usize::from(picks)
+                p.len() == usize::from(offer.picks)
                     && p.iter().all(|id| options.iter().any(|o| o.id == *id))
             });
-        from_file.unwrap_or_else(|| {
+        let by_rule = || {
+            choices::recommended(&self.engine.world, open.entity, offer, &open.points)
+                .filter(|_| offer.picks == 1)
+                .map(|id| vec![id])
+        };
+        from_file.or_else(by_rule).unwrap_or_else(|| {
             options
                 .iter()
-                .take(usize::from(picks))
+                .take(usize::from(offer.picks))
                 .map(|o| o.id.clone())
                 .collect()
         })

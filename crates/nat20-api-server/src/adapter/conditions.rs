@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use nat20_api_contract::{Condition, ConditionSource, EffectLine, Handle};
+use nat20_api_contract::{Compelled, Condition, ConditionSource, EffectLine, Handle};
 use nat20_core::hecs::Entity;
 use nat20_core::{
     components::{
@@ -13,14 +13,14 @@ use nat20_core::{
             effect_manager::EffectManager,
         },
         health::life_state::LifeState,
-        id::EntityIdentifier,
+        id::{EffectId, EntityIdentifier},
         modifier::ModifierSource,
         time::TurnBoundary,
     },
-    engine::engine_state::EngineState,
+    engine::{engine_state::EngineState, event::EventKindTag},
 };
 
-use super::names;
+use super::{game::wire_kind, names};
 
 /// What the log last showed of one creature's conditions and effects.
 #[derive(Debug, Clone, Default)]
@@ -37,10 +37,15 @@ pub struct EffectSnap {
     pub line: EffectLine,
     /// Core's instance id: a recast replaces the instance with one that shows the same line.
     pub instance: EffectInstanceId,
+    /// Core's id of the effect.
+    pub effect: EffectId,
     /// Whose turn boundary ends it, when it runs out at one.
     pub ends_at: Option<(Entity, TurnBoundary)>,
     /// The spell it belongs to, when it is a spell's effect (`bless`).
     pub spell: Option<String>,
+    /// Core's id of the effect, when a d20 roll uses it up (Sap, a Help): a roll it changed names
+    /// it among its sources of Advantage, its dice or its modifiers.
+    pub until_roll: Option<String>,
 }
 
 /// The creature's conditions, in the contract's order, each once.
@@ -113,12 +118,17 @@ pub fn held_by(engine: &EngineState, entity: Entity, holder: Entity) -> bool {
 
 /// The condition an effect stands for: `effect.condition.poisoned` is `poisoned`.
 fn condition_of(instance: &EffectInstance) -> Option<Condition> {
-    let word = instance.effect_id.id().strip_prefix("effect.condition.")?;
+    condition_named(&instance.effect_id)
+}
+
+/// The condition an effect is, by its id; none for Exhaustion, which the wire doesn't have.
+pub fn condition_named(effect: &EffectId) -> Option<Condition> {
+    let word = effect.id().strip_prefix("effect.condition.")?;
     serde_json::from_value(serde_json::Value::String(word.to_string())).ok()
 }
 
 /// The creature's lasting effects in the order they began: top-level effects that run out at a
-/// turn boundary or came from an action (a spell, Help, Dash), leaving out conditions.
+/// turn boundary, came from an action (a spell, Help, Dash) or compel it, leaving out conditions.
 pub fn effects_of(
     engine: &EngineState,
     entity: Entity,
@@ -134,12 +144,14 @@ pub fn effects_of(
         .filter(|i| {
             !matches!(i.lifetime, EffectLifetime::Permanent)
                 || matches!(i.source, ModifierSource::Action(_))
+                || i.effect().compelled.is_some()
         })
         .map(|i| {
             let id = effect_id(i);
             let applier = i.applier(world).unwrap_or(entity);
             EffectSnap {
                 instance: i.instance_id,
+                effect: i.effect_id.clone(),
                 line: EffectLine {
                     name: effect_name(&id),
                     id,
@@ -149,6 +161,11 @@ pub fn effects_of(
                             .as_str()
                             .to_string()
                     })),
+                    compelled: i.effect().compelled.as_ref().map(|c| Compelled {
+                        kind: wire_kind(c.kind),
+                        words: i.words.clone(),
+                        one_turn: !c.resisted,
+                    }),
                 },
                 ends_at: match i.lifetime {
                     EffectLifetime::TurnBoundary {
@@ -161,9 +178,23 @@ pub fn effects_of(
                     .id()
                     .starts_with("effect.spell.")
                     .then(|| names::effect_spell(&i.effect_id)),
+                until_roll: ends_with_a_roll(i).then(|| i.effect_id.to_string()),
             }
         })
         .collect()
+}
+
+/// Whether a d20 roll may end the effect, by its own rule or its action's.
+fn ends_with_a_roll(instance: &EffectInstance) -> bool {
+    instance
+        .end_condition
+        .iter()
+        .chain(&instance.effect().end_conditions)
+        .any(|end| {
+            end.event_filter
+                .kinds()
+                .contains(&EventKindTag::D20CheckPerformed)
+        })
 }
 
 /// The wire id of an effect: `nat20_core::effect.spell.bless` becomes `spell/bless`.
@@ -173,12 +204,14 @@ fn effect_id(instance: &EffectInstance) -> String {
 }
 
 /// A display name from the wire id: a spell's effect is named after the spell (`spell/guidance/
-/// survival` is "Guidance"), a Help's is "Help", anything else after its last word
+/// survival` is "Guidance"), a Help's is "Help", a monster's after the monster's word
+/// (`monster/lycanthropy/risen` is "Lycanthropy"), anything else after its last word
 /// (`barbarian/rage` is "Rage").
 fn effect_name(id: &str) -> String {
     let mut words = id.split('/');
     let word = match (words.next(), words.next()) {
         (Some("spell"), Some(spell)) => spell,
+        (Some("monster"), Some(own)) => own,
         (Some("help"), _) => "help",
         _ => id.rsplit('/').next().unwrap_or(id),
     };
