@@ -17,3 +17,5 @@ Lowest layer (decision 0080): a test with no model (core); exit row 1.
 ## Status
 
 todo. Filed 2026-12-24: the class account in core #184 (DAT-6) found Evocation Savant given to no box; the feature is in SRD tier 1, which gates v1.0 entire (Stas, 2026-12-24 07:22Z), so it joins New trades with its own row. Lands beside CHR-23 (design §12 PR 16). Waits on: DAT-6, and the Evocation spells of levels 1 and 2 the spell batches land.
+
+2026-12-26: core's Wizard has no spellbook wider than the spells they prepare, so two spells added "to the spellbook" would change nothing in play. It waits for that spellbook first.

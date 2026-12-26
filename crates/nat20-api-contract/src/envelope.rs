@@ -277,8 +277,8 @@ pub enum Command {
     /// on the creature's own turn, a Shield put on or taken off costs its Action, anything else its
     /// one free object interaction, and armor is refused (`wrong_mode`). One weapon may go with an
     /// attack of the Attack action instead: one already made this turn, or one still to come, which
-    /// then has the Action. The DM's command. Logs a public `item_unequipped` for each thing
-    /// displaced, then a public `item_equipped`.
+    /// then has the Action. The DM's command, and in a fight the creature's own too. Logs a public
+    /// `item_unequipped` for each thing displaced, then a public `item_equipped`.
     Equip {
         /// Who puts it on or takes it in hand.
         actor: Handle,
@@ -286,7 +286,8 @@ pub enum Command {
         item: String,
     },
     /// Takes off or stows one item a creature wears or wields: it goes to the pack (protocol
-    /// §4.20), at the cost `equip` has. The DM's command. Logs a public `item_unequipped`.
+    /// §4.20), at the cost `equip` has. Sent by whoever may send `equip`. Logs a public
+    /// `item_unequipped`.
     Unequip {
         /// Who takes it off or stows it.
         actor: Handle,

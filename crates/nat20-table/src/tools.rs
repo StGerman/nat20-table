@@ -23,7 +23,7 @@ use crate::choices::takes_move;
 use crate::pack::adventure::StatBlock;
 use crate::seat_lines::{SeatNames, told_line};
 use crate::state::{About, GameState, RoadStep, Surrender, ToolOutcome, spent};
-use crate::things::things_of;
+use crate::things::{goes_in_hand, things_of};
 use crate::transcript::{DmWake, RecordKind};
 use crate::view::{format_dm_state, format_options, format_state};
 
@@ -179,6 +179,24 @@ pub fn moved_text(r: &Response) -> String {
     };
     let moved = f64::round(res["moved_ft"].as_f64().unwrap_or(0.0));
     format!("moved {moved} ft{short}{provoked}")
+}
+
+/// What `equip` did: what is on or in hand now, and what it put away.
+fn in_hand_text(who_has: &str, item: &str, r: &Response) -> String {
+    let away: Vec<&str> = r
+        .events
+        .iter()
+        .filter_map(|e| match &e.kind {
+            EventKind::ItemUnequipped { item, .. } => Some(item.as_str()),
+            _ => None,
+        })
+        .collect();
+    let away = if away.is_empty() {
+        String::new()
+    } else {
+        format!("; {} went to the pack", away.join(" and "))
+    };
+    format!("{who_has} {item} on or in hand now{away}")
 }
 
 fn not_now(what: &str) -> ToolOutcome {
@@ -738,13 +756,66 @@ impl PlayerTools {
         let granted = self
             .game
             .with(|s| s.grants.contains(&self.me) && !s.in_combat());
-        if self.my_action().is_none() && !granted {
+        let fighting = self.my_action().is_some();
+        if !fighting && !granted {
             return Ok(self.answer(not_now("it is not your turn")));
         }
-        self.send(json!({"cmd": "legal_actions", "actor": self.me}), |r| {
-            options_text(r, described)
-        })
-        .await
+        let mut out = self.options(described).await?;
+        if out.ok
+            && fighting
+            && let Some(line) = self.arms_in_pack().await?
+        {
+            out.text = format!("{}\n{line}", out.text);
+        }
+        Ok(self.answer(out))
+    }
+
+    async fn options(&self, described: Option<&Mutex<HashSet<String>>>) -> Outcome {
+        let cmd = json!({"cmd": "legal_actions", "actor": self.me});
+        let text = |r: &Response| options_text(r, described);
+        send(&self.game, self.me(), cmd, text, None, None).await
+    }
+
+    /// The weapons and shields in its pack, as a line under a fight turn's options: an option
+    /// exists only for what is in hand, so without it a player never learns of its javelins.
+    async fn arms_in_pack(&self) -> Result<Option<String>, String> {
+        let cmd = json!({"cmd": "get_sheet", "actor": self.me});
+        let sheet = send(&self.game, self.me(), cmd, sheet_text, None, None).await?;
+        let sheet = sheet.data.unwrap_or_default();
+        let arms: Vec<String> = items(&sheet["sheet"]["equipment"])
+            .filter(|i| i["equipped"] == false && goes_in_hand(str_of(&i["id"])))
+            .map(|i| match i["quantity"].as_u64() {
+                Some(n) if n > 1 => format!("{} ({} x{n})", str_of(&i["id"]), str_of(&i["name"])),
+                _ => format!("{} ({})", str_of(&i["id"]), str_of(&i["name"])),
+            })
+            .collect();
+        Ok((!arms.is_empty())
+            .then(|| format!("- take_in_hand, from your pack: {}", arms.join(", "))))
+    }
+
+    /// Takes a weapon or a shield from its pack in hand on its own fight turn (protocol §4.20).
+    /// The answer lists the options again, since they changed with what it holds.
+    pub async fn take_in_hand(
+        &self,
+        item: &str,
+        described: Option<&Mutex<HashSet<String>>>,
+    ) -> Outcome {
+        if let Some(held) = self.held(true, true) {
+            return Ok(held);
+        }
+        if self.my_action().is_none() {
+            return Ok(self.answer(not_now(
+                "you draw a weapon on your own turn in a fight; out of combat, say that you do",
+            )));
+        }
+        let cmd = json!({"cmd": "equip", "actor": self.me, "item": item});
+        let text = |r: &Response| in_hand_text("you have", item, r);
+        let mut out = send(&self.game, self.me(), cmd, text, None, None).await?;
+        if out.ok && self.my_action().is_some() {
+            let options = self.options(described).await?;
+            out.text = format!("{}. Your options now:\n{}", out.text, options.text);
+        }
+        Ok(self.answer(out))
     }
 
     /// Where its fight turn stands (M10 S3).
@@ -2332,25 +2403,8 @@ impl DmTools {
             return Ok(missing);
         }
         let cmd = json!({"cmd": "equip", "actor": actor, "item": item});
-        self.send(cmd, |r| {
-            let away: Vec<&str> = r
-                .events
-                .iter()
-                .filter_map(|e| match &e.kind {
-                    EventKind::ItemUnequipped { item, .. } => Some(item.as_str()),
-                    _ => None,
-                })
-                .collect();
-            if away.is_empty() {
-                format!("{actor} has {item} on or in hand now")
-            } else {
-                format!(
-                    "{actor} has {item} on or in hand now; {} went to the pack",
-                    away.join(" and ")
-                )
-            }
-        })
-        .await
+        self.send(cmd, |r| in_hand_text(&format!("{actor} has"), item, r))
+            .await
     }
 
     /// Takes off or stows a worn or wielded item (protocol §4.20).
@@ -3536,6 +3590,48 @@ mod tests {
         assert!(stowed.ok, "{}", stowed.text);
         let worn = dm.equip("bren", "torch").await.expect("answered");
         assert!(!worn.ok, "{}", worn.text);
+    }
+
+    /// Kit's javelins are in his pack, where no option shows them: his turn's list says so, and he
+    /// draws one himself and is shown the throw (AGT-203).
+    #[tokio::test]
+    async fn a_player_draws_a_weapon_on_its_own_turn() {
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        // Seed 4: Kit is first in the initiative order (`weapon_in_hand.jsonl`).
+        let engine = GameEngine::start("javelins", &pack, Some(4))
+            .await
+            .expect("the engine");
+        let options = TableOptions::new(Arc::new(engine), None, Vec::new());
+        let (game, _emits) = GameState::new(options);
+        let dm = DmTools::new(game.clone(), None);
+        dm.start_wake();
+        assert!(
+            dm.load_scene("paladin_camp", None)
+                .await
+                .expect("loaded")
+                .ok
+        );
+        let kit = PlayerTools::new("kit", game);
+        let early = kit.take_in_hand("javelin", None).await.expect("answered");
+        assert!(!early.ok, "{}", early.text);
+        let fight = dm.start_combat("camp_fight").await.expect("answered");
+        assert!(fight.ok, "{}", fight.text);
+        let listed = kit.legal_actions(None).await.expect("answered");
+        assert!(
+            listed
+                .text
+                .ends_with("- take_in_hand, from your pack: javelin (Javelin x6)"),
+            "{}",
+            listed.text
+        );
+        assert!(!listed.text.contains("thrown_attack"), "{}", listed.text);
+        let drawn = kit.take_in_hand("javelin", None).await.expect("answered");
+        assert!(drawn.ok, "{}", drawn.text);
+        for words in ["longsword went to the pack", "- thrown_attack/javelin"] {
+            assert!(drawn.text.contains(words), "{}", drawn.text);
+        }
+        let again = kit.take_in_hand("rope", None).await.expect("answered");
+        assert!(!again.ok, "{}", again.text);
     }
 
     /// The Narrator promises a found cloak at the next Short Rest, and the rest's answer says it

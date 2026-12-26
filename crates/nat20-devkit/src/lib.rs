@@ -8,6 +8,7 @@ pub mod check;
 pub mod clerk;
 pub mod coverage;
 pub mod digest;
+pub mod moves_check;
 pub mod pack;
 pub mod play;
 pub mod prompts;

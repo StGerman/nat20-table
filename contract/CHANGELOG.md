@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, the clerk's book is visited at home (CON-129, 2026-12-26)
+- No wire type changes and no wire's hash moves. On a server started with `nat20 serve --remote`, the link to an arrivals book with the model's clerk has no `peer`, `via` or `pass`: his calls need the relay wire, which iroh does not carry (protocol, the seat server). A device that dialled such a link would wait for him for ever. Every other table's link is as it was.
+
 ## Seat contract 1, the table suggests three moves (AGT-181, 2026-12-26; no type changed)
 - Behaviour (protocol §10, "Suggested moves"): at a table with a human, an `explore` ask out of a fight now gets `suggest`: `waiting`, then three rows of at most 60 characters or `none`; or the rows at once, with no `waiting`, when they are there already: written while the Narrator's turn went on after his line, or sent before at the same moment. No type and no hash changes. An all-AI table sends none.
 - The suggester, `suggest:<handle>`, is one more agent on the agent wire: in the prompt pack with its file `suggest`, woken with a `wake` of kind `suggest` and one `text` line, no tools, a new session at each question. `turn_done` brings its three rows.
@@ -11,6 +14,11 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - Additive, admin only (protocol §10): `GET /admin/heroes/{id}/doodle` answers a character's head and shoulders as `image/webp`, or 404 `not_found`. The Mac's launcher draws it in the middle of the table's round code, and draws an F on a 404, so an older server is no refusal.
 - No type changes; the seat, relay and agent wires and their hashes are unchanged.
 - Fixture `contract/seat/admin-lists.jsonl`: the two 404s, a name that is no folder name and a hero nobody made.
+
+## Engine contract unchanged, a spell swapped at a new level (API-100, 2026-12-26)
+- No wire type changes. A level-up of a Bard, a Sorcerer or a Warlock asks what spell to trade for another and what to learn for it, then the same about a cantrip; a Cleric or a Druid is asked about a cantrip only (protocol §4.14). The swap comes last, `keep` is the first option of every step and the recommended one, and a client that sends no `picks` goes on as before, an answer or two later.
+- `save_roster` writes the answers as `choice.spell_swap`, `choice.spell_swap_for`, `choice.cantrip_swap` and `choice.cantrip_swap_for`; a roster without them replays with every spell kept.
+- Fixture `spell_swap.jsonl`: a Sorcerer gives Shield for Thunderwave and Mage Hand for Light, a Warlock picks Hex to give up and keeps it after all, and both come back from the roster the same; a roster that learns a spell the class can't is refused. The level-ups of `beast_shape`, `gifts`, `level_four`, `level_up`, `roster` and `wilds` answer the new choice, so their later prompt ids move.
 
 ## Agent wire 4, the prompt pack (CON-97, 2026-12-26; engine contract unchanged)
 - New route `GET /table/{id}/pack/{pack}`, over TCP and over iroh (protocol §10): `AgentPack`, the prompt files, each agent's prompt as pieces of them, its model, effort and tools, and the settlements its wakes end on. The agent wire's hash covers the pack.
@@ -21,6 +29,10 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - Behaviour at the table: a Narrator's new session begins in Plain, and the voice the player chose is told in its first wake's context, as a change of voice in play always was; before, it was in the instructions. Every other prompt reads as it did.
 - The seat and relay wires, their hashes and the generated Swift are unchanged. No device speaks the agent wire yet.
 - Fixture `contract/seat/agent/turn.jsonl`: `hello` and `welcome` carry `pack`.
+
+## 1.0.0-dev.109, a player draws a weapon on its own turn (AGT-203, 2026-12-26)
+- Behaviour: in a fight `equip` and `unequip` are the actor's own viewer's to send too, on its own turn and at the same cost (protocol §4.20). They were `not_visible`. Another creature's viewer, and the actor's out of a fight, still get that. Additive.
+- Fixture `weapon_in_hand.jsonl`: Kit takes a javelin from his pack and throws it. `equip.jsonl`: the refusal's words.
 
 ## 1.0.0-dev.108, the sheet says what each spell and feature does (CHR-33, 2026-12-26)
 - New `summary` on `SpellLine` and `FeatureLine`: one to three plain sentences, no DC and no odds. For a spell and for a feature that is an action it is the text their option carries; for a feat and a lasting trait, a line of the engine's own. Additive.

@@ -207,6 +207,11 @@ pub fn name_of(id: &str, language: Language) -> Option<String> {
     known_or_plain(id, language).map(|k| k.name)
 }
 
+/// Whether an item is taken in hand: a weapon, a shield, a staff.
+pub fn goes_in_hand(id: &str) -> bool {
+    known_or_plain(id, Language::En).is_some_and(|k| k.on == Some("wield"))
+}
+
 /// How a thing is used, as a line of the story needs it.
 pub struct Used {
     /// The move that uses it: `drink`, `eat`, `read`, `light`, `throw`, `coat`, `play` or `use`.
