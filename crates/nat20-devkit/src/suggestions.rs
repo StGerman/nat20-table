@@ -16,11 +16,13 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use nat20_runtime::{SessionConfig, SharedTransport};
+use nat20_runtime::SharedTransport;
 use nat20_table::agent_wire::AgentWire;
 use nat20_table::prompts::{PromptName, parse_prompt_file};
 use nat20_table::responses::DirectTransport;
-use nat20_table::suggest::{LOG_FILE, NoRows, Suggestion, ask_rows, last_heard, seat_of};
+use nat20_table::suggest::{
+    LOG_FILE, NoRows, Suggestion, ask_rows, instructions, last_heard, pack_alone, seat_of,
+};
 use serde::Deserialize;
 
 use crate::Outcome;
@@ -357,10 +359,10 @@ pub async fn report(runs: &[Asked], replay: Option<&Replay>) -> Outcome {
 
 /// Asks saved questions again.
 pub struct Replay {
-    /// The new text of `prompts/suggest.md`.
+    /// The instructions of the new `prompts/suggest.md`.
     pub prompt: String,
-    /// Where a question's session is opened.
-    pub wire: AgentWire,
+    /// Where the calls go.
+    pub transport: SharedTransport,
 }
 
 impl Replay {
@@ -370,8 +372,8 @@ impl Replay {
             .map_err(|e| format!("cannot read {}: {e}", prompt.display()))?;
         let transport: SharedTransport = Arc::new(DirectTransport::new(token_file)?);
         Ok(Replay {
-            prompt: parse_prompt_file(PromptName::Suggest, &raw).text,
-            wire: AgentWire::here(transport),
+            prompt: instructions(&parse_prompt_file(PromptName::Suggest, &raw).text)?,
+            transport,
         })
     }
 
@@ -389,11 +391,18 @@ impl Replay {
                 continue;
             };
             let r = &question.record;
-            let config = SessionConfig::new(&seat_of(&r.hero), &r.model, &r.effort, prompt);
+            // A wire keeps the first pack it is given, so each prompt has a wire of its own.
+            let wire = AgentWire::here(self.transport.clone());
             let started = Instant::now();
-            let asking = ask_rows(&self.wire, config, message);
-            let rows = tokio::time::timeout(REPLAY_LIMIT, asking).await;
-            let rows = rows.unwrap_or(Err(NoRows::Timeout));
+            let rows = match wire.carry(&pack_alone(prompt, &r.hero, &r.model, &r.effort)) {
+                Ok(()) => {
+                    let agent = seat_of(&r.hero);
+                    let asking = ask_rows(&wire, &agent, message);
+                    let rows = tokio::time::timeout(REPLAY_LIMIT, asking).await;
+                    rows.unwrap_or(Err(NoRows::Timeout))
+                }
+                Err(_) => Err(NoRows::Error),
+            };
             let took = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
             match rows {
                 Ok(rows) => {
@@ -525,7 +534,7 @@ mod tests {
         let to = model.clone();
         let replay = Replay {
             prompt: "The new prompt.".into(),
-            wire: AgentWire::here(to.clone()),
+            transport: to.clone(),
         };
         let report = report(&[asked], Some(&replay)).await;
         let from = report.lines.iter().position(|l| l.starts_with("a1 "));
@@ -574,7 +583,7 @@ mod tests {
         std::fs::remove_dir_all(&run).expect("cleaned");
         let replay = Replay {
             prompt: "The new prompt.".into(),
-            wire: AgentWire::here(Arc::new(Never)),
+            transport: Arc::new(Never),
         };
         let report = report(&[asked], Some(&replay)).await;
         let last = "  again with the new prompt, no rows: they took too long";
