@@ -2,7 +2,7 @@
 type: Milestone
 title: "Things («Вещи»)"
 description: "The SRD 5.2.1 common and uncommon magic items a hero can find, carry and use, the SRD tier 1 slice for magic items (KR B9); no number until Stas gives one"
-state: open
+state: done
 ---
 
 # Goal
@@ -29,8 +29,10 @@ Recommended, not an exit row: Stas tries a cloak, a wand and an unknown potion o
 
 # Tasks
 
-Core rules, in order: ITM-7, ENG-87, ENG-88, ITM-8, ITM-9, ENG-89, ENG-90, ENG-91. Core items: ITM-10, ITM-11, ITM-12, ITM-13, ITM-14, ITM-20; A5E: DAT-12, ITM-15; the landed list: DAT-13. Table, studio and app: API-90, API-91, CON-116, CHR-30, API-92, API-93, API-94, CON-117, CON-118, API-106, API-95, API-96 (P2). Order of core PRs and pin moves agreed with New trades (one pin PR open at a time; ITM-7 first, since New trades' starting equipment waits on it).
+Core rules, in order: ITM-7, ENG-87, ENG-88, ITM-8, ITM-9, ENG-89, ENG-90, ENG-91. Core items: ITM-10, ITM-11, ITM-12, ITM-13, ITM-14, ITM-20; A5E: DAT-12, ITM-16, ITM-17, ITM-18, ITM-19; the landed list: DAT-13. Table, studio and app: API-90, API-91, CON-116, CHR-30, API-92, API-93, API-94, CON-117, CON-118, API-106, API-95. Moved to `tasks/backlog/` at the close: ITM-15 (34 A5E items that wait for another box) and API-96 (unknown things, P2). Order of core PRs and pin moves agreed with New trades (one pin PR open at a time; ITM-7 first, since New trades' starting equipment waits on it).
 
 # Status
 
-open, no number. Opened 2026-12-11 at Stas's ask («Давай каждый из этих слайсов найдет свой домик в roadmap - новый или уже существующий milestone»; names approved: «Названия новых коробок - Ок»). Scope and design accepted 2026-12-24 (table #904); 27 rows filed the same day. Place in the order: `docs/roadmap.md`, section "SRD tier 1" (its update is the tier 1 content pack thread's).
+done 2026-12-26, no number: Stas closed it on a decision card («Закрыть»), on core 9e7ee0c9 and table #1079. 58 of the 79 SRD magic items are at the table; what still waits is named per item in core's seeds (`held` in `core/tests/data/srd-5.2.1-magic-items.json`, `a5e-magic-items.json` and `a5e-equipment.json`), and each box's `milestone.md` names its own. The recorded fights changed through no item (API-95's Status). The Narrator's rule to ask which of a thing's two uses is meant has not been played live, and Vera has not read the last rewording of six lines (table #1079).
+
+Opened 2026-12-11 at Stas's ask («Давай каждый из этих слайсов найдет свой домик в roadmap - новый или уже существующий milestone»; names approved: «Названия новых коробок - Ок»). Scope and design accepted 2026-12-24 (table #904); 27 rows filed the same day. Place in the order: `docs/roadmap.md`, section "SRD tier 1" (its update is the tier 1 content pack thread's).

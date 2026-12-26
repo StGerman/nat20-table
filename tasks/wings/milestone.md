@@ -12,6 +12,7 @@ A creature can fly, and an area can stay where it was cast. Count of 2026-12-11 
 - **Flight** touches 56 missing items, the biggest single rule: size L, and it needs its own design (three dimensions on the navmesh, falling, hover).
 - **Zones and auras that persist**, difficult terrain among them: zones touch 12 items, auras 5.
 - **69 items land last with this box:** 54 monsters, 10 spells, 5 magic items.
+- **Things that wait for this box** (`held` in core's item seeds; the A5E ones are ITM-15): flight, the Broom of Flying and the Winged Boots; zones, the Eversmoking Bottle, the Wand of Web and the Wind Fan; nine A5E items (three of flight, six of zones).
 - **Waits on** Walls and cover (`tasks/walls-and-cover/`): both are navmesh and geometry, and UPS-24 and UPS-25 move the geometry crates first.
 
 # Exit criterion
