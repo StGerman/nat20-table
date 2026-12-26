@@ -71,7 +71,13 @@ async fn table_server(relay: &RelayUrl, name: &str) -> server::Running {
 
 /// A server on this machine over the content of `repo`, its runs in `root`.
 async fn server_of(relay: &RelayUrl, repo: PathBuf, art: ArtRoots, root: &Path) -> server::Running {
-    server::start(server::ServerConfig {
+    server::start(config_of(relay, repo, art, root))
+        .await
+        .unwrap()
+}
+
+fn config_of(relay: &RelayUrl, repo: PathBuf, art: ArtRoots, root: &Path) -> server::ServerConfig {
+    server::ServerConfig {
         bind: [127, 0, 0, 1].into(),
         port: 0,
         link_host: "127.0.0.1".into(),
@@ -86,9 +92,23 @@ async fn server_of(relay: &RelayUrl, repo: PathBuf, art: ArtRoots, root: &Path) 
             relay: relay.clone(),
             pass: PASS.into(),
         }),
-    })
-    .await
-    .unwrap()
+    }
+}
+
+#[tokio::test]
+async fn a_server_that_cannot_open_the_way_from_outside_frees_its_port_for_the_home_network() {
+    // `nat20 serve` starts again without the endpoint then, on the port it was given.
+    let taken = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let root = scratch("taken");
+    let relay = "http://127.0.0.1:9".parse().unwrap();
+    let mut config = config_of(&relay, root.clone(), ArtRoots::of_studio(&root), &root);
+    config.port = taken.local_addr().unwrap().port();
+    assert!(server::start(config.clone()).await.is_err());
+    config.remote = None;
+    let running = server::start(config.clone()).await.unwrap();
+    assert_eq!(running.addr.port(), config.port);
+    running.stop.cancel();
+    running.done.await.unwrap().unwrap();
 }
 
 /// A server on this machine over this checkout, so it opens the real adventures and the book.

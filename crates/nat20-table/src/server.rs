@@ -40,6 +40,7 @@ use axum::{
     routing::get,
 };
 use futures_util::{SinkExt, StreamExt};
+use iroh::Endpoint;
 use nat20_seat_contract::{
     AdminError, AdminErrorCode, AdventureList, ArrivalsClerk, HeroList, Language, NewTable,
     PartyStart, TableInfo, TableKind, TableList, TableOpened, TableParty, TableSeat, TableSeats,
@@ -214,6 +215,11 @@ pub async fn start(config: ServerConfig) -> io::Result<Running> {
         .map_err(io::Error::other)?;
     let langfuse = config.traces.as_ref().map(|_| crate::http::client());
     let langfuse = langfuse.transpose().map_err(io::Error::other)?;
+    // Before anything runs, so a server that can't open it leaves nothing behind.
+    let endpoint = match &config.remote {
+        Some(remote) => Some(remote::bind(remote, addr).await?),
+        None => None,
+    };
     let shared = Arc::new(Shared {
         config,
         langfuse,
@@ -227,10 +233,7 @@ pub async fn start(config: ServerConfig) -> io::Result<Running> {
     });
     let watched = shared.clone();
     tokio::spawn(awake::hold(move || phones(watched.clone()), stop.clone()));
-    let away = match &shared.config.remote {
-        Some(remote) => Some(serve_remote(&shared, remote, addr).await?),
-        None => None,
-    };
+    let away = endpoint.map(|endpoint| serve_remote(&shared, endpoint));
     let app = home_routes().with_state(shared.clone());
     let shutdown = stop.clone();
     let done = tokio::spawn(async move {
@@ -296,21 +299,16 @@ fn home_routes() -> Router<Arc<Shared>> {
 }
 
 /// Serves the table's routes, and nothing else, over iroh until the server stops.
-async fn serve_remote(
-    shared: &Arc<Shared>,
-    config: &RemoteConfig,
-    addr: SocketAddr,
-) -> io::Result<JoinHandle<()>> {
-    let endpoint = remote::bind(config, addr).await?;
+fn serve_remote(shared: &Arc<Shared>, endpoint: Endpoint) -> JoinHandle<()> {
     let stop = shared.stop.clone();
     tokio::spawn(remote::warn_without_relay(endpoint.clone()));
     let streams = remote::listen(endpoint, stop.clone());
     let app = table_routes(Carrier::Remote).with_state(shared.clone());
-    Ok(tokio::spawn(async move {
+    tokio::spawn(async move {
         let _ = axum::serve(streams, app)
             .with_graceful_shutdown(stop.cancelled_owned())
             .await;
-    }))
+    })
 }
 
 /// Every game a phone has sat down to that is not over, and whether a phone is there now.
