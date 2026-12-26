@@ -11,7 +11,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::future::Future;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use nat20_seat_contract::{
@@ -134,6 +134,8 @@ pub struct Referee {
     journal: Arc<OpJournal>,
     revision: Arc<Revision>,
     desk: Arc<Mutex<Desk>>,
+    /// The id of the table's prompt pack.
+    pack: OnceLock<String>,
 }
 
 impl Referee {
@@ -148,7 +150,13 @@ impl Referee {
             journal,
             revision,
             desk: Arc::new(Mutex::new(Desk::default())),
+            pack: OnceLock::new(),
         }
+    }
+
+    /// Names the table's prompt pack in every `welcome`. The first call counts.
+    pub fn carry(&self, pack: String) {
+        let _ = self.pack.set(pack);
     }
 
     fn desk<T>(&self, f: impl FnOnce(&mut Desk) -> T) -> T {
@@ -333,7 +341,8 @@ impl Referee {
             (d.epoch, open)
         });
         open.sort_by_key(|wake| wake_number(wake));
-        let mut out = vec![RefereeMessage::Welcome { epoch }];
+        let pack = self.pack.get().cloned().unwrap_or_default();
+        let mut out = vec![RefereeMessage::Welcome { epoch, pack }];
         for wake in open {
             // A wake someone began to end takes no new call: it is never resumed, even when this
             // device holds its checkpoint (Copilot on table #882). It ends the way its first
@@ -566,6 +575,7 @@ fn refusal_text(refusal: CallRefusal) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    use nat20_seat_contract::PACK_VERSIONS;
     use std::collections::VecDeque;
     use std::path::Path;
 
@@ -608,6 +618,7 @@ mod tests {
         RuntimeMessage::Hello {
             wire: 1,
             hash: String::new(),
+            pack: PACK_VERSIONS,
             sessions: Vec::new(),
             checkpoints: vec!["w1".into()],
         }
@@ -665,7 +676,7 @@ mod tests {
         });
         started.notified().await;
         let welcome = referee.handle(hello(), run.clone()).await;
-        assert_eq!(welcome[0], RefereeMessage::Welcome { epoch: 2 });
+        assert_eq!(welcome[0], welcomed(2));
         go.notify_one();
         assert_eq!(
             device_a.await.unwrap(),
@@ -707,7 +718,7 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
         let said = referee.handle(lost_hello(), run).await;
-        assert_eq!(said[0], RefereeMessage::Welcome { epoch: 3 });
+        assert_eq!(said[0], welcomed(3));
         assert!(
             matches!(&said[1], RefereeMessage::SceneReset { wake, committed, .. }
                 if wake == "w1" && committed.len() == 1 && committed[0].text == "dropped"),
@@ -718,6 +729,7 @@ mod tests {
         let resume_w2 = RuntimeMessage::Hello {
             wire: 1,
             hash: String::new(),
+            pack: PACK_VERSIONS,
             sessions: Vec::new(),
             checkpoints: vec!["w2".into()],
         };
@@ -806,6 +818,7 @@ mod tests {
                 let checkpoints = RuntimeMessage::Hello {
                     wire: 1,
                     hash: String::new(),
+                    pack: PACK_VERSIONS,
                     sessions: Vec::new(),
                     checkpoints: vec!["w1".into(), "w2".into()],
                 };
@@ -1086,6 +1099,7 @@ mod tests {
         RuntimeMessage::Hello {
             wire: 1,
             hash: String::new(),
+            pack: PACK_VERSIONS,
             sessions: Vec::new(),
             checkpoints: Vec::new(),
         }
@@ -1179,6 +1193,11 @@ mod tests {
         }
     }
 
+    fn welcomed(epoch: u64) -> RefereeMessage {
+        let pack = String::new();
+        RefereeMessage::Welcome { epoch, pack }
+    }
+
     async fn replay(file: &Path) {
         let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
         let engine = GameEngine::start("agent-wire", &pack, Some(1))
@@ -1194,6 +1213,7 @@ mod tests {
             let game = game.clone();
             move || game.engine.log_head() - base
         });
+        referee.carry("ab".repeat(32));
         let run = |agent: String, name: String, args: Value| {
             let dm = dm.clone();
             async move {

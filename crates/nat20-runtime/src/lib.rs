@@ -8,6 +8,7 @@
 //! object keys in code-point order (Stas, 2026-12-11).
 //!
 //! - [`BriefingTemplates`]: a wake's facts written into the briefing the model reads.
+//! - [`Pack`]: the table's prompt pack, which every request is written from (CON-97).
 //! - [`AgentRuntime`]: a table's agents, woken over the agent wire (CON-96).
 //! - [`SessionHandle`]: one agent's session, its turns in order.
 //! - [`Transport`]: where a call goes; [`FakeTransport`] answers from a script.
@@ -18,6 +19,7 @@ mod agents;
 mod body;
 mod briefing;
 mod clock;
+mod pack;
 mod session;
 pub mod template;
 mod traced;
@@ -26,10 +28,11 @@ mod usage;
 mod wire;
 mod writing;
 
-pub use agents::{AgentRuntime, AgentSetup, AgentSetups, LinkEnd, error_of_failure, wake_name};
+pub use agents::{AgentRuntime, AgentSetup, LinkEnd, error_of_failure, wake_name};
 pub use body::{FunctionTool, RETRY_DELAYS_MS, STOP_CODES, TurnError, error_of, retryable};
 pub use briefing::BriefingTemplates;
 pub use clock::{iso, now_iso, now_ms};
+pub use pack::{Pack, PackBytes, PackSource, can_read, pack_id};
 pub use session::{
     Cut, NOT_RUN, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture, TurnResult,
     UsageSink, out_of_time, outcome_of, turn_clock,

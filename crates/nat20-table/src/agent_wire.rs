@@ -3,6 +3,9 @@
 //! says back to the [`Referee`]. One runtime at a time: the player's device over a socket, or this
 //! process ([`AgentWire::here`]). A `hello` takes the table over from the one before.
 //!
+//! The table seats its agents and hands their prompt pack to [`AgentWire::carry`] once (CON-97); a
+//! runtime is welcomed after that, gets the pack and writes every model request from it.
+//!
 //! An agent opens an [`AgentSession`] and wakes it with [`AgentSession::wake`]. A wake waits while
 //! no runtime can think, with its time standing still, and it answers as soon as the agent's move
 //! counts; the runtime then finishes on its own, and its late calls still run.
@@ -11,13 +14,14 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
+use axum::body::Bytes;
 use nat20_runtime::{
-    AgentRuntime, AgentSetup, BriefingTemplates, Cut, SharedTransport, ToolResult, ToolSet,
-    TurnError, UsageSink, Written, error_of_failure, out_of_time, turn_clock, wake_name,
+    AgentRuntime, Cut, Pack, PackSource, SharedTransport, ToolResult, ToolSet, TurnError,
+    UsageSink, Written, can_read, error_of_failure, out_of_time, pack_id, turn_clock, wake_name,
 };
 use nat20_seat_contract::{
-    BriefingLine, CLOSE_AGENTS_REFUSED, CLOSE_AGENTS_REPLACED, HeldSession, RefereeMessage,
-    RuntimeMessage, WakeKind,
+    AgentPack, BriefingLine, CLOSE_AGENTS_OUTDATED, CLOSE_AGENTS_REFUSED, CLOSE_AGENTS_REPLACED,
+    HeldSession, PACK_VERSIONS, RefereeMessage, RuntimeMessage, WakeKind,
 };
 use serde_json::Value;
 use tokio::sync::{mpsc, oneshot, watch};
@@ -59,7 +63,26 @@ struct Inner {
     held: watch::Sender<bool>,
     /// The table is stopping and no runtime is here: no wake waits any more.
     nobody: CancellationToken,
+    /// The table's prompt pack, once its agents are seated: the same for the game's life.
+    pack: watch::Sender<Option<CarriedPack>>,
     revision: Arc<Revision>,
+}
+
+/// A pack as it is served.
+struct CarriedPack {
+    id: String,
+    body: Bytes,
+}
+
+/// What the table holds an agent's wakes to.
+#[derive(Debug, Clone, Default)]
+pub struct WakeRules {
+    /// The tools they may call.
+    pub tools: Vec<String>,
+    /// How long one may take, in milliseconds.
+    pub limit_ms: Option<u64>,
+    /// Another limit for the wakes of some kinds.
+    pub limits_ms: HashMap<String, u64>,
 }
 
 /// Gives the table's revision, once its engine runs.
@@ -90,7 +113,6 @@ struct Device {
 /// An agent's session now.
 struct Session {
     number: u64,
-    setup: AgentSetup,
     /// A runtime was woken in it, so its history is with that runtime alone.
     begun: bool,
 }
@@ -116,6 +138,7 @@ impl AgentWire {
                 state: Mutex::default(),
                 held: watch::Sender::new(true),
                 nobody: CancellationToken::new(),
+                pack: watch::Sender::new(None),
                 revision,
             }),
         }
@@ -138,53 +161,61 @@ impl AgentWire {
         lock(&self.inner.state).usage = Some(sink);
     }
 
-    /// Opens a new session for the setup's agent; its session before is over.
-    pub fn open(&self, setup: AgentSetup) -> AgentSession {
-        let agent = setup.config.agent.clone();
+    /// The prompt pack every agent of this table is written from. A pack a runtime could not use is
+    /// an error here, before the game. The first one stays for the game's life.
+    pub fn carry(&self, pack: &AgentPack) -> Result<(), String> {
+        let body = serde_json::to_vec(pack).map_err(|e| format!("the prompt pack: {e}"))?;
+        let id = pack_id(&body);
+        Pack::read(&id, &body)?;
+        self.inner.referee.carry(id.clone());
+        self.inner.pack.send_if_modified(|carried| {
+            let first = carried.is_none();
+            if first {
+                let body = Bytes::from(body);
+                *carried = Some(CarriedPack { id, body });
+            }
+            first
+        });
+        Ok(())
+    }
+
+    /// The table's prompt pack by its id, as JSON.
+    pub fn pack(&self, id: &str) -> Option<Bytes> {
+        self.inner.pack(id)
+    }
+
+    /// Opens a new session for `agent`; its session before is over.
+    pub fn open(&self, agent: &str, rules: WakeRules) -> AgentSession {
         let mut state = lock(&self.inner.state);
         state.next_session += 1;
         let number = state.next_session;
-        let session = AgentSession {
-            wire: self.clone(),
-            agent: agent.clone(),
-            number,
-            limits: setup.config.turn_timeouts_ms.clone(),
-            limit: setup.config.turn_timeout_ms,
-            tools: setup.tools.iter().map(|tool| tool.name.clone()).collect(),
-            running: Mutex::default(),
-        };
         let begun = false;
-        state.sessions.insert(
-            agent,
-            Session {
-                number,
-                setup,
-                begun,
-            },
-        );
-        session
+        state
+            .sessions
+            .insert(agent.into(), Session { number, begun });
+        AgentSession {
+            wire: self.clone(),
+            agent: agent.into(),
+            number,
+            rules,
+            running: Mutex::default(),
+        }
     }
 
     /// Runs the agents in this process, over `transport`, until another runtime takes over or the
     /// wire is dropped.
     fn run_here(&self, transport: SharedTransport) {
         let weak = Arc::downgrade(&self.inner);
-        let setups = {
+        let packs: PackSource = {
             let weak = weak.clone();
-            move |agent: &str| {
-                let inner = weak.upgrade()?;
-                let state = lock(&inner.state);
-                Some(state.sessions.get(agent)?.setup.clone())
-            }
+            Arc::new(move |id| {
+                let body = weak.upgrade().and_then(|inner| inner.pack(&id));
+                let body = body.ok_or_else(|| "the table has no such pack".to_string());
+                Box::pin(async move { body.map(Vec::from) })
+            })
         };
         let id = wire::agent();
-        let templates = BriefingTemplates::clone(crate::briefing::templates());
-        let runtime = AgentRuntime::new(
-            (id.version, id.hash),
-            Arc::new(setups),
-            templates,
-            transport,
-        );
+        let runtime = AgentRuntime::new((id.version, id.hash), packs, transport);
         let (out, outbox) = mpsc::channel(OUTBOX);
         lock(&self.inner.state).strangers.insert(LOCAL, out);
         tokio::spawn(run_local(weak, runtime, outbox));
@@ -270,6 +301,12 @@ async fn run_local(wire: Weak<Inner>, runtime: AgentRuntime, mut outbox: mpsc::R
 }
 
 impl Inner {
+    fn pack(&self, id: &str) -> Option<Bytes> {
+        let carried = self.pack.borrow();
+        let carried = carried.as_ref().filter(|pack| pack.id == id)?;
+        Some(carried.body.clone())
+    }
+
     fn frame(self: &Arc<Self>, conn: u64, text: &str) {
         let message = serde_json::from_str::<RuntimeMessage>(text)
             .ok()
@@ -289,7 +326,12 @@ impl Inner {
                 self.take_over(&mut state, conn, out, &sessions, checkpoints);
             }
             (_, Some(out)) => {
-                let _ = out.try_send(Outgoing::Close(CLOSE_AGENTS_REFUSED, "wrong hello"));
+                let (code, why) = if outdated(text) {
+                    (CLOSE_AGENTS_OUTDATED, "this app needs an update")
+                } else {
+                    (CLOSE_AGENTS_REFUSED, "wrong hello")
+                };
+                let _ = out.try_send(Outgoing::Close(code, why));
             }
             _ if !here => {}
             (Some(message), None) if !matches!(message, RuntimeMessage::Hello { .. }) => {
@@ -328,37 +370,7 @@ impl Inner {
                     .iter()
                     .any(|held| held.agent == *agent && held.session == now.number)
         });
-        let inner = self.clone();
-        tokio::spawn(async move { inner.welcome(conn, checkpoints).await });
-    }
-
-    /// Says `welcome` and what became of each open wake, unless another runtime came meanwhile.
-    async fn welcome(self: Arc<Self>, conn: u64, checkpoints: Vec<String>) {
-        loop {
-            let hello = RuntimeMessage::Hello {
-                wire: 0,
-                hash: String::new(),
-                sessions: Vec::new(),
-                checkpoints: checkpoints.clone(),
-            };
-            let said = self.referee.handle(hello, no_tools).await;
-            let mut state = lock(&self.state);
-            self.tell_ends(&mut state);
-            let Some(device) = state.device.as_mut().filter(|d| d.conn == conn) else {
-                return;
-            };
-            // A `hello` before this one took its epoch after it: this one asks for a newer one.
-            if !matches!(said.first(), Some(RefereeMessage::Welcome { epoch }) if *epoch == self.referee.epoch())
-            {
-                continue;
-            }
-            device.welcomed = true;
-            for message in said {
-                self.send(&mut state, &message);
-            }
-            self.tell_held(&state);
-            return;
-        }
+        tokio::spawn(welcome(Arc::downgrade(self), conn, checkpoints));
     }
 
     /// A message of the runtime that is here.
@@ -485,12 +497,61 @@ fn refused(text: &str) -> ToolResult {
     }
 }
 
+/// Says `welcome` and what became of each open wake, unless another runtime came meanwhile. It
+/// waits until the table's agents are seated and their pack is here.
+async fn welcome(wire: Weak<Inner>, conn: u64, checkpoints: Vec<String>) {
+    let Some(mut pack) = wire.upgrade().map(|inner| inner.pack.subscribe()) else {
+        return;
+    };
+    if pack.wait_for(Option::is_some).await.is_err() {
+        return;
+    }
+    let Some(inner) = wire.upgrade() else {
+        return;
+    };
+    loop {
+        let hello = RuntimeMessage::Hello {
+            wire: 0,
+            hash: String::new(),
+            pack: PACK_VERSIONS,
+            sessions: Vec::new(),
+            checkpoints: checkpoints.clone(),
+        };
+        let said = inner.referee.handle(hello, no_tools).await;
+        let mut state = lock(&inner.state);
+        inner.tell_ends(&mut state);
+        let Some(device) = state.device.as_mut().filter(|d| d.conn == conn) else {
+            return;
+        };
+        // A `hello` before this one took its epoch after it: this one asks for a newer one.
+        let epoch = inner.referee.epoch();
+        if !matches!(said.first(), Some(RefereeMessage::Welcome { epoch: e, .. }) if *e == epoch) {
+            continue;
+        }
+        device.welcomed = true;
+        for message in said {
+            inner.send(&mut state, &message);
+        }
+        inner.tell_held(&state);
+        return;
+    }
+}
+
+/// Whether `text` is the `hello` of a runtime that can't run this table's agents as it is built:
+/// another version of the wire, whatever else that version says, or a pack too new for it.
+fn outdated(text: &str) -> bool {
+    let hello: Value = serde_json::from_str(text).unwrap_or_default();
+    hello["type"] == "hello" && hello["wire"].is_u64() && hello["hash"].is_string()
+}
+
 /// The bounds the types can't say; a `hello` must be of this wire.
 fn well_formed(message: &RuntimeMessage) -> bool {
     match message {
-        RuntimeMessage::Hello { wire, hash, .. } => {
+        RuntimeMessage::Hello {
+            wire, hash, pack, ..
+        } => {
             let own = wire::agent();
-            *wire == own.version && *hash == own.hash
+            *wire == own.version && *hash == own.hash && can_read(pack, &PACK_VERSIONS)
         }
         RuntimeMessage::Writing { arguments, .. } => arguments.chars().count() <= MAX_ARGUMENTS,
         RuntimeMessage::TurnFailed { detail, .. } => detail.chars().count() <= 500,
@@ -503,9 +564,7 @@ pub struct AgentSession {
     wire: AgentWire,
     agent: String,
     number: u64,
-    limits: HashMap<String, u64>,
-    limit: Option<u64>,
-    tools: Vec<String>,
+    rules: WakeRules,
     /// The wakes not over yet, a settled one that still drains included.
     running: Mutex<Vec<Running>>,
 }
@@ -541,10 +600,11 @@ impl AgentSession {
         tools: Arc<dyn ToolSet>,
     ) -> Result<String, TurnError> {
         let limit = self
-            .limits
+            .rules
+            .limits_ms
             .get(&wake_name(kind))
             .copied()
-            .or(self.limit)
+            .or(self.rules.limit_ms)
             .filter(|ms| *ms > 0)
             .map_or(NO_LIMIT, Duration::from_millis);
         let cut = Cut::default();
@@ -566,7 +626,7 @@ impl AgentSession {
                 kind,
                 events: Vec::new(),
                 context,
-                tools: self.tools.clone(),
+                tools: self.rules.tools.clone(),
                 budget: WAKE_BUDGET,
                 deadline: limit,
             },
@@ -802,16 +862,19 @@ impl WakeRun {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::sync::atomic::{AtomicU32, Ordering};
 
     use nat20_runtime::{
-        CallEnd, CallItem, FakeTransport, FunctionTool, ResponsesCall, ScriptedAnswer,
-        SessionConfig, ToolsFuture, Transport, streamed,
+        CallEnd, CallItem, FakeTransport, FunctionTool, ResponsesCall, ScriptedAnswer, ToolsFuture,
+        Transport, streamed,
     };
+    use nat20_seat_contract::{PackAgent, PackTool};
     use serde_json::json;
     use tokio::sync::Notify;
 
     use super::*;
+    use crate::prompts::{Prompts, prompts_dir};
 
     const SOON: Duration = Duration::from_secs(5);
 
@@ -884,23 +947,53 @@ mod tests {
         }
     }
 
-    fn setup() -> AgentSetup {
-        AgentSetup {
-            config: SessionConfig::new("maren", "m", "low", "You are Maren."),
-            tools: Strike::default().tools(),
-            read_early: Vec::new(),
+    /// Maren's prompt pack: the table's own files and her one tool.
+    fn pack() -> AgentPack {
+        let maren = PackAgent {
+            agent: "maren".into(),
+            role: "player".into(),
+            model: "m".into(),
+            effort: "low".into(),
+            prompt: Vec::new(),
+            tools: vec![PackTool {
+                name: "strike".into(),
+                description: "Strikes.".into(),
+                parameters: json!({"type": "object", "properties": {}}),
+                read_early: false,
+            }],
+            ends_on: BTreeMap::new(),
+        };
+        let prompts = Prompts::from_files(&prompts_dir()).expect("the prompt files");
+        prompts.pack(vec![maren])
+    }
+
+    /// A table whose agents are seated.
+    fn seated(table: AgentWire) -> AgentWire {
+        table.carry(&pack()).expect("the pack");
+        table
+    }
+
+    fn open(table: &AgentWire) -> Arc<AgentSession> {
+        Arc::new(table.open("maren", rules()))
+    }
+
+    fn rules() -> WakeRules {
+        WakeRules {
+            tools: vec!["strike".into()],
+            ..WakeRules::default()
         }
     }
 
-    /// A player's phone: a runtime with nothing of the table's in it but the wire.
-    fn phone(transport: SharedTransport) -> AgentRuntime {
+    /// A player's phone: a runtime with nothing of the table's in it but the wire. It gets the pack
+    /// from `table` as it would over HTTP.
+    fn phone(table: &AgentWire, transport: SharedTransport) -> AgentRuntime {
         let id = wire::agent();
-        AgentRuntime::new(
-            (id.version, id.hash),
-            Arc::new(|agent: &str| (agent == "maren").then(setup)),
-            BriefingTemplates::clone(crate::briefing::templates()),
-            transport,
-        )
+        let table = table.clone();
+        let packs: PackSource = Arc::new(move |id| {
+            let body = table.pack(&id).ok_or_else(|| "no such pack".to_string());
+            Box::pin(async move { body.map(Vec::from) })
+        });
+        AgentRuntime::new((id.version, id.hash), packs, transport)
     }
 
     /// Connects `phone` as `conn` until the task is aborted or the table closes it, with the close
@@ -952,10 +1045,10 @@ mod tests {
     /// from where it was on the next connection.
     #[tokio::test]
     async fn a_dropped_connection_costs_no_wake_and_strikes_once() {
-        let table = AgentWire::new();
-        let phone = phone(model(&["strike"], "It is done."));
+        let table = seated(AgentWire::new());
+        let phone = phone(&table, model(&["strike"], "It is done."));
         let link = connect(&table, 1, &phone).await;
-        let session = Arc::new(table.open(setup()));
+        let session = open(&table);
         let go = Arc::new(Notify::new());
         let strike = Arc::new(Strike {
             slow: Some(go.clone()),
@@ -974,8 +1067,8 @@ mod tests {
     /// The wake answers as soon as the move counts; the run ends on its own after it.
     #[tokio::test]
     async fn a_move_that_counts_answers_before_the_run_ends() {
-        let table = AgentWire::here(model(&["strike"], "And a long goodbye."));
-        let session = Arc::new(table.open(setup()));
+        let table = seated(AgentWire::here(model(&["strike"], "And a long goodbye.")));
+        let session = open(&table);
         let strike = Arc::new(Strike {
             settles: true,
             ..Strike::default()
@@ -994,22 +1087,22 @@ mod tests {
     /// lost with its session, and a new session thinks on the phone.
     #[tokio::test]
     async fn a_phone_takes_the_agents_over() {
-        let table = AgentWire::here(Arc::new(Silent));
-        let old = Arc::new(table.open(setup()));
+        let table = seated(AgentWire::here(Arc::new(Silent)));
+        let old = open(&table);
         let waking = wake(&old, Arc::default());
         tokio::time::sleep(Duration::from_millis(50)).await;
-        let first = connect(&table, 1, &phone(model(&[], "From the phone."))).await;
+        let first = connect(&table, 1, &phone(&table, model(&[], "From the phone."))).await;
         let lost = soon(waking).await.unwrap();
         assert!(
             matches!(lost, Err(TurnError::ConnectionLost(_))),
             "{lost:?}"
         );
         assert!(old.lost());
-        let session = Arc::new(table.open(setup()));
+        let session = open(&table);
         let answer = soon(wake(&session, Arc::default())).await.unwrap();
         assert_eq!(answer, Ok("From the phone.".into()));
         // A second phone closes the first.
-        let _second = connect(&table, 2, &phone(model(&[], "From another."))).await;
+        let _second = connect(&table, 2, &phone(&table, model(&[], "From another."))).await;
         assert_eq!(soon(first).await.unwrap(), CLOSE_AGENTS_REPLACED);
         assert!(session.lost());
     }
@@ -1017,14 +1110,16 @@ mod tests {
     /// With no phone a wake waits and its time stands still; a table that stops waits no more.
     #[tokio::test]
     async fn a_wake_waits_for_a_phone_until_the_table_stops() {
-        let table = AgentWire::new();
-        let mut quick = setup();
-        quick.config.turn_timeout_ms = Some(50);
-        let session = Arc::new(table.open(quick));
+        let table = seated(AgentWire::new());
+        let quick = WakeRules {
+            limit_ms: Some(50),
+            ..rules()
+        };
+        let session = Arc::new(table.open("maren", quick));
         let waking = wake(&session, Arc::default());
         tokio::time::sleep(DEADLINE_GRACE + Duration::from_millis(200)).await;
         assert!(!waking.is_finished(), "no time runs without a phone");
-        let phone = phone(model(&[], "Here now."));
+        let phone = phone(&table, model(&[], "Here now."));
         let link = connect(&table, 1, &phone).await;
         assert_eq!(soon(waking).await.unwrap(), Ok("Here now.".into()));
         drops(&table, 1, link).await;
@@ -1036,9 +1131,9 @@ mod tests {
     /// A table that stops while the phone thinks ends the wake as the phone goes.
     #[tokio::test]
     async fn a_stopped_table_leaves_no_wake_behind() {
-        let table = AgentWire::new();
-        let link = connect(&table, 1, &phone(Arc::new(Silent))).await;
-        let session = Arc::new(table.open(setup()));
+        let table = seated(AgentWire::new());
+        let link = connect(&table, 1, &phone(&table, Arc::new(Silent))).await;
+        let session = open(&table);
         let waking = wake(&session, Arc::default());
         tokio::time::sleep(Duration::from_millis(50)).await;
         table.stop_waiting();
@@ -1050,8 +1145,8 @@ mod tests {
     /// The table calls a wake off: it hears so at once, and the agent wakes again after it.
     #[tokio::test]
     async fn a_cancelled_wake_ends_at_once() {
-        let table = AgentWire::here(Arc::new(Silent));
-        let session = Arc::new(table.open(setup()));
+        let table = seated(AgentWire::here(Arc::new(Silent)));
+        let session = open(&table);
         let waking = wake(&session, Arc::default());
         tokio::time::sleep(Duration::from_millis(50)).await;
         session.cancel();
@@ -1064,23 +1159,67 @@ mod tests {
     /// A device built against another wire is refused, and the agents stay where they were.
     #[tokio::test]
     async fn a_device_of_another_wire_is_refused() {
-        let table = AgentWire::here(model(&[], "Still here."));
-        let session = Arc::new(table.open(setup()));
-        for hello in [
-            json!({"type": "hello", "wire": 1, "hash": wire::agent().hash}).to_string(),
-            json!({"type": "hello", "wire": wire::agent().version, "hash": "0"}).to_string(),
-            "not json".to_string(),
+        let table = seated(AgentWire::here(model(&[], "Still here.")));
+        let session = open(&table);
+        let own = wire::agent();
+        let mut older = PACK_VERSIONS;
+        older.templates -= 1;
+        for (hello, close) in [
+            (
+                json!({"type": "hello", "wire": 1, "hash": own.hash}),
+                CLOSE_AGENTS_OUTDATED,
+            ),
+            (
+                json!({"type": "hello", "wire": own.version, "hash": "0", "pack": PACK_VERSIONS}),
+                CLOSE_AGENTS_OUTDATED,
+            ),
+            (
+                json!({"type": "hello", "wire": own.version, "hash": own.hash, "pack": older}),
+                CLOSE_AGENTS_OUTDATED,
+            ),
+            (json!({"type": "hello"}), CLOSE_AGENTS_REFUSED),
+            (json!("not a message"), CLOSE_AGENTS_REFUSED),
         ] {
             let (out, mut outbox) = mpsc::channel(OUTBOX);
             table.connect(1, out).await;
-            table.frame(1, hello).await;
+            table.frame(1, hello.to_string()).await;
             let answer = soon(outbox.recv()).await;
             assert!(
-                matches!(answer, Some(Outgoing::Close(CLOSE_AGENTS_REFUSED, _))),
-                "not refused"
+                matches!(answer, Some(Outgoing::Close(code, _)) if code == close),
+                "{hello} is not closed with {close}"
             );
         }
         let answer = soon(wake(&session, Arc::default())).await.unwrap();
         assert_eq!(answer, Ok("Still here.".into()));
+    }
+
+    /// A phone that comes before the agents are seated is welcomed once their pack is there; a
+    /// table that goes without seating any leaves nothing behind.
+    #[tokio::test]
+    async fn a_phone_waits_for_the_pack() {
+        let table = AgentWire::new();
+        let (out, mut outbox) = mpsc::channel(OUTBOX);
+        table.connect(1, out).await;
+        let own = wire::agent();
+        let hello =
+            json!({"type": "hello", "wire": own.version, "hash": own.hash, "pack": PACK_VERSIONS});
+        table.frame(1, hello.to_string()).await;
+        let early = tokio::time::timeout(Duration::from_millis(100), outbox.recv()).await;
+        assert!(early.is_err(), "nothing is said before the pack is there");
+        table.carry(&pack()).expect("the pack");
+        let Some(Outgoing::Text(said)) = soon(outbox.recv()).await else {
+            panic!("no welcome");
+        };
+        let said: Value = serde_json::from_str(&said).expect("a message");
+        let id = said["pack"].as_str().expect("the pack's id");
+        assert!(table.pack(id).is_some());
+        assert!(table.pack("0").is_none());
+
+        let empty = AgentWire::new();
+        let (out, mut outbox) = mpsc::channel(OUTBOX);
+        empty.connect(1, out).await;
+        empty.frame(1, hello.to_string()).await;
+        drop(empty);
+        assert!(soon(outbox.recv()).await.is_none(), "the table is gone");
     }
 }

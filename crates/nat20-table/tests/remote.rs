@@ -15,6 +15,8 @@ use iroh::{
     endpoint::{Connection, RecvStream, SendStream, presets},
 };
 use iroh_relay::server::{self as relay_server, Access, AccessControl, ClientRequest};
+use nat20_runtime::Pack;
+use nat20_seat_contract::PACK_VERSIONS;
 use nat20_table::{
     art::ArtRoots,
     remote::{ALPN, RemoteConfig},
@@ -305,13 +307,12 @@ async fn a_phone_elsewhere_runs_the_tables_agents() {
         .await
         .unwrap();
     let id = nat20_table::wire::agent();
-    say(
-        &mut agents,
-        &json!({"type": "hello", "wire": id.version, "hash": id.hash}),
-    )
-    .await;
+    let hello =
+        json!({"type": "hello", "wire": id.version, "hash": id.hash, "pack": PACK_VERSIONS});
+    say(&mut agents, &hello).await;
     let welcome = next(&mut agents).await.unwrap();
     assert_eq!(welcome["type"], "welcome");
+    the_pack_comes_with_the_agents_token(&phone, &link, welcome["pack"].as_str().unwrap()).await;
     let epoch = &welcome["epoch"];
     let mut seat = phone.socket(&seat).await.unwrap();
     say(&mut seat, &json!({"type": "resume", "seq": 0})).await;
@@ -336,6 +337,21 @@ async fn a_phone_elsewhere_runs_the_tables_agents() {
     running.stop.cancel();
     running.done.await.unwrap().unwrap();
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// The pack `welcome` named opens to the token that runs the agents alone, and the phone's runtime
+/// reads the Narrator from it.
+async fn the_pack_comes_with_the_agents_token(phone: &Phone, link: &url::Url, id: &str) {
+    let path = format!("/table/t1/pack/{id}");
+    let token = said(link, "relay");
+    let (status, body) = phone.get(&path, &token).await;
+    assert_eq!(status, 200);
+    let pack = Pack::read(id, &body).expect("a pack the runtime can use");
+    let narrator = pack.setup("dm").expect("the Narrator");
+    assert!(narrator.config.system_prompt.contains("Osric"));
+    assert_eq!(phone.get(&path, &said(link, "token")).await.0, 401);
+    let another = format!("/table/t1/pack/{}", "0".repeat(64));
+    assert_eq!(phone.get(&another, &token).await.0, 404);
 }
 
 async fn say(socket: &mut WebSocketStream<Join<RecvStream, SendStream>>, message: &Value) {
