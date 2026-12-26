@@ -107,6 +107,7 @@ fn observed(me: &CreatureFull, c: &CreatureFull) -> CreatureObserved {
             .filter(|e| e.compelled.is_some())
             .cloned()
             .collect(),
+        form: c.form.clone(),
     }
 }
 
