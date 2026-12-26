@@ -16,9 +16,11 @@
 //! `cargo run -p xtask -- check-breaking [--base <ref>]` holds the schemas against a base
 //! revision (Rule 2, [`breaking`]); `cargo run -p xtask -- tasks [list|check|next …]` reads the
 //! task list ([`tasks`]); `cargo run -p xtask -- studio [--check]` checks out the writers' content
-//! at the commit `content.lock` names ([`studio`], CON-60).
+//! at the commit `content.lock` names ([`studio`], CON-60); `cargo run -p xtask -- licences <file>`
+//! writes down the licences inside the phone's library ([`licences`], CON-102).
 
 mod breaking;
+mod licences;
 mod phone;
 mod studio;
 mod swift;
@@ -74,6 +76,13 @@ fn main() -> ExitCode {
         }
         ["check-breaking"] => report(breaking::run(&root(), "origin/main")),
         ["check-breaking", "--base", base] => report(breaking::run(&root(), base)),
+        ["licences", out] => match licences::run(&root(), out) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(why) => {
+                eprintln!("licences: {why}");
+                ExitCode::FAILURE
+            }
+        },
         ["studio", rest @ ..] => {
             let out = studio::run(&root(), rest);
             out.lines.iter().for_each(|line| {
@@ -93,7 +102,7 @@ fn main() -> ExitCode {
         }
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- gen | check-breaking [--base <ref>] | studio [--check] | tasks [list [--all] [<folder>] | check | next <PREFIX>]"
+                "usage: cargo run -p xtask -- gen | check-breaking [--base <ref>] | licences <file> | studio [--check] | tasks [list [--all] [<folder>] | check | next <PREFIX>]"
             );
             ExitCode::from(2)
         }
