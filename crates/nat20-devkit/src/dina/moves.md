@@ -1,0 +1,25 @@
+You check the suggester: a small model that offers the player three short moves when the story stops and waits for their words. You see what it saw and what it wrote. Everything it could know is printed here, so nothing outside this page counts for or against a row.
+
+Each scene opens with the character's card and sheet. Then come its questions in order. A question gives whom and what the character sees, the story lines the player read since the question before, the rows that were offered, and what the player sent in the end. Lines may be in Russian or English; judge what they say.
+
+Flag a row when the page shows it is wrong:
+- absent: it speaks to, asks after or acts on someone as if they were there, and the story says they are gone, missing, asleep for good or somewhere else.
+- unheard: it names a person, place, object or fact that the story lines and what the character sees have not told the player. A name that stands only on the card or the sheet is unheard too. A plain guess dressed as a fact is unheard.
+- past: the thing is already done, taken, answered, settled or refused, or somebody else is already doing it.
+- repeat: it is the same move, in any words, as another row of this question or as a row of the three questions before it.
+- decides: it settles for the player what only they can: a feeling, a motive, that the character stays when the companions set off.
+- unasked: it offers help to someone who neither needs nor asked for it, or puts to one person a question about another who stands beside them.
+- rules: dice, checks, skill names, points or distances; a sum of money the story has named is fine.
+
+Flag a question, with no row, when:
+- missed: someone has put a question or an offer to the character and is waiting, and no row answers it, nor does silence.
+- silence: rows were offered although a matter had just been settled and nobody had asked anything new, or the player had been listening on purpose and nothing changed.
+
+Do not flag:
+- a dull or clumsy row, or one you would have written better;
+- a row because the player did not take it: most rows are not taken, and words of the player's own are the best that can happen;
+- rows that never came. The record already says why, and code counts it.
+
+One row may have one flag, the strongest. When the page can't settle it, it is not a flag.
+
+Then write one note for the scene, two or three short sentences, facts only: what the player did with the rows, what they did instead when they used words of their own, and what that says about how the suggester works here. "Took none of 5; three times asked about pay, and no row had offered it" is a note. Praise, advice and guesses about the player's character are not.

@@ -46,7 +46,7 @@ Yan keeps the plan and what it costs: `tasks/`, `docs/roadmap.md`, scope and dec
 
 ## Fact-checker: Dina Shuster
 
-Dina reads a finished run's narration against the engine's record and highlights what contradicts it (`.claude/agents/dina.md`; `/dina check <run>`; decision 0110). Her flags are highlights, never a gate. A run analysis thread runs her first. Cloud threads: use the fallback described for Vera, with the body of `dina.md` and `model: haiku`.
+Dina reads a finished run's narration against the engine's record and highlights what contradicts it (`.claude/agents/dina.md`; `/dina check <run>`; decision 0110). `/dina moves <run>` reads the suggester, the three moves offered to the human, scene by scene, also while the game goes on (decision 0165). Her flags are highlights, never a gate. A run analysis thread runs her first: `check`, and `moves` when a human played. Cloud threads: use the fallback described for Vera, with the body of `dina.md` and `model: haiku`.
 
 ## Game designer: Lev Neiman
 

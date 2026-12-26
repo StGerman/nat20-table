@@ -26,6 +26,7 @@ use nat20_table::suggest::{
 use serde::Deserialize;
 
 use crate::Outcome;
+use crate::moves_check::{SceneCheck, checked, totals};
 
 /// A replayed call that takes longer is given up, so one that hangs doesn't hold the report back.
 /// The table waits less (`nat20_table::suggest::LIMIT`): here a slow answer is still worth reading.
@@ -48,6 +49,8 @@ pub struct Asked {
     pub questions: Vec<Question>,
     /// The prompt the suggester had, from the run's inputs.
     pub prompt: Option<String>,
+    /// What Dina found in the scenes she has read.
+    pub checks: Vec<SceneCheck>,
 }
 
 /// A line of `inputs.jsonl`, as far as the suggester's lines go.
@@ -101,6 +104,7 @@ pub fn read(run: &Path) -> Result<Asked, String> {
         run: name,
         questions,
         prompt,
+        checks: checked(run)?,
     })
 }
 
@@ -175,6 +179,11 @@ pub fn counts(runs: &[Asked]) -> Vec<String> {
         lines.push(format!("  no rows: {}", none_counts(&records)));
         lines.extend(use_counts(&records));
         lines.extend(time_counts(&records));
+        let read = runs.iter().flat_map(|r| &r.checks);
+        let read: Vec<&SceneCheck> = read.filter(|c| c.prompt == *prompt).collect();
+        if !read.is_empty() {
+            lines.push(format!("  Dina read {}", totals(&read)));
+        }
     }
     lines
 }
@@ -281,6 +290,13 @@ pub fn question_lines(question: &Question) -> Vec<String> {
     if let Some(heard) = question.message.as_deref().and_then(last_heard) {
         lines.push(format!("  … {heard}"));
     }
+    lines.extend(offered_lines(r).into_iter().map(|line| format!("  {line}")));
+    lines.push(format!("  sent, {}", sent_line(r)));
+    lines
+}
+
+/// What was offered at a question, or why nothing was.
+pub(crate) fn offered_lines(r: &Suggestion) -> Vec<String> {
     let from = r.rows_from.as_ref();
     let from = from.map_or(String::new(), |ask| format!(", those of {ask} again"));
     let seen = match r.seen {
@@ -295,13 +311,12 @@ pub fn question_lines(question: &Question) -> Vec<String> {
                 .ahead_ms
                 .map(|ms| format!(", asked for {} ahead", seconds(ms)));
             let ahead = ahead.unwrap_or_default();
-            lines.push(format!("  rows after {after}{ahead}{from}{seen}:"));
+            let mut lines = vec![format!("rows after {after}{ahead}{from}{seen}:")];
             lines.extend(row_lines(rows, r.tapped.as_deref().unwrap_or_default()));
+            lines
         }
-        (None, why) => lines.push(format!("  no rows: {}", why_none(why))),
+        (None, why) => vec![format!("no rows: {}", why_none(why))],
     }
-    lines.push(format!("  sent, {}", sent_line(r)));
-    lines
 }
 
 fn why_none(why: Option<NoRows>) -> &'static str {
@@ -320,12 +335,13 @@ fn row_lines(rows: &[String], tapped: &[u32]) -> Vec<String> {
         .zip(rows)
         .map(|(n, row)| {
             let mark = if tapped.contains(&n) { " (tapped)" } else { "" };
-            format!("    {n} {row}{mark}")
+            format!("  {n} {row}{mark}")
         })
         .collect()
 }
 
-fn sent_line(record: &Suggestion) -> String {
+/// What the player sent, in one line.
+pub(crate) fn sent_line(record: &Suggestion) -> String {
     let words = record.sent["text"].as_str().unwrap_or_default();
     match sent(record) {
         Sent::Offered(n) => format!("row {n} as offered: {words}"),
@@ -406,7 +422,8 @@ impl Replay {
             match rows {
                 Ok(rows) => {
                     lines.push(format!("  again with {which}, after {}:", seconds(took)));
-                    lines.extend(row_lines(&rows, &[]));
+                    let rows = row_lines(&rows, &[]);
+                    lines.extend(rows.into_iter().map(|row| format!("  {row}")));
                 }
                 Err(why) => {
                     let why = why_none(Some(why));

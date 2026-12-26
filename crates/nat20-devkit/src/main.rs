@@ -39,7 +39,7 @@ use clap::{Parser, Subcommand};
 use nat20_devkit::check::{read_answers, write_batches};
 use nat20_devkit::play::{PlayOptions, STAY_OPEN, UploadTo};
 use nat20_devkit::runs::{RUNS_REPO_ENV, Uploaded, default_clone};
-use nat20_devkit::{Outcome, audit, digest, pack_of};
+use nat20_devkit::{Outcome, audit, digest, moves_check, pack_of};
 use nat20_seat_contract::{Language, PartyStart, TableParty, TableSeat, TableSeats};
 
 #[derive(Parser)]
@@ -142,6 +142,14 @@ enum Cmd {
         /// The new prompt; the checkout's `prompts/suggest.md` when absent.
         #[arg(long, requires = "replay")]
         prompt: Option<PathBuf>,
+        /// Lay each run's finished scenes that Dina has not read yet out for her
+        /// (`suggestion-scenes.md`). The run may still be playing.
+        #[arg(long, conflicts_with_all = ["replay", "answers"])]
+        scenes: bool,
+        /// Read her answers (`suggestion-answers.json`) and write what she found, a line a scene
+        /// (`suggestion-check.jsonl`).
+        #[arg(long, conflicts_with = "replay")]
+        answers: bool,
     },
     /// Sit at a table of the running `nat20 serve` in this terminal: its messages printed raw,
     /// moves typed (a number, `#2` for a suggestion's row, words, /back, /take, /pass, /sheet and the
@@ -207,9 +215,18 @@ fn main() -> ExitCode {
             effort,
         } => return clerk(&repo, &language, answers.as_deref(), &effort),
         Cmd::Suggestions {
+            runs, scenes: true, ..
+        } => each_run(&runs, moves_check::write_scenes),
+        Cmd::Suggestions {
+            runs,
+            answers: true,
+            ..
+        } => each_run(&runs, moves_check::read_answers),
+        Cmd::Suggestions {
             runs,
             replay,
             prompt,
+            ..
         } => suggestions(&repo, &runs, replay, prompt.as_deref()),
         Cmd::Pack { args } => {
             nat20_devkit::pack::run(&args.iter().map(String::as_str).collect::<Vec<_>>());
@@ -463,6 +480,21 @@ fn clerk(repo: &Path, language: &str, answers: Option<&Path>, effort: &str) -> E
         }
         Err(why) => fail(why),
     }
+}
+
+/// Dina's half of `nat20-dev suggestions`, one run after another.
+fn each_run(
+    runs: &[PathBuf],
+    dina: impl Fn(&Path) -> Result<Outcome, String>,
+) -> Result<Outcome, String> {
+    let mut lines = Vec::new();
+    for run in runs {
+        lines.extend(dina(run)?.lines);
+    }
+    Ok(Outcome {
+        lines,
+        passed: true,
+    })
 }
 
 /// `nat20-dev suggestions`: the runs' records, and with `replay` both prompts' answers.
