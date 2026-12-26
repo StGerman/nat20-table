@@ -1861,7 +1861,7 @@ impl DmTools {
         let cmd = json!({"cmd": "end_scene", "ending": ending});
         self.send(cmd, |_| {
             format!(
-                "the scene ended ({ending}); the engine has written what the world remembers of it"
+                "the scene ended ({ending}); the engine has written what the world remembers of it. Nothing in it is left to settle: narrate its close, then load the scene its text goes on to as soon as nobody waits for an answer"
             )
         })
         .await
