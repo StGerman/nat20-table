@@ -9,8 +9,8 @@ state: open
 
 A hero of levels 1 to 4 can carry, wear, use and lose every piece of SRD 5.2.1 equipment and every common and uncommon SRD 5.2.1 and A5E-only magic item, with the engine keeping the record and the Narrator telling it. Scope `docs/scope/things-scope.md`, system design `docs/design/things-design.md` (its "Stas's answers" section wins), decision 0154 (C for v1.0; item instances parked for v2); accepted with table #904 (Stas's `/lgtm`, 2026-12-24).
 
-- **Lands here:** 56 of the 79 SRD magic items, all SRD gear and tools, the A5E-only items DAT-12 sorts as data or narrated, and the rules: tool proficiency and checks, Light and Heavy, thrown and used gear, magic weapon and shield bonus, attunement, charges, casting from an item, `equip` and `unequip`.
-- **Lands with another box:** 23 SRD magic items (jump and climb 5, Summons 4, water 4, Wings' zones 3 and flight 2, Invisible, forced action, size change, illusion, create item), and the rule-bound A5E ones. They are in v1.0 (Stas, 2026-12-24: «Весь первый ярус SRD»).
+- **Lands here:** 58 of the 79 SRD magic items, all SRD gear and tools, the A5E-only items DAT-12 sorts as data or narrated, and the rules: tool proficiency and checks, Light and Heavy, thrown and used gear, magic weapon and shield bonus, attunement, charges, casting from an item, `equip` and `unequip`.
+- **Lands with another box:** 21 SRD magic items (jump and climb 5, Summons 4, water 4, Wings' zones 3 and flight 2, size change, illusion, create item; the two that waited for Invisible and Suggestion landed with ITM-20), and the rule-bound A5E ones. They are in v1.0 (Stas, 2026-12-24: «Весь первый ярус SRD»).
 - **Not here:** placing things in the world (the tier 1 content pack's own thread), shops and crafting, rare items, counting ammunition (Stas: «Стрел не считаем»).
 
 # Exit criterion
@@ -29,7 +29,7 @@ Recommended, not an exit row: Stas tries a cloak, a wand and an unknown potion o
 
 # Tasks
 
-Core rules, in order: ITM-7, ENG-87, ENG-88, ITM-8, ITM-9, ENG-89, ENG-90, ENG-91. Core items: ITM-10, ITM-11, ITM-12, ITM-13, ITM-14; A5E: DAT-12, ITM-15; the landed list: DAT-13. Table, studio and app: API-90, API-91, CON-116, CHR-30, API-92, API-93, API-94, CON-117, CON-118, API-95, API-96 (P2). Order of core PRs and pin moves agreed with New trades (one pin PR open at a time; ITM-7 first, since New trades' starting equipment waits on it).
+Core rules, in order: ITM-7, ENG-87, ENG-88, ITM-8, ITM-9, ENG-89, ENG-90, ENG-91. Core items: ITM-10, ITM-11, ITM-12, ITM-13, ITM-14, ITM-20; A5E: DAT-12, ITM-15; the landed list: DAT-13. Table, studio and app: API-90, API-91, CON-116, CHR-30, API-92, API-93, API-94, CON-117, CON-118, API-106, API-95, API-96 (P2). Order of core PRs and pin moves agreed with New trades (one pin PR open at a time; ITM-7 first, since New trades' starting equipment waits on it).
 
 # Status
 
