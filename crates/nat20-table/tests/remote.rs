@@ -264,7 +264,7 @@ async fn a_phone_elsewhere_runs_the_tables_agents() {
         .window(&format!("/table/t1/agents?relay={}", said(&link, "relay")))
         .await
         .unwrap();
-    let id = nat20_table::wire::agent();
+    let id = nat20_runtime::wires::agent();
     let hello =
         json!({"type": "hello", "wire": id.version, "hash": id.hash, "pack": PACK_VERSIONS});
     agents.say.send(hello.to_string()).await.unwrap();
