@@ -270,7 +270,8 @@ pub enum WakeKind {
     Pick,
     /// The Narrator: a player's own words on the road card waiting.
     CardWords,
-    /// The Narrator: the journey is over, suggest road cards.
+    /// The Narrator: the journey is over, suggest road cards. The suggester: the story stands
+    /// before the human, write three moves their character could make (AGT-181).
     Suggest,
     /// A player: its combat turn.
     CombatTurn,

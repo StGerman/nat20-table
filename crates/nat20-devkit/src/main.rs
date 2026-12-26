@@ -11,6 +11,9 @@
 //!   digest and the upload of its run folder.
 //! - `nat20-dev clerk [--language en|ru] [--answers <file>] [--effort <effort>]`: one visit to
 //!   the arrivals book with the model's clerk and a fixed set of answers (CON-90 exit row 7).
+//! - `nat20-dev suggestions <run>… [--replay [--prompt <file>]]`: the moves suggested to the human
+//!   beside what they sent; `--replay` asks the saved questions again with the old prompt and the
+//!   new (AGT-181).
 //! - `nat20-dev seat <id> [--from <seq>]`: a seat in the terminal at a running table.
 //! - `nat20-dev runs upload [<run>…] [--repo <owner/repo>]`: run folders to the runs repo.
 //! - `nat20-dev pack places|load [--json] [<pack>…]`: scene anchors from their places, and every
@@ -127,6 +130,19 @@ enum Cmd {
         #[arg(long, default_value = "medium")]
         effort: String,
     },
+    /// The moves suggested to the human beside what they sent: the counts, then every question.
+    Suggestions {
+        /// The run folders.
+        #[arg(required = true)]
+        runs: Vec<PathBuf>,
+        /// Ask every saved question again, with the prompt its run had and with the new one: two
+        /// model calls a question, made with `NAT20_CHATGPT_TOKEN_FILE`.
+        #[arg(long)]
+        replay: bool,
+        /// The new prompt; the checkout's `prompts/suggest.md` when absent.
+        #[arg(long, requires = "replay")]
+        prompt: Option<PathBuf>,
+    },
     /// Sit at a table of the running `nat20 serve` in this terminal: its messages printed raw,
     /// moves typed (a number, `#2` for a suggestion's row, words, /back, /take, /pass, /sheet and the
     /// other seat commands, /quit).
@@ -190,6 +206,11 @@ fn main() -> ExitCode {
             answers,
             effort,
         } => return clerk(&repo, &language, answers.as_deref(), &effort),
+        Cmd::Suggestions {
+            runs,
+            replay,
+            prompt,
+        } => suggestions(&repo, &runs, replay, prompt.as_deref()),
         Cmd::Pack { args } => {
             nat20_devkit::pack::run(&args.iter().map(String::as_str).collect::<Vec<_>>());
             return ExitCode::SUCCESS;
@@ -442,6 +463,30 @@ fn clerk(repo: &Path, language: &str, answers: Option<&Path>, effort: &str) -> E
         }
         Err(why) => fail(why),
     }
+}
+
+/// `nat20-dev suggestions`: the runs' records, and with `replay` both prompts' answers.
+fn suggestions(
+    repo: &Path,
+    runs: &[PathBuf],
+    replay: bool,
+    prompt: Option<&Path>,
+) -> Result<Outcome, String> {
+    use nat20_devkit::suggestions::{Replay, read, report};
+    let runs = runs
+        .iter()
+        .map(|run| read(run))
+        .collect::<Result<Vec<_>, _>>()?;
+    let replay = if replay {
+        let prompt = prompt.map_or_else(|| repo.join("prompts/suggest.md"), Path::to_path_buf);
+        let token_file = std::env::var_os("NAT20_CHATGPT_TOKEN_FILE").filter(|f| !f.is_empty());
+        let token_file = token_file.ok_or("--replay calls the model with your ChatGPT sign-in: export NAT20_CHATGPT_TOKEN_FILE=<its token file>")?;
+        Some(Replay::new(&prompt, Path::new(&token_file))?)
+    } else {
+        None
+    };
+    let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
+    Ok(runtime.block_on(report(&runs, replay.as_ref())))
 }
 
 /// `nat20-dev seat`: sits at the table until it closes the seat or the input ends (Ctrl+D).

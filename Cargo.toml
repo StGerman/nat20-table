@@ -70,7 +70,7 @@ nat20-world = { path = "crates/nat20-world" }
 # 9d2803e = fork `master` after core #164 to #172: fixes for Stas's 14 bestiary review findings.
 # 94782d6 = fork `master` after core #178 (Paladin levels 1 and 2, ENG-74) and core #179 (Magic
 # Initiate casts with slots, ENG-75).
-nat20_core = { git = "https://github.com/StGerman/nat20", rev = "d2232c01c2886036ee30c040fbf4c5b19d3334fd" }
+nat20_core = { git = "https://github.com/StGerman/nat20", rev = "11d754091e69958c5e9fdc802041d64e4d615023" }
 indexmap = { version = "2.14.2", features = ["serde"] }
 schemars = "1.2.1"
 serde = { version = "1.0.228", features = ["derive"] }
@@ -89,7 +89,7 @@ iroh = { version = "1.7.0", default-features = false, features = ["tls-ring-ml-k
 tokio = { version = "1.53.3", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 # Frames on a stream that is already open; a phone and the tests bring the stream.
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
-tokio-util = "0.7.20"
+tokio-util = { version = "0.7.20", features = ["rt"] }
 
 # Dependencies (nat20_core included) build at opt-level 1, not 3: a cold `cargo test --no-run`
 # drops from 243 s to 176 s on 4 cores while the test suite stays at about 8 s. opt-level 0 builds

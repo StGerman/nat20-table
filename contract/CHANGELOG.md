@@ -3,6 +3,10 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat contract 1, the table suggests three moves (AGT-181, 2026-12-26; no type changed)
+- Behaviour (protocol §10, "Suggested moves"): at a table with a human, an `explore` ask out of a fight now gets `suggest`: `waiting`, then three rows of at most 60 characters or `none`; or the rows at once, with no `waiting`, when they are there already: written while the Narrator's turn went on after his line, or sent before at the same moment. No type and no hash changes. An all-AI table sends none.
+- The suggester, `suggest:<handle>`, is one more agent on the agent wire: in the prompt pack with its file `suggest`, woken with a `wake` of kind `suggest` and one `text` line, no tools, a new session at each question. `turn_done` brings its three rows.
+
 ## Admin, a hero's drawn head (2026-12-26; engine contract unchanged)
 - Additive, admin only (protocol §10): `GET /admin/heroes/{id}/doodle` answers a character's head and shoulders as `image/webp`, or 404 `not_found`. The Mac's launcher draws it in the middle of the table's round code, and draws an F on a 404, so an older server is no refusal.
 - No type changes; the seat, relay and agent wires and their hashes are unchanged.
@@ -32,6 +36,10 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - Behaviour: a shape is no longer listed in `effects`. `save_roster` writes a Druid's own gear and attunements while the Druid is a wolf; it wrote the wolf's.
 - Fixture `beast_shape.jsonl`: Teasel becomes a wolf, can't cast, is saved with the gear that merged, is a Druid again by choice, then a wolf brought to 0 Hit Points: unconscious first, and then the shape falls away. Scene `wolfs_yard`.
 - Seat contract 1, additive (protocol §10): `SituationMe` and `SituationCreature` gain an optional `form`, the seat's word for the Beast. The seat wire's hash changes; the goldens are stamped by `xtask gen` and the Swift types regenerate.
+
+## Engine contract unchanged, the core pin with a spell swapped at a new level (API-100, 2026-12-26)
+- No wire type changes and no fixture changes. The core pin moves to core master 11d75409, with core #270 and core #271. At a new level core now offers a Bard, a Sorcerer or a Warlock one spell and one cantrip to swap for others, and a Cleric or a Druid one cantrip (SRD 5.2.1); before, no swap could be made. The adapter answers that nothing is given back, as every level-up has been until now; offering the swap at the table is API-100's own change.
+- Core's Hex, its move to a new target, Eldritch Blast, Hellish Rebuke, Lightning Bolt and Counterspell have a `summary`.
 
 ## 1.0.0-dev.106, what a hunter knows of the quarry (CON-113, 2026-12-26)
 - New `Sheet.revealed` and struct `Revealed`: what a feature has shown the sheet's owner of another creature, its immunities, resistances and vulnerabilities. Absent when there is nothing. The owner's and the DM's (protocol §4.2, §5). Additive.

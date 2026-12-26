@@ -44,16 +44,16 @@ pub struct AgentPack {
     /// The prompt files by name, each split into parts by `# <part>` headings. `briefing` has the
     /// sentence of every kind of `BriefingLine`.
     pub files: BTreeMap<String, String>,
-    /// The table's agents: the Narrator, then the AI players.
+    /// The table's agents: the Narrator, the AI players, and at a table with a human the suggester.
     pub agents: Vec<PackAgent>,
 }
 
 /// What one agent's sessions are opened with.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PackAgent {
-    /// Who: `dm` for the Narrator, else the AI player's handle.
+    /// Who: `dm` for the Narrator, an AI player's handle, or `suggest:` and the human's handle.
     pub agent: String,
-    /// What it is, for the run's records: `dm` or `player`.
+    /// What it is, for the run's records: `dm`, `player` or `suggest`.
     pub role: String,
     /// Its model.
     pub model: String,
