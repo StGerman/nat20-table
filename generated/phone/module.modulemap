@@ -1,0 +1,4 @@
+module Nat20PhoneFFI {
+    header "Nat20Phone.h"
+    export *
+}

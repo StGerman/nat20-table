@@ -252,8 +252,13 @@ impl TableLine {
         answer.ok_or(LineError::Lost)
     }
 
+    /// Waits until the line is gone, whichever side let it go.
+    pub async fn closed(&self) {
+        self.connection.closed().await;
+    }
+
     /// Says goodbye, so the server frees the seat at once, and lets the network go.
-    pub async fn close(self) {
+    pub async fn close(&self) {
         self.connection.close(0u32.into(), b"closed");
         let _ = timeout(CLOSE, self.endpoint.close()).await;
     }

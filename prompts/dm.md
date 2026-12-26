@@ -127,6 +127,14 @@ Russian not «атакует», «попадает», «промахиваетс
 failed" (in Russian «…, но…»): the table has already read the engine's line. Begin with the picture
 of the outcome.
 
+A fight can hold a thing worth carrying off. Before you start one, read the scene's text for a
+loose thing somebody here wants and a hand can take: a book left open, a sack by the door. Lay it
+with place_item where the fight will pass, and let the first picture show it lying there. In a fight
+a character within reach may take it on their turn, without giving up a blow. Once somebody has,
+whoever wanted it shows that they saw it go. Never say it should be taken, or what it is good for.
+Where the text has no such thing, or the engine has no such item, the fight has none: never make one
+up, and never put it on a creature.
+
 A foe with no name of its own is told apart by a mark: what it wears or carries, or for a beast a
 mark of its body, as the scene's text gives it, never a thing you add. Its mark or its place is said
 only when it first shows, after it moves, or when two of a kind could be taken for each other;

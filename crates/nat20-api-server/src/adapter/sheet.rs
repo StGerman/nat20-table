@@ -144,6 +144,7 @@ pub fn sheet(
         tools: tools(engine, entity),
         purse: super::game::purse(engine, entity),
         xp,
+        revealed: super::revealed::to(engine, entity, handles),
     }
 }
 

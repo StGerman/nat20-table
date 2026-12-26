@@ -221,12 +221,12 @@ mod tests {
     }
 
     /// The next message the window gets that is not `hello`, or nothing within 200 ms.
-    async fn next(rx: &mut tokio::sync::mpsc::Receiver<crate::seat::Outgoing>) -> Option<Value> {
+    async fn next(rx: &mut tokio::sync::mpsc::Receiver<nat20_runtime::Outgoing>) -> Option<Value> {
         loop {
             let got = tokio::time::timeout(Duration::from_millis(200), rx.recv())
                 .await
                 .ok()??;
-            let crate::seat::Outgoing::Text(text) = got else {
+            let nat20_runtime::Outgoing::Text(text) = got else {
                 return None;
             };
             let value: Value = serde_json::from_str(&text).unwrap();
@@ -254,7 +254,7 @@ mod tests {
         assert_eq!(tape.steps.len(), 4, "{:?}", tape.steps);
         let stop = tokio_util::sync::CancellationToken::new();
         let seat = SeatHandle::spawn(tape.config, stop.clone());
-        let (out, mut rx) = tokio::sync::mpsc::channel(crate::seat::OUTBOX);
+        let (out, mut rx) = tokio::sync::mpsc::channel(nat20_runtime::OUTBOX);
         seat.connect(1, out).await;
         tokio::spawn(play(seat.clone(), tape.steps, Duration::ZERO));
         assert_eq!(next(&mut rx).await.unwrap()["type"], "event");
@@ -352,7 +352,7 @@ mod tests {
             let handle = tape.config.handle.clone();
             let stop = tokio_util::sync::CancellationToken::new();
             let seat = SeatHandle::spawn(tape.config, stop.clone());
-            let (out, mut rx) = tokio::sync::mpsc::channel(crate::seat::OUTBOX);
+            let (out, mut rx) = tokio::sync::mpsc::channel(nat20_runtime::OUTBOX);
             seat.connect(1, out).await;
             let window = tokio::spawn({
                 let seat = seat.clone();

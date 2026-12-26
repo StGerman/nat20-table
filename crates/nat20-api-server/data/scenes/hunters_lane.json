@@ -1,0 +1,11 @@
+{
+    "id": "hunters_lane",
+    "description": "Hunter's Lore (CON-113): Reed grows to level 3, marks a skeleton and learns what it can't be hurt by; then he marks a goblin boss, who has nothing of the kind.",
+    "creatures": [
+        { "handle": "reed", "pregen": "ranger_l1", "side": "party", "control": "client", "at": { "kind": "point", "point": { "x_ft": 0.0, "y_ft": 0.0, "z_ft": 0.0 } } },
+        { "handle": "bren", "pregen": "fighter_l2", "side": "party", "control": "client", "at": { "kind": "point", "point": { "x_ft": 0.0, "y_ft": 5.0, "z_ft": 0.0 } } },
+        { "handle": "skeleton", "monster": "skeleton", "side": "hostile", "control": "client", "at": { "kind": "point", "point": { "x_ft": 30.0, "y_ft": 0.0, "z_ft": 0.0 } } },
+        { "handle": "goblin", "monster": "goblin_boss", "side": "hostile", "control": "client", "at": { "kind": "point", "point": { "x_ft": 30.0, "y_ft": 10.0, "z_ft": 0.0 } } }
+    ],
+    "encounters": [ { "id": "lane_fight", "participants": ["reed", "bren", "skeleton", "goblin"] } ]
+}
