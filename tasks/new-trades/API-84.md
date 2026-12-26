@@ -20,7 +20,7 @@ done 2026-12-26. The improvement is asked as two choices (`choice.ability_first`
 
 One difference from design T5, which gives the second point to Constitution only when the hero's own ability stands at 19: it also goes there when it would raise no roll on their own ability and would raise Constitution's. Kit gets Charisma 18 and Constitution 14 that way, as Stas decided for him on 2026-12-24.
 
-Left elsewhere: the templates' spells and cantrips of level 4 are lines in nat20-studio; until they are there the first options are taken. The spell swap is API-100.
+The templates' spells and cantrips of level 4 came with nat20-studio #29 (`content.lock` 43dc591), and `hero_templates.rs` holds a hero to them at level 4 as at the levels below. The spell swap is API-100.
 
 Earlier note:
 
