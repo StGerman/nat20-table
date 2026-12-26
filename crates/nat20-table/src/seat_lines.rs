@@ -54,6 +54,47 @@ pub fn ru_dictionary() -> &'static RuDictionary {
     })
 }
 
+/// What a Russian seat calls a feature on the sheet and says of it (`ru/powers.json`, CHR-33).
+#[derive(Debug, Deserialize)]
+struct FeatureRu {
+    /// Its name, where [`RuDictionary::things`] has none.
+    name: Option<String>,
+    /// What it does.
+    line: String,
+}
+
+fn feature_ru(id: &str) -> Option<&'static FeatureRu> {
+    #[derive(Deserialize)]
+    struct Powers {
+        features: HashMap<String, FeatureRu>,
+    }
+    static POWERS: OnceLock<Powers> = OnceLock::new();
+    POWERS
+        .get_or_init(|| {
+            serde_json::from_str(include_str!("ru/powers.json"))
+                .expect("ru/powers.json holds the features")
+        })
+        .features
+        .get(id)
+}
+
+/// The id the level-up page offers a feat by (`warlock.invocation.devils_sight` is
+/// `devils_sight`, `magic_initiate.cleric` is `magic_initiate_cleric`), whose words the
+/// dictionary has.
+fn feat_choice(id: &str) -> String {
+    const LISTS: [&str; 4] = [
+        "fighting_style.",
+        "metamagic.",
+        "warlock.invocation.",
+        "wild_shape.",
+    ];
+    LISTS
+        .iter()
+        .find_map(|list| id.strip_prefix(list))
+        .unwrap_or(id)
+        .replace('.', "_")
+}
+
 /// The Russian words of an act the engine does not resolve, by the English ones it sends
 /// (`ru/narrated.json`, CON-112). A spell's are in the dictionary, by its id.
 fn narrated_ru(english: &str) -> Option<&'static str> {
@@ -480,7 +521,13 @@ impl SeatNames {
     /// item is called what `things/lines.json` calls it, in both languages (CON-116).
     pub fn thing(&self, id: &str, name: &str) -> String {
         self.ru()
-            .then(|| ru_dictionary().things.get(id).cloned())
+            .then(|| {
+                let things = &ru_dictionary().things;
+                let feature = || feature_ru(id)?.name.as_ref();
+                // A beast's form is called as the beast is.
+                let feat = || things.get(&feat_choice(id));
+                things.get(id).or_else(feature).or_else(feat).cloned()
+            })
             .flatten()
             .or_else(|| crate::things::name_of(id, self.language))
             .or_else(|| {
@@ -571,6 +618,27 @@ impl SeatNames {
                 Some(score) => format!("{line} {score}"),
                 None => line.clone(),
             })
+        } else {
+            summary.map(String::from)
+        }
+    }
+
+    /// What a spell on the sheet does: the engine's words, or at a Russian seat the level-up
+    /// page's, which shows no English line.
+    pub fn spell_line(&self, id: &str, summary: Option<&str>) -> Option<String> {
+        if self.ru() {
+            ru_dictionary().level_up.get(id).cloned()
+        } else {
+            summary.map(String::from)
+        }
+    }
+
+    /// What a feature on the sheet does, as [`Self::spell_line`] tells a spell.
+    pub fn feature_line(&self, id: &str, summary: Option<&str>) -> Option<String> {
+        if self.ru() {
+            let line = feature_ru(id).map(|f| &f.line);
+            line.or_else(|| ru_dictionary().level_up.get(&feat_choice(id)))
+                .cloned()
         } else {
             summary.map(String::from)
         }
@@ -2375,7 +2443,10 @@ fn in_hand(item: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::*;
+    use crate::seat_data::sheet_data;
 
     /// Kit's Thaumaturgy as the engine logs it, with the words it leaves to the Narrator.
     fn thaumaturgy(narrated: Option<&str>) -> Event {
@@ -2695,6 +2766,54 @@ mod tests {
         // Its own entry wins, and an option that casts nothing keeps the engine's name
         assert_eq!(names.option("cast/guidance", "Guidance"), "Напутствие");
         assert_eq!(names.option("bane", "Bane"), "Bane");
+    }
+
+    /// Every feature the engine has a line for has a Russian name and line at the seat, and every
+    /// spell and feature on a recorded sheet is told in both languages (CHR-33).
+    #[test]
+    fn every_feature_and_spell_of_a_sheet_is_told_in_russian() {
+        let names = |language| SeatNames::new(language, Vec::new(), PeopleBook::default());
+        let (ru, en) = (names(Language::Ru), names(Language::En));
+        let russian = |text: &str| text.chars().any(|c| ('а'..='я').contains(&c));
+        let lines: serde_json::Value = serde_json::from_str(include_str!(
+            "../../nat20-api-server/src/adapter/powers.json"
+        ))
+        .expect("the engine's lines");
+        for id in lines["features"].as_object().expect("a map").keys() {
+            assert!(
+                russian(&ru.thing(id, "English")),
+                "{id} has no Russian name"
+            );
+            assert!(ru.feature_line(id, None).is_some(), "{id} has no line");
+        }
+        let mut told = 0;
+        for recorded in [
+            include_str!("../../../contract/fixtures/pregens.jsonl"),
+            include_str!("../../../contract/fixtures/paladin.jsonl"),
+            include_str!("../../../contract/fixtures/monk.jsonl"),
+            include_str!("../../../contract/fixtures/level_four.jsonl"),
+        ] {
+            for line in recorded.lines() {
+                let step: serde_json::Value = serde_json::from_str(line).expect("a step");
+                let sheet = &step["response"]["result"]["sheet"];
+                let Ok(sheet) = serde_json::from_value(sheet.clone()) else {
+                    continue;
+                };
+                let (ru, en) = (
+                    sheet_data(&sheet, &ru, &BTreeMap::new()),
+                    sheet_data(&sheet, &en, &BTreeMap::new()),
+                );
+                let ids = (sheet.spells.iter().map(|s| &s.id))
+                    .chain(sheet.features.iter().map(|f| &f.id));
+                for id in ids {
+                    assert!(russian(&ru.shown[id]), "{id} is named {}", ru.shown[id]);
+                    assert!(russian(&ru.told[id]), "{id} has no Russian line");
+                    assert!(!russian(&en.told[id]), "{id} has no English line");
+                    told += 1;
+                }
+            }
+        }
+        assert!(told > 60, "only {told} told");
     }
 
     /// Every choice the recorded level-ups offer has its Russian name and line, so a core pin that

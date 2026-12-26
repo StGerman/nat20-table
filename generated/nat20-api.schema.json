@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.107"
+    "version": "1.0.0-dev.108"
   },
   "$defs": {
     "Ability": {
@@ -5481,6 +5481,13 @@
         "name": {
           "description": "Display name.",
           "type": "string"
+        },
+        "summary": {
+          "description": "What the feature does, in one to three plain sentences. It never carries a DC, odds or a\ncomputed number.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -5863,6 +5870,17 @@
         "id": {
           "description": "Item id from the registry, e.g. `longsword`.",
           "type": "string"
+        },
+        "mastery": {
+          "description": "The weapon's mastery property, e.g. `sap`, with what it does (SRD 5.2.1, Weapon Mastery).\nLeft out when the creature can't use it: not a weapon, or not a kind it has mastered.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FeatureLine"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "name": {
           "description": "Display name.",
@@ -10254,6 +10272,13 @@
         "prepared": {
           "description": "Whether it can be cast now: a cantrip, or a prepared spell. A known spell that is not\nprepared (a Wizard's spellbook) is `false`.",
           "type": "boolean"
+        },
+        "summary": {
+          "description": "What the spell does, in one to three plain sentences: the text its option carries. It never\ncarries a DC, odds or a computed number.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [

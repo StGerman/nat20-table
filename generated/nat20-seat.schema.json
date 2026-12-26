@@ -6213,6 +6213,13 @@
         "name": {
           "description": "Display name.",
           "type": "string"
+        },
+        "summary": {
+          "description": "What the feature does, in one to three plain sentences. It never carries a DC, odds or a\ncomputed number.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -6912,6 +6919,17 @@
         "id": {
           "description": "Item id from the registry, e.g. `longsword`.",
           "type": "string"
+        },
+        "mastery": {
+          "description": "The weapon's mastery property, e.g. `sap`, with what it does (SRD 5.2.1, Weapon Mastery).\nLeft out when the creature can't use it: not a weapon, or not a kind it has mastered.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FeatureLine"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "name": {
           "description": "Display name.",
@@ -9889,6 +9907,13 @@
           "items": {
             "$ref": "#/$defs/SeatThing"
           }
+        },
+        "told": {
+          "description": "What each spell and feature on the sheet does, by its id: one to three sentences in the\nrun's language, to open under its name. An id the seat has no words for is left out\n(CHR-33).",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
         }
       },
       "required": [
@@ -10887,6 +10912,13 @@
         "prepared": {
           "description": "Whether it can be cast now: a cantrip, or a prepared spell. A known spell that is not\nprepared (a Wizard's spellbook) is `false`.",
           "type": "boolean"
+        },
+        "summary": {
+          "description": "What the spell does, in one to three plain sentences: the text its option carries. It never\ncarries a DC, odds or a computed number.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
