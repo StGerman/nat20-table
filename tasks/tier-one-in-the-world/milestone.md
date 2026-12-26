@@ -46,7 +46,7 @@ One row per piece of design §13. Its PR 5, the lock bumps, has no row: a conten
 - The persons wave (studio, PR 12): MAP-86.
 - In another box: CHR-32, the playable fish-folk (`tasks/own-hero/`, after Water). Command follows decision 0157 in `tasks/the-godmother/` (ENG-65, CON-83).
 
-33 rows here: 9 done, 24 todo. Sizes are Yan's; the design gives none.
+33 rows here: 11 done, 1 partial, 21 todo. Sizes are Yan's; the design gives none.
 
 # Status
 
@@ -58,7 +58,7 @@ Open, found while filing:
 - Closed 2026-12-25: exit row 6 reads the ship's half-blind choice off MAP-71's run.
 - Closed 2026-12-26: the arc across the nine quests is accepted (`docs/design/nine-quests-arc-design.md`); its rows are API-104 and MAP-89.
 - Closed 2026-12-26: v1 has no winter and no spring coast (decision 0164).
-- «От заката» as the night of the carters' key: waits on Stas.
-- A find as data: design §4.2 asks Things for it, and no Things row carries it. A stock can stand on a record's `carries.items`, which exists.
+- «От заката» as the night of the carters' key: asked of Stas on 2026-12-25 and not answered. He does not review this pack's quests since 2026-12-26, so its writer and Zoya settle it with MAP-84.
+- A find as data: design §4.2 asks Things for it, and Things closed on 2026-12-26 without a row for it; MAP-73 settles it. A stock can stand on a record's `carries.items`, which exists.
 
 Opened 2026-12-24 at Stas's ask (07:25Z, in the Things thread): «запланировать просто контент пак в котором мы добавим NPC, евенты и просто небольшие вещи которые принесут Полет, Длинных хвост и прочии механики в наш v1 так что-бы мы покрыли весь первый ярус и он присутстовал в мири минимум 1 раз где-то». Place in the order: `docs/roadmap.md`, section "SRD tier 1".
