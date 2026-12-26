@@ -2200,6 +2200,23 @@ mod tests {
         }
     }
 
+    /// The Narrator is told once that a fight can hold a thing to carry off, and only one the
+    /// scene's text has (AGT-202).
+    #[test]
+    fn a_fight_can_hold_a_thing_worth_carrying_off() {
+        let pack =
+            read_pack(&crate::pack::studio().join("scenarios/the_silent_mill")).expect("the pack");
+        let config = ModelDmConfig::new(None, &["kit".into()], "m", "medium");
+        let dm = ModelDm::new(config, &pack, &prompts()).expect("the DM");
+        let prompt = &dm.session_config().system_prompt;
+        for rule in [
+            "A fight can hold a thing worth carrying off.",
+            "Where the text has no such thing, or the engine has no such item, the fight has none",
+        ] {
+            assert_eq!(prompt.matches(rule).count(), 1, "{rule}");
+        }
+    }
+
     /// The Narrator holds a character to their own words, and hears of an oath only from a card
     /// that has one (AGT-188, decision 0151).
     #[test]
