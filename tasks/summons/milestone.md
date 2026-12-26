@@ -11,6 +11,7 @@ A called creature takes its turns under the engine and answers to whoever called
 
 - **Its own design with a table side:** who directs the summon at the seat, and what the page shows.
 - Spiritual Weapon on the Godmother's Cultist Fanatic: proposed to wait for this box (a summon), for the pass on the Godmother's scope and design. Stas gave that pass his go on 2026-12-12 08:21Z (ask 3, «Ok for all recommendation»); it is table #721.
+- **Things that wait for this box** (`held` in core's item seeds; the A5E ones are ITM-15): the Bag of Tricks, the Elemental Gem, the Silver Raven, the Pipes of the Sewers, the Staff of the Python; seven A5E items (four True Names, the Archaic Creed, Death's Essence Pendant, the Faerie Love Letter).
 - Was called «Чужая воля»; forced action moved to the Godmother (Stas, 2026-12-11).
 
 # Exit criterion
