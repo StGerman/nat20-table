@@ -14,19 +14,31 @@ use nat20_api_contract::Handle;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
+/// A line as its character says it, finished in the hand wake: the table hears it as written, with
+/// no floor wake (decision 0167).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HandLine {
+    /// Whom it is spoken to, as the player wrote it after the word: a companion's handle, or a name.
+    pub to: Option<String>,
+    /// The words.
+    pub text: String,
+}
+
 /// What a player answers a hand wake with: speak, speak and act, act without a word, or pass.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Hand {
     /// Speak.
     Speak {
-        /// Half a sentence of why.
-        why: String,
+        /// The line. None when the player raised a hand without one, and says it on the floor.
+        line: Option<HandLine>,
     },
     /// Speak and act.
     Both {
-        /// Half a sentence of why.
-        why: String,
+        /// The line. None when it or the deed is missing, and the player says both on the floor.
+        line: Option<HandLine>,
+        /// What the character does, or what the player wrote in place of the two.
+        deed: String,
     },
     /// Act without a word.
     Act {
@@ -52,13 +64,23 @@ impl Hand {
     pub fn speaks(&self) -> bool {
         matches!(self, Hand::Speak { .. } | Hand::Both { .. })
     }
+
+    /// The line it came with and the deed beside it, when the table can hear it without a floor
+    /// wake.
+    pub fn ready(&self) -> Option<(&HandLine, Option<&str>)> {
+        match self {
+            Hand::Speak { line } => line.as_ref().map(|l| (l, None)),
+            Hand::Both { line, deed } => line.as_ref().map(|l| (l, Some(deed.as_str()))),
+            _ => None,
+        }
+    }
 }
 
-/// Reads a hand wake's answer: `SPEAK`, `BOTH`, `ACT: <what the character does>` or `PASS`, in
-/// Latin letters, then if the player likes half a sentence of why. For ACT the intent is the first
-/// sentence after the word, and the rest is the why, which is never declared («ACT: Марен
-/// перевязывает Снитта. — Пусть будет должен.»); for the others everything after the word is the
-/// why (TS `handAnswer`).
+/// Reads a hand wake's answer: `SPEAK: <the line>`, `BOTH: <the line>` with the deed on the next
+/// line, `ACT: <what the character does>` or `PASS`, in Latin letters. A line spoken to someone
+/// names them before the colon (`SPEAK to ilsa: …`). For ACT the intent is the first sentence after
+/// the word, and the rest is the why, which is never declared («ACT: Марен перевязывает Снитта. —
+/// Пусть будет должен.»); for PASS everything after the word is the why.
 pub fn hand_answer(text: &str) -> Hand {
     let unread = || Hand::Unread {
         text: str::trim(text).to_owned(),
@@ -66,6 +88,18 @@ pub fn hand_answer(text: &str) -> Hand {
     let Some((word, rest)) = answer(text, &["SPEAK", "BOTH", "ACT", "PASS"]) else {
         return unread();
     };
+    if word == "SPEAK" || word == "BOTH" {
+        let (line, deed) = spoken(rest);
+        return match (word, line) {
+            ("SPEAK", line) => Hand::Speak { line },
+            // A deed run into the line would be said aloud, so such an answer goes to the floor.
+            (_, Some(line)) if deed.is_empty() => Hand::Both {
+                line: None,
+                deed: line.text,
+            },
+            (_, line) => Hand::Both { line, deed },
+        };
+    }
     let rest = str::trim(closing_quotes_cut(rest));
     if word == "ACT" {
         let mut lines = rest.split('\n');
@@ -90,12 +124,80 @@ pub fn hand_answer(text: &str) -> Hand {
             }
         };
     }
-    let why = crate::text::one_space(rest);
-    match word {
-        "SPEAK" => Hand::Speak { why },
-        "BOTH" => Hand::Both { why },
-        _ => Hand::Pass { why },
+    Hand::Pass {
+        why: crate::text::one_space(rest),
     }
+}
+
+/// The line of a SPEAK or BOTH answer and what the player wrote after it. The line ends with its
+/// quotes when it stands in quotes («Стой!» Марен поднимает руку.), else with its row.
+fn spoken(rest: &str) -> (Option<HandLine>, String) {
+    let (to, rest) = addressee(rest);
+    let (row, after) = rest.split_once('\n').unwrap_or((rest, ""));
+    let row = str::trim(row);
+    let (text, beside) = in_quotes(row).unwrap_or((row, ""));
+    let text = text.trim_end_matches('*');
+    // The closing quote of an answer that stood in quotes whole, not of a word in the line.
+    let unpaired =
+        text.matches('"').count() % 2 == 1 || (text.ends_with('”') && !text.contains('“'));
+    let text = if unpaired {
+        closing_quotes_cut(text)
+    } else {
+        text
+    };
+    let line = Some(crate::text::one_space(str::trim(text)))
+        .filter(|t| t.contains(char::is_alphanumeric))
+        .map(|text| HandLine { to, text });
+    let after = crate::text::one_space(&format!("{beside} {after}"));
+    let after = after.trim_matches(|c: char| c.is_whitespace() || "—–-*|".contains(c));
+    (line, after.to_owned())
+}
+
+/// Whom the line is spoken to, `to <up to three words>:` before it, and the line.
+fn addressee(rest: &str) -> (Option<String>, &str) {
+    let named = rest.strip_prefix("to ").and_then(|r| r.split_once(':'));
+    match named {
+        Some((to, line))
+            if !to.contains(['.', '!', '?', ',', '\n']) && to.split_whitespace().count() <= 3 =>
+        {
+            let to = to.trim_matches(|c: char| c.is_whitespace() || "*\"“”«»".contains(c));
+            (
+                Some(to.to_owned()).filter(|t| !t.is_empty()),
+                line.trim_start_matches(['*', ' ']),
+            )
+        }
+        _ => (None, rest),
+    }
+}
+
+/// A row that opens with a quoted line: the words inside the quotes, and what stands after them.
+/// None when the quotes only hold a word of the line («Указание» тут не поможет).
+fn in_quotes(row: &str) -> Option<(&str, &str)> {
+    let open = row.chars().next()?;
+    let close = match open {
+        '«' => '»',
+        '“' => '”',
+        '"' => '"',
+        _ => return None,
+    };
+    let mut depth = 0_u32;
+    let end = row.char_indices().find_map(|(at, c)| {
+        if c == close && depth == 1 {
+            return Some(at);
+        }
+        if c == open {
+            depth += 1;
+        } else if c == close {
+            depth = depth.saturating_sub(1);
+        }
+        None
+    })?;
+    let stop = |c: char| matches!(c, '.' | '!' | '?' | '…');
+    let inside = &row[open.len_utf8()..end];
+    let after = &row[end + close.len_utf8()..];
+    let beside = after.trim_start_matches(|c: char| stop(c) || c == ',' || c.is_whitespace());
+    let whole = beside.is_empty() || inside.ends_with(stop) || after.starts_with(stop);
+    whole.then_some((inside, beside))
 }
 
 /// What a companion answers when a surrender is left to it (decision 0162): `SPARE` accepts it,
@@ -394,17 +496,88 @@ mod tests {
             }
         );
         assert_eq!(
-            hand_answer("  **speak** — хочу  спросить"),
-            Hand::Speak {
-                why: "хочу спросить".into()
-            }
-        );
-        assert_eq!(
             hand_answer("PASSED"),
             Hand::Unread {
                 text: "PASSED".into()
             }
         );
+    }
+
+    /// A raised hand as (to, line, deed), or None when it goes to the floor for its words.
+    fn ready(answer: &str) -> Option<(Option<String>, String, Option<String>)> {
+        let hand = hand_answer(answer);
+        assert!(hand.speaks(), "{answer}");
+        hand.ready()
+            .map(|(l, deed)| (l.to.clone(), l.text.clone(), deed.map(str::to_owned)))
+    }
+
+    #[test]
+    fn a_raised_hand_comes_with_its_line() {
+        let cases = [
+            ("SPEAK: Кто видел её утром?", None, "Кто видел её утром?"),
+            ("  **SPEAK** — Кто  видел её?", None, "Кто видел её?"),
+            (
+                "SPEAK to ilsa: Пишешь опять?",
+                Some("ilsa"),
+                "Пишешь опять?",
+            ),
+            (
+                "SPEAK to Бертил Пелл: «Где она?»",
+                Some("Бертил Пелл"),
+                "Где она?",
+            ),
+            (
+                "**SPEAK to kit:** Hold the light.",
+                Some("kit"),
+                "Hold the light.",
+            ),
+            ("SPEAK: To the mill: now.", None, "To the mill: now."),
+            ("SPEAK: «Передохнуть бы».", None, "Передохнуть бы"),
+            (
+                "SPEAK: «Указание» тут не поможет.",
+                None,
+                "«Указание» тут не поможет.",
+            ),
+            (
+                "SPEAK: Он сказал «нет» и ушёл.\nХочу поддразнить Торву.",
+                None,
+                "Он сказал «нет» и ушёл.",
+            ),
+            ("\"SPEAK: Hold.\"", None, "Hold."),
+            ("SPEAK: He said \"no\"", None, "He said \"no\""),
+        ];
+        for (answer, to, line) in cases {
+            let want = Some((to.map(str::to_owned), line.to_owned(), None));
+            assert_eq!(ready(answer), want, "{answer}");
+        }
+    }
+
+    #[test]
+    fn a_line_and_a_deed_come_apart() {
+        let kit = Some("Кит встаёт у двери.".to_owned());
+        let line = "Дай мне вывести Венну.".to_owned();
+        for answer in [
+            "BOTH: Дай мне вывести Венну.\nКит встаёт у двери.",
+            "BOTH: «Дай мне вывести Венну.» Кит встаёт у двери.",
+            "BOTH: «Дай мне вывести Венну.»\n— Кит встаёт у двери.",
+        ] {
+            assert_eq!(ready(answer), Some((None, line.clone(), kit.clone())));
+        }
+        let to = "BOTH to torva: Дай мне вывести Венну.\nКит встаёт у двери.";
+        assert_eq!(ready(to), Some((Some("torva".into()), line, kit)));
+    }
+
+    /// A hand with no line of its own, and a deed run into the line, are said on the floor.
+    #[test]
+    fn a_hand_without_its_line_takes_the_floor() {
+        for answer in [
+            "SPEAK",
+            "BOTH",
+            "SPEAK: …",
+            "BOTH: Отвечу торговке и расплачусь за хлеб.",
+        ] {
+            assert_eq!(ready(answer), None, "{answer}");
+        }
     }
 
     #[test]

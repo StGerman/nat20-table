@@ -146,7 +146,7 @@ Narrate what the players just did, in one to three sentences.
 
 # raise_hand
 
-Do you raise your hand? Answer SPEAK, BOTH, ACT: and what you do without a word, or PASS. Call no tool.
+Do you raise your hand? Answer SPEAK: and your line, finished, BOTH: and your line, then on the next line what you do, ACT: and what you do without a word, or PASS. Call no tool.
 
 # floor_named
 

@@ -227,6 +227,8 @@ pub struct TalkRound {
     pub hands: HashMap<Handle, String>,
     /// Floor wakes in the round.
     pub floor_wakes: u32,
+    /// Raised hands whose line the table heard as it came, with no floor wake (decision 0167).
+    pub hand_lines: u32,
     /// Named players and raised hands that never got the floor.
     pub lapsed: Vec<Handle>,
     /// The round's one hand-off.
