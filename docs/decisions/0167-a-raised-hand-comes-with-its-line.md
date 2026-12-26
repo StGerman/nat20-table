@@ -1,7 +1,7 @@
 # 0167. A raised hand comes with its line
 
 - **Status:** Proposed
-- **Date:** 2026-12-26
+- **Date:** 2026-12-27
 - **Decided by:** Stas, by `/lgtm` on this record's PR, after a game played on it. He picked the trial from a ranked list of speed-ups: «Первая, вторая и шестая вместе» (thread "Speed up a round at the table", 2026-12-26). The way it is built is Claude's proposal.
 
 ## Context
@@ -10,9 +10,9 @@ Out of a fight an AI player who wants to speak costs two model calls: a hand wak
 
 The second call seldom changes anything. In four games of the Mill a hand already said what it was raised for. On the floor the player then said that line again almost word for word 57 times of 103, said it otherwise 29 times and dropped it 17 times.
 
-Most models write the finished line into the hand already, though the prompt asks only for a word and a reason. In the two Mills of 2026-12-26 every raised hand on Sol (28) and on Terra (19) held one, and this decision's reader takes all 47 apart without a miss. Kit on Astra did not: his eight hands said what he meant to say («Предложу торговке взять хлеб под моё поручительство»), or nothing.
+Most models write the finished line into the hand already, though the prompt asked only for a word and a reason. In the two Mills of 2026-12-26 every raised hand on Sol (28) and on Terra (19) held one. Kit on Astra did not: his eight hands said what he meant to say («Предложу торговке взять хлеб под моё поручительство»), or nothing.
 
-A replay of 32 rounds of the Mill of 2026-12-26, with no model, puts the round's idle time (seconds with nothing new to read) at 13.7 s in the median as played, 10.7 s with everyone on Sol low, and 6.4 s with the line in the hand on top of it.
+Option B was played first: a Mill of 14 minutes with no human and every AI on Sol low (`the_silent_mill-2026-12-26T23-35-43-884Z`). Its talk rounds took 3.1 s in the median, against 5 to 7 s before. But 64 hands of a hundred went up to speak, where other games have 20 to 44, and four players who can't hear each other wrote one line: in four rounds of 28 all four said the same («Бертил говорил, под ольхами проток, он выведет к задней двери»).
 
 ## Options
 
@@ -20,34 +20,37 @@ A replay of 32 rounds of the Mill of 2026-12-26, with no model, puts the round's
 - Pro: each speaker hears everyone before them, and can drop a line somebody has said.
 - Con: one call more for every speaker, in a row.
 
-### B. The hand carries the finished line, and the table hears it as written (chosen)
-- Pro: one call for a speaker instead of two, and all of them at once.
-- Con: players who answer at the same moment can't hear each other, so two may say the same thing. The 17 dropped lines were mostly this.
+### B. Every hand's line is heard as written
+- Pro: the fastest: one call for a speaker instead of two, and all of them at once.
+- Con: the chorus above. Nobody can drop a line another has just said.
 
 ### C. As B, but a small model reads the lines together and drops a repeat
 - Pro: covers B's weak side.
-- Con: a call more in each round with two hands up, for a fault nobody has seen yet with B's prompt.
+- Con: a call more in each round with two hands up, and a model that judges the players' words.
+
+### D. The round's first line is heard as written, the others take the floor (chosen)
+- Pro: the wait for the first line is gone, and everyone after it hears it before they speak, as in A. In the replay of 32 recorded rounds it keeps about two thirds of B's gain: 1.4 s of idle time a round instead of 2.2 s. The second speaker thinks while the first one's line is still being written on the page.
+- Con: a round with three speakers still has two calls in a row.
 
 ## Decision
 
-B, on trial.
+D, on trial.
 
-- **The answer.** `SPEAK: <the line>`, `BOTH: <the line>` with the deed on the next line, `ACT: <the deed>` or `PASS`. `SPEAK to <handle or name>: <the line>` speaks to one person, as `say` does with `to`. No reason is given any more.
+- **The answer.** `PASS`, `ACT: <the deed>`, `SPEAK: <the line>`, or `BOTH: <the line>` with the deed on the next line. `SPEAK to <handle or name>: <the line>` speaks to one person, as `say` does with `to`. No reason is given any more.
 - **The order** is as before: the named players, then the raised hands in seat order, shifted by one each round.
-- **A player somebody has spoken to since** answers that on the floor instead of saying the line they had ready. Every address still hands the floor on (decision 0040).
-- **The floor stays for the rest:** a player who was named, a hand without a line, a `BOTH` whose deed can't be told from its line, and a line the speech guard refuses.
-- **The chorus** is the prompt's to prevent: a line one of the others would say just as well is theirs.
+- **The line that came with a hand is heard only while nobody has spoken in the round.** After that its player gets the floor, hears what was said, and says the line or drops it. A named player's words count too.
+- **The floor stays as well** for a hand without a line, a `BOTH` whose deed can't be told from its line, and a line the speech guard refuses.
+- **The prompt** puts `PASS` first and says that a line another would write just as well is no reason to raise a hand.
 
-This replaces decision 0049 for a hand that comes with its line. Every raised hand is still heard.
+Every raised hand is still heard, so decision 0049 stands but for its floor wake to the first one.
 
 ## Consequences
 
 - The report counts these lines apart (`hand_lines`), beside `floor_wakes`.
 - Party talk's design, §4.2 and §4.3, says the same.
-- Tested with no model: `floor::tests` for how an answer is read, and `table_loop::talk::tests` for a line, a line with a deed, a player spoken to, and a hand that still gets the floor.
+- Tested with no model: `floor::tests` for how an answer is read, and `table_loop::talk::tests` for the first line, a line with a deed, the player after it, and a hand that still gets the floor.
 - A model that writes what it means to say, as Astra did, would have that read out as its line. The prompt now asks for the line word for word; Kit on Astra is not tried yet.
-- Before the trial a short game with no human checks it on Sol low (AGT-206).
 
 ## Revisit when
 
-A game shows players repeating each other in one round, or lines that read worse than those said on the floor. Then C, or back to A.
+A game shows players repeating each other in one round, first lines that read worse than those said on the floor, or more than half of the hands going up. Then back to A.

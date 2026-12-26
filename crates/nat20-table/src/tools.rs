@@ -686,7 +686,7 @@ impl PlayerTools {
     fn held(&self, in_hand: bool, in_bark: bool) -> Option<ToolOutcome> {
         match &self.mode {
             Mode::Hand if in_hand => Some(self.answer(not_now(
-                "your line goes in your answer: SPEAK: <the line>, BOTH: <the line> and on the next line what you do, ACT: <what you do> or PASS",
+                "your line goes in your answer: PASS, ACT: <what you do>, SPEAK: <the line>, or BOTH: <the line> and on the next line what you do",
             ))),
             Mode::Bark { .. } if in_bark => Some(self.answer(not_now(
                 "it isn't your turn: react in one line with say, or answer PASS",

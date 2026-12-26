@@ -1,7 +1,7 @@
 //! The loop out of combat (TS `loop.ts`): the explore round, the AI players' talk round on the
 //! floor (party talk §4, decisions 0039, 0040, 0049, 0050) and the actions the DM grants.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -204,8 +204,8 @@ impl TableLoop {
 
     /// The AI players' part of a round out of combat (step 3; party talk §4.2, §4.3, decisions
     /// 0039, 0049): the named have the floor first, every other one answers a hand wake meanwhile,
-    /// then every raised hand is heard, one at a time: its line as it came with the hand (decision
-    /// 0167), or on the floor when it came without one. A line spoken to a companion hands it the
+    /// then every raised hand is heard, one at a time: the round's first line as it came with the
+    /// hand (decision 0167), the others on the floor. A line spoken to a companion hands it the
     /// floor next, once a round (§4.4, decision 0040).
     async fn talk_round(self: &Arc<Self>, human_line: &str) -> Result<(), WakeError> {
         let started = Instant::now();
@@ -260,9 +260,10 @@ impl TableLoop {
             if handed.is_some() {
                 handed_wake = Some(handle.clone());
             }
-            // Whoever was spoken to since answers that, not with the line they had ready before it.
-            let answers = talk.spoken_to.contains(&handle);
-            let ready = hand_map.get(&handle).filter(|_| !answers);
+            // A line was written before anybody spoke: once somebody has, its player hears them
+            // first, and says it or drops it.
+            let spoken = self.table(|s| !s.talk_so_far().spoke.is_empty());
+            let ready = hand_map.get(&handle).filter(|_| !spoken);
             if self.say_from_hand(&handle, ready).await? {
                 hand_lines += 1;
             } else {
@@ -575,15 +576,11 @@ struct Talk {
     used: bool,
     pending: Option<HandedOff>,
     carried: Vec<(Handle, Vec<Handle>)>,
-    /// Everyone a line of the round was spoken to.
-    spoken_to: HashSet<Handle>,
 }
 
 impl Talk {
     /// What the addresses made in one floor wake do to the rest of the round.
     fn heard(&mut self, addresses: Vec<Address>, queue: &mut Vec<Handle>, players: &[Handle]) {
-        self.spoken_to
-            .extend(addresses.iter().map(|a| a.to.clone()));
         let after = hand_off(&addresses, queue, players, self.used);
         *queue = after.queue;
         if let Some(to) = after.handed_to {
@@ -813,7 +810,7 @@ mod tests {
         let ais = [kit.clone(), ilsa.clone()];
         let mut options = TableOptions::new(Arc::new(engine), Some(torva.clone()), ais.to_vec());
         options.seated = true;
-        options.speech_guard = Some(guards::speech_guard(HashSet::new(), None));
+        options.speech_guard = Some(guards::speech_guard(Default::default(), None));
         let (game, emits) = GameState::new(options);
         let order = Order::default();
         let seat = Arc::new(Says(order.clone())) as Arc<dyn Seat>;
@@ -893,32 +890,34 @@ mod tests {
         (order[3..].to_vec(), round)
     }
 
-    /// A finished line is heard as it came with the hand, the deed beside it goes to the Narrator,
-    /// and nobody is woken a second time (decision 0167).
+    /// The round's first line is heard as it came with the hand, the deed beside it goes to the
+    /// Narrator, and nobody is woken a second time (decision 0167).
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn a_line_in_the_hand_needs_no_floor_wake() {
-        let (heard, round) = heard_after(
-            "SPEAK: Where did the cart go?",
-            "BOTH: I'll hold the light.\nIlsa raises her staff.",
-        )
-        .await;
-        assert_eq!(
-            heard,
-            ["kit: Where did the cart go?", "ilsa: I'll hold the light."]
-        );
+    async fn the_first_line_needs_no_floor_wake() {
+        let both = "BOTH: I'll hold the light.\nIlsa raises her staff.";
+        let (heard, round) = heard_after("PASS", both).await;
+        assert_eq!(heard, ["ilsa: I'll hold the light."]);
         assert_eq!(round.declared, [Handle("ilsa".into())]);
-        assert_eq!((round.hand_lines, round.floor_wakes), (2, 0));
+        assert_eq!((round.hand_lines, round.floor_wakes), (1, 0));
     }
 
-    /// Whoever a line was spoken to answers it on the floor, and drops the one they had ready.
+    /// The test game of 2026-12-27: four companions wrote the same line at the same moment. After
+    /// the first, whether it was spoken to them or not, a player hears it on the floor.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn a_companion_spoken_to_answers_that() {
-        let (mut heard, round) =
-            heard_after("SPEAK to ilsa: Writing again?", "SPEAK: It will rain.").await;
-        // Kit's line reaches the human's seat while Ilsa is already being woken.
-        heard.sort();
-        assert_eq!(heard, ["ilsa declare", "ilsa shown", "kit: Writing again?"]);
-        assert_eq!((round.hand_lines, round.floor_wakes), (1, 1));
+    async fn whoever_comes_after_a_line_hears_it_first() {
+        for kits in [
+            "SPEAK: Under the alders.",
+            "SPEAK to ilsa: Under the alders.",
+        ] {
+            let (mut heard, round) = heard_after(kits, "SPEAK: The alders, then.").await;
+            // Kit's line reaches the human's seat while Ilsa is already being woken.
+            heard.sort();
+            assert_eq!(
+                heard,
+                ["ilsa declare", "ilsa shown", "kit: Under the alders."]
+            );
+            assert_eq!((round.hand_lines, round.floor_wakes), (1, 1), "{kits}");
+        }
     }
 
     /// A hand with no line, and one whose line the guard refuses, still get the floor.
