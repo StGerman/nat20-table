@@ -14,6 +14,8 @@ schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = "0.10"
+# Writes the phone library's Swift glue; the same version as nat20-phone's swift-bridge.
+swift-bridge-build = "0.1.59"
 
 [lints]
 workspace = true

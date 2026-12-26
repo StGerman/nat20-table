@@ -119,18 +119,20 @@ Run `xtask gen` (and commit what changed), `check-breaking`, `tasks check` and t
 |---|---|---|
 | `crates/nat20-api-contract/` | Engine API contract: wire types only (serde + schemars). **Source of truth for the wire** | Yes, under Rule 1 |
 | `crates/nat20-seat-contract/` | The table server's wires: seat, relay, `/admin` (CON-49). Wire types only, under `contract-pure`; fixtures in `contract/seat/` | Yes, under Rule 1 |
-| `crates/nat20-table/`, `crates/nat20-cli/` | The table: the server of many tables by id, the game loop, the DM and player agents and their tools, the Responses sessions, the link and QR; the `nat20` command line (design `rust-table-design.md` §5.3, §5.4) | Yes |
+| `crates/nat20-table/`, `crates/nat20-cli/` | The table: the server of many tables by id, the game loop, the DM and player agents and their tools, the agent wire's table end, the link and QR; the `nat20` command line (design `rust-table-design.md` §5.3, §5.4) | Yes |
+| `crates/nat20-runtime/` | The agent runtime (decision 0140): the agents' sessions and Responses calls, the prompt pack's reading, the relay hub, a phone's line over iroh. Runs in the table and on the phone, so it knows neither (CI job `contract-pure`) | Yes |
+| `crates/nat20-phone/`, `tools/phone-lib/` | What the Fine Print app links: one table over iroh, its seat, pictures and agents, behind swift-bridge; the script that builds it for the iPhone, run by `phone-lib.yml`, which releases it as `phone-<commit>` | Yes |
 | `crates/nat20-devkit/` | `nat20-dev`: one live game with its checks (`play`), the roll audit, Dina's digest and check, the runs upload, a terminal seat, the pack load and scene anchors, the tier 1 coverage check, the prompts' Langfuse sync | Yes |
 | `crates/xtask/` | `gen` (everything generated from the contract crates), `check-breaking` (Rule 2), `tasks` (the task list) | Yes |
 | `crates/nat20-ledger/` | Ledger for the living world: holders, entries, journal, trial balance against the owners' numbers. serde only, never the world (CI job `world-pure`, decision 0057) | Yes |
 | `contract/protocol.md` | What a schema can't say: ordering, idempotency, lifecycle, the visibility table | Yes |
 | `contract/fixtures/*.jsonl` | Seeded conformance transcripts: request line → exact response line | Yes |
 | `contract/CHANGELOG.md` | Every contract change with its version | Yes |
-| `generated/` | Codegen output (`xtask gen`): schema bundles, schema sha256, wire hashes, the app's Swift wire types | **Never** |
+| `generated/` | Codegen output (`xtask gen`): schema bundles, schema sha256, wire hashes, the app's Swift wire types, the phone library's Swift glue (`phone/`) | **Never** |
 | `crates/nat20-api-server/src/adapter/` | The only code that imports `nat20_core` | Yes |
 | `crates/nat20-api-server/src/` (rest) | Session log, roll and prompt ids, idempotency, projection, stdio loop, monster stat blocks | Yes |
 | `content/registries/` | Our registry overlay, namespace `nat20_demo::` (needs U1, in fork `master`) | Yes |
-| `prompts/` | The DM's and the players' prompts (`dm.md`, `player.md`), one Langfuse text prompt each (AGT-152) | Yes |
+| `prompts/` | The DM's and the players' prompts (`dm.md`, `player.md`), one Langfuse text prompt each (AGT-152); the pieces their pack adds (`dm-rules.md`, `player-rules.md`, `language.md`) and a wake's sentences (`briefing.md`), which a phone downloads with it (CON-97) | Yes |
 | `contract/seat/goldens/` | The seat's recorded tapes and the screens, words and wire the Fine Print app is checked against (`ci/pull-goldens.sh` there); written by the TS page, gone with CON-56, so frozen until the app owns its words (N22); `xtask gen` stamps a changed wire hash into them | **Never** by hand |
 | `crates/nat20-duel/tests/fixtures/` | Recorded games of the TS table the roll audit and the leak scan are tested on; frozen since CON-56 | **Never** |
 | `content.lock`, `studio/` | The writers' content lives in [StGerman/nat20-studio](https://github.com/StGerman/nat20-studio) (CC BY-NC 4.0; decisions 0127, 0136): packs (`scenarios/`), worlds, characters (`characters/<id>/` with `build.json` and `character.md`, `characters/templates/`), portraits, lore, the bible and the map generator. `content.lock` names the studio commit this table is tested with; `cargo run -p xtask -- studio` checks it out into `studio/` (ignored), and `$NAT20_STUDIO` points the table at another checkout. A change to that content is a studio PR, then a PR here moving the lock (design `studio-content-root-design.md`) | The lock, by a bump PR; `studio/` **never** (edit it in nat20-studio) |
@@ -157,7 +159,7 @@ Fine Print app ⇄ seat + relay wires ⇄ nat20-table: one game loop per table, 
        nat20_core (git dep, pinned rev, StGerman/nat20 branch master)
 ```
 
-- Dependencies point down only. `nat20-api-contract` depends on serde, serde_json and schemars and nothing else. `nat20_core` depends on nothing of ours.
+- Dependencies point down only. `nat20-api-contract` depends on serde, serde_json and schemars and nothing else. `nat20_core` depends on nothing of ours. `nat20-runtime` and `nat20-phone` depend, of ours, on each other and the contract crates only.
 - One table process (`nat20 serve`, or `nat20-dev play` for one game) holds many games; each game's engine runs on its own thread, since core's dice are per thread. The core registry is a process-wide global.
 - The human's seat reaches the game loop only through one boundary: player-facing events out, player intents in. The seat wire (decision 0090) carries that boundary to the Fine Print app (StGerman/nat20-app), a native SwiftUI table on the iPhone and the Mac that builds its own screen from the seat's events. A remote seat, a second human or a client in another language reopens the wire (protobuf + Connect or AG-UI; `docs/decisions/0016-client-contract-deferred.md`). No client ever talks to the engine.
 

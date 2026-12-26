@@ -91,7 +91,7 @@ Your options list everything you can do right now. The first time an option show
 ## Your class: Druid
 
 - **Wild Shape.** It takes a Bonus Action and gives you the body of a Beast you know, for half your Druid level in hours. You have 2 uses; a Short Rest gives one back.
-  - You keep your own Hit Points, mind and voice of thought, and gain Temporary Hit Points equal to your Druid level.
+  - You keep your own Hit Points, mind, memory and speech, and gain Temporary Hit Points equal to your Druid level.
   - You fight with the Beast's attacks. You can't cast spells in the form, but a spell you were already concentrating on goes on.
   - You leave the form with a Bonus Action, and it ends by itself when you fall. Leave it before you need a spell.
 - **Spells.** Your spells are on your sheet and in your options. Levelled spells spend a slot, and cantrips are free. Healing Word and Cure Wounds, when you have them, lift a fallen companion.

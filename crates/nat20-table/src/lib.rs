@@ -5,8 +5,6 @@
 //!
 //! - [`seat`]: the seat actor (one window, its log, the open ask) and [`seat::SeatHandle`], the
 //!   `Seat` a game drives.
-//! - [`relay`]: the relay hub actor and [`relay::RelayHandle`], through which a game hands model
-//!   calls to the phone (used from CON-50).
 //! - [`replay`]: a recorded seat wire played to a seat with no model.
 //! - [`server`]: the routes `/table/{id}/seat`, `/table/{id}/relay`, `/table/{id}/art/...` and
 //!   `/admin/...`, and the registry.
@@ -16,7 +14,8 @@
 //!   the keys, [`http`] makes the HTTPS client (CON-51).
 //! - [`tracing`]: each agent turn as a Langfuse trace over OTLP (CON-51).
 //! - [`responses`]: how the agents' model calls are carried; the sessions that make them, their
-//!   usage records and prices are [`nat20_runtime`]'s, which the phone runs too (CON-98).
+//!   usage records and prices, the relay hub that hands a call to the phone and the wires'
+//!   versions are [`nat20_runtime`]'s, which the phone runs too (CON-98).
 //! - [`words`]: the seat's own words in the run's language (CON-53).
 //! - [`seat_lines`]: an engine event as the seat reads it, in the run's language, and how the
 //!   seat names creatures, places and things (CON-53).
@@ -42,11 +41,13 @@
 //!   engine and wakes the agents, with the fight, the human's turn and the talk round in its
 //!   own modules (CON-54, design §7.4); [`agents`]: what the loop asks of an agent and of the
 //!   seat; [`scripted`]: the scripted players, Narrators and seat the parity harness plays.
+//! - [`suggest`]: the three moves suggested to the human at an open question, and the record of
+//!   what was offered and what was sent (AGT-181).
 //! - [`live`]: a live game of an adventure, cast from its pack with the model as the Narrator
 //!   and the AI players (`nat20 new <adventure>`).
 //! - [`link`], [`qr`]: the `fineprint://` link and its QR code.
 //! - [`home`] reads and writes `~/.nat20/server.json`.
-//! - [`token`] makes and compares tokens; [`wire`] gives the two wires' versions and hashes.
+//! - [`token`] makes and compares tokens.
 //!
 //! Wire types come from `nat20_seat_contract` (Rule 1); this crate defines none.
 
@@ -56,6 +57,7 @@ pub mod agents;
 pub mod arrivals;
 pub mod art;
 pub mod awake;
+pub mod beasts;
 pub mod briefing;
 pub mod choices;
 pub mod engine;
@@ -78,7 +80,6 @@ pub mod prompts;
 pub mod qr;
 pub mod reactions;
 pub mod referee;
-pub mod relay;
 pub mod remote;
 pub mod replay;
 pub mod responses;
@@ -94,6 +95,7 @@ pub mod seat_views;
 pub mod server;
 pub mod situation;
 pub mod state;
+pub mod suggest;
 pub mod table_loop;
 mod text;
 pub mod things;
@@ -102,5 +104,4 @@ pub mod tools;
 pub mod tracing;
 pub mod transcript;
 pub mod view;
-pub mod wire;
 pub mod words;

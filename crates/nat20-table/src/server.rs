@@ -56,17 +56,20 @@ use crate::roster::{Party, PartyChoice};
 use crate::{
     admin_lists, arrivals,
     art::{self, ArtRoots, Etags},
-    awake, link, live, relay,
-    relay::RelayHandle,
+    awake, link, live,
     remote::{self, RemoteConfig},
     replay::{self, Tape},
     responses::{DirectTransport, RelayTransport, SessionHandle, SharedTransport, read_token_file},
-    seat::{self, Outbox, Outgoing, SeatConfig, SeatHandle},
+    seat::{self, SeatConfig, SeatHandle},
     token,
 };
+use nat20_runtime::{OUTBOX, Outbox, Outgoing, RelayHandle};
 
 /// The largest `/admin` body.
 const ADMIN_BODY: usize = 16 * 1024;
+
+/// The largest frame of the relay wire: a completed response with its reasoning can be large.
+const RELAY_FRAME: usize = 8 * 1024 * 1024;
 
 /// How the server is started.
 #[derive(Debug, Clone)]
@@ -253,6 +256,7 @@ fn home_routes() -> Router<Arc<Shared>> {
         .route("/admin/adventures", get(list_adventures))
         .route("/admin/heroes", get(list_heroes))
         .route("/admin/heroes/{id}/face", get(hero_face))
+        .route("/admin/heroes/{id}/doodle", get(hero_doodle))
         // An admin body is a few hundred bytes; read before its token is checked, it stays small.
         .layer(DefaultBodyLimit::max(ADMIN_BODY))
 }
@@ -365,7 +369,7 @@ async fn relay_socket(
 ) -> Response {
     let door =
         |t: &Table| token::same(&query.relay, &t.relay_token).then(|| Door::Relay(t.relay.clone()));
-    open_socket(&shared, &id, door, &headers, ws, relay::MAX_FRAME)
+    open_socket(&shared, &id, door, &headers, ws, RELAY_FRAME)
 }
 
 /// The agent wire (protocol §10): the player's device takes the table's agents over with the relay's
@@ -443,7 +447,7 @@ const WRITE_DEADLINE: Duration = Duration::from_secs(10);
 /// close (a sleeping laptop, a locked phone) is cut after a second.
 async fn pump(socket: WebSocket, door: Door, conn: u64, stop: CancellationToken) {
     let (mut sink, mut stream) = socket.split();
-    let (out, mut outbox) = mpsc::channel::<Outgoing>(seat::OUTBOX);
+    let (out, mut outbox) = mpsc::channel::<Outgoing>(OUTBOX);
     door.connect(conn, out).await;
     let mut writer = tokio::spawn(async move {
         while let Some(item) = outbox.recv().await {
@@ -1168,9 +1172,33 @@ async fn hero_face(
     if let Err(refused) = authorize(&shared, from, &headers) {
         return refused.into_response();
     }
+    hero_picture(&shared, id, "face", "image/jpeg", admin_lists::face).await
+}
+
+/// `GET /admin/heroes/{id}/doodle`: a character's drawn head as `image/webp`, or 404.
+async fn hero_doodle(
+    State(shared): State<Arc<Shared>>,
+    ConnectInfo(from): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    UrlPath(id): UrlPath<String>,
+) -> Response {
+    if let Err(refused) = authorize(&shared, from, &headers) {
+        return refused.into_response();
+    }
+    hero_picture(&shared, id, "doodle", "image/webp", admin_lists::doodle).await
+}
+
+/// The file `find` names for a character, or 404 saying which picture is missing.
+async fn hero_picture(
+    shared: &Shared,
+    id: String,
+    what: &str,
+    kind: &'static str,
+    find: fn(&str, &ArtRoots) -> Option<PathBuf>,
+) -> Response {
     let roots = shared.config.art.clone();
     let wanted = id.clone();
-    let file = tokio::task::spawn_blocking(move || admin_lists::face(&wanted, &roots))
+    let file = tokio::task::spawn_blocking(move || find(&wanted, &roots))
         .await
         .ok()
         .flatten();
@@ -1182,7 +1210,7 @@ async fn hero_face(
         Some(bytes) => (
             StatusCode::OK,
             [
-                (header::CONTENT_TYPE, "image/jpeg"),
+                (header::CONTENT_TYPE, kind),
                 (header::CACHE_CONTROL, "private, no-cache"),
             ],
             bytes,
@@ -1191,7 +1219,7 @@ async fn hero_face(
         None => refusal(
             StatusCode::NOT_FOUND,
             AdminErrorCode::NotFound,
-            format!("No face for {id} on this machine."),
+            format!("No {what} for {id} on this machine."),
         )
         .into_response(),
     }

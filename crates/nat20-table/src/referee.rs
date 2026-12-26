@@ -1248,7 +1248,7 @@ mod tests {
             }
         };
         let text = std::fs::read_to_string(file).expect("the fixture");
-        let text = text.replace("$AGENT_HASH", &crate::wire::agent().hash);
+        let text = text.replace("$AGENT_HASH", &nat20_runtime::wires::agent().hash);
         let mut said: VecDeque<RefereeMessage> = VecDeque::new();
         for (n, line) in text
             .lines()

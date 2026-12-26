@@ -1,0 +1,23 @@
+[package]
+name = "nat20-phone"
+version = "0.1.0"
+description = "The Fine Print app's Rust half: a table reached by its key, its seat and pictures, and its agents run on the phone (CON-98, design agents-on-device-design §1)."
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# `staticlib` is what the app links; `lib` is for the tests, which play against the real server.
+[lib]
+crate-type = ["lib", "staticlib"]
+
+# The app links this: never the engine, the table's server or an HTTP client.
+[dependencies]
+nat20-runtime = { workspace = true }
+nat20-seat-contract = { workspace = true }
+swift-bridge = "0.1.59"
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+tokio-util = { workspace = true }
+
+[lints]
+workspace = true

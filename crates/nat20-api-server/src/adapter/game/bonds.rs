@@ -8,6 +8,8 @@ use nat20_api_contract::ChargesSpent;
 use nat20_core::systems::attunement::{self, AttunementError};
 
 use super::goods::{core_item_id, ensure_inventory};
+use nat20_core::components::effects::form::is_set_aside;
+
 use super::*;
 
 /// What a creature means to do at the end of its next Short Rest: one item per rest (SRD 5.2.1,
@@ -85,7 +87,11 @@ impl Game {
     /// The items `entity` is attuned to and has, and the charges spent of what it has, by full
     /// item id, for the roster.
     pub(super) fn saved_bonds(&self, entity: Entity) -> (Vec<String>, Vec<ChargesSpent>) {
-        let has = |id: &ItemId| attunement::has_item(&self.engine.world, entity, id);
+        // What merged into a Beast's shape is still the character's own.
+        let world = &self.engine.world;
+        let has = |id: &ItemId| {
+            attunement::has_item(world, entity, id) || is_set_aside(world, entity, id)
+        };
         let attuned = attunement::attuned(&self.engine.world, entity)
             .iter()
             .filter(|id| has(id))

@@ -23,7 +23,7 @@ use std::{
 use futures_util::{SinkExt, StreamExt};
 use nat20_table::{
     remote::{self, RemoteConfig},
-    server, wire,
+    server,
 };
 use serde_json::Value;
 use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest, http::HeaderValue};
@@ -69,7 +69,7 @@ impl Vars {
             .replace("$PORT", &self.port.to_string())
             .replace("$TOKEN", &self.token)
             .replace("$RELAY", &self.relay)
-            .replace("$SEAT_HASH", &wire::seat().hash);
+            .replace("$SEAT_HASH", &nat20_runtime::wires::seat().hash);
         serde_json::from_str(&text).unwrap()
     }
 }

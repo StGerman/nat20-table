@@ -11,6 +11,7 @@ use std::{
 
 use iroh::{RelayUrl, SecretKey};
 use iroh_relay::server::{self as relay_server, Access, AccessControl, ClientRequest};
+use nat20_phone::{PhoneTable, TableLink};
 use nat20_runtime::{Heard, LineError, Pack, TableAddress, TableLine, TableWindow, Ways};
 use nat20_seat_contract::PACK_VERSIONS;
 use nat20_table::{art::ArtRoots, remote::RemoteConfig, server};
@@ -293,7 +294,7 @@ async fn a_phone_elsewhere_runs_the_tables_agents() {
         .window(&format!("/table/t1/agents?relay={}", said(&link, "relay")))
         .await
         .unwrap();
-    let id = nat20_table::wire::agent();
+    let id = nat20_runtime::wires::agent();
     let hello =
         json!({"type": "hello", "wire": id.version, "hash": id.hash, "pack": PACK_VERSIONS});
     agents.say.send(hello.to_string()).await.unwrap();
@@ -349,4 +350,99 @@ async fn the_pack_comes_with_the_agents_token(phone: &TableLine, link: &url::Url
     );
     let another = format!("/table/t1/pack/{}", "0".repeat(64));
     assert_eq!(phone.get(&another, &token, None).await.unwrap().status, 404);
+}
+
+/// The app's end of the agents' calls: it says `hello` and gives the next call's id and body.
+struct App {
+    calls: TableWindow,
+}
+
+impl App {
+    /// The app in front, its player signed in.
+    async fn signed_in(phone: &PhoneTable) -> Self {
+        let mut calls = phone.calls().await;
+        let id = nat20_runtime::wires::relay();
+        let hello = json!({"type": "hello", "wire": id.version, "hash": id.hash});
+        calls.say.send(hello.to_string()).await.unwrap();
+        assert_eq!(next(&mut calls).await.unwrap()["type"], "welcome");
+        App { calls }
+    }
+
+    async fn call(&mut self) -> Value {
+        let call = next(&mut self.calls).await.unwrap();
+        assert_eq!(call["type"], "call", "{call}");
+        call
+    }
+
+    /// Answers a call as OpenAI would, with one item.
+    async fn answer(&mut self, call: &Value, item: Value) {
+        let data = json!({"type": "response.completed", "response": {"output": [item]}});
+        let id = &call["id"];
+        let event = json!({"type": "event", "id": id, "data": data.to_string()});
+        let done = json!({"type": "done", "id": id, "status": 200});
+        for frame in [event, done] {
+            self.calls.say.send(frame.to_string()).await.unwrap();
+        }
+    }
+}
+
+fn phone_table(link: &url::Url) -> (PhoneTable, tokio::sync::oneshot::Receiver<u16>) {
+    PhoneTable::new(TableLink {
+        to: address(link),
+        ways: Ways::RelayOnly,
+        table: said(link, "table"),
+        seat: said(link, "token"),
+        agents: Some(said(link, "relay")),
+    })
+}
+
+/// The app's Rust half at a real table (CON-98): the Narrator thinks on the phone, the app makes
+/// their model call, a trip to the background in the middle of it costs nothing, and what they say
+/// is told at the seat. A second phone then takes the agents, and the first hears it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_app_plays_a_table_and_its_agents_think_on_the_phone() {
+    let (_relay, url) = relay().await;
+    let root = std::env::temp_dir().join(format!("nat20-remote-app-{}", std::process::id()));
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let art = ArtRoots::of_studio(&nat20_table::pack::studio_of(&repo));
+    let running = server_of(&url, repo, art, &root).await;
+    let mill = json!({"kind": "adventure", "adventure": "the_silent_mill"});
+    let link = open(running.addr.port(), mill).await;
+    let (phone, left) = phone_table(&link);
+    assert_eq!(phone.seat().await.unwrap_err(), LineError::Lost);
+
+    phone.start();
+    let mut app = App::signed_in(&phone).await;
+    let mut seat = phone.seat().await.unwrap();
+    let resume = json!({"type": "resume", "seq": 0}).to_string();
+    seat.say.send(resume.clone()).await.unwrap();
+    let call = app.call().await;
+    assert!(call["body"].to_string().contains("Osric"), "{call}");
+
+    // Off the screen and back while the model answers.
+    phone.rest();
+    while next(&mut seat).await.is_ok() {}
+    phone.start();
+    let line = "The wheel stands still.";
+    let arguments = json!({"audience": "table", "text": line}).to_string();
+    let narrate = json!({"type": "function_call", "call_id": "call_1", "name": "narrate",
+        "arguments": arguments});
+    app.answer(&call, narrate).await;
+    let mut seat = phone.seat().await.unwrap();
+    seat.say.send(resume).await.unwrap();
+    while !next(&mut seat).await.unwrap().to_string().contains(line) {}
+
+    let (second, _) = phone_table(&link);
+    second.start();
+    let mut taken = second.seat().await.unwrap();
+    let left = tokio::time::timeout(Duration::from_secs(10), left).await;
+    assert_eq!(left.expect("the agents leave the first phone"), Ok(4001));
+
+    // A player who leaves the table takes their line with them.
+    drop(second);
+    while next(&mut taken).await.is_ok() {}
+
+    running.stop.cancel();
+    running.done.await.unwrap().unwrap();
+    let _ = std::fs::remove_dir_all(&root);
 }
