@@ -1926,7 +1926,7 @@ mod tests {
             read_pack(&crate::pack::studio().join("scenarios/the_silent_mill")).expect("the pack");
         let config = ModelDmConfig::new(None, &["kit".into()], "m", "medium");
         let dm = ModelDm::new(config, &pack, &prompts()).expect("the DM");
-        let prompt = &dm.session_config().system_prompt;
+        let prompt = dm.system_prompt();
         for rule in [
             "A fight can hold a thing worth carrying off.",
             "Where the text has no such thing, or the engine has no such item, the fight has none",
