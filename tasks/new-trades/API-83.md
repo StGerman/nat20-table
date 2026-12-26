@@ -5,7 +5,7 @@ title: "Pin after the rules, the monster policy rule T1, and the bench of the Mi
 pri: P1
 dest: Ours
 size: M
-state: todo
+state: partial
 ---
 
 The table's core pin must reach the rules (ENG-50 core half to ENG-83) before any trade opens.
@@ -15,6 +15,10 @@ Done: the pin moved in its own `table:` PR (Rule 5); T1; a seeded bench of the M
 Lowest layer (decision 0080): a test with no model (table), then a person (Stas reads the bench); exit rows 6 and 7.
 
 ## Status
+
+partial 2026-12-26: built, and the bench waits for Stas to read it (exit row 6). The pin moved in table #922 and the pins after it. T1 is the bestiary's test in `adapter/conditions.rs`, which reads every condition of the pinned core. The bench of the Mill's two fights is in this task's PR, 240 fights with no model: the party comes out of the yard with 5 more Hit Points of 75 and falls less often, and the fights stay as long. Push and Cleave have names a player can read, a Push is offered only in a fight, and an attack with any SRD weapon reads in Russian (six did).
+
+Earlier note:
 
 todo. Filed 2026-12-24 from `docs/design/new-trades-design.md` §12 PR 27, on main 895cf6a (table #905: scope, design and decision 0153, merged on Stas's `/lgtm` 2026-12-24 17:11Z). The scope's and design's "Stas's answers" sections win over the body. Priority P1: all of SRD tier 1 gates v1.0 (Stas, 2026-12-24 07:22Z). Size: the thread's, from the design's list; the design gives none. Waits on: ENG-50 (core half), ENG-51, ENG-77 to ENG-83; one pin PR open at a time with Things (scope §7).
 

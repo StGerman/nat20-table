@@ -137,6 +137,15 @@ pub fn option_for(
                 // Anything else made with an attack keeps its own name and says what it attacks
                 // with, so Reckless Attack with a greataxe doesn't read like a plain "Greataxe
                 // attack", and its Unarmed Strike doesn't read like the greataxe swing.
+                // The second form of a Push weapon's attack, beside the plain one.
+                Some(_) if PUSH_ATTACKS.contains(&option_stem(action_id).as_str()) => {
+                    (option_id, format!("{name} with a push"))
+                }
+                // Cleave's second hit, which the engine makes by itself.
+                Some(_) if option_stem(action_id) == "cleave" => {
+                    let weapon = name.strip_suffix(" attack").unwrap_or(&name);
+                    (option_id, format!("{weapon} follow-through"))
+                }
                 Some(attack) if !PLAIN_ATTACKS.contains(&option_stem(action_id).as_str()) => {
                     let with = match (&weapon, &attack.kind) {
                         (Some(weapon), _) => title(&weapon.replace('_', " ")),
@@ -157,6 +166,9 @@ pub fn option_for(
 /// The actions that are nothing but an attack: their options are named after the weapon
 /// ("Longsword attack") or "Unarmed Attack".
 const PLAIN_ATTACKS: [&str; 3] = ["melee_attack", "ranged_attack", "unarmed_attack"];
+
+/// The attacks with a Push weapon that shove whoever they hit ("Warhammer attack with a push").
+const PUSH_ATTACKS: [&str; 2] = ["melee_push_attack", "ranged_push_attack"];
 
 /// An item's id word, as on the sheet: `nat20_core::item.potion_of_healing` becomes
 /// `potion_of_healing`.
