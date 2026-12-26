@@ -568,7 +568,7 @@ Every event: `{ seq, kind, round?, scene?, visibility, text }` plus a kind-speci
 | `hit_points` | `target`, `hp`, `hp_max`, `temp_hp` (DM or owner visibility only) |
 | `condition_added` / `condition_removed` | `target`, `condition`, `source`; `by?` on `condition_added` |
 | `condition_immune` | `target`, `condition`, `source` (DM only): a condition `source` tried to lay on `target` did not take, because `target` is immune to it, by nature or by an effect on it |
-| `effect_started` / `effect_ended` | `target`, `effect`, `name`, `source` on start, and on end `roll`, the roll that used the effect up, when one did (the DM, the target's owner and the source's); `compelled` on start or `reason` on end for an effect that compels, which is public (§4.22) |
+| `effect_started` / `effect_ended` | `target`, `effect`, `name`, `source` on start, and on end `roll`, the roll that used the effect up, when one did, such as a sapped creature's attack or the d6s that lose a Mirror Image duplicate (the DM, the target's owner and the source's); `compelled` on start or `reason` on end for an effect that compels, which is public (§4.22) |
 | `turn_driven` | `actor`, `by`, `hold: possession\|curse\|word`, `one_turn?` (public; §4.22) |
 | `concentration_started` | `actor`, `spell` (public: a caster visibly maintains a spell) |
 | `concentration_ended` | `actor`, `spell`, `reason: replaced\|failed_save\|incapacitated\|expired\|ended` (public) |
