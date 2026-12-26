@@ -160,6 +160,10 @@ fn format_option(option: &ActionOption) -> String {
             .iter()
             .map(|t| {
                 let walks = if t.in_range { "" } else { " (walks first)" };
+                // Only the actor itself is 0 feet away.
+                if t.distance_ft == 0.0 {
+                    return format!("{} (yourself)", t.handle.0);
+                }
                 format!("{} {} ft{walks}", t.handle.0, feet(t.distance_ft))
             })
             .collect();

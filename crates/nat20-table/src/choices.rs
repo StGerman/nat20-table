@@ -603,6 +603,24 @@ fn by_distance(targets: &[TargetCandidate]) -> Vec<&TargetCandidate> {
     sorted
 }
 
+/// Whether the option is a spell for friends, one its caster may take too (API-82): the engine
+/// lists the caster among the targets, and nobody else stands 0 feet away.
+fn helps(option: &ActionOption) -> bool {
+    option.spell.is_some()
+        && option
+            .targets
+            .iter()
+            .any(|t| t.side == Side::Party && t.distance_ft == 0.0)
+}
+
+/// The targets of a spell for friends: the caster, then whoever is no foe, then the rest, each
+/// nearest first.
+fn friends_first(targets: &[TargetCandidate]) -> Vec<&TargetCandidate> {
+    let mut sorted = by_distance(targets);
+    sorted.sort_by_key(|t| t.side == Side::Hostile);
+    sorted
+}
+
 /// A target as an option names it (AGT-47 C3): its handle, and `(walk)` when the human walks to
 /// it first. The side and the feet are the panel's, said once there.
 fn target_label(t: &TargetCandidate, talk: SeatTalk<'_>) -> String {
@@ -703,7 +721,11 @@ fn ground_items(option: &ActionOption, talk: SeatTalk<'_>, name: &str) -> Vec<It
 
 /// The lines of an option aimed at one creature.
 fn single_items(option: &ActionOption, talk: SeatTalk<'_>, name: &str, rested: bool) -> Vec<Item> {
-    let targets = by_distance(&option.targets);
+    let targets = if helps(option) {
+        friends_first(&option.targets)
+    } else {
+        by_distance(&option.targets)
+    };
     // With no creature to aim at, only what lies on the ground is left.
     if targets.is_empty() {
         return ground_items(option, talk, name);
@@ -732,6 +754,12 @@ fn single_items(option: &ActionOption, talk: SeatTalk<'_>, name: &str, rested: b
     // to the DM still reach it. Options meant for friends, such as Help Stabilize, stay.
     if option.option_id.0.contains("attack") && targets.iter().all(|t| t.side == Side::Party) {
         return Vec::new();
+    }
+    // A spell for friends is one line that opens its targets, the caster first: the nearest foe in
+    // reach is not whom it is for.
+    if helps(option) {
+        let lines = target_items(option, &targets, talk, None, name);
+        return vec![opens(format!("{name}…"), lines)];
     }
     target_lines(option, &targets, talk, name, rested)
 }
@@ -793,13 +821,18 @@ fn target_lines(
 
 /// The lines of an option aimed at several creatures: at all in reach, then at one.
 fn spread_items(option: &ActionOption, talk: SeatTalk<'_>, name: &str) -> Vec<Item> {
-    let targets = by_distance(&option.targets);
+    let for_friends = helps(option);
+    let targets = if for_friends {
+        friends_first(&option.targets)
+    } else {
+        by_distance(&option.targets)
+    };
     if targets.is_empty() {
         return Vec::new();
     }
     let spread: Vec<Handle> = targets
         .iter()
-        .filter(|t| t.in_range)
+        .filter(|t| t.in_range && !(for_friends && t.side == Side::Hostile))
         .take(option.max_targets as usize)
         .map(|t| t.handle.clone())
         .collect();
@@ -1110,6 +1143,54 @@ mod tests {
                 "Туманный шаг → подальше от врагов",
                 "Туманный шаг → post",
                 "Туманный шаг → встать рядом: maren",
+            ]
+        );
+    }
+
+    /// A spell for friends opens on its caster, then on friends, and a foe comes last; the line that
+    /// takes several at once never takes a foe (API-82, `contract/fixtures/cleric_combat.jsonl`).
+    #[test]
+    fn a_spell_for_friends_opens_on_its_caster() {
+        let recorded = include_str!("../../../contract/fixtures/cleric_combat.jsonl")
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("a fixture line"))
+            .find(|line| line["request"]["cmd"] == "legal_actions")
+            .expect("the Cleric's options");
+        let options: Vec<ActionOption> =
+            serde_json::from_value(recorded["response"]["result"]["options"].clone())
+                .expect("options");
+        let names = names(Language::En);
+        let talk = SeatTalk {
+            words: Seat(Language::En),
+            names: &names,
+        };
+        let opened = |id: &str| -> Vec<String> {
+            let option = options
+                .iter()
+                .find(|o| o.option_id.0 == id)
+                .expect("an option");
+            let items = option_items(option, talk, false);
+            assert_eq!(items.len(), 1, "{id}");
+            let next = items[0].next.clone().expect("a list of its own");
+            next.into_iter().map(|c| c.label).collect()
+        };
+        assert_eq!(
+            opened("cast/cure_wounds/1"),
+            [
+                "Cure Wounds → Maren",
+                "Cure Wounds → Bren (walk)",
+                "Cure Wounds → Goblin2 (walk)",
+                "Cure Wounds → goblin (walk)",
+            ]
+        );
+        assert_eq!(
+            opened("cast/bless/1"),
+            [
+                "Bless → Maren, Bren",
+                "Bless → Maren",
+                "Bless → Bren",
+                "Bless → Goblin2",
+                "Bless → goblin",
             ]
         );
     }
