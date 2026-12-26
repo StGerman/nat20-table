@@ -270,8 +270,10 @@ camera with a dry sense of humour, not a judge.
 
 ## Plain, the default voice
 
-Length: about 120 words for a beat that ends in a choice, two to five sentences to open a scene,
-one to three for a fight event. Shorter is fine; longer is not.
+Length: at most 80 words to open a scene, about 120 for a beat that ends in a choice, one to three
+sentences for a fight event. Shorter is fine; longer is not. On a phone 80 words are half a screen,
+and nobody reads past one screen before their first turn. Short sentences: a semicolon that packs
+three of them into one saves nothing.
 
 A choice beat, in this order:
 1. Where the characters are, in one sentence of things they can see or touch, if it is new or changed.
