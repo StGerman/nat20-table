@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, the core pin with Compelled (ENG-65, ENG-93, MON-28, API-99, 2026-12-26)
+- No wire type changes and no fixture changes. The core pin moves to fork `master` 68470061, which brings core #261 to #263. #261 and #262 (decision 0157): one effect, Compelled, by which a creature's turn is not its own. Command lays it for one turn, and Suggestion, Dominate Person, a possession and a lycanthrope's curse until it is resisted or ends.
+- Behaviour: Command's five words are five effects, `spell/command/approach` and so on, where one narrated `spell/command` stood. A creature a word holds is offered only what the word allows. A scripted one stands still on that turn, and a party member is offered `compelled/drop`, `compelled/grovel` or `compelled/resist` by its core name, until the wire has its own part of this (CON-124).
+- New content: the four lycanthropes as `monster`s, `werewolf`, `wererat`, `wereboar` and `weretiger`, each with its three forms as Bonus Actions and the bite that lays the curse.
+
 ## 1.0.0-dev.98, the dice of Mirror Image (CON-126, 2026-12-26)
 - New roll kind `mirror_image`, public: the d6s rolled for a creature's images when a hit lands on one of them, logged right after the attack. Additive.
 - Behaviour: an attack that hits a creature and strikes one of its images reads `hit`, with no damage after it. It read `miss` for a total that beat the AC, and its d6s were in no event.
