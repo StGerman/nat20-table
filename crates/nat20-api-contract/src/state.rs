@@ -7,8 +7,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Ability, Aim, CheckTest, CompelledKind, Condition, Handle, HealthBand, LifeState, Light,
-    MarginNote, MarginNoteDm, Mode, OptionId, PointFt, PromptId, RejectReason, Side, Skill,
+    Ability, Aim, CheckTest, CompelledKind, Condition, DamageType, Handle, HealthBand, LifeState,
+    Light, MarginNote, MarginNoteDm, Mode, OptionId, PointFt, PromptId, RejectReason, Side, Skill,
     SpawnWhen, WorldDm, WorldPlayer,
 };
 
@@ -366,6 +366,33 @@ pub struct Sheet {
     /// Experience Points and whether the next level is due. Absent for monsters.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub xp: Option<Experience>,
+    /// What its features have shown it of other creatures, each entry for as long as the feature
+    /// holds (Hunter's Lore: while its Hunter's Mark is on the quarry). Stat-block data that no
+    /// other view carries (protocol §5). Left out when none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub revealed: Vec<Revealed>,
+}
+
+/// What one feature has shown a creature of another. A list left out is empty: the creature has
+/// none of that kind, and its knower knows so.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Revealed {
+    /// The creature it is about.
+    pub about: Handle,
+    /// The feature that shows it, by its id in `features` (`ranger.hunter.hunters_lore`).
+    pub by: String,
+    /// The damage that does nothing to it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub immunities: Vec<DamageType>,
+    /// The conditions it can't have. Exhaustion, which the wire keeps as a level, is not listed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub condition_immunities: Vec<Condition>,
+    /// The damage it takes half of.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub resistances: Vec<DamageType>,
+    /// The damage it takes double of.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub vulnerabilities: Vec<DamageType>,
 }
 
 /// A character's Experience Points (SRD 5.2.1, Character Advancement).

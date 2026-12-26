@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "02bcde29cf0dbba0b6f1e8f2edc6c677e2f435844b6fbbab884dd0ab110ebdf2"
+    public static let hash = "8bb368240df4c6aee683de017dd15e471ef687c37d963377797df182095753d5"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -5003,6 +5003,41 @@ public enum Wire {
         }
     }
 
+    /// What one feature has shown a creature of another. A list left out is empty: the creature has
+    /// none of that kind, and its knower knows so.
+    public struct Revealed: Equatable, Sendable, Codable {
+        /// The creature it is about.
+        public let about: Handle
+        /// The feature that shows it, by its id in `features` (`ranger.hunter.hunters_lore`).
+        public let by: String
+        /// The conditions it can't have. Exhaustion, which the wire keeps as a level, is not listed.
+        public let conditionImmunities: [Condition]?
+        /// The damage that does nothing to it.
+        public let immunities: [DamageType]?
+        /// The damage it takes half of.
+        public let resistances: [DamageType]?
+        /// The damage it takes double of.
+        public let vulnerabilities: [DamageType]?
+
+        public init(about: Handle, by: String, conditionImmunities: [Condition]? = nil, immunities: [DamageType]? = nil, resistances: [DamageType]? = nil, vulnerabilities: [DamageType]? = nil) {
+            self.about = about
+            self.by = by
+            self.conditionImmunities = conditionImmunities
+            self.immunities = immunities
+            self.resistances = resistances
+            self.vulnerabilities = vulnerabilities
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case about
+            case by
+            case conditionImmunities = "condition_immunities"
+            case immunities
+            case resistances
+            case vulnerabilities
+        }
+    }
+
     /// A road between two discovered places, as a player sees it.
     public struct RoadKnown: Equatable, Sendable, Codable {
         /// One end, a place id.
@@ -6228,6 +6263,10 @@ public enum Wire {
         /// Limited-use features, e.g. Second Wind, by id. Per-turn action economy (action, bonus
         /// action, reaction) is not listed; `legal_actions` reports it.
         public let resources: [ResourcePool]
+        /// What its features have shown it of other creatures, each entry for as long as the feature
+        /// holds (Hunter's Lore: while its Hunter's Mark is on the quarry). Stat-block data that no
+        /// other view carries (protocol §5). Left out when none.
+        public let revealed: [Revealed]?
         /// Which side it is on.
         public let side: Side
         /// The eighteen skills, in alphabetical order.
@@ -6253,7 +6292,7 @@ public enum Wire {
         /// Experience Points and whether the next level is due. Absent for monsters.
         public let xp: Experience?
 
-        public init(abilities: [AbilityLine], ac: Int, `class`: String? = nil, concentration: SheetConcentration? = nil, conditionSources: [ConditionSource]? = nil, conditions: [Condition], deathSaves: DeathSaves, effects: [EffectLine], equipment: [ItemLine], exhaustion: Int, features: [FeatureLine], handle: Handle, hitDice: [HitDicePool], hp: Int, hpMax: Int, initiativeBonus: Int, level: Int? = nil, lifeState: LifeState, name: String, passivePerception: Int, proficiencyBonus: Int, purse: Purse, resources: [ResourcePool], side: Side, skills: [SkillLine], species: String, speedFt: Int, spellSlots: [SpellSlots], spellcasting: [SpellcastingLine], spells: [SpellLine], subclass: String? = nil, tempHp: Int, tools: [ToolLine]? = nil, xp: Experience? = nil) {
+        public init(abilities: [AbilityLine], ac: Int, `class`: String? = nil, concentration: SheetConcentration? = nil, conditionSources: [ConditionSource]? = nil, conditions: [Condition], deathSaves: DeathSaves, effects: [EffectLine], equipment: [ItemLine], exhaustion: Int, features: [FeatureLine], handle: Handle, hitDice: [HitDicePool], hp: Int, hpMax: Int, initiativeBonus: Int, level: Int? = nil, lifeState: LifeState, name: String, passivePerception: Int, proficiencyBonus: Int, purse: Purse, resources: [ResourcePool], revealed: [Revealed]? = nil, side: Side, skills: [SkillLine], species: String, speedFt: Int, spellSlots: [SpellSlots], spellcasting: [SpellcastingLine], spells: [SpellLine], subclass: String? = nil, tempHp: Int, tools: [ToolLine]? = nil, xp: Experience? = nil) {
             self.abilities = abilities
             self.ac = ac
             self.class = `class`
@@ -6277,6 +6316,7 @@ public enum Wire {
             self.proficiencyBonus = proficiencyBonus
             self.purse = purse
             self.resources = resources
+            self.revealed = revealed
             self.side = side
             self.skills = skills
             self.species = species
@@ -6314,6 +6354,7 @@ public enum Wire {
             case proficiencyBonus = "proficiency_bonus"
             case purse
             case resources
+            case revealed
             case side
             case skills
             case species

@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.106, what a hunter knows of the quarry (CON-113, 2026-12-26)
+- New `Sheet.revealed` and struct `Revealed`: what a feature has shown the sheet's owner of another creature, its immunities, resistances and vulnerabilities. Absent when there is nothing. The owner's and the DM's (protocol §4.2, §5). Additive.
+- Behaviour: a Ranger with Hunter's Lore has an entry for the creature their Hunter's Mark is on. The engine knew it and told nobody.
+- Fixture `hunters_lore.jsonl`: Reed marks a skeleton and his sheet has its nature, which Bren's views never have; then he marks a goblin boss, and the entry says there is nothing to know. Scene `hunters_lane`.
+
 ## Engine contract unchanged, a Druid's forms and a Ranger's prey say what they do (API-103, 2026-12-26)
 - No wire type changes. At a level-up the Hunter's Prey options and the lands of the Circle of the Land had no `summary`, and a form of Wild Shape had "You know the form of a Rat for your Wild Shape." Each now has a line of ours, in no numbers of the stat block.
 - Pregen files: `skill_choices` answers the Expertise a class asks for (the Rogue's at level 1, the Bard's at level 2), by the class's id as `source`. It took the file's class skills for that answer, and core refused it.

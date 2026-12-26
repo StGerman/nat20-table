@@ -200,6 +200,9 @@ pub fn sheet_data(sheet: &Sheet, names: &SeatNames, taken: &BTreeMap<String, Str
     for (id, name) in things {
         shown.insert(id.clone(), names.thing(id, name));
     }
+    for known in &sheet.revealed {
+        shown.insert(known.about.0.clone(), names.person(&known.about.0));
+    }
     if let Some(c) = &sheet.concentration {
         shown
             .entry(c.spell.clone())

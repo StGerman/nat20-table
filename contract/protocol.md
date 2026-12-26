@@ -170,6 +170,7 @@ A scene creature with `pregen: "<id>"` is built from the build whose `id` is `<i
 ### 4.2 Sheets
 
 - `get_sheet` answers the owner (`viewer` = `actor`) and the DM with the full `Sheet`; any other creature viewer gets `not_visible`. An actor not in the scene answers `unknown_creature`.
+- **What a feature shows of another creature** (CON-113, `1.0.0-dev.106`). `revealed` holds one entry for each creature the sheet's owner knows the nature of now: `{about, by, immunities, condition_immunities, resistances, vulnerabilities}`, with `by` the feature's id in `features`. A list left out is empty, and the owner knows that too. A level 3 Hunter has an entry for the quarry while their own Hunter's Mark is on it (Hunter's Lore), and none when the mark ends or moves. No event carries it, and no text does: whoever else should know hears it from the hero.
 - It is read-only and works in either mode: it rolls nothing, logs no event and does not advance the seeded dice, so asking for a sheet never changes what a later roll comes up.
 - Check and save bonuses are what the engine adds to the d20 when it rolls: ability modifier, proficiency and lasting effects. Dice bonuses such as Bless are left out. `initiative_bonus` is the engine's initiative check; Passive Perception is core's passive score: 10 plus the Perception bonus, plus 5 with Advantage on Perception checks or minus 5 with Disadvantage (SRD 5.2.1).
 - `spellcasting` has a line per class with the Spellcasting feature: the ability, the spell save DC (8 + ability modifier + Proficiency Bonus) and the spell attack bonus (ability modifier + Proficiency Bonus, Bless left out as above). `spells` lists what the creature can cast or prepare, cantrips first, then by level and name: cantrips and prepared spells are `prepared: true`; a learned spell that isn't prepared (a Wizard's spellbook) is `false`. A class that prepares from its entire list, such as the Cleric, lists only what it has prepared. The spells a feat or a species gives (Magic Initiate) are listed too, as `prepared: true`, though they belong to no `spellcasting` line. `concentration` says whether casting the spell starts Concentration.
@@ -543,6 +544,7 @@ Some effects take a creature's turns from it: a ghost in the body, a lycanthrope
 | `world.escort.purse_cp` (the merchant's purse) | yes | no | no |
 | Sheet `tools` (the tools the creature is proficient with, API-93) | yes | yes | no |
 | Sheet `xp` (points, next level, `can_level_up`) and `xp_awarded` | yes | yes | no |
+| Sheet `revealed` (what a feature has shown this creature of another: immunities, resistances, vulnerabilities; CON-113) | yes | yes; the creature it is about never hears of it | no |
 | A level-up's choice (`level_up`, `answer_level_up` results) | n/a | yes | no; `awaiting` says only whose level-up is open |
 | `leveled_up` | yes | yes | yes (the table hears that a character grew) |
 | The roster (`save_roster`) | yes | no | no |

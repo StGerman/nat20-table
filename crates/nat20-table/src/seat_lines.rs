@@ -2260,7 +2260,7 @@ pub fn ability_ru(ability: Ability) -> &'static str {
     }
 }
 
-fn damage_ru(damage: DamageType) -> &'static str {
+pub(crate) fn damage_ru(damage: DamageType) -> &'static str {
     match damage {
         DamageType::Acid => "кислота",
         DamageType::Bludgeoning => "дробящий удар",
