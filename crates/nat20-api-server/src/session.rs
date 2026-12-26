@@ -302,6 +302,7 @@ impl Session {
                 mode: Mode::Explore,
             },
         ));
+        self.pick_variant(&scene.stands);
         self.npcs_arrive()?;
         // What every way into the scene shares, by the party carried in, after the people here
         // have arrived so they are the ones who saw it.

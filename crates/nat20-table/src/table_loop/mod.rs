@@ -397,6 +397,10 @@ struct LoopState {
     settled_later: Option<Event>,
     arrival_opened: bool,
     open_later: Option<OpenLater>,
+    /// Who is here in the variant the engine rolled for the scene loaded last (API-98).
+    who_stands: Option<String>,
+    /// The same, from the scene's opening until a DM wake that was told it has ended well.
+    who_untold: Option<String>,
     framed: Option<String>,
     first_day: Option<i64>,
     last_day: Option<i64>,
@@ -1112,6 +1116,14 @@ impl TableLoop {
         let card_in_batch = rest
             .iter()
             .any(|e| matches!(e.kind, EventKind::CardResolved { .. }));
+        let who = rest.iter().find_map(|e| match &e.kind {
+            EventKind::SceneStands { variant, .. } => self.dm_tools.who_stands(scene_id, variant),
+            _ => None,
+        });
+        self.st(|st| {
+            st.who_stands = who;
+            st.who_untold = None;
+        });
         let pay_next = settles || (self.campaign.is_some() && self.pay_waits().await?);
         self.scene_loaded(scene_id, pay_next, card_in_batch).await
     }
@@ -1307,6 +1319,9 @@ impl TableLoop {
             lines.push(format!("This run passes over {}: the party went through on the way here, and nothing in it happened at the table. Bridge it in a sentence at most, without its checks or what they would find.", passed.join(", ")));
         }
         lines.push(format!("Scene {scene_id} is loaded. Open it for the table: what the characters see and hear as they arrive."));
+        let who = self.st(|st| st.who_stands.take());
+        self.dm_tools.opens_with(scene_id, who.as_deref());
+        self.st(|st| st.who_untold = who);
         if let Some(shows) = shows {
             lines.push(format!("The table shows the human a picture of this place as you open it. It shows, as fact: \"{shows}\" Your opening must agree with it."));
         }
@@ -1512,7 +1527,16 @@ impl TableLoop {
         } else {
             Vec::new()
         };
-        let briefing = self.dm_briefing(wake, heard, &told, lines, facts);
+        let mut lines = lines.to_vec();
+        let who = self
+            .st(|st| st.who_untold.clone())
+            .filter(|_| wake != DmWake::Summary);
+        if let Some(who) = &who {
+            lines.push(format!(
+                "Who is here this time, besides the people the scene's header lists under here. Place them before you narrate:\n{who}"
+            ));
+        }
+        let briefing = self.dm_briefing(wake, heard, &told, &lines, facts);
         let on = words::Ui(self.language()).dm_thinking().to_string();
         self.wait_for(Wait {
             who: "dm".into(),
@@ -1525,6 +1549,9 @@ impl TableLoop {
         let result = match said {
             Ok(said) => {
                 self.dm_answered(wake);
+                if who.is_some() {
+                    self.st(|st| st.who_untold = None);
+                }
                 Ok(said)
             }
             Err(error) if stops_the_run(&error) => Err(error),
@@ -2237,5 +2264,129 @@ mod stall_tests {
             stillness(&EventKind::TurnStart { actor: h }),
             Stillness::Neither
         );
+    }
+}
+
+#[cfg(test)]
+mod variant_tests {
+    use super::*;
+    use crate::agents::{BoxFuture, DmAgent, WakeResult};
+    use crate::engine::GameEngine;
+    use crate::state::{GameState, TableOptions};
+    use crate::tools::DmTools;
+    use crate::transcript::DmWake;
+    use std::collections::BTreeSet;
+    use std::sync::Mutex;
+
+    /// A Narrator who keeps what it is told and says nothing; its first `breaks` wakes fail.
+    #[derive(Default)]
+    struct Told {
+        briefings: Mutex<Vec<String>>,
+        breaks: usize,
+    }
+
+    impl Told {
+        fn briefings(&self) -> Vec<String> {
+            let told = self.briefings.lock();
+            told.unwrap_or_else(PoisonError::into_inner).clone()
+        }
+    }
+
+    impl DmAgent for Told {
+        fn wake<'a>(
+            &'a self,
+            _wake: DmWake,
+            briefing: &'a str,
+            _tools: &'a Arc<DmTools>,
+        ) -> BoxFuture<'a, WakeResult> {
+            let mut told = self
+                .briefings
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            told.push(briefing.into());
+            let broke = told.len() <= self.breaks;
+            Box::pin(async move {
+                if broke {
+                    return Err(WakeError::Failed("the model broke".into()));
+                }
+                Ok(None)
+            })
+        }
+    }
+
+    /// The den loaded and opened at `seed` before a Narrator whose first `breaks` wakes fail; and
+    /// the variant the engine named.
+    async fn den(seed: u32, breaks: usize) -> (Arc<TableLoop>, Arc<Told>, String) {
+        let data =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        let engine = GameEngine::start("table", &data, Some(seed))
+            .await
+            .expect("the engine");
+        let bren = Handle("bren".into());
+        let (game, _emits) = GameState::new(TableOptions::new(Arc::new(engine), None, vec![bren]));
+        let told = Arc::new(Told {
+            breaks,
+            ..Told::default()
+        });
+        let mut lo = LoopOptions::new(game, told.clone(), vec![], None);
+        let parts = ["wolves_at_home", "goblins_moved_in", "nobody_but_bones"];
+        let stands = parts.map(|v| (v.to_string(), format!("The part of {v}.")));
+        lo.text_scenes = HashMap::from([(
+            "den_variants".to_string(),
+            TextSceneTerms {
+                stands: stands.into(),
+                ..TextSceneTerms::default()
+            },
+        )]);
+        let table = TableLoop::new(lo);
+        let load = json!({"cmd": "load_scene", "scene_id": "den_variants"});
+        let answer = table.observed("dm", load).await.expect("the den");
+        let variant = answer
+            .events
+            .iter()
+            .find_map(|e| match &e.kind {
+                EventKind::SceneStands { variant, .. } => Some(variant.clone()),
+                _ => None,
+            })
+            .expect("a variant");
+        table.follow_events(&answer.events).await.expect("opened");
+        (table, told, variant)
+    }
+
+    /// Rule V2 (exit row 8): over eight seeds the engine's die picks every variant, and the
+    /// opening tells the Narrator who is here in the one it picked and in no other.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_narrator_is_told_the_variant_the_engine_rolled() {
+        let mut met = BTreeSet::new();
+        for seed in 1..=8 {
+            let (_table, told, variant) = den(seed, 0).await;
+            let told = told.briefings();
+            let opening = told.iter().find(|b| b.contains("Open it for the table"));
+            let opening = opening.expect("an opening");
+            assert!(
+                opening.contains(&format!("The part of {variant}.")),
+                "{opening}"
+            );
+            assert_eq!(opening.matches("The part of ").count(), 1, "{opening}");
+            met.insert(variant);
+        }
+        assert_eq!(met.len(), 3, "{met:?}");
+    }
+
+    /// An opening the model broke on doesn't lose who is here: the next wake says it, the one
+    /// after a wake that ended well doesn't, and a new session can still ask for it (Codex on
+    /// table #985).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_broken_opening_keeps_who_is_here() {
+        let (table, told, variant) = den(1, 1).await;
+        let part = format!("The part of {variant}.");
+        for _ in 0..2 {
+            let ask = ["The table waits.".to_string()];
+            let said = table.wake_dm(DmWake::TableTurn, None, &ask).await;
+            assert_eq!(said, Ok(None));
+        }
+        let heard: Vec<bool> = told.briefings().iter().map(|b| b.contains(&part)).collect();
+        assert_eq!(heard, [true, true, false]);
+        assert_eq!(table.dm_tools.who_here(), Some(part));
     }
 }
