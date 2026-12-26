@@ -8,16 +8,20 @@
 //! object keys in code-point order (Stas, 2026-12-11).
 //!
 //! - [`BriefingTemplates`]: a wake's facts written into the briefing the model reads.
+//! - [`Pack`]: the table's prompt pack, which every request is written from (CON-97).
+//! - [`AgentRuntime`]: a table's agents, woken over the agent wire (CON-96).
 //! - [`SessionHandle`]: one agent's session, its turns in order.
 //! - [`Transport`]: where a call goes; [`FakeTransport`] answers from a script.
 //! - [`TableLine`]: a phone's way to its table from any network, over iroh (decision 0142).
 //! - [`UsageRecord`], [`UsageLog`]: what a turn cost and how long it took; [`TracedTurn`]: all of
 //!   it, for a trace.
 
+mod agents;
 mod body;
 mod briefing;
 mod clock;
 mod line;
+mod pack;
 mod session;
 pub mod template;
 mod traced;
@@ -26,21 +30,26 @@ mod usage;
 mod wire;
 mod writing;
 
+pub use agents::{AgentRuntime, AgentSetup, LinkEnd, error_of_failure, wake_name};
 pub use body::{FunctionTool, RETRY_DELAYS_MS, STOP_CODES, TurnError, error_of, retryable};
 pub use briefing::BriefingTemplates;
 pub use clock::{iso, now_iso, now_ms};
 pub use line::{
     ALPN, Answer, Heard, LineError, NotAnAddress, TableAddress, TableLine, TableWindow, Ways,
 };
+pub use pack::{Pack, PackBytes, PackSource, can_read, pack_id};
 pub use session::{
-    NOT_RUN, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture, TurnResult, outcome_of,
+    Cut, NOT_RUN, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture, TurnResult,
+    UsageSink, out_of_time, outcome_of, turn_clock,
 };
 pub use traced::{TracedCall, TracedTool, TracedTurn, TurnTraces};
 pub use transport::{
     CallEnd, CallItem, FakeTransport, ResponsesCall, ScriptedAnswer, SharedTransport, Transport,
     call_pair, ended_call, streamed,
 };
-pub use usage::{ApiCallTiming, Outcome, UsageLog, UsageRecord, api_equivalent_usd, priced};
+pub use usage::{
+    ApiCallTiming, Outcome, UsageLog, UsageRecord, api_equivalent_usd, outcome_name, priced,
+};
 pub use wire::{SESSION_HEADERS, session_of};
 pub use writing::{Written, so_far, whole_sentences};
 

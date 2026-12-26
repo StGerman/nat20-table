@@ -30,7 +30,7 @@ use nat20_api_contract::{
 };
 
 use nat20_seat_contract::{
-    AGENT_VERSION, DeviceMessage, HostMessage, Nat20Seat, PageMessage, RELAY_VERSION,
+    AGENT_VERSION, AgentPack, DeviceMessage, HostMessage, Nat20Seat, PageMessage, RELAY_VERSION,
     RefereeMessage, RuntimeMessage, TableMessage, WIRE_VERSION,
 };
 use schemars::{JsonSchema, Schema};
@@ -53,12 +53,13 @@ struct RelayWire {
     table: TableMessage,
 }
 
-/// What the agent wire's hash covers: both directions.
+/// What the agent wire's hash covers: both directions, and the prompt pack.
 #[derive(JsonSchema)]
 #[allow(dead_code)]
 struct AgentWire {
     runtime: RuntimeMessage,
     referee: RefereeMessage,
+    pack: AgentPack,
 }
 
 fn main() -> ExitCode {

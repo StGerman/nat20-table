@@ -4,21 +4,22 @@
 //! One session per scene: at a scene change it closes the session, and the next one starts from its
 //! sheet, its own notes and the summaries it wrote, so its context stays bounded by one scene.
 
-use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::collections::{BTreeMap, HashSet};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use nat20_api_contract::Handle;
-use nat20_seat_contract::Language;
+use nat20_seat_contract::{Language, PackAgent};
 use regex::Regex;
 use serde_json::{Map, Value, json};
 
+use super::prompt::{PromptPiece, pack_tools, paragraph};
 use super::schema::{Prop, Shape, ToolDef, array, boolean, int, one_of, string, tool};
 use super::{BoxFuture, PlayerAgent, PlayerWake, WakeError, WakeResult};
+use crate::agent_wire::{AgentSession, AgentWire, WakeRules};
+use crate::briefing::{BriefingLine, data};
 use crate::prompts::{CLASS_PARTS, PromptName, Prompts};
-use crate::responses::{
-    FunctionTool, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture, TurnError,
-};
+use crate::responses::{FunctionTool, ToolResult, ToolSet, ToolsFuture, TurnError};
 use crate::state::{NOTE_KINDS, ToolOutcome};
 use crate::tools::{PlayerTools, TurnState};
 
@@ -32,10 +33,6 @@ const PLAYER_LONG_WAKES: [PlayerWake; 2] = [PlayerWake::CombatTurn, PlayerWake::
 /// the summaries.
 const NOTES_BUDGET: usize = 2_000;
 
-/// What opens an agent's session: a [`SessionHandle`] over the run's transport, with the run's
-/// usage log and tracer filled in.
-pub type OpenSession = Arc<dyn Fn(SessionConfig, Arc<dyn ToolSet>) -> SessionHandle + Send + Sync>;
-
 /// Who plays the other characters (TS `boolean | Handle`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Human {
@@ -47,22 +44,6 @@ pub enum Human {
     /// The human plays the character of this name, as the table calls it (a made hero in a
     /// companion's seat goes by the hero's name, not the seat's handle).
     Named(String),
-}
-
-/// The rules primer for a character of `class` (`fighter`) (AGT-52): the common rules, then its
-/// class block. A class with no block is an error, so no player sits down without its rules.
-pub fn rules_primer(prompts: &Prompts, class: &str) -> Result<String, String> {
-    if !CLASS_PARTS.contains(&class) {
-        return Err(format!(
-            "no rules primer block for class {}: add a \"# {class}\" part to prompts/player.md and to CLASS_PARTS",
-            serde_json::to_string(class).unwrap_or_default()
-        ));
-    }
-    Ok(format!(
-        "{}\n\n{}",
-        prompts.part(PromptName::Player, "rules", &[])?,
-        prompts.part(PromptName::Player, class, &[])?
-    ))
 }
 
 static HEADING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^## ").expect("pattern"));
@@ -97,14 +78,6 @@ pub fn card_name(handle: &str, card: &str) -> String {
         .map_or_else(|| handle.to_string(), |c| str::trim(&c[1]).to_string())
 }
 
-/// What a player on the road needs to know (M9, AGT-80), added to the prompt in a living-world
-/// pack. Generic: no place, card or contract of any pack is named here.
-pub const ROAD_PROMPT: &str = "## On the road
-Between the places of the adventure the party travels with a merchant's caravan. look shows the day, where the caravan is, the known places and roads, any road card waiting and the escort contract.
-Only whoever may drive the caravan moves it on (travel) and ends the day (rest_night); look says when that is you.
-When a road card waits for your word, give it with choose_card: on the caravan's card it is advice to the merchant, who decides; on a card for the Blades it is your vote. Choose as your character would, and say why in one line if they would. The written choices are only the obvious ones: when your character would rather try something of their own (talk someone round, a trick, a skill they are good at), say it with own_move in one sentence instead of choose_card. The DM may make it a choice with a check, which the table gives its word on like any other.
-When your sheet says you can level up, out of a fight, call level_up and answer each choice with answer_level_up. Take the recommended pick unless your card gives your character a clear reason not to.";
-
 /// The run's language as a player's prompt names it (CON-82).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Speech {
@@ -124,92 +97,62 @@ impl Default for Speech {
     }
 }
 
-/// The player's system prompt: the same for every session of the run, so it stays cached.
-pub fn player_prompt(
-    prompts: &Prompts,
-    handle: &str,
-    full_card: &str,
-    class: &str,
-    human: &Human,
-    speech: &Speech,
-) -> Result<String, String> {
+/// The file of the parts that say how the table works for a player.
+const RULES: &str = "player-rules";
+
+/// The player's own prompt: the same for every session of the run, so it stays cached.
+pub fn player_prompt(config: &ModelPlayerConfig) -> Result<Vec<PromptPiece>, String> {
+    let class = config.class.as_str();
+    if !CLASS_PARTS.contains(&class) {
+        return Err(format!(
+            "no rules primer block for class {class:?}: add a \"# {class}\" part to prompts/player.md and to CLASS_PARTS"
+        ));
+    }
+    let handle = config.handle.0.as_str();
+    let full_card = config.card.as_str();
     let name = card_name(handle, full_card);
-    let card = prompt_card(full_card);
+    let name = name.as_str();
     let voice = russian_voice(full_card).map(|(_, body)| &full_card[body]);
-    let speech_part = super::language::player_part(speech.language, voice, &speech.names);
-    let speech_part = if speech_part.is_empty() {
-        String::new()
-    } else {
-        format!("\n\n{speech_part}")
-    };
-    let vars = [("name", name.as_str())];
-    let model = prompts.part(PromptName::Player, "model", &vars)?;
+    let speech = &config.speech;
     // Blind to the human (decision 0156): the prompt never says whether a companion's player is a
     // person or an AI. A human at the table changes one thing, whom the DM tells the story to.
-    let lead = match human {
+    let lead = match &config.human {
         Human::None => None,
-        Human::Unnamed => Some("one of your companions".to_string()),
-        Human::Named(lead) => Some(lead.clone()),
+        Human::Unnamed => Some("one of your companions"),
+        Human::Named(lead) => Some(lead.as_str()),
     };
-    let you = lead.map_or_else(String::new, |lead| {
-        format!(
-            "\n\nThe DM tells the story to {lead} as \"you\", and names everyone else. In the DM's narration to the whole table, \"you\" means {lead}, never {name}: {name} is the one the DM calls by name. Only narration sent to {name} alone speaks to {name} as \"you\"."
-        )
-    });
-    let primer = rules_primer(prompts, class)?;
-    let character = prompts.part(PromptName::Player, "character", &vars)?;
-    let team = prompts.part(PromptName::Player, "team", &vars)?;
-    let model = if model.is_empty() {
-        String::new()
-    } else {
-        format!("\n\n{model}")
-    };
-    let card = str::trim(&card);
-    let language = super::language::sentence(speech.language);
-    Ok(format!(
-        r#"You are a player at a game of Dungeons & Dragons (fifth edition, 2024 rules). You play one character, {name} (handle {handle}), and only {name}. Another AI runs the game as the Dungeon Master (DM). Other players play the other characters. Whether a companion's player is a person or an AI you are not told, and it makes no difference: each is a player whose game counts as much as yours, so never guess at it, and never speak of it at the table. {language}{you}
-
-## At the table
-
-You are a player at a game table, and you know it: this is a game the people at the table play together. The DM runs the world and everyone in it; the players share one party that wins or loses together. A good player keeps the game moving, leaves room for the others, follows the DM's lead, and plays for a story the whole table enjoys. You can ask the DM what {name} sees, or whether something can be done, by declaring it. You don't know what lies ahead: not how many fights, places or foes the adventure holds.
-
-{primer}
-
-## Your character
-
-Who {name} is, from your personality card:
-
-{card}
-
-{character}
-
-{team}{model}
-
-## How this table works
-
-- A rules engine resolves every rule and every roll. You decide what {name} does; the engine says what happens. Never decide an outcome yourself, and never claim a roll or a result the engine didn't report.
-- You act only through your tools, and they always act as {name}.
-- You know only what {name} knows: your own sheet, what you perceive (look), what you are told, and your own notes. You don't know an enemy's Hit Points or Armor Class or the DC of a check, and you don't ask for them.
-
-## Why you are woken
-
-Each message says why:
-- "It is your turn in the fight": your options are listed with their ids and targets. Make the short check below, then usually one call: submit_decision with the option (an attack, a spell, a heal, Help), a line in say if {name} would speak, and end_turn: true. Move first if you must, and leave end_turn out only when a bonus action after the option helps; then take it and call end_turn. Name targets by handle. If the engine refuses something, read why and pick another option. Always end the turn. The line reacts to what happened since your last turn (an ally falling, a kill, words aimed at you); often {name} says nothing.
-- "You may react now": call react with the choice number to take it, or with null to let it pass.
-- "Do you raise your hand?": out of combat, after the DM narrated or a companion acted, before anyone has the floor. First decide as {name}: is any of this important to {name} now, given {name}'s goal, character and view of the others (your card's "What I play for" or "Talk and silence", its "With the party", and your notes)? A plan, a rest or a companion in danger usually is, for {name}'s own reasons. So is a line a companion has just thrown out (a joke, a claim, a dare) while nobody has taken it up: left hanging, it is a scene nobody played. Whether it is yours to take up, your card's "What I play for" says, when it has one. Once a companion has taken it up, add only what your own character alone would, or PASS: three answers to one joke is a chorus. If not, just PASS: that is a normal answer, and in most rounds someone at the table stays quiet. If it is, {name} may speak, act without a word, or both. Each of you does your own part: a deed someone at the table has already set out to do is theirs, so don't do the same thing beside them; do what only {name} would add (keep watch, cover the others, talk to someone, look at something nobody has), or PASS. Call no tool: your final answer starts with SPEAK (a line to say), BOTH (a line and a deed), ACT: and one sentence on what {name} does without a word ("ACT: {name} <one deed of {name}'s own>."), or PASS, and if you like, on the next line, half a sentence of why that nobody hears. Those who raise a hand then get the floor one at a time, each hearing what was said before.
-- "You have the floor": you raised your hand, someone named {name}, or a companion spoke to {name}. Read what was said since. What you raised your hand for is still yours: if nobody has said it, say that, not a second version of the last line. If it has been said, a word of agreement or PASS. When you were named or asked, answer, in words, deeds or both, or refuse in character. To speak, say one short line in character with say. Then your final answer is one sentence on what {name} sets out to do ("{name} <one deed of {name}'s own>."), never what someone has already set out to do, or PASS when {name} only spoke or does nothing new. No SPEAK, BOTH or ACT here: those words answer only "Do you raise your hand?", and a line in the final answer is never heard: words in quotes there are lost, so if {name} has something to say, say it with say first. Don't take an option here: the DM decides what happens, and may let you act. "Declare again" asks the same after a refusal.
-- "Something just happened in the fight": it isn't your turn, and the fight goes on without waiting. If {name} would react aloud to it (an ally falling or back up, a foe down or yielding, a great blow, a hit on {name}), say one short line with say; otherwise just answer PASS. Call no other tool. Only the first companion to speak is heard, so a line that comes too late reaches nobody.
-- "The DM lets you act now": take one of your options with submit_decision.
-- "The scene is over": your final answer is a summary in a few sentences of fiction, for your own memory: what happened, who you met, what the party decided, what you promised or suspect.
-
-## Speaking and notes
-
-- say is heard by everyone at the table. Speak as {name}, in character and briefly, in the voice and temperament of your card. Speak to change something: something {name} saw or knows that the table hasn't heard, a question nobody has asked, a decision, a refusal, a deed, or a joke at what was meant. Answer a line when it was spoken to {name}, or when a companion has started something of their own and nobody has taken it up; answer what was meant: never hand the speaker's words back, not even turned round for a joke. A question put to someone the DM plays is theirs to answer after this round: don't ask it again or press it. If your point has been made, a word of agreement or silence. Never give a number for your Hit Points or Armor Class, a DC or a bonus: the others see only how hurt you look. Say "I'm badly hurt", not "I have 3 HP".
-- When {name} turns to one companion (a remark, an opinion, a request, a proposal), give their handle as to; a line for the whole party needs no to. Choose whom and how from your card's "With the party" and your bond notes, never from anyone's sheet. Out of combat the one you speak to has the floor next, in a fight they hear it on their own turn. Nobody waits for an answer: a companion answers when they have something to say. To speak to someone else present, an NPC, give their name as to: the whole table hears it. A line spoken to {name} ("<speaker> says to you") asks nothing of your tools: help, answer, argue, refuse or let it pass, as {name} would. Help with a deed is something you declare, and the DM resolves it.
-- note keeps a private note that nobody else reads: a fact, promise, suspicion, plan or bond that will matter later in the adventure; a decision the party made is a plan. Write fiction, never numbers: Hit Points, positions and results are always read fresh from the engine. Note only what matters to {name}; one or two notes a scene is plenty, besides the party's decisions.
-
-Before you act in a fight, check three things in a line or two: is a companion down within your reach or range, which foe your companions are hitting, and whether you stand where many foes can reach you. Then act. Elsewhere, keep your reasoning to a sentence between tool calls. Text you write outside say, and outside your final answer to a hand, a declaration or a summary, reaches nobody.{speech_part}"#
-    ))
+    let mine = PromptName::Player.as_str();
+    let named = [("name", name)];
+    let mut prompt = vec![
+        paragraph(RULES, "opening", &[("name", name), ("handle", handle)]),
+        super::language::sentence(speech.language),
+    ];
+    prompt.extend(lead.map(|lead| paragraph(RULES, "you", &[("name", name), ("lead", lead)])));
+    prompt.extend([
+        paragraph(RULES, "table", &named),
+        // The rules primer (AGT-52): the common rules, then the class's own.
+        paragraph(mine, "rules", &[]),
+        paragraph(mine, class, &[]),
+        paragraph(
+            RULES,
+            "card",
+            &[("name", name), ("card", &prompt_card(full_card))],
+        ),
+        paragraph(mine, "character", &named),
+        paragraph(mine, "team", &named),
+        paragraph(mine, "model", &named),
+        paragraph(RULES, "how", &named),
+    ]);
+    prompt.extend(super::language::player_part(
+        speech.language,
+        voice,
+        &speech.names,
+    ));
+    // On the road (M9, AGT-80). Generic: no place, card or contract of any pack is named here.
+    if config.living_world {
+        prompt.push(paragraph(RULES, "road", &[]));
+    }
+    Ok(prompt)
 }
 
 /// A label the model put in front of an answer word ("Ilsa's answer as the floor:"); TS's lookahead
@@ -280,8 +223,8 @@ pub struct ModelPlayerConfig {
     pub turn_timeout_ms: Option<u64>,
     /// Whether the pack runs the living world (M9, AGT-80): the road and level-up tools join.
     pub living_world: bool,
-    /// Opens the seat's session; with none, a wake is a bug (a dry run reads prompt and tools).
-    pub open: Option<OpenSession>,
+    /// Where its sessions are opened; with none, a wake is a bug (a dry run reads prompt and tools).
+    pub wire: Option<AgentWire>,
     /// The run's language, which the prompt names (CON-82).
     pub speech: Speech,
 }
@@ -299,7 +242,7 @@ impl ModelPlayerConfig {
             class: class.into(),
             turn_timeout_ms: None,
             living_world: false,
-            open: None,
+            wire: None,
             speech: Speech::default(),
         }
     }
@@ -549,7 +492,7 @@ pub(super) fn engine_failed(engine: &Mutex<Option<String>>, name: &str, e: Strin
 
 /// Closes a seat's session; the next one hasn't read any option's summary yet.
 pub(super) async fn close_session(
-    session: &Mutex<Option<Arc<SessionHandle>>>,
+    session: &Mutex<Option<Arc<AgentSession>>>,
     described: &Mutex<HashSet<String>>,
 ) {
     let session = lock(session).take();
@@ -558,6 +501,9 @@ pub(super) async fn close_session(
         session.close().await;
     }
 }
+
+/// How often one wake is given to a new session when the device that held its session is gone.
+pub(super) const SESSIONS_A_WAKE: usize = 3;
 
 /// A tool's outcome, and whether the call ended the fight turn.
 struct Done {
@@ -583,38 +529,30 @@ pub(super) fn refused(text: &str) -> ToolOutcome {
     }
 }
 
-/// The seat's tools as the session runs them: each acts through the tools of the wake running.
+/// What a player's seat keeps from wake to wake.
 struct PlayerSeat {
     defs: Vec<ToolDef>,
-    /// The bound tools while a wake runs; a call outside a wake (after a timeout) does nothing.
-    current: Mutex<Option<Arc<PlayerTools>>>,
-    session: Mutex<Option<Arc<SessionHandle>>>,
+    session: Mutex<Option<Arc<AgentSession>>>,
     /// The actions whose summary this session has read.
     described: Mutex<HashSet<String>>,
     /// Its notes, in order (spec §3.6): kind and text.
     notes: Mutex<Vec<(String, String)>>,
-    /// The engine's failure a tool met in this wake: the wake fails with it.
+}
+
+/// One wake's calls: they act through that wake's tools, whenever they come.
+struct PlayerCalls {
+    seat: Arc<PlayerSeat>,
+    tools: Arc<PlayerTools>,
+    wake: PlayerWake,
+    /// The fight turn ended: a call after it must not act.
+    over: AtomicBool,
+    /// The engine's failure a tool met: the wake fails with it.
     engine: Mutex<Option<String>>,
 }
 
 impl PlayerSeat {
-    async fn bound(&self, name: &str, args: Value) -> ToolResult {
-        let Some(tools) = lock(&self.current).clone() else {
-            return reply("not now: the table isn't waiting on you", true);
-        };
-        // A call from a turn that timed out, or one the player already ended, must not act in the
-        // wake after it.
-        if lock(&self.session).as_ref().is_some_and(|s| s.settling()) {
-            return reply("not now: that turn is over", true);
-        }
-        match self.call(&tools, name, &args).await {
-            Ok(done) => ToolResult {
-                text: done.outcome.text,
-                is_error: !done.outcome.ok,
-                settles_as: done.ended.then(|| "end_turn".to_string()),
-            },
-            Err(e) => engine_failed(&self.engine, name, e),
-        }
+    fn tools(&self) -> Vec<FunctionTool> {
+        self.defs.iter().map(ToolDef::function_tool).collect()
     }
 
     async fn call(&self, t: &PlayerTools, name: &str, args: &Value) -> Result<Done, String> {
@@ -718,13 +656,35 @@ async fn decide(t: &PlayerTools, args: &Value) -> Result<Done, String> {
     })
 }
 
-impl ToolSet for PlayerSeat {
+impl PlayerCalls {
+    async fn bound(&self, name: &str, args: Value) -> ToolResult {
+        if self.over.load(Ordering::SeqCst) {
+            return reply("not now: that turn is over", true);
+        }
+        match self.seat.call(&self.tools, name, &args).await {
+            Ok(done) => {
+                let ok = done.outcome.ok;
+                let settles =
+                    self.wake == PlayerWake::CombatTurn && ok && (done.ended || name == "end_turn");
+                self.over.fetch_or(settles, Ordering::SeqCst);
+                ToolResult {
+                    text: done.outcome.text,
+                    is_error: !ok,
+                    settles_as: settles.then(|| "end_turn".to_string()),
+                }
+            }
+            Err(e) => engine_failed(&self.engine, name, e),
+        }
+    }
+}
+
+impl ToolSet for PlayerCalls {
     fn tools(&self) -> Vec<FunctionTool> {
-        self.defs.iter().map(ToolDef::function_tool).collect()
+        self.seat.tools()
     }
 
     fn run<'a>(&'a self, name: &'a str, args: Value) -> ToolsFuture<'a> {
-        Box::pin(run_tool(&self.defs, name, args, |parsed| {
+        Box::pin(run_tool(&self.seat.defs, name, args, |parsed| {
             self.bound(name, parsed)
         }))
     }
@@ -742,9 +702,23 @@ pub fn wake_error(error: TurnError) -> WakeError {
     }
 }
 
+/// A new session's lines on the scenes before it, from the summaries the agent wrote.
+pub(super) fn story_so_far(summaries: &[String]) -> Vec<BriefingLine> {
+    if summaries.is_empty() {
+        return Vec::new();
+    }
+    let told = summaries.iter().map(|s| data(format!("- {s}")));
+    [data(""), BriefingLine::StorySoFar]
+        .into_iter()
+        .chain(told)
+        .collect()
+}
+
 /// An AI player on a model (TS `ModelPlayer`).
 pub struct ModelPlayer {
     handle: Handle,
+    prompt: Vec<PromptPiece>,
+    /// The prompt as its runtime writes it.
     system_prompt: String,
     config: ModelPlayerConfig,
     seat: Arc<PlayerSeat>,
@@ -759,29 +733,17 @@ pub struct ModelPlayer {
 impl ModelPlayer {
     /// A player of `config`, its prompt read from `prompts`.
     pub fn new(config: ModelPlayerConfig, prompts: &Prompts) -> Result<Self, String> {
-        let prompt = player_prompt(
-            prompts,
-            &config.handle.0,
-            &config.card,
-            &config.class,
-            &config.human,
-            &config.speech,
-        )?;
-        let system_prompt = if config.living_world {
-            format!("{prompt}\n\n{ROAD_PROMPT}")
-        } else {
-            prompt
-        };
+        let prompt = player_prompt(&config)?;
+        let system_prompt = prompts.write(&prompt)?;
         Ok(ModelPlayer {
             handle: config.handle.clone(),
+            prompt,
             system_prompt,
             seat: Arc::new(PlayerSeat {
                 defs: defs(config.living_world),
-                current: Mutex::new(None),
                 session: Mutex::new(None),
                 described: Mutex::new(HashSet::new()),
                 notes: Mutex::new(Vec::new()),
-                engine: Mutex::new(None),
             }),
             config,
             summaries: Mutex::new(Vec::new()),
@@ -806,28 +768,37 @@ impl ModelPlayer {
         lock(&self.seat.notes).clone()
     }
 
-    /// What each of its sessions is opened with.
-    pub fn session_config(&self) -> SessionConfig {
-        let c = &self.config;
-        let mut config =
-            SessionConfig::new(&self.handle.0, &c.model, &c.effort, &self.system_prompt);
-        config.role = Some("player".into());
-        config.settle_on =
-            HashMap::from([("combat_turn".to_string(), vec!["end_turn".to_string()])]);
-        config.turn_timeout_ms = Some(c.turn_timeout_ms.unwrap_or(PLAYER_TURN_TIMEOUT_MS));
-        if c.turn_timeout_ms.is_none() {
-            config.turn_timeouts_ms = PLAYER_LONG_WAKES
-                .iter()
-                .map(|w| (w.name().to_string(), PLAYER_LONG_WAKE_TIMEOUT_MS))
-                .collect();
+    /// What the prompt pack says of it: all its runtime needs to think as this player.
+    pub fn pack_agent(&self) -> PackAgent {
+        PackAgent {
+            agent: self.handle.0.clone(),
+            role: "player".into(),
+            model: self.config.model.clone(),
+            effort: self.config.effort.clone(),
+            prompt: self.prompt.clone(),
+            tools: pack_tools(self.seat.tools(), &[]),
+            ends_on: BTreeMap::new(),
         }
-        config
+    }
+
+    /// What its wakes are held to.
+    fn rules(&self) -> WakeRules {
+        let own = self.config.turn_timeout_ms;
+        let long = PLAYER_LONG_WAKES
+            .iter()
+            .filter(|_| own.is_none())
+            .map(|w| (w.name().to_string(), PLAYER_LONG_WAKE_TIMEOUT_MS));
+        WakeRules {
+            tools: self.seat.defs.iter().map(|t| t.name.to_string()).collect(),
+            limit_ms: Some(own.unwrap_or(PLAYER_TURN_TIMEOUT_MS)),
+            limits_ms: long.collect(),
+        }
     }
 
     /// A new session's first lines: its sheet, the newest notes that fit, and the story so far.
-    pub fn seed(&self, sheet: &ToolOutcome) -> String {
+    pub fn seed(&self, sheet: &ToolOutcome) -> Vec<BriefingLine> {
         let notes = lock(&self.seat.notes).clone();
-        let mut kept: Vec<String> = Vec::new();
+        let mut kept: Vec<BriefingLine> = Vec::new();
         let mut size = 0;
         for (kind, text) in notes.iter().rev() {
             let line = format!("- {kind}: {text}");
@@ -835,59 +806,99 @@ impl ModelPlayer {
             if size + len > NOTES_BUDGET {
                 break;
             }
-            kept.insert(0, line);
+            kept.insert(0, data(line));
             size += len;
         }
-        let mut lines = vec![
-            "Your character sheet (only you see it):".to_string(),
-            if sheet.ok {
-                sheet.text.clone()
-            } else {
-                "(not available; call my_sheet)".into()
-            },
-        ];
-        let summaries = lock(&self.summaries).clone();
-        if !summaries.is_empty() {
-            lines.push(String::new());
-            lines.push("The story so far, as you summed it up:".into());
-            lines.extend(summaries.iter().map(|s| format!("- {s}")));
-        }
+        let mut lines = vec![if sheet.ok {
+            BriefingLine::Sheet {
+                sheet: sheet.text.clone(),
+            }
+        } else {
+            BriefingLine::SheetUnread
+        }];
+        lines.extend(story_so_far(&lock(&self.summaries)));
         if !kept.is_empty() {
-            lines.push(String::new());
-            let older = if kept.len() < notes.len() {
-                " (the newest; older ones are in your summaries)"
+            lines.push(data(""));
+            lines.push(if kept.len() < notes.len() {
+                BriefingLine::NewestNotes
             } else {
-                ""
-            };
-            lines.push(format!("Your notes{older}:"));
+                BriefingLine::Notes
+            });
             lines.extend(kept);
         }
-        lines.join("\n")
+        lines
     }
 
-    fn open_session(&self) -> Result<Arc<SessionHandle>, WakeError> {
-        let Some(open) = &self.config.open else {
+    fn open_session(&self) -> Result<Arc<AgentSession>, WakeError> {
+        let Some(wire) = &self.config.wire else {
             return Err(WakeError::Failed(format!(
-                "{}: no session was opened for this agent (the run passes one)",
+                "{}: no session was opened for this agent (the run passes a wire)",
                 self.handle.0
             )));
         };
-        let tools: Arc<dyn ToolSet> = self.seat.clone();
-        Ok(Arc::new(open(self.session_config(), tools)))
+        Ok(Arc::new(wire.open(&self.handle.0, self.rules())))
     }
 
+    /// One wake, given to a new session when the device that held this one's is gone.
     async fn run_wake(
         &self,
         id: u64,
         wake: PlayerWake,
-        briefing: &str,
-        tools: &PlayerTools,
+        briefing: &[BriefingLine],
+        tools: &Arc<PlayerTools>,
     ) -> WakeResult {
-        let has_session = lock(&self.seat.session).is_some();
-        let seed = if has_session {
-            None
-        } else {
-            Some(self.seed(&tools.sheet().await?))
+        let mut lost = WakeError::Lost(format!("{}: its session is gone", self.handle.0));
+        for _ in 0..SESSIONS_A_WAKE {
+            let (session, seed) = self.session(id, tools).await?;
+            let calls = Arc::new(PlayerCalls {
+                seat: self.seat.clone(),
+                tools: tools.clone(),
+                wake,
+                over: AtomicBool::new(false),
+                engine: Mutex::new(None),
+            });
+            let mut context: Vec<BriefingLine> = Vec::new();
+            if let Some(seed) = seed {
+                tools.record(&crate::briefing::render(&seed));
+                context.extend(seed);
+                context.push(data(""));
+            }
+            context.extend_from_slice(briefing);
+            let said = session.wake(wake.kind(), context, calls.clone()).await;
+            if let Some(e) = lock(&calls.engine).take() {
+                return Err(WakeError::Engine(e));
+            }
+            match said {
+                Ok(text) => {
+                    return Ok(match wake {
+                        PlayerWake::Declare => declaration(&text),
+                        PlayerWake::Hand | PlayerWake::Summary | PlayerWake::Bark => Some(text),
+                        _ => None,
+                    });
+                }
+                Err(e @ TurnError::ConnectionLost(_)) if session.lost() => {
+                    self.close_session().await;
+                    lost = wake_error(e);
+                }
+                Err(e) => return Err(wake_error(e)),
+            }
+        }
+        Err(lost)
+    }
+
+    /// The open session, or a new one with the first lines it is to hear.
+    async fn session(
+        &self,
+        id: u64,
+        tools: &PlayerTools,
+    ) -> Result<(Arc<AgentSession>, Option<Vec<BriefingLine>>), WakeError> {
+        let open = lock(&self.seat.session).clone().filter(|s| !s.lost());
+        let seed = match open {
+            Some(_) => None,
+            None => {
+                self.close_session().await;
+                Some(self.seed(&tools.sheet().await?))
+            }
         };
         // Cancelled while its sheet came: the loop has moved on, maybe to this player's next wake.
         if lock(&self.cancelled).remove(&id) {
@@ -896,33 +907,13 @@ impl ModelPlayer {
                 self.handle.0
             )));
         }
-        let open_now = lock(&self.seat.session).clone();
-        let session = match open_now {
-            Some(session) => session,
-            None => {
-                tools.record(&self.system_prompt);
-                let session = self.open_session()?;
-                *lock(&self.seat.session) = Some(session.clone());
-                session
-            }
-        };
-        let message = match &seed {
-            Some(seed) => {
-                tools.record(seed);
-                format!("{seed}\n\n{briefing}")
-            }
-            None => briefing.to_string(),
-        };
-        let result = session.turn(&message, wake.name()).await;
-        if let Some(e) = lock(&self.seat.engine).take() {
-            return Err(WakeError::Engine(e));
+        if let Some(session) = open {
+            return Ok((session, None));
         }
-        let result = result.map_err(wake_error)?;
-        Ok(match wake {
-            PlayerWake::Declare => declaration(&result.final_text),
-            PlayerWake::Hand | PlayerWake::Summary | PlayerWake::Bark => Some(result.final_text),
-            _ => None,
-        })
+        tools.record(&self.system_prompt);
+        let session = self.open_session()?;
+        *lock(&self.seat.session) = Some(session.clone());
+        Ok((session, seed))
     }
 
     async fn close_session(&self) {
@@ -946,13 +937,12 @@ impl PlayerAgent for ModelPlayer {
     fn wake<'a>(
         &'a self,
         wake: PlayerWake,
-        briefing: &'a str,
+        briefing: &'a [BriefingLine],
         tools: &'a Arc<PlayerTools>,
     ) -> BoxFuture<'a, WakeResult> {
         Box::pin(async move {
             let id = self.wakes.fetch_add(1, Ordering::SeqCst);
             *lock(&self.running) = Some(id);
-            *lock(&self.seat.current) = Some(tools.clone());
             let result = self.run_wake(id, wake, briefing, tools).await;
             // A timed-out session goes on, and a plan limit stops the run. After any other failure
             // the session may be dead, so the next wake starts a fresh one from the seed.
@@ -960,13 +950,6 @@ impl PlayerAgent for ModelPlayer {
                 && !matches!(e, WakeError::Timeout(_) | WakeError::UsageLimit(_))
             {
                 self.close_session().await;
-            }
-            // A cancelled wake ends after the loop may have started the next one, whose tools stay.
-            {
-                let mut current = lock(&self.seat.current);
-                if current.as_ref().is_some_and(|c| Arc::ptr_eq(c, tools)) {
-                    *current = None;
-                }
             }
             let mut running = lock(&self.running);
             if *running == Some(id) {
@@ -1031,26 +1014,15 @@ mod tests {
     fn a_player_is_blind_to_the_human() {
         let prompts =
             Prompts::from_files(&crate::pack::repo().join("prompts")).expect("the prompt files");
-        let card = "# Torva\n\nA barbarian.";
-        let bren = Human::Named("Bren".into());
-        let with = player_prompt(
-            &prompts,
-            "torva",
-            card,
-            "barbarian",
-            &bren,
-            &Speech::default(),
-        )
-        .expect("the prompt");
-        let without = player_prompt(
-            &prompts,
-            "torva",
-            card,
-            "barbarian",
-            &Human::None,
-            &Speech::default(),
-        )
-        .expect("the prompt");
+        let prompt = |human| {
+            let card = "# Torva\n\nA barbarian.";
+            let mut config = ModelPlayerConfig::new("torva", card, "barbarian", "m", "low");
+            config.human = human;
+            let player = ModelPlayer::new(config, &prompts).expect("the player");
+            player.system_prompt().to_string()
+        };
+        let with = prompt(Human::Named("Bren".into()));
+        let without = prompt(Human::None);
         let you = "\n\nThe DM tells the story to Bren as \"you\", and names everyone else. In the DM's narration to the whole table, \"you\" means Bren, never Torva: Torva is the one the DM calls by name. Only narration sent to Torva alone speaks to Torva as \"you\".";
         assert!(with.contains(you));
         assert_eq!(
@@ -1075,7 +1047,7 @@ mod tests {
             assert!(prompt.contains("never to the same companion by habit"));
             assert!(prompt.contains("Torva doesn't strike in the same turn"));
             assert!(
-                prompt.contains(super::super::language::ENGLISH),
+                prompt.contains("The game is played in English"),
                 "the run's language is named"
             );
         }

@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 
 use super::{JourneyEnd, OwnMove, TableLoop, Woke};
 use crate::agents::{PlayerAgent, PlayerWake, WakeError};
-use crate::briefing::{BriefingLine, data, render};
+use crate::briefing::{BriefingLine, data};
 use crate::choices::{
     CardSeen, OWN_MOVE, SeatTalk, blank, card_choices, choice_lines, level_up_choices,
     road_choices, takes_move,
@@ -413,7 +413,7 @@ impl TableLoop {
     /// The DM's suggested cards (AGT-91), asked once the journey is over. Not a decision of the
     /// run: a failure is logged and counts no fallback.
     pub(super) async fn suggest_cards(self: &Arc<Self>) -> Option<SuggestedCards> {
-        let ask = render(&[BriefingLine::SuggestCards]);
+        let ask = [BriefingLine::SuggestCards];
         let answer = match self.dm.wake(DmWake::Suggest, &ask, &self.dm_tools).await {
             Ok(answer) => answer,
             Err(e) if super::stops_the_run(&e) => return None,

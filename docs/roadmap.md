@@ -120,7 +120,6 @@ Not priced: no box has a scope. The data counts assume senses, speeds other than
 
 ## Waiting on Stas
 
-- table #834, Lev's design draft "The Narrator knows the player" with decision 0146: design paths, so it waits for your `/lgtm`; open since 2026-12-18.
 - SRD tier 1: climb and jump (8 items) is in none of the boxes; Wings or the long tail? Listed with the long tail until you say.
 - Hide and Stealth (opened 2026-12-24): does it gate v1.0, and where does it go in the order?
 - SRD tier 1: the order of the rule-bound boxes among themselves, beyond Walls and cover before Wings and Rooms you can enter before Water.

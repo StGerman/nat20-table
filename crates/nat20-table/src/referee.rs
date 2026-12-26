@@ -6,12 +6,12 @@
 //! nothing. A device that comes back with a checkpoint of an open wake is answered with what the
 //! wake committed; an open wake it has no checkpoint of is interrupted, its effects kept.
 //!
-//! It knows no socket: the route that carries the wire and the loop that opens the wakes hand it
-//! messages and send what it answers.
+//! It knows no socket: the table's end of the wire (`agent_wire`) hands it messages and sends what
+//! it answers.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::future::Future;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use nat20_seat_contract::{
@@ -27,11 +27,17 @@ use crate::responses::ToolResult;
 /// The longest arguments a call may carry, in characters.
 pub const MAX_ARGUMENTS: usize = 64_000;
 
+/// How long past a wake's deadline the table still takes its calls: the device's own clock, which
+/// stops the run at the deadline, speaks first.
+pub const DEADLINE_GRACE: Duration = Duration::from_secs(2);
+
 /// What the loop asks for when it wakes an agent.
 #[derive(Debug, Clone)]
 pub struct WakeSpec {
     /// `dm` for the Narrator, else the AI player's handle.
     pub agent: String,
+    /// The agent's session it belongs to.
+    pub session: u64,
     /// What for.
     pub kind: WakeKind,
     /// The engine events it is about.
@@ -42,7 +48,7 @@ pub struct WakeSpec {
     pub tools: Vec<String>,
     /// How many calls it may make.
     pub budget: u32,
-    /// How long the table takes its calls.
+    /// How long its run may take.
     pub deadline: Duration,
 }
 
@@ -57,6 +63,8 @@ pub enum TurnEnd {
         failure: TurnFailure,
         /// Whether waking the agent again could get further.
         retryable: bool,
+        /// What happened, in the runtime's words.
+        detail: String,
     },
     /// The table cancelled it.
     Cancelled,
@@ -93,6 +101,8 @@ struct Capability {
     used: u32,
     /// The ops that spent a call of the budget.
     charged: BTreeSet<u64>,
+    /// How long the table takes its calls, and until when.
+    time: Duration,
     deadline: Instant,
     open: bool,
     /// Someone began to end it: it is never resumed again, and nobody else ends it.
@@ -117,6 +127,12 @@ struct Desk {
     resets: BTreeMap<u64, (String, PendingReset)>,
 }
 
+/// A `hello` that took the table: its epoch, and the wakes that were open.
+pub struct TakenOver {
+    epoch: u64,
+    open: Vec<String>,
+}
+
 type Revision = dyn Fn() -> u64 + Send + Sync;
 
 /// One table's referee.
@@ -124,6 +140,8 @@ pub struct Referee {
     journal: Arc<OpJournal>,
     revision: Arc<Revision>,
     desk: Arc<Mutex<Desk>>,
+    /// The id of the table's prompt pack.
+    pack: OnceLock<String>,
 }
 
 impl Referee {
@@ -138,7 +156,13 @@ impl Referee {
             journal,
             revision,
             desk: Arc::new(Mutex::new(Desk::default())),
+            pack: OnceLock::new(),
         }
+    }
+
+    /// Names the table's prompt pack in every `welcome`. The first call counts.
+    pub fn carry(&self, pack: String) {
+        let _ = self.pack.set(pack);
     }
 
     fn desk<T>(&self, f: impl FnOnce(&mut Desk) -> T) -> T {
@@ -158,6 +182,7 @@ impl Referee {
             d.resets.retain(|_, (_, reset)| reset.agent != spec.agent);
             d.next_wake += 1;
             let wake = format!("w{}", d.next_wake);
+            let time = spec.deadline + DEADLINE_GRACE;
             d.wakes.insert(
                 wake.clone(),
                 Capability {
@@ -166,7 +191,8 @@ impl Referee {
                     budget: spec.budget,
                     used: 0,
                     charged: BTreeSet::new(),
-                    deadline: Instant::now() + spec.deadline,
+                    time,
+                    deadline: Instant::now() + time,
                     open: true,
                     ending: false,
                     closed: watch::Sender::new(false),
@@ -175,6 +201,7 @@ impl Referee {
             RefereeMessage::Wake {
                 wake,
                 agent: spec.agent,
+                session: spec.session,
                 kind: spec.kind,
                 revision,
                 events: spec.events,
@@ -184,6 +211,16 @@ impl Referee {
                 deadline_ms: u64::try_from(spec.deadline.as_millis()).unwrap_or(u64::MAX),
             }
         })
+    }
+
+    /// Starts every open wake's time over: the device can think again after it could not, and time
+    /// it had no part in is never counted.
+    pub fn restart_clocks(&self) {
+        self.desk(|d| {
+            for cap in d.wakes.values_mut().filter(|cap| cap.open) {
+                cap.deadline = Instant::now() + cap.time;
+            }
+        });
     }
 
     /// Cancels a wake: its later calls are refused.
@@ -264,13 +301,11 @@ impl Referee {
     {
         let epoch = self.epoch();
         match message {
-            RuntimeMessage::Hello { checkpoints, .. } => self.hello(&checkpoints).await,
-            RuntimeMessage::ToolCalls { epoch: e, .. }
-            | RuntimeMessage::TurnDone { epoch: e, .. }
-            | RuntimeMessage::TurnFailed { epoch: e, .. }
-            | RuntimeMessage::Cancelled { epoch: e, .. }
-                if e != epoch =>
-            {
+            RuntimeMessage::Hello { checkpoints, .. } => {
+                let taken = self.take_over();
+                self.settle(taken, &checkpoints).await
+            }
+            message if epoch_of(&message).is_some_and(|e| e != epoch) => {
                 vec![RefereeMessage::Stale { epoch }]
             }
             RuntimeMessage::ToolCalls { wake, calls, .. } => {
@@ -283,18 +318,27 @@ impl Referee {
                 wake,
                 failure,
                 retryable,
+                detail,
                 ..
             } => {
-                self.finish(epoch, &wake, TurnEnd::Failed { failure, retryable })
-                    .await
+                let end = TurnEnd::Failed {
+                    failure,
+                    retryable,
+                    detail,
+                };
+                self.finish(epoch, &wake, end).await
             }
-            RuntimeMessage::Cancelled { .. } => Vec::new(),
+            // The wire's own end answers these: they change no wake.
+            RuntimeMessage::Cancelled { .. }
+            | RuntimeMessage::Writing { .. }
+            | RuntimeMessage::Held { .. }
+            | RuntimeMessage::Usage { .. } => Vec::new(),
         }
     }
 
-    /// A good `hello` (the route checked its wire and hash): a new epoch, then each open wake
-    /// resumed from the device's checkpoint, or interrupted.
-    async fn hello(&self, checkpoints: &[String]) -> Vec<RefereeMessage> {
+    /// A good `hello` (the route checked its wire and hash) takes the table: a new epoch, at once.
+    /// What it means for the wakes open now is for [`Referee::settle`].
+    pub fn take_over(&self) -> TakenOver {
         let (epoch, mut open) = self.desk(|d| {
             d.epoch += 1;
             let open: Vec<String> = d
@@ -306,7 +350,15 @@ impl Referee {
             (d.epoch, open)
         });
         open.sort_by_key(|wake| wake_number(wake));
-        let mut out = vec![RefereeMessage::Welcome { epoch }];
+        TakenOver { epoch, open }
+    }
+
+    /// Answers the `hello` that took the table: each wake open then is resumed from the device's
+    /// checkpoint, or interrupted. Once a later `hello` took the table, this ends nothing more.
+    pub async fn settle(&self, taken: TakenOver, checkpoints: &[String]) -> Vec<RefereeMessage> {
+        let TakenOver { epoch, open } = taken;
+        let pack = self.pack.get().cloned().unwrap_or_default();
+        let mut out = vec![RefereeMessage::Welcome { epoch, pack }];
         for wake in open {
             // A wake someone began to end takes no new call: it is never resumed, even when this
             // device holds its checkpoint (Copilot on table #882). It ends the way its first
@@ -481,6 +533,20 @@ impl Referee {
     }
 }
 
+/// The epoch a message carries; `hello` alone has none.
+pub fn epoch_of(message: &RuntimeMessage) -> Option<u64> {
+    match message {
+        RuntimeMessage::Hello { .. } => None,
+        RuntimeMessage::ToolCalls { epoch, .. }
+        | RuntimeMessage::Writing { epoch, .. }
+        | RuntimeMessage::TurnDone { epoch, .. }
+        | RuntimeMessage::TurnFailed { epoch, .. }
+        | RuntimeMessage::Cancelled { epoch, .. }
+        | RuntimeMessage::Held { epoch, .. }
+        | RuntimeMessage::Usage { epoch, .. } => Some(*epoch),
+    }
+}
+
 /// Waits until the wake whose `closed` this is was closed by the one ending it.
 async fn closing(mut closed: watch::Receiver<bool>) {
     let _ = closed.wait_for(|closed| *closed).await;
@@ -525,6 +591,7 @@ fn refusal_text(refusal: CallRefusal) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    use nat20_seat_contract::PACK_VERSIONS;
     use std::collections::VecDeque;
     use std::path::Path;
 
@@ -567,6 +634,8 @@ mod tests {
         RuntimeMessage::Hello {
             wire: 1,
             hash: String::new(),
+            pack: PACK_VERSIONS,
+            sessions: Vec::new(),
             checkpoints: vec!["w1".into()],
         }
     }
@@ -574,6 +643,7 @@ mod tests {
     fn spec(budget: u32) -> WakeSpec {
         WakeSpec {
             agent: "dm".into(),
+            session: 1,
             kind: WakeKind::Narrate,
             events: Vec::new(),
             context: Vec::new(),
@@ -622,7 +692,7 @@ mod tests {
         });
         started.notified().await;
         let welcome = referee.handle(hello(), run.clone()).await;
-        assert_eq!(welcome[0], RefereeMessage::Welcome { epoch: 2 });
+        assert_eq!(welcome[0], welcomed(2));
         go.notify_one();
         assert_eq!(
             device_a.await.unwrap(),
@@ -664,7 +734,7 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
         let said = referee.handle(lost_hello(), run).await;
-        assert_eq!(said[0], RefereeMessage::Welcome { epoch: 3 });
+        assert_eq!(said[0], welcomed(3));
         assert!(
             matches!(&said[1], RefereeMessage::SceneReset { wake, committed, .. }
                 if wake == "w1" && committed.len() == 1 && committed[0].text == "dropped"),
@@ -675,6 +745,8 @@ mod tests {
         let resume_w2 = RuntimeMessage::Hello {
             wire: 1,
             hash: String::new(),
+            pack: PACK_VERSIONS,
+            sessions: Vec::new(),
             checkpoints: vec!["w2".into()],
         };
         let said = referee
@@ -762,6 +834,8 @@ mod tests {
                 let checkpoints = RuntimeMessage::Hello {
                     wire: 1,
                     hash: String::new(),
+                    pack: PACK_VERSIONS,
+                    sessions: Vec::new(),
                     checkpoints: vec!["w1".into(), "w2".into()],
                 };
                 referee.handle(checkpoints, run).await
@@ -1041,6 +1115,8 @@ mod tests {
         RuntimeMessage::Hello {
             wire: 1,
             hash: String::new(),
+            pack: PACK_VERSIONS,
+            sessions: Vec::new(),
             checkpoints: Vec::new(),
         }
     }
@@ -1120,6 +1196,7 @@ mod tests {
         let list = |key: &str| spec[key].as_array().into_iter().flatten();
         WakeSpec {
             agent: spec["agent"].as_str().expect("agent").into(),
+            session: spec["session"].as_u64().expect("session"),
             kind: serde_json::from_value(spec["kind"].clone()).expect("kind"),
             events: list("events").filter_map(Value::as_u64).collect(),
             context: serde_json::from_value(Value::Array(list("context").cloned().collect()))
@@ -1130,6 +1207,11 @@ mod tests {
             budget: u32::try_from(spec["budget"].as_u64().expect("budget")).expect("budget"),
             deadline: Duration::from_millis(spec["deadline_ms"].as_u64().expect("ms")),
         }
+    }
+
+    fn welcomed(epoch: u64) -> RefereeMessage {
+        let pack = String::new();
+        RefereeMessage::Welcome { epoch, pack }
     }
 
     async fn replay(file: &Path) {
@@ -1147,6 +1229,7 @@ mod tests {
             let game = game.clone();
             move || game.engine.log_head() - base
         });
+        referee.carry("ab".repeat(32));
         let run = |agent: String, name: String, args: Value| {
             let dm = dm.clone();
             async move {

@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use indexmap::IndexMap;
 use nat20_api_contract::Handle;
+use nat20_runtime::UsageLog;
 use nat20_seat_contract::admin::TableSeats;
 use nat20_seat_contract::{Language, NarratorVoice};
 use serde_json::{Value, json};
@@ -21,11 +22,10 @@ use tokio::task::JoinHandle;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+use crate::agent_wire::AgentWire;
+use crate::agents::Seat;
 use crate::agents::dm::{ModelDm, ModelDmConfig};
-use crate::agents::player::{
-    Human, ModelPlayer, ModelPlayerConfig, OpenSession, Speech, card_name,
-};
-use crate::agents::{DmAgent, PlayerAgent, Seat};
+use crate::agents::player::{Human, ModelPlayer, ModelPlayerConfig, Speech, card_name};
 use crate::engine::GameEngine;
 use crate::guards;
 use crate::pack::adventure::{Adventure, SeatKind};
@@ -35,14 +35,13 @@ use crate::pack::read::{PackText, read_pack_seated, skeleton_file};
 use crate::pack::read_json;
 use crate::pack::text_scene;
 use crate::prompts::Prompts;
-use crate::responses::{SessionHandle, SharedTransport};
 use crate::roster::{Party, RosterRecord};
 use crate::run_record::{
     self, CampaignRecord, EngineLogFile, RUN_FORMAT, RunRecord, SceneRecord, Seats,
 };
 use crate::seat::SeatHandle;
 use crate::seat_lines::{PackPerson, PartyPerson, PeopleBook, SeatNames};
-use crate::state::{About, GameState, StopKind, TableOptions, write_out};
+use crate::state::{About, GameState, StopKind, TableEngine, TableOptions, write_out};
 use crate::table_loop::{CampaignLoop, LoopOptions, OnNight, RunReport, SceneTime, TableLoop};
 use crate::tools::TextSceneTerms;
 use crate::transcript::RecordKind;
@@ -685,7 +684,7 @@ pub async fn play(
     cast: Cast,
     options: LiveOptions,
     run_dir: &Path,
-    transport: SharedTransport,
+    agents: AgentWire,
     seat: Option<SeatHandle>,
     stop: CancellationToken,
 ) -> Result<RunReport, String> {
@@ -728,13 +727,13 @@ pub async fn play(
         Some(run_dir.join("inputs.jsonl")),
         seat.clone(),
     ));
-    let open = session_opener(run_dir, transport)?;
-    let players = player_agents(&cast, &options, &open)?;
-    let dm = narrator(&cast, &options, open, asking.as_ref())?;
+    follow_the_run(&agents, &engine, run_dir)?;
+    let (dm, players) = seat_the_agents(&cast, &options, &agents, asking.as_ref())?;
+    let players = players.into_iter().map(|p| Arc::new(p) as _).collect();
     let mut lo = loop_options(
         &cast,
         &options,
-        LoopOptions::new(game.clone(), dm, players, seat),
+        LoopOptions::new(game.clone(), Arc::new(dm), players, seat),
     )?;
     lo.run_dir = Some(run_dir.to_path_buf());
     if let Some(campaign) = &mut lo.campaign {
@@ -754,7 +753,7 @@ pub async fn play(
     };
     // Written once the table is set: an error before it leaves no record of a run that never began.
     record.write(run_dir)?;
-    let watcher = Watcher::start(&table, &options, asking, stop);
+    let watcher = Watcher::start(&table, &options, asking, agents, stop);
     let report = table.run(first, None).await;
     watcher.end(run_dir).await;
     // The party is saved on every exit (API-45): the end, the time limit, a stop, a crash the
@@ -821,15 +820,27 @@ fn create_tapes(run_dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Opens the agents' sessions over `transport`, each turn's tokens and times written to the run's
-/// `usage.jsonl`.
-fn session_opener(run_dir: &Path, transport: SharedTransport) -> Result<OpenSession, String> {
-    let usage = nat20_runtime::UsageLog::new(Some(&run_dir.join("usage.jsonl")))?;
-    let usage = Arc::new(Mutex::new(usage));
-    Ok(Arc::new(move |mut config, tools| {
-        config.usage = Some(usage.clone());
-        SessionHandle::open(config, transport.clone(), tools)
-    }))
+/// Gives the agent wire this run's revision, the engine's log head, and its `usage.jsonl` for each
+/// turn's tokens and times.
+fn follow_the_run(
+    agents: &AgentWire,
+    engine: &Arc<GameEngine>,
+    run_dir: &Path,
+) -> Result<(), String> {
+    // The wire outlives the run in the server's list, and the engine must not.
+    let engine = Arc::downgrade(engine);
+    agents.follow(move || engine.upgrade().map_or(0, |engine| engine.log_head()));
+    let log = Mutex::new(UsageLog::new(Some(&run_dir.join("usage.jsonl")))?);
+    agents.usage_to(Arc::new(move |record| {
+        let added = log
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .add(record);
+        if let Err(why) = added {
+            eprintln!("usage.jsonl: {why}");
+        }
+    }));
+    Ok(())
 }
 
 /// The table's state as the run starts it: who sits, what they are called and the guards on what
@@ -885,12 +896,28 @@ fn log_voice(
     })
 }
 
+/// The table's agents at their places, with the prompt pack they are written from on the wire.
+fn seat_the_agents(
+    cast: &Cast,
+    options: &LiveOptions,
+    agents: &AgentWire,
+    seat: Option<&SeatHandle>,
+) -> Result<(ModelDm, Vec<ModelPlayer>), String> {
+    let dm = narrator(cast, options, agents, seat)?;
+    let players = player_agents(cast, options, agents)?;
+    let packed = std::iter::once(dm.pack_agent())
+        .chain(players.iter().map(ModelPlayer::pack_agent))
+        .collect();
+    agents.carry(&cast.prompts.pack(packed))?;
+    Ok((dm, players))
+}
+
 /// The AI players, in the cast's order.
 fn player_agents(
     cast: &Cast,
     options: &LiveOptions,
-    open: &OpenSession,
-) -> Result<Vec<Arc<dyn PlayerAgent>>, String> {
+    agents: &AgentWire,
+) -> Result<Vec<ModelPlayer>, String> {
     let language = options.language;
     // The others' prompts name the human's character as the table calls it (CON-92: a made hero
     // in a companion's seat by the hero's name).
@@ -900,19 +927,19 @@ fn player_agents(
         .as_ref()
         .map(|h| names.get(&h.0).cloned().unwrap_or_else(|| h.0.clone()));
     let player_names = cast.player_names(language)?;
-    let mut players: Vec<Arc<dyn PlayerAgent>> = Vec::new();
+    let mut players = Vec::new();
     for (handle, card, class) in &cast.ai {
         let (model, effort) = options.player(&handle.0);
         let mut config = ModelPlayerConfig::new(&handle.0, card, class, model, effort);
         config.human = human_name.clone().map_or(Human::None, Human::Named);
-        config.open = Some(open.clone());
+        config.wire = Some(agents.clone());
         // On a campaign the AI players get the road tools (AGT-80).
         config.living_world = cast.campaign.is_some();
         config.speech = Speech {
             language,
             names: player_names.clone(),
         };
-        players.push(Arc::new(ModelPlayer::new(config, &cast.prompts)?));
+        players.push(ModelPlayer::new(config, &cast.prompts)?);
     }
     Ok(players)
 }
@@ -921,9 +948,9 @@ fn player_agents(
 fn narrator(
     cast: &Cast,
     options: &LiveOptions,
-    open: OpenSession,
+    agents: &AgentWire,
     seat: Option<&SeatHandle>,
-) -> Result<Arc<dyn DmAgent>, String> {
+) -> Result<ModelDm, String> {
     let ai_names: Vec<String> = cast.ai.iter().map(|(h, _, _)| h.0.clone()).collect();
     let mut config = ModelDmConfig::new(
         cast.human.as_ref().map(|h| h.0.as_str()),
@@ -931,12 +958,12 @@ fn narrator(
         &options.dm.0,
         &options.dm.1,
     );
-    config.open = Some(open);
+    config.wire = Some(agents.clone());
     config.living_world = cast.campaign.is_some();
     config.language = options.language;
     config.voice = seat.map(SeatHandle::voice);
     config.seat_ended = seat.map(SeatHandle::ended);
-    Ok(Arc::new(ModelDm::new(config, &cast.pack, &cast.prompts)?))
+    ModelDm::new(config, &cast.pack, &cast.prompts)
 }
 
 /// The loop's options from the pack and the run's own settings, on top of the table's agents.
@@ -1058,6 +1085,7 @@ impl Watcher {
         table: &Arc<TableLoop>,
         options: &LiveOptions,
         asking: Option<SeatHandle>,
+        agents: AgentWire,
         stop: CancellationToken,
     ) -> Self {
         let table = table.clone();
@@ -1076,11 +1104,13 @@ impl Watcher {
                 () = stop.cancelled() => {
                     ended_it.store(true, Ordering::SeqCst);
                     table.end("the table was stopped", Some(StopKind::Operator));
+                    agents.stop_waiting();
                 }
                 () = time_up => {
                     ended_it.store(true, Ordering::SeqCst);
                     let minutes = limit.as_secs() / 60;
                     table.end(&format!("the {minutes}-minute time limit"), Some(StopKind::TimeLimit));
+                    agents.stop_waiting();
                     // An open ask ends now, as TS's `stopAsking` ends it: nobody need answer it
                     // for the run to stop.
                     if let Some(seat) = asking {
@@ -1562,7 +1592,14 @@ mod tests {
                 let cast = cast(&repo(), "the_silent_mill", false).expect("the cast");
                 tokio::time::timeout(
                     Duration::from_secs(120),
-                    play(cast, options, &dir, fake, None, CancellationToken::new()),
+                    play(
+                        cast,
+                        options,
+                        &dir,
+                        AgentWire::here(fake),
+                        None,
+                        CancellationToken::new(),
+                    ),
                 )
                 .await
                 .expect("the run ends")
@@ -1627,7 +1664,7 @@ mod tests {
                 cast,
                 options,
                 &dir,
-                fake.clone(),
+                AgentWire::here(fake.clone()),
                 None,
                 CancellationToken::new(),
             ),
@@ -1695,7 +1732,14 @@ mod tests {
         };
         let played = tokio::time::timeout(
             Duration::from_secs(120),
-            play(cast, options, &dir, fake, None, CancellationToken::new()),
+            play(
+                cast,
+                options,
+                &dir,
+                AgentWire::here(fake),
+                None,
+                CancellationToken::new(),
+            ),
         )
         .await
         .expect("the run ends");
@@ -1772,7 +1816,7 @@ mod tests {
                 cast,
                 options,
                 &dir,
-                fake.clone(),
+                AgentWire::here(fake.clone()),
                 None,
                 CancellationToken::new(),
             ),
