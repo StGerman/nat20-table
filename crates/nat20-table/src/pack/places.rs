@@ -204,6 +204,8 @@ pub struct BareScene {
     pub endings: Vec<nat20_api_contract::SceneEnding>,
     /// The ids of the header's variants (API-98), for the engine to roll among.
     pub stands: Vec<String>,
+    /// Where the header's finds lie (MAP-73): anchors of the place.
+    pub finds_at: Vec<String>,
     /// The pack's first scene only: the party it seats, each handle with the build it is made
     /// from. Every later scene has the party carried in.
     pub party: Vec<(String, String)>,
@@ -267,6 +269,7 @@ pub fn scene_places(
                 light: t.header.light,
                 endings: t.header.endings.clone(),
                 stands: t.header.stands.keys().cloned().collect(),
+                finds_at: t.header.finds.iter().map(|f| f.at.clone()).collect(),
                 party: if i == 0 { seats(adventure) } else { vec![] },
             }),
         })
@@ -451,6 +454,13 @@ fn scene_problems(dir: &Path, s: &ScenePlace, place: &PlaceRecord) -> Vec<String
     let mut problems = Vec::new();
     let file = dir.join("scenes").join(format!("{}.json", s.id));
     if let Some(bare) = &s.bare {
+        let nowhere = |at: &&String| !place.anchors.iter().any(|a| a.id == **at);
+        problems.extend(bare.finds_at.iter().filter(nowhere).map(|at| {
+            format!(
+                "scene {} has a find at {at}, which place {} doesn't have",
+                s.id, place.id
+            )
+        }));
         match bare_scene(&s.id, place, bare) {
             Err(problem) => problems.push(problem),
             Ok(made) => {

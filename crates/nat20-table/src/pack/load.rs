@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 use indexmap::IndexMap;
 use nat20_api_contract::{Request, Response};
 use nat20_api_server::Engine;
+use nat20_api_server::adapter::game::check_ground_item;
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -204,6 +205,7 @@ fn file_problems(pack: &PackText) -> Vec<String> {
             .flat_map(|scene| variant_problems(adventure, scene)),
     );
     problems.extend(person_problems(adventure, &pack.text_scenes));
+    problems.extend(find_problems(&pack.text_scenes));
     let scenes = scene_places(adventure, &pack.text_scenes);
     problems.extend(pack_place_problems(dir, world.as_deref(), &scenes, &names));
     problems
@@ -229,6 +231,19 @@ fn person_problems(adventure: &Adventure, scenes: &IndexMap<String, TextScene>) 
         )
     };
     without.into_iter().map(said).collect()
+}
+
+/// Every find of a text scene is a thing the engine can lay on the ground (MAP-73).
+fn find_problems(scenes: &IndexMap<String, TextScene>) -> Vec<String> {
+    let mut out = Vec::new();
+    for scene in scenes.values() {
+        for find in &scene.header.finds {
+            if let Err(why) = check_ground_item(&find.item) {
+                out.push(format!("{} finds {}: {why}", file_of(&scene.id), find.item));
+            }
+        }
+    }
+    out
 }
 
 /// A scene's variants against the pack's creature list (API-98, rule V1): each entry a variant
@@ -591,6 +606,30 @@ mod tests {
                 std::fs::copy(&entry, &to).expect("copied");
             }
         }
+    }
+
+    /// A find is an item the engine can lay, at an anchor of the scene's place (MAP-73).
+    #[test]
+    fn a_find_names_a_thing_and_an_anchor_that_are_there() {
+        let yard = |finds: &str| format!("finds: [{finds}]\n---\n\nA kennel.\n");
+        let good = mill_with_yard("find", &yard("{ item: hat_of_disguise, at: kennel }"));
+        assert_eq!(good.problems, Vec::<String>::new());
+        assert!(
+            good.loaded.contains(&"s3_mill_yard".to_string()),
+            "{good:?}"
+        );
+        let bad = mill_with_yard(
+            "no-find",
+            &yard("{ item: hat_of_lies, at: kennel }, { item: wolf_bite, at: moon }"),
+        );
+        assert_eq!(
+            bad.problems,
+            [
+                "scenes/s3_mill_yard.md finds hat_of_lies: There is no item hat_of_lies.",
+                "scenes/s3_mill_yard.md finds wolf_bite: wolf_bite is part of a creature's stat block, not a thing that can lie on the ground.",
+                "scene s3_mill_yard has a find at moon, which place mill_yard doesn't have",
+            ]
+        );
     }
 
     /// A pack with a scene of two variants loads, the engine rolling between them (API-98).
