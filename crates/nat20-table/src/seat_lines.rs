@@ -562,6 +562,20 @@ impl SeatNames {
             .map_or_else(|_| name.into(), |skill| skill_ru(skill).into())
     }
 
+    /// What a level-up choice asks, by the engine's label; one with no Russian words is «выбор» at
+    /// a Russian seat. A spell learned instead of another is asked by the name of the one given up
+    /// (API-100).
+    pub fn level_up_label(&self, label: &str) -> String {
+        if !self.ru() {
+            return label.into();
+        }
+        if let Some(spell) = label.strip_prefix("What to learn instead of ") {
+            let id = spell.to_lowercase().replace(' ', "_");
+            return format!("что выучить вместо заклинания «{}»", self.thing(&id, spell));
+        }
+        self.thing(label, "выбор")
+    }
+
     /// The line under a level-up choice (AGT-146): the dictionary's at a Russian seat, which
     /// shows no English line.
     pub fn level_up_line(&self, id: &str, summary: Option<&str>) -> Option<String> {
@@ -2708,9 +2722,19 @@ mod tests {
             include_str!("../../../contract/fixtures/level_four.jsonl"),
             include_str!("../../../contract/fixtures/gifts.jsonl"),
             include_str!("../../../contract/fixtures/wilds.jsonl"),
+            include_str!("../../../contract/fixtures/spell_swap.jsonl"),
         );
+        let names = SeatNames::new(Language::Ru, Vec::new(), PeopleBook::default());
         for line in fixtures.lines() {
             let line: serde_json::Value = serde_json::from_str(line).expect("a fixture line");
+            if let Some(label) = line.pointer("/response/result/choice/label") {
+                let label = names.level_up_label(label.as_str().expect("a label"));
+                assert_ne!(label, "выбор", "{line}");
+                assert!(
+                    !label.contains(|c: char| c.is_ascii_alphabetic()),
+                    "{label}"
+                );
+            }
             let options = line.pointer("/response/result/choice/options");
             for option in options.and_then(|o| o.as_array()).into_iter().flatten() {
                 let id = option["id"].as_str().expect("an option id");
@@ -2725,6 +2749,18 @@ mod tests {
             }
         }
         assert!(offered > 0);
+    }
+
+    #[test]
+    fn a_spell_learned_for_another_is_asked_by_its_name() {
+        let label = "What to learn instead of Fire Bolt";
+        let names = |language| SeatNames::new(language, Vec::new(), PeopleBook::default());
+        assert_eq!(names(Language::En).level_up_label(label), label);
+        assert_eq!(
+            names(Language::Ru).level_up_label(label),
+            "что выучить вместо заклинания «Огненная искра»"
+        );
+        assert_eq!(names(Language::Ru).level_up_label("Something new"), "выбор");
     }
 
     #[test]
