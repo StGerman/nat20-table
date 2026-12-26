@@ -132,7 +132,14 @@ fn scan(viewer: &str, node: &Value, path: &str, found: &mut Vec<String>) {
             if let Some(visibility) = map.get("visibility") {
                 let scope = visibility.get("scope").and_then(Value::as_str);
                 let owner = visibility.get("handle").and_then(Value::as_str);
-                if scope == Some("dm") || (scope == Some("owner") && owner != Some(viewer)) {
+                // Whoever laid an effect hears of it, and of nothing else of another's (CON-112).
+                let laid = visibility.get("also").and_then(Value::as_str) == Some(viewer)
+                    && matches!(
+                        map.get("kind").and_then(Value::as_str),
+                        Some("effect_started" | "effect_ended")
+                    );
+                if scope == Some("dm") || (scope == Some("owner") && owner != Some(viewer) && !laid)
+                {
                     found.push(format!("{path} has visibility {visibility}"));
                 }
             }
@@ -181,6 +188,16 @@ mod tests {
         assert!(json_leaks("bren", &place).is_empty());
         let note = json!({"notes": [{"lines": ["Wolves"], "shows": true}]});
         assert_eq!(json_leaks("bren", &note), ["$.notes[0].shows"]);
+    }
+
+    /// Whoever laid an effect may hear of it; `also` opens no other event (CON-112).
+    #[test]
+    fn an_effects_layer_hears_of_it_and_of_nothing_else() {
+        let event = |kind: &str| json!({"kind": kind, "target": "goblin", "visibility": {"scope": "owner", "handle": "goblin", "also": "bren"}});
+        assert!(json_leaks("bren", &event("effect_started")).is_empty());
+        assert!(json_leaks("bren", &event("effect_ended")).is_empty());
+        assert_eq!(json_leaks("maren", &event("effect_ended")).len(), 1);
+        assert_eq!(json_leaks("bren", &event("attuned")).len(), 1);
     }
 
     #[test]
