@@ -175,6 +175,14 @@ impl Shared {
     }
 }
 
+/// Waits until a game's last traces are out, at most [`TRACES_GRACE`]: a server that stops waits
+/// for its games, and takes nothing with it.
+async fn traces_out(tracer: Option<Tracer>) {
+    if let Some(tracer) = tracer {
+        tracer.flush(TRACES_GRACE).await;
+    }
+}
+
 #[derive(Default)]
 struct Registry {
     next: u64,
@@ -940,8 +948,8 @@ fn arrivals_game(
             let mut config = ModelClerk::session_config(&prompts, live::MODEL, "medium");
             let run = format!("arrivals-{}", run_time());
             let tracer = shared.tracer(&run, &["arrivals"]);
-            config.tracer = tracer.map(|t| t.traces(prompts));
-            Some((config, open))
+            config.tracer = tracer.as_ref().map(|t| t.traces(prompts));
+            Some((config, open, tracer))
         }
     };
     let calls = model.is_some();
@@ -975,7 +983,7 @@ fn arrivals_game(
             }
             let lang = language.into();
             match model {
-                Some((config, open)) => {
+                Some((config, open, tracer)) => {
                     let mut clerk = ModelClerk::new(config, &open);
                     // A quit while his call waits on the relay ends the visit too, not only one
                     // that answers an ask.
@@ -986,6 +994,7 @@ fn arrivals_game(
                     };
                     clerk.close().await;
                     keep(made.as_ref(), save, &saved);
+                    traces_out(tracer).await;
                 }
                 None => {
                     let mut clerk = arrivals::ByTheBook;
@@ -1141,9 +1150,7 @@ async fn live_game(
                 Ok(report) => eprintln!("{}: the run ended: {}", run_dir.display(), report.ended),
                 Err(why) => eprintln!("{}: the run failed: {why}", run_dir.display()),
             }
-            if let Some(tracer) = tracer {
-                tracer.flush(TRACES_GRACE).await;
-            }
+            traces_out(tracer).await;
         }
     });
     Ok(Game {

@@ -3,17 +3,21 @@
 //! this test answers the model calls, and Langfuse is a stand-in on `127.0.0.1`.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::{Json, Router, extract::State, http::HeaderMap, routing::post};
 use futures_util::{SinkExt, StreamExt};
 use nat20_table::{art::ArtRoots, langfuse::LangfuseKeys, server};
 use serde_json::{Value, json};
-use tokio::sync::mpsc;
+use tokio::sync::{Notify, mpsc};
 use tokio_tungstenite::tungstenite::Message;
 
 const ADMIN: &str = "admin-token";
 const SAID: &str = "The wheel stands still.";
+
+/// How long the stand-in takes to answer: a server that stops without waiting is caught.
+const SLOW: Duration = Duration::from_millis(300);
 
 /// Langfuse's trace endpoint: each request's body, once its keys are checked.
 async fn langfuse() -> (LangfuseKeys, mpsc::UnboundedReceiver<Value>) {
@@ -23,6 +27,7 @@ async fn langfuse() -> (LangfuseKeys, mpsc::UnboundedReceiver<Value>) {
         Json(body): Json<Value>,
     ) {
         assert_eq!(headers["authorization"], "Basic cGs6c2s=");
+        tokio::time::sleep(SLOW).await;
         let _ = took.send(body);
     }
     let (took, taken) = mpsc::unbounded_channel();
@@ -60,8 +65,9 @@ async fn table_server(name: &str, traces: LangfuseKeys) -> (server::Running, Pat
     (running, runs)
 }
 
-/// Opens a table and sits a phone down at it, whose model always says [`SAID`].
-async fn seated_phone(port: u16, source: Value) {
+/// Opens a table and sits a phone down at it, whose model always says [`SAID`]. Gives a signal for
+/// each call it answered.
+async fn seated_phone(port: u16, source: Value) -> Arc<Notify> {
     let opened: Value = nat20_table::http::builder()
         .no_proxy()
         .build()
@@ -90,6 +96,8 @@ async fn seated_phone(port: u16, source: Value) {
         seat.send(Message::text(resume)).await.unwrap();
         while seat.next().await.is_some_and(|heard| heard.is_ok()) {}
     });
+    let answered = Arc::new(Notify::new());
+    let each = answered.clone();
     tokio::spawn(async move {
         let id = nat20_runtime::wires::relay();
         let hello = json!({"type": "hello", "wire": id.version, "hash": id.hash});
@@ -102,9 +110,11 @@ async fn seated_phone(port: u16, source: Value) {
                 for answer in answers(&call["id"]) {
                     relay.send(Message::text(answer.to_string())).await.unwrap();
                 }
+                each.notify_one();
             }
         }
     });
+    answered
 }
 
 /// The model's whole answer to the call `id`, as the phone hands it back.
@@ -179,6 +189,16 @@ async fn the_clerks_turns_reach_langfuse() {
     let turn = spans.last().expect("the turn");
     assert!(turn["name"].as_str().unwrap().starts_with("clerk."));
     assert!(attribute(turn, "session.id").starts_with("arrivals-"));
-
     stopped(running, &runs).await;
+}
+
+/// A server that stops takes no turn with it: the last one is out before it is done.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stopping_server_waits_for_the_last_turn() {
+    let (keys, mut taken) = langfuse().await;
+    let (running, runs) = table_server("stop", keys).await;
+    let answered = seated_phone(running.addr.port(), json!({"kind": "arrivals"})).await;
+    answered.notified().await;
+    stopped(running, &runs).await;
+    assert!(taken.try_recv().is_ok(), "the turn was lost");
 }
