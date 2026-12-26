@@ -537,6 +537,19 @@ pub fn look_of(trade: &str) -> &str {
     }
 }
 
+/// The pencil figure of a hero, by the studio's file name (`halfling-she-wizard`): a hero spoken of
+/// as "they" is one of the two figures, by their name.
+#[must_use]
+pub fn figure(species: &str, pronoun: Pronoun, name: &str, trade: &str) -> String {
+    let who = match pronoun {
+        Pronoun::He => "he",
+        Pronoun::She => "she",
+        Pronoun::They if name.bytes().fold(0u8, u8::wrapping_add) % 2 == 0 => "he",
+        Pronoun::They => "she",
+    };
+    format!("{species}-{who}-{}", look_of(trade))
+}
+
 /// One visit to the arrivals book.
 #[derive(Debug, Clone)]
 pub struct Visit<'b> {
@@ -691,20 +704,14 @@ impl<'b> Visit<'b> {
     /// hero's name, the same one every time, and has none until the name is written.
     fn doodle(&self) -> Option<SeatThemed> {
         let species = self.filled.get(&Field::Species)?;
-        let look = look_of(self.filled.get(&Field::Trade)?);
-        let who = match self.pronoun? {
-            Pronoun::He => "he",
-            Pronoun::She => "she",
-            Pronoun::They => {
-                let name = self.name.as_deref()?;
-                if name.bytes().fold(0u8, u8::wrapping_add) % 2 == 0 {
-                    "he"
-                } else {
-                    "she"
-                }
-            }
+        let trade = self.filled.get(&Field::Trade)?;
+        let pronoun = self.pronoun?;
+        let name = match pronoun {
+            Pronoun::They => self.name.as_deref()?,
+            Pronoun::He | Pronoun::She => "",
         };
-        let art = |theme: &str| format!("heroes/{theme}/{species}-{who}-{look}.webp");
+        let figure = figure(species, pronoun, name, trade);
+        let art = |theme: &str| format!("heroes/{theme}/{figure}.webp");
         Some(SeatThemed {
             light: art("light"),
             dark: art("dark"),

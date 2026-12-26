@@ -23,7 +23,7 @@ public enum Admin {
     public enum AdminErrorCode: Hashable, Sendable, Codable {
         /// Not from this machine, or without the admin token (HTTP 401).
         case unauthorized
-        /// No table with that id, or no face for that hero (HTTP 404).
+        /// No table with that id, or no face or doodle for that hero (HTTP 404).
         case notFound
         /// The body is not a request this server reads (HTTP 400).
         case badRequest

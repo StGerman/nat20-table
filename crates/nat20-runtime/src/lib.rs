@@ -12,6 +12,8 @@
 //! - [`AgentRuntime`]: a table's agents, woken over the agent wire (CON-96).
 //! - [`SessionHandle`]: one agent's session, its turns in order.
 //! - [`Transport`]: where a call goes; [`FakeTransport`] answers from a script.
+//! - [`RelayHandle`], [`RelayTransport`]: the calls handed to the app that holds the player's
+//!   sign-in, over the relay wire; [`wires`]: the versions and hashes this build speaks.
 //! - [`TableLine`]: a phone's way to its table from any network, over iroh (decision 0142).
 //! - [`UsageRecord`], [`UsageLog`]: what a turn cost and how long it took; [`TracedTurn`]: all of
 //!   it, for a trace.
@@ -22,12 +24,15 @@ mod briefing;
 mod clock;
 mod line;
 mod pack;
+mod relay;
 mod session;
+mod socket;
 pub mod template;
 mod traced;
 mod transport;
 mod usage;
 mod wire;
+pub mod wires;
 mod writing;
 
 pub use agents::{AgentRuntime, AgentSetup, LinkEnd, error_of_failure, wake_name};
@@ -38,10 +43,12 @@ pub use line::{
     ALPN, Answer, Heard, LineError, NotAnAddress, TableAddress, TableLine, TableWindow, Ways,
 };
 pub use pack::{Pack, PackBytes, PackSource, can_read, pack_id};
+pub use relay::{Call, RelayHandle, RelayState, RelayTransport};
 pub use session::{
     Cut, NOT_RUN, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture, TurnResult,
     UsageSink, out_of_time, outcome_of, turn_clock,
 };
+pub use socket::{OUTBOX, Outbox, Outgoing};
 pub use traced::{TracedCall, TracedTool, TracedTurn, TurnTraces};
 pub use transport::{
     CallEnd, CallItem, FakeTransport, ResponsesCall, ScriptedAnswer, SharedTransport, Transport,
