@@ -13,6 +13,7 @@ pub mod play;
 pub mod prompts;
 pub mod runs;
 pub mod seat;
+pub mod suggestions;
 
 use std::fs;
 use std::path::{Path, PathBuf};
