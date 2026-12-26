@@ -40,12 +40,12 @@ One row per piece of design §13. Its PR 5, the lock bumps, has no row: a conten
 - Bible (studio): MAP-68 (PR 1).
 - Wave 0 (studio): MAP-69 the zone sets, MAP-70 the people pass (PR 4); MAP-71 «Жёлтый флаг» and MAP-72 «Полный пансион» (PR 10, open in Wave 0).
 - A wave per box (studio, PR 9): MAP-73 Things, MAP-74 New trades, MAP-75 Wings, MAP-76 Water, MAP-77 Summons, MAP-78 the long tail.
-- The map (studio): MAP-87, the nine places.
+- The map (studio): MAP-87, the nine places; MAP-88, their drawing.
 - The other quests (studio, PR 10): MAP-79 «Малая вода», MAP-80 «Пещеры дракона», MAP-81 «Ягнятопад», MAP-82 «Дамба», MAP-83 «Плясуны», MAP-84 «От заката», MAP-85 «Костры».
 - The persons wave (studio, PR 12): MAP-86.
 - In another box: CHR-32, the playable fish-folk (`tasks/own-hero/`, after Water). Command follows decision 0157 in `tasks/the-godmother/` (ENG-65, CON-83).
 
-30 rows here: 7 done, 23 todo. Sizes are Yan's; the design gives none.
+31 rows here: 8 done, 23 todo. Sizes are Yan's; the design gives none.
 
 # Status
 
