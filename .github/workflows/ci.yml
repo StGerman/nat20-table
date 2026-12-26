@@ -8,7 +8,7 @@
 #   every gating job ── ci-ok   (required, with stas-gate from merge-gate.yml)
 #
 # Only real data dependencies are edges: visibility runs the scan rust-test built.
-# `changes` skips the build jobs on a PR that touches only Markdown and docs/.
+# `changes` skips the build jobs on a PR that touches only Markdown and docs/ (the hold list excepted).
 name: ci
 
 on:
@@ -54,9 +54,10 @@ jobs:
           fi
           # --no-renames: a moved file counts at both paths, so moving code into docs/ still builds.
           # The table reads the Markdown under prompts/, so it counts as code; the writers' content
-          # is in nat20-studio and reaches here as content.lock (CON-60).
+          # is in nat20-studio and reaches here as content.lock (CON-60). The coverage check in
+          # rust-test reads the hold list, so that one file under docs/ counts as code too (DAT-14).
           files=$(git diff --name-only --no-renames "origin/$BASE...HEAD")
-          code=$({ grep -E '^prompts/' <<<"$files"; grep -vE '^docs/|\.md$' <<<"$files"; } || true)
+          code=$({ grep -E '^prompts/|^docs/scope/tier-one-hold-list\.csv$' <<<"$files"; grep -vE '^docs/|\.md$' <<<"$files"; } || true)
           if [ -n "$code" ]; then echo "code=true"; else echo "code=false"; fi >> "$GITHUB_OUTPUT"
           echo "Files outside Markdown and docs/:"; echo "${code:-(none)}"
 
