@@ -162,7 +162,7 @@ fn status_ru(sheet: &Sheet, names: &SeatNames) -> Vec<String> {
             .map(|e| {
                 format!(
                     "{} (от: {})",
-                    names.thing(&e.id, &e.name),
+                    names.effect(&e.id, &e.name),
                     names.who(&e.source.0)
                 )
             })

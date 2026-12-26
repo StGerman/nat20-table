@@ -11,7 +11,7 @@ use nat20_api_contract::{
 };
 
 use crate::{
-    adapter,
+    adapter::{self, game::With},
     campaign::SiteWorld,
     errors, paths,
     projection::{self, Viewer},
@@ -200,6 +200,7 @@ impl Server {
             session.forget_options();
         }
         dm_only(command, viewer)?;
+        session.check_driver(command, viewer)?;
         play(session, command, viewer)
     }
 
@@ -300,6 +301,10 @@ fn dm_only(command: &Command, viewer: &Viewer) -> Result<(), ApiError> {
         Command::Attune { .. } if *viewer != Viewer::Dm => {
             "attune is the DM's to send; send it as dm."
         }
+        // When a hold has run its course is the story's to say (§4.22).
+        Command::Release { .. } if *viewer != Viewer::Dm => {
+            "release is the DM's to send; send it as dm."
+        }
         _ => return Ok(()),
     };
     Err(errors::error(ErrorCode::NotVisible, refusal))
@@ -329,6 +334,7 @@ fn play(
             choice,
         } => session.react(&actor.0, &prompt_id.0, *choice),
         Command::EndTurn { actor, prompt_id } => session.end_turn(&actor.0, &prompt_id.0),
+        Command::Release { actor, why } => session.release(&actor.0, *why),
         Command::Events { since } => Ok(CommandResult::Events {
             events: session.events(*since, viewer),
             next: session.log_head(),
@@ -422,6 +428,7 @@ fn submit(
         point,
         aim,
         variant,
+        words,
     } = command
     else {
         unreachable!("play sends a submit");
@@ -443,8 +450,11 @@ fn submit(
         prompt_id.as_ref().map(|p| p.0.as_str()),
         option_id,
         targets,
-        aim.as_ref(),
-        variant.as_deref(),
+        With {
+            aim: aim.as_ref(),
+            variant: variant.as_deref(),
+            words: words.as_deref(),
+        },
     );
     // A refused variant lists the actor's valid ones (AGT-50): only the actor's
     // owner and the DM may list its options, as with legal_actions.

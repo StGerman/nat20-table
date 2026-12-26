@@ -2,9 +2,9 @@
 //! text can never carry a number the view type left out (CLAUDE.md Rule 3).
 
 use nat20_api_contract::{
-    AgainstKind, ArrivalPurse, CardCame, CombatOverReason, ConcentrationEndReason, DamageType,
-    DiceRolled, EventKind, Handle, LedgerGoods, LedgerReason, LifeState, Lodging, Mode, RollKind,
-    RollOutcome, RollView, Side,
+    AgainstKind, ArrivalPurse, CardCame, CombatOverReason, CompelledKind, CompulsionEndReason,
+    ConcentrationEndReason, DamageType, DiceRolled, EventKind, Handle, LedgerGoods, LedgerReason,
+    LifeState, Lodging, Mode, RollKind, RollOutcome, RollView, Side,
 };
 
 /// The sentence for one event.
@@ -24,10 +24,18 @@ pub fn text(kind: &EventKind) -> String {
         | EventKind::Healed { .. }
         | EventKind::HitPoints { .. }
         | EventKind::LifeState { .. } => fight_text(kind),
+        EventKind::EffectStarted {
+            compelled: Some(_), ..
+        }
+        | EventKind::EffectEnded {
+            reason: Some(_), ..
+        }
+        | EventKind::TurnDriven { .. } => hold_text(kind),
+        EventKind::ConditionAdded { .. }
+        | EventKind::ConditionRemoved { .. }
+        | EventKind::ConditionImmune { .. } => condition_text(kind),
         EventKind::Roll { .. }
         | EventKind::CheckResolved { .. }
-        | EventKind::ConditionAdded { .. }
-        | EventKind::ConditionRemoved { .. }
         | EventKind::ConcentrationStarted { .. }
         | EventKind::ConcentrationEnded { .. }
         | EventKind::EffectStarted { .. }
@@ -76,6 +84,22 @@ pub fn text(kind: &EventKind) -> String {
         | EventKind::CardsOffered { .. }
         | EventKind::CardPicked { .. }
         | EventKind::CardShown { .. } => card_text(kind),
+    }
+}
+
+/// How a hold on a creature ended.
+fn own_again(reason: CompulsionEndReason) -> &'static str {
+    match reason {
+        CompulsionEndReason::Resisted => "breaks free.",
+        CompulsionEndReason::ZeroHitPoints => "falls, and the hold on them is gone.",
+        CompulsionEndReason::FightOver => "is their own again: the fight is over.",
+        CompulsionEndReason::SourceGone => "is their own again: nobody is left to hold them.",
+        CompulsionEndReason::HurtBySource => {
+            "is their own again: the side that held them hurt them."
+        }
+        CompulsionEndReason::Completed => "has done what they were told, and is their own again.",
+        CompulsionEndReason::Released => "is let go.",
+        CompulsionEndReason::RanOut => "is their own again.",
     }
 }
 
@@ -171,22 +195,9 @@ fn fight_text(kind: &EventKind) -> String {
     }
 }
 
-/// A roll or check, and what lasts on a creature.
-fn state_text(kind: &EventKind) -> String {
+/// A condition laid, ended or kept off.
+fn condition_text(kind: &EventKind) -> String {
     match kind {
-        EventKind::Roll { roll } => {
-            let (roller, label) = match roll {
-                RollView::Full { roller, label, .. } | RollView::Player { roller, label, .. } => {
-                    (roller, label)
-                }
-            };
-            format!("{} rolls {label}: {}.", roller.0, roll_summary(roll))
-        }
-        EventKind::CheckResolved { actor, success, .. } => format!(
-            "{}'s check {}.",
-            actor.0,
-            if *success { "succeeds" } else { "fails" }
-        ),
         EventKind::ConditionAdded {
             target,
             condition,
@@ -204,6 +215,36 @@ fn state_text(kind: &EventKind) -> String {
         EventKind::ConditionRemoved {
             target, condition, ..
         } => format!("{} is no longer {}.", target.0, snake_words(condition)),
+        EventKind::ConditionImmune {
+            target,
+            condition,
+            source,
+        } => format!(
+            "{} is not {}: what {} did does not take.",
+            target.0,
+            snake_words(condition),
+            source.0
+        ),
+        other => unreachable!("not a condition event: {other:?}"),
+    }
+}
+
+/// A roll or check, and what lasts on a creature.
+fn state_text(kind: &EventKind) -> String {
+    match kind {
+        EventKind::Roll { roll } => {
+            let (roller, label) = match roll {
+                RollView::Full { roller, label, .. } | RollView::Player { roller, label, .. } => {
+                    (roller, label)
+                }
+            };
+            format!("{} rolls {label}: {}.", roller.0, roll_summary(roll))
+        }
+        EventKind::CheckResolved { actor, success, .. } => format!(
+            "{}'s check {}.",
+            actor.0,
+            if *success { "succeeds" } else { "fails" }
+        ),
         EventKind::ConcentrationStarted { actor, spell } => {
             format!("{} concentrates on {}.", actor.0, spell_name(spell))
         }
@@ -270,6 +311,43 @@ fn state_text(kind: &EventKind) -> String {
         ),
         EventKind::LeveledUp { actor, level } => format!("{} reaches level {level}.", actor.0),
         other => unreachable!("not a state event: {other:?}"),
+    }
+}
+
+/// Whose body is not their own, and when it is again (protocol §4.22).
+fn hold_text(kind: &EventKind) -> String {
+    match kind {
+        EventKind::EffectStarted {
+            target,
+            source,
+            compelled: Some(compelled),
+            ..
+        } => match (&compelled.kind, &compelled.words) {
+            (_, Some(words)) => {
+                format!(
+                    "{} is held to {}'s words: \u{201c}{words}\u{201d}",
+                    target.0, source.0
+                )
+            }
+            (CompelledKind::Word, None) => {
+                format!("{} is held to {}'s word.", target.0, source.0)
+            }
+            (CompelledKind::Possession, None) => {
+                format!("{} has {}'s body.", source.0, target.0)
+            }
+            (CompelledKind::Curse, None) => {
+                format!("{}'s curse has {}'s body.", source.0, target.0)
+            }
+        },
+        EventKind::EffectEnded {
+            target,
+            reason: Some(reason),
+            ..
+        } => format!("{} {}", target.0, own_again(*reason)),
+        EventKind::TurnDriven { actor, by, .. } => {
+            format!("This turn is not {}'s own: {} drives it.", actor.0, by.0)
+        }
+        other => unreachable!("not a hold's event: {other:?}"),
     }
 }
 
@@ -360,6 +438,11 @@ fn scene_text(kind: &EventKind) -> String {
         EventKind::SceneStands { variant, .. } => {
             format!("This visit to the scene has its variant {variant}.")
         }
+        EventKind::Moved {
+            actor,
+            forced: Some(true),
+            ..
+        } => format!("{} is sent flying.", actor.0),
         EventKind::Moved { actor, anchor, .. } => match anchor {
             Some(anchor) => format!("{} moves to {anchor}.", actor.0),
             None => format!("{} moves.", actor.0),
@@ -638,6 +721,7 @@ pub fn roll_kind_word(kind: RollKind) -> &'static str {
         RollKind::Recharge => "recharge roll",
         RollKind::ItemRecharge => "charges regained",
         RollKind::LastCharge => "last charge roll",
+        RollKind::MirrorImage => "roll for the images",
     }
 }
 

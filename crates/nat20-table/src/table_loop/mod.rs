@@ -10,12 +10,17 @@
 //!
 //! The living world's road, cards, nights, pay and level-ups are in `road`.
 
+mod driven;
+#[cfg(test)]
+mod driven_tests;
 mod fight;
 mod human;
+mod lost_turns;
 mod place;
 mod road;
 mod talk;
 
+pub use lost_turns::{DrivenSeat, DrivenTurns};
 pub use road::{OWN_MOVE_INVITE, SuggestedCards, cut_at_word, read_suggested, road_card_ahead};
 
 use std::collections::{HashMap, HashSet};
@@ -34,7 +39,7 @@ use crate::agents::{DmAgent, PlayerAgent, PlayerWake, Seat, WakeError, dm_wake_l
 use crate::floor::Hand;
 use crate::reactions::TriggerKind;
 use crate::seat::Waits;
-use crate::seat_lines::event_line;
+use crate::seat_lines::{event_line, told_line};
 use crate::state::{About, GameState, StopKind};
 use crate::tools::{DmTools, PlayerTools, ScenePasses, TextSceneTerms};
 use crate::transcript::{DmWake, Entry, FallbackCause, RecordKind};
@@ -265,6 +270,9 @@ pub struct RunReport {
     pub human_rejections: u64,
     /// Each AI player's combat turn.
     pub player_turns: Vec<PlayerTurn>,
+    /// The turns whose body was not its owner's, when there were any (AGT-199).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub driven_turns: Option<DrivenTurns>,
     // DEPRECATED(AGT-178): goes with the talk floor (N14 narrowed by Stas, 2026-12-11).
     /// Each talk round out of combat.
     pub talk_rounds: Vec<TalkRound>,
@@ -379,6 +387,10 @@ struct LoopState {
     fight_rounds: Vec<String>,
     fights_over: i64,
     doer: Option<Handle>,
+    /// A held creature's turn that is under way (AGT-199).
+    open_turn: Option<driven::OpenTurn>,
+    /// The driven turns so far, for the report.
+    lost_turns: lost_turns::LostTurns,
     quiet_rounds: u32,
     still_rounds: u32,
     /// The count of still rounds at which the DM was last asked whether the fight is at a truce
@@ -412,6 +424,20 @@ struct LoopState {
     card_asked: HashMap<String, u64>,
     level_choice: Option<nat20_api_contract::LevelUpChoice>,
     places: place::PlaceBook,
+}
+
+impl LoopState {
+    /// Each scene played, the one still running with its rounds so far.
+    fn played_scenes(&self) -> Vec<SceneTime> {
+        let timed = |t: &SceneTime| {
+            let mut t = t.clone();
+            if t.ended_at.is_none() {
+                t.rounds = rounds_in(&self.fight_rounds, &t.id);
+            }
+            t
+        };
+        self.scene_times.iter().map(timed).collect()
+    }
 }
 
 /// The unavailable options and uses left of the human's last listing (AGT-140).
@@ -588,7 +614,17 @@ fn quiet(event: &Event) -> bool {
 /// `movedLine`).
 pub fn moved_line(events: &[Event]) -> String {
     let mut movers: Vec<String> = Vec::new();
+    let mut shoved: Vec<&str> = Vec::new();
     for e in events {
+        if let EventKind::Moved {
+            actor,
+            forced: Some(true),
+            ..
+        } = &e.kind
+        {
+            shoved.push(&actor.0);
+            continue;
+        }
         let handles: Vec<&Handle> = match &e.kind {
             EventKind::Moved { actor, .. } => vec![actor],
             EventKind::Fled { handles, .. } => handles.iter().collect(),
@@ -600,11 +636,24 @@ pub fn moved_line(events: &[Event]) -> String {
             }
         }
     }
-    if movers.is_empty() {
+    let shoved = if shoved.is_empty() {
+        String::new()
+    } else {
+        shoved.dedup();
+        format!(
+            "Shoved out of their place by a blow or a spell, not by a step of their own: {}. ",
+            shoved.join(", ")
+        )
+    };
+    if movers.is_empty() && !shoved.is_empty() {
+        format!(
+            "{shoved}Nobody else changed place: no one backs away, flees, ducks behind something or closes in."
+        )
+    } else if movers.is_empty() {
         "Nobody moved in these lines: no one backs away, flees, ducks behind something or closes in.".into()
     } else {
         format!(
-            "Moved in these lines: {}. Nobody else changed place: no one else backs away, flees, ducks behind something or closes in.",
+            "{shoved}Moved in these lines: {}. Nobody else changed place: no one else backs away, flees, ducks behind something or closes in.",
             movers.join(", ")
         )
     }
@@ -964,42 +1013,38 @@ impl TableLoop {
         logged?;
         delivered?;
         let (fallbacks, human_rejections) = self.table(|s| (s.fallbacks, s.human_rejections));
+        let driven_turns = self.driven_turns();
         let book = self.book(|b| (b.scenes.clone(), b.passed.clone()));
-        Ok(self.st(|st| {
-            let scene_times = st
-                .scene_times
+        Ok(self.st(|st| RunReport {
+            ended,
+            steps,
+            scenes: book.0,
+            passed_over: book.1,
+            fallbacks,
+            human_rejections,
+            player_turns: st.player_turns.clone(),
+            driven_turns,
+            talk_rounds: st.talk_rounds.clone(),
+            reactions: st
+                .reactions
                 .iter()
-                .map(|t| {
-                    let mut t = t.clone();
-                    if t.ended_at.is_none() {
-                        t.rounds = rounds_in(&st.fight_rounds, &t.id);
-                    }
-                    t
-                })
-                .collect();
-            RunReport {
-                ended,
-                steps,
-                scenes: book.0,
-                passed_over: book.1,
-                fallbacks,
-                human_rejections,
-                player_turns: st.player_turns.clone(),
-                talk_rounds: st.talk_rounds.clone(),
-                reactions: st
-                    .reactions
-                    .iter()
-                    .map(|r| r.lock().unwrap_or_else(PoisonError::into_inner).clone())
-                    .collect(),
-                stop,
-                suggested_cards,
-                campaign_days: st.first_day.map(|start| CampaignDays {
-                    start,
-                    last: st.last_day,
-                }),
-                scene_times,
-            }
+                .map(|r| r.lock().unwrap_or_else(PoisonError::into_inner).clone())
+                .collect(),
+            stop,
+            suggested_cards,
+            campaign_days: st.first_day.map(|start| CampaignDays {
+                start,
+                last: st.last_day,
+            }),
+            scene_times: st.played_scenes(),
         }))
+    }
+
+    /// The seats' driven turns, for the report.
+    fn driven_turns(&self) -> Option<DrivenTurns> {
+        let (human, mut seats) = self.table(|s| (s.human.clone(), s.players.clone()));
+        seats.extend(human.clone());
+        self.st(|st| st.lost_turns.report(&seats, human.as_ref()))
     }
 
     /// The whole session log as the DM sees it, one event per line: what the audit checks. A
@@ -1185,9 +1230,11 @@ impl TableLoop {
             )))
         };
         match awaiting {
-            Awaiting::Action { actor, .. } if is_human(&actor) => self.human_turn().await,
-            Awaiting::Action { actor, .. } if has_seat(&actor) => self.player_turn(&actor).await,
+            Awaiting::Action { actor, .. } if is_human(&actor) || has_seat(&actor) => {
+                self.combat_turn(&actor).await
+            }
             Awaiting::Action { actor, .. } => no_seat("", &actor),
+            Awaiting::Reaction { actor, .. } if self.driven_reaction(&actor).await? => Ok(()),
             Awaiting::Reaction { actor, .. } if is_human(&actor) => self.human_reaction().await,
             Awaiting::Reaction { actor, .. } if has_seat(&actor) => {
                 self.player_reaction(&actor).await
@@ -1584,7 +1631,7 @@ impl TableLoop {
         }
         if !told.is_empty() {
             briefing.push("What happened:".into());
-            briefing.extend(told.iter().map(event_line));
+            briefing.extend(told.iter().map(told_line));
         }
         briefing.extend(self.table(|s| s.away_line()));
         briefing.extend(lines.iter().cloned());

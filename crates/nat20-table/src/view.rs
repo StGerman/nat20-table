@@ -124,6 +124,10 @@ fn format_option(option: &ActionOption) -> String {
             key.replacen('_', " ", 1)
         }
     })
+    .chain(c.pool.iter().map(|pool| {
+        let own = pool.id.rsplit('.').next().unwrap_or(&pool.id);
+        format!("{}: {}", own.replace('_', " "), pool.amount)
+    }))
     .collect();
     let cost = if cost.is_empty() {
         String::new()

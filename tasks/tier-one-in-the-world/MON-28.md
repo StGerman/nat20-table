@@ -5,7 +5,7 @@ title: "Core: the four lycanthropes"
 pri: P1
 dest: Fork
 size: M
-state: todo
+state: done
 ---
 
 Werewolf, Wererat, Wereboar and Weretiger are in no core and in no row: New trades' design §11 names them "one block PR after Wild Shape" and lists them out of its own exit.
@@ -16,4 +16,6 @@ Lowest layer (decision 0080): a test with no model (core).
 
 ## Status
 
-todo. Filed 2026-12-25 from `docs/design/new-trades-design.md` §11 (table #905), needed by design §13 PRs 6 and 12 (table #906). Waits on: nothing open (ENG-82, Wild Shape, is done).
+done 2026-12-26: core #263, pinned by API-99. The Werewolf, Wererat, Wereboar and Weretiger with three forms each by Shape-Shift, their own traits, and the bite that lays the curse of ENG-93. Left out, each named in its account file in core: the Wererat's Climb Speed and the Hide at the end of Prowl (both `walls`), and an Opportunity Attack with the Wereboar's Javelin.
+
+Filed 2026-12-25 from `docs/design/new-trades-design.md` §11 (table #905), needed by design §13 PRs 6 and 12 (table #906).

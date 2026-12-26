@@ -2,15 +2,19 @@
 //! offered, and how picks become core's decision. Shared by `level_up` in play and by the
 //! roster, which replays the picks a character made.
 
+use std::collections::HashMap;
+
 use nat20_api_contract::LevelUpOption;
 use nat20_core::{
     components::{
+        ability::{Ability, AbilityScoreMap},
         level::CharacterLevels,
         level_up::{ChoiceItem, LevelUpPrompt},
+        modifier::FlatModifiable,
         skill::Skill,
     },
     hecs::{Entity, World},
-    registry::registry::SpellsRegistry,
+    registry::registry::{ClassesRegistry, FeatsRegistry, SpellsRegistry},
     systems::level_up::LevelUpDecision,
 };
 
@@ -19,9 +23,26 @@ use super::{names, sheet};
 /// The id a skill prompt goes by, which core asks without one.
 pub const SKILLS_PROMPT: &str = "choice.skills";
 
+/// The option id of the Ability Score Improvement among the feats of level 4.
+const IMPROVEMENT: &str = "ability_score_improvement";
+
+/// The ids an Ability Score Improvement goes by: one choice for each point, so the same ability
+/// can take both (rule T5).
+pub const POINT_PROMPTS: [&str; 2] = ["choice.ability_first", "choice.ability_second"];
+
+const ABILITIES: [Ability; 6] = [
+    Ability::Strength,
+    Ability::Dexterity,
+    Ability::Constitution,
+    Ability::Intelligence,
+    Ability::Wisdom,
+    Ability::Charisma,
+];
+
 /// One option of a prompt, as core knows it.
 #[derive(Clone, PartialEq)]
 pub enum Item {
+    Ability(Ability),
     Choice(ChoiceItem),
     Skill(Skill),
 }
@@ -36,8 +57,9 @@ pub struct Offer {
 }
 
 /// The answer to a prompt that has only one (the class it already has, a choice with no more
-/// options than picks); `Ok(None)` when the player chooses. A prompt the API cannot ask yet
-/// (ability scores, a spell swap) is an error.
+/// options than picks); `Ok(None)` when the player chooses. A spell swap is not offered yet
+/// (API-100), so the hero keeps their spells. A prompt the API cannot ask (the ability scores of
+/// level 1) is an error.
 pub fn automatic(
     world: &World,
     entity: Entity,
@@ -70,16 +92,19 @@ pub fn automatic(
             Ok(Some(LevelUpDecision::SkillProficiency(skills.clone())))
         }
         LevelUpPrompt::SkillProficiency { .. } => Ok(None),
-        LevelUpPrompt::AbilityScores(..)
-        | LevelUpPrompt::AbilityScoreImprovement { .. }
-        | LevelUpPrompt::ReplaceSpells { .. } => {
-            Err("it asks for ability scores or a spell swap, which level_up cannot ask yet".into())
+        LevelUpPrompt::AbilityScoreImprovement { .. } => Ok(None),
+        LevelUpPrompt::ReplaceSpells { .. } => {
+            Ok(Some(LevelUpDecision::ReplaceSpells { spells: Vec::new() }))
+        }
+        LevelUpPrompt::AbilityScores(..) => {
+            Err("it asks for ability scores, which level_up cannot ask".into())
         }
     }
 }
 
-/// How a prompt that [`automatic`] leaves to the player is offered.
-pub fn offer(prompt: &LevelUpPrompt) -> Offer {
+/// How a prompt that [`automatic`] leaves to the player is offered. `points` are the abilities an
+/// improvement has raised so far, each by 1; no other prompt reads it.
+pub fn offer(world: &World, entity: Entity, prompt: &LevelUpPrompt, points: &[Ability]) -> Offer {
     let (id, label, picks, mut options): (String, String, u8, Vec<(LevelUpOption, Item)>) =
         match prompt {
             LevelUpPrompt::Choice(spec) => (
@@ -110,7 +135,32 @@ pub fn offer(prompt: &LevelUpPrompt) -> Offer {
                     .map(|skill| (skill_option(*skill), Item::Skill(*skill)))
                     .collect(),
             ),
-            _ => (String::new(), String::new(), 0, Vec::new()),
+            LevelUpPrompt::AbilityScoreImprovement {
+                abilities,
+                max_score,
+                ..
+            } => {
+                let second = usize::from(!points.is_empty());
+                (
+                    POINT_PROMPTS[second].to_owned(),
+                    format!(
+                        "Ability Score Improvement, {} point",
+                        ["first", "second"][second]
+                    ),
+                    1,
+                    abilities
+                        .iter()
+                        .map(|ability| (*ability, score(world, entity, *ability, points)))
+                        .filter(|(_, now)| *now < i32::from(*max_score))
+                        .map(|(ability, now)| {
+                            (ability_option(ability, now), Item::Ability(ability))
+                        })
+                        .collect(),
+                )
+            }
+            LevelUpPrompt::AbilityScores(..) | LevelUpPrompt::ReplaceSpells { .. } => {
+                (String::new(), String::new(), 0, Vec::new())
+            }
         };
     // Core keeps some options in hash sets: the wire lists them by id.
     options.sort_by(|a, b| a.0.id.cmp(&b.0.id));
@@ -136,29 +186,134 @@ pub fn pick(offer: &Offer, picks: &[String]) -> Option<Vec<Item>> {
     (chosen.len() == usize::from(offer.picks)).then_some(chosen)
 }
 
-/// Core's decision for the chosen options of an offer.
-pub fn decision(offer: &Offer, chosen: &[Item]) -> LevelUpDecision {
+/// Core's decision for the chosen options of an offer; `None` while an improvement has a point
+/// left to ask. `points` keeps the abilities it raised so far and is empty again once it is whole.
+pub fn decision(
+    prompt: &LevelUpPrompt,
+    offer: &Offer,
+    chosen: &[Item],
+    points: &mut Vec<Ability>,
+) -> Option<LevelUpDecision> {
+    if let LevelUpPrompt::AbilityScoreImprovement { budget, .. } = prompt {
+        points.extend(chosen.iter().filter_map(|c| match c {
+            Item::Ability(ability) => Some(*ability),
+            _ => None,
+        }));
+        if points.len() < usize::from(*budget) {
+            return None;
+        }
+        let mut raised = HashMap::new();
+        for ability in points.drain(..) {
+            *raised.entry(ability).or_insert(0) += 1;
+        }
+        return Some(LevelUpDecision::AbilityScoreImprovement(raised));
+    }
     if offer.id == SKILLS_PROMPT {
-        return LevelUpDecision::SkillProficiency(
+        return Some(LevelUpDecision::SkillProficiency(
             chosen
                 .iter()
                 .filter_map(|c| match c {
                     Item::Skill(s) => Some(*s),
-                    Item::Choice(_) => None,
+                    _ => None,
                 })
                 .collect(),
-        );
+        ));
     }
-    LevelUpDecision::from_choice(
+    Some(LevelUpDecision::from_choice(
         offer.id.clone(),
         chosen
             .iter()
             .filter_map(|c| match c {
                 Item::Choice(item) => Some(item.clone()),
-                Item::Skill(_) => None,
+                _ => None,
             })
             .collect(),
-    )
+    ))
+}
+
+/// The pick recommended where the hero's file names none (rules Lv1, T5): the improvement among
+/// the feats of level 4, and for each of its points the hero's own ability, which is their highest
+/// score. The second point goes to Constitution where it raises those rolls and would not raise the
+/// hero's own; so does every point once the hero's own stands at 20.
+pub fn recommended(
+    world: &World,
+    entity: Entity,
+    offer: &Offer,
+    points: &[Ability],
+) -> Option<String> {
+    let listed = |id: &str| offer.options.iter().any(|(o, _)| o.id == id);
+    if !POINT_PROMPTS.contains(&offer.id.as_str()) {
+        return listed(IMPROVEMENT).then(|| IMPROVEMENT.to_owned());
+    }
+    let own = own_ability(world, entity);
+    // An odd score's next point raises its rolls, an even one's doesn't.
+    let odd = |ability| score(world, entity, ability, points) % 2 == 1;
+    let spare = !points.is_empty() && !odd(own) && odd(Ability::Constitution);
+    let full = score(world, entity, own, points) >= 20;
+    let id = ability_id(if spare || full {
+        Ability::Constitution
+    } else {
+        own
+    });
+    listed(&id).then_some(id)
+}
+
+/// The hero's highest score; of two equal ones the ability their class puts first.
+fn own_ability(world: &World, entity: Entity) -> Ability {
+    let class_first = world
+        .get::<&CharacterLevels>(entity)
+        .ok()
+        .and_then(|levels| levels.latest_class().cloned())
+        .and_then(|class| ClassesRegistry::get(&class).map(|c| c.default_abilities.plus_2_bonus));
+    ABILITIES
+        .into_iter()
+        .max_by_key(|a| (score(world, entity, *a, &[]), Some(*a) == class_first))
+        .unwrap_or(Ability::Strength)
+}
+
+/// An ability's score with the points taken so far.
+fn score(world: &World, entity: Entity, ability: Ability, points: &[Ability]) -> i32 {
+    let now = world
+        .get::<&AbilityScoreMap>(entity)
+        .map_or(0, |scores| scores.get(&ability).total());
+    let taken = points.iter().filter(|a| **a == ability).count();
+    now + i32::try_from(taken).unwrap_or(0)
+}
+
+fn ability_id(ability: Ability) -> String {
+    format!("{ability:?}").to_lowercase()
+}
+
+/// What an ability is for, in a few words.
+fn ability_line(ability: Ability) -> &'static str {
+    match ability {
+        Ability::Strength => "Force and lifting.",
+        Ability::Dexterity => "Balance and quick hands.",
+        Ability::Constitution => "Health and stamina.",
+        Ability::Intelligence => "Memory and reasoning.",
+        Ability::Wisdom => "Noticing and reading people.",
+        Ability::Charisma => "Words and presence.",
+    }
+}
+
+/// An ability on the wire: what it is for, its score before and after, and what the point brings
+/// to its rolls, which rise with every even score.
+fn ability_option(ability: Ability, now: i32) -> LevelUpOption {
+    let after = now + 1;
+    let bonus = |score: i32| (score - 10).div_euclid(2);
+    let rolls = if bonus(after) == bonus(now) {
+        format!("its rolls stay at {:+} until {}", bonus(now), after + 1)
+    } else {
+        format!("{:+} to its rolls, up from {:+}", bonus(after), bonus(now))
+    };
+    LevelUpOption {
+        id: ability_id(ability),
+        name: format!("{ability:?}"),
+        summary: Some(format!(
+            "{} {now} now, {after} after: {rolls}.",
+            ability_line(ability)
+        )),
+    }
 }
 
 /// A core choice option on the wire: the id's last part, its name, and a spell's summary.
@@ -176,6 +331,7 @@ fn choice_option(item: &ChoiceItem) -> LevelUpOption {
         ChoiceItem::Spell(spell, _) => {
             SpellsRegistry::get(spell).and_then(|s| s.action().summary.clone())
         }
+        ChoiceItem::Feat(feat) => FeatsRegistry::get(feat).map(|f| feat_line(&id, f.description())),
         _ => None,
     };
     LevelUpOption {
@@ -183,6 +339,45 @@ fn choice_option(item: &ChoiceItem) -> LevelUpOption {
         id,
         summary,
     }
+}
+
+/// A feat's rule as a line in a list. The feats most heroes are offered at level 4 have a line of
+/// ours, since their rules run long; of any other long rule its first sentence stands.
+fn feat_line(id: &str, rule: &str) -> String {
+    const LINE: usize = 240;
+    match id {
+        IMPROVEMENT => {
+            "Two points for your abilities: both to one, or one each to two. You say where each goes \
+             next."
+        }
+        "alert" => {
+            "You act sooner in a fight: your proficiency is added to the roll for who goes first."
+        }
+        "magic_initiate_cleric" => {
+            "Two cantrips and one level 1 spell of a Cleric's. The spell is free once a day."
+        }
+        "magic_initiate_wizard" => {
+            "Two cantrips and one level 1 spell of a Wizard's. The spell is free once a day."
+        }
+        "archery" => "Your arrows and bolts fly truer: +2 to hit with a ranged weapon.",
+        "defense" => "You are harder to hit in armor: +1 to your Armor Class.",
+        "great_weapon_fighting" => {
+            "Your weakest blows with a weapon held in both hands land harder: a 1 or 2 on a damage \
+             die counts as a 3."
+        }
+        "two_weapon_fighting" => {
+            "With a light weapon in each hand, the second blow lands as hard as the first."
+        }
+        "savage_attacker" => {
+            "Once a turn, when your weapon hits, its damage is rolled twice and the better one counts."
+        }
+        "skilled" => "You learn three skills. You say which next.",
+        _ => match rule.split_once(". ") {
+            Some((first, _)) if rule.chars().count() > LINE => return format!("{first}."),
+            _ => rule,
+        },
+    }
+    .to_owned()
 }
 
 /// A skill option on the wire: its id as the contract spells it and the ability it uses.

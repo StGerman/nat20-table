@@ -23,7 +23,7 @@ done 2026-12-25 by core #220 and core #223 (fork master a49c5cf, pinned by the P
   - Ray of Enfeeblement stays a placeholder cast at the caster; it is modelled with the level 2 spells.
   - The ten extra minutes of a Ritual are not counted.
   - The Wizard's Ritual Adept goes to CHR-23.
-- **Still owed by the table (design §7, PR 29):**
+- **Done at the table 2026-12-26 (CON-112, contract 1.0.0-dev.101; design §7, PR 29):**
   - the spell's own words on `action` (`narrated`, from the spell's summary);
   - the `dm` paragraph;
   - Dina's rule;

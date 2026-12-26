@@ -345,6 +345,7 @@ fn brens_command(
         point: None,
         aim: None,
         variant: None,
+        words: None,
     };
     let standing = |side: Side| {
         creatures

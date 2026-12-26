@@ -75,6 +75,41 @@ pub struct WorldFull {
     pub trip: Option<TripView>,
 }
 
+/// The creature `c` as `me`, another creature of the scene, sees it.
+fn observed(me: &CreatureFull, c: &CreatureFull) -> CreatureObserved {
+    CreatureObserved {
+        handle: c.handle.clone(),
+        name: c.name.clone(),
+        side: c.side,
+        position_ft: c.position_ft,
+        distance_ft: distance_ft(me.position_ft, c.position_ft),
+        health: c.health,
+        // Every SRD condition is visible until vision exists, except Invisible: an
+        // invisible creature is unseen (protocol.md §5).
+        conditions: c
+            .conditions
+            .iter()
+            .copied()
+            .filter(|c| *c != Condition::Invisible)
+            .collect(),
+        // Who laid a condition the viewer sees: the holder of a grapple is never hidden
+        // from anyone at the table (protocol.md §5).
+        condition_sources: c
+            .condition_sources
+            .iter()
+            .filter(|s| s.condition != Condition::Invisible)
+            .cloned()
+            .collect(),
+        // Everyone sees whose body is not their own, and whose doing that is (§5).
+        effects: c
+            .effects
+            .iter()
+            .filter(|e| e.compelled.is_some())
+            .cloned()
+            .collect(),
+    }
+}
+
 /// The state as `viewer` may see it. `None` when a creature viewer is not in the scene.
 pub fn state(viewer: &Viewer, full: FullState) -> Option<State> {
     let FullState {
@@ -125,30 +160,7 @@ pub fn state(viewer: &Viewer, full: FullState) -> Option<State> {
     let others = creatures
         .iter()
         .filter(|c| c.handle.0 != *handle)
-        .map(|c| CreatureObserved {
-            handle: c.handle.clone(),
-            name: c.name.clone(),
-            side: c.side,
-            position_ft: c.position_ft,
-            distance_ft: distance_ft(me.position_ft, c.position_ft),
-            health: c.health,
-            // Every SRD condition is visible until vision exists, except Invisible: an
-            // invisible creature is unseen (protocol.md §5).
-            conditions: c
-                .conditions
-                .iter()
-                .copied()
-                .filter(|c| *c != Condition::Invisible)
-                .collect(),
-            // Who laid a condition the viewer sees: the holder of a grapple is never hidden
-            // from anyone at the table (protocol.md §5).
-            condition_sources: c
-                .condition_sources
-                .iter()
-                .filter(|s| s.condition != Condition::Invisible)
-                .cloned()
-                .collect(),
-        })
+        .map(|c| observed(&me, c))
         .collect();
     Some(State::Player {
         viewer: Handle(handle.clone()),
@@ -454,7 +466,9 @@ pub fn sees(viewer: &Viewer, visibility: &Visibility) -> bool {
     match (viewer, visibility) {
         (Viewer::Dm, _) | (_, Visibility::Public) => true,
         (Viewer::Creature(_), Visibility::Dm) => false,
-        (Viewer::Creature(own), Visibility::Owner { handle }) => *own == handle.0,
+        (Viewer::Creature(own), Visibility::Owner { handle, also }) => {
+            *own == handle.0 || also.as_ref().is_some_and(|h| *own == h.0)
+        }
     }
 }
 

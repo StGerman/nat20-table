@@ -1,0 +1,33 @@
+{
+  "_comment": "Odo, a Monk for monk.jsonl (API-88): a Dwarf Criminal at level 3, the level Deflect Attacks comes at, unarmored, AC 16 and 27 Hit Points, 3 Focus Points. He is in no adventure.",
+  "id": "monk_l3",
+  "name": "Odo",
+  "species": "nat20_core::species.dwarf",
+  "background": "nat20_core::background.criminal",
+  "class": "nat20_core::class.monk",
+  "level": 3,
+  "ability_scores": {
+    "_comment": "The SRD 5.2.1 standard array; the Criminal adds 2 to Dexterity and 1 to Constitution.",
+    "strength": 12,
+    "dexterity": 15,
+    "constitution": 13,
+    "intelligence": 10,
+    "wisdom": 14,
+    "charisma": 8,
+    "plus_2": "dexterity",
+    "plus_1": "constitution"
+  },
+  "choices": [
+    {
+      "prompt_id": "choice.subclass",
+      "picks": ["nat20_core::subclass.monk.warrior_of_the_open_hand"]
+    }
+  ],
+  "skills": ["acrobatics", "athletics"],
+  "equipment": [
+    { "item": "nat20_core::item.spear", "quantity": 1, "equip": "melee_main_hand" },
+    { "item": "nat20_core::item.dagger", "quantity": 5 },
+    { "item": "nat20_core::item.travelers_clothes", "quantity": 1 }
+  ],
+  "money": "11 GP"
+}

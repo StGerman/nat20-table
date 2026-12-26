@@ -327,6 +327,7 @@ impl Table {
             point: None,
             aim,
             variant: None,
+            words: None,
         });
         response.ok && self.settle(response).ok
     }
@@ -518,6 +519,7 @@ impl Table {
                 point: None,
                 aim: None,
                 variant: None,
+                words: None,
             });
             if response.ok {
                 let settled = self.settle(response);
