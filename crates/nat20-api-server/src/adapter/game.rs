@@ -319,6 +319,8 @@ struct OptionEntry {
     context: usize,
     /// The engine variants behind `option.variants`, in the same order.
     variants: Vec<ActionVariantId>,
+    /// Whether it lays a hold on its target.
+    compels: bool,
 }
 
 /// What the engine needs next.
@@ -3147,6 +3149,7 @@ impl Game {
                 ),
             ));
         }
+        self.spare_the_party(&option, &target_entities)?;
         self.keep_words(entity, &option.option, with.words)?;
         self.next_explore_turn(entity);
         if area.is_some() {

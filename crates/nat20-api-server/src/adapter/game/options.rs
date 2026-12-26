@@ -381,6 +381,7 @@ impl Start<'_> {
             action_id: self.action_id.clone(),
             context: self.index,
             variants,
+            compels: compelled::compels(self.action_id, self.context),
         })
     }
 }
