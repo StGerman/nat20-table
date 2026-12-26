@@ -5,7 +5,7 @@ title: "«Жёлтый флаг» (The Yellow Flag): the quarantine yard and the
 pri: P1
 dest: Ours
 size: L
-state: todo
+state: partial
 ---
 
 Twelve exotic beasts in core have no home.
@@ -16,4 +16,4 @@ Lowest layer (decision 0080): a test with no model (`pack load`, `pack deeds`, t
 
 ## Status
 
-todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 4 and 10 (table #906). Waits on nothing since 2026-12-26: DAT-14, API-98 and MAP-87 are done; the quest opens at `quarantine_yard` (decision 0163). It writes the deed the father and son read (scope, round 6; the arc's design).
+partial. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 4 and 10 (table #906). Waits on nothing since 2026-12-26: DAT-14, API-98 and MAP-87 are done; the quest opens at `quarantine_yard` (decision 0163). It writes the deed the father and son read (scope, round 6; the arc's design). Landed 2026-12-26: the pack `the_yellow_flag` (studio #32), `content.lock` on it, the `waits_on` cells of its twelve beasts cleared, and Lora's from MAP-86, since she stands on the ship. Left: the all-AI run, start to end, and Zoya's read of the three pack tests off it.

@@ -1,9 +1,10 @@
 //! Every deed a card reads is written somewhere a party can reach (design `m13-system-design.md`
 //! §4.2 rule 8, API-57): for each world, a deed that a card or a choice of the world's deck joined
 //! with its packs' decks reads is written by a deck effect, a card fight's `npc`, or a scene of a
-//! pack on that world (a check's `remember`, an encounter's `on_end`, a creature's `npc`). A pack
-//! is on a world by `campaign.json`'s `world.map` or `adventure.json`'s `site.map`. The engine's
-//! own deeds count as written too: a company entry's, `rides:<id>`, and the NPC owner's (ENG-48).
+//! pack on that world (a check's `remember`, an encounter's `on_end`, an ending's `remember`, a
+//! creature's `npc`, or a person a text scene's header says is `here`). A pack is on a world by
+//! `campaign.json`'s `world.map` or `adventure.json`'s `site.map`. The engine's own deeds count
+//! as written too: a company entry's, `rides:<id>`, and the NPC owner's (ENG-48).
 //!
 //! The test lives here, not in the world crate, because only the server reads both the deck and
 //! the scene formats.
@@ -32,12 +33,17 @@ fn read<T: serde::de::DeserializeOwned>(path: &Path) -> T {
 }
 
 fn files(dir: &Path) -> Vec<PathBuf> {
+    files_of(dir, "json")
+}
+
+/// The files of `dir` with the extension `kind`, in order.
+fn files_of(dir: &Path, kind: &str) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
     let mut paths: Vec<PathBuf> = entries
         .map(|e| e.unwrap().path())
-        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .filter(|p| p.extension().is_some_and(|x| x == kind))
         .collect();
     paths.sort();
     paths
@@ -81,7 +87,19 @@ fn deck(dir: &Path) -> Deck {
     Deck::from_files(files(&dir.join("deck")).iter().map(|p| read::<DeckFile>(p)))
 }
 
-/// The deeds a pack's scenes write.
+/// The people a text scene's header says are `here`, a one-line list.
+fn people_of(scene: &Path) -> Vec<String> {
+    let text = std::fs::read_to_string(scene).unwrap();
+    text.lines()
+        .skip(1)
+        .take_while(|line| *line != "---")
+        .filter_map(|line| line.strip_prefix("here: ["))
+        .flat_map(|list| list.trim_end_matches(']').split(','))
+        .map(|id| id.trim().to_owned())
+        .collect()
+}
+
+/// The deeds a pack's scenes write, with the deaths of the people its text scenes stand.
 fn scene_deeds(pack: &Path) -> BTreeSet<String> {
     let mut written = BTreeSet::new();
     for path in files(&pack.join("scenes")) {
@@ -102,6 +120,10 @@ fn scene_deeds(pack: &Path) -> BTreeSet<String> {
             .chain(scene.spawns.iter().flat_map(|s| s.creatures.iter()));
         written.extend(creatures.filter_map(|c| c.npc.as_deref().map(killed_deed)));
         written.extend(scene.on_load.iter().cloned());
+        written.extend(scene.endings.iter().filter_map(|e| e.remember.clone()));
+    }
+    for text in files_of(&pack.join("scenes"), "md") {
+        written.extend(people_of(&text).iter().map(|p| killed_deed(p)));
     }
     written
 }
