@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use nat20_api_contract::{
-    ApiError, Command, CommandResult, CompelledKind, ErrorCode, EventKind, ReleaseWhy,
+    ApiError, Command, CommandResult, CompelledKind, ErrorCode, EventKind, Mode, ReleaseWhy,
 };
 use nat20_world as world;
 
@@ -41,6 +41,13 @@ fn word(kind: CompelledKind) -> &'static str {
 }
 
 impl Session {
+    /// Whether a fight is on.
+    pub fn in_combat(&self) -> bool {
+        self.game
+            .as_ref()
+            .is_some_and(|game| game.mode() == Mode::Combat)
+    }
+
     /// Refuses what a player may not send for a creature whose turn is driven, and what nobody
     /// may: on a turn that is not its own a creature hands over, takes and wields nothing.
     pub fn check_driver(&self, command: &Command, viewer: &Viewer) -> Result<(), ApiError> {
