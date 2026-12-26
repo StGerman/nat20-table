@@ -14,6 +14,11 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 ## Engine contract unchanged, the clerk's book is visited at home (CON-129, 2026-12-26)
 - No wire type changes and no wire's hash moves. On a server started with `nat20 serve --remote`, the link to an arrivals book with the model's clerk has no `peer`, `via` or `pass`: his calls need the relay wire, which iroh does not carry (protocol, the seat server). A device that dialled such a link would wait for him for ever. Every other table's link is as it was.
 
+## Engine contract unchanged, an Eldritch Invocation changed at a new level (ENG-100, 2026-12-26)
+- No wire type changes. The core pin moves to e7fbc571 (core #281): a Warlock's later levels ask one more choice, `keep` first and recommended (protocol §4.14). A client that sends no `picks` goes on as before, an answer later.
+- `save_roster` writes the answers as `choice.warlock.eldritch_invocations_swap` and `choice.warlock.eldritch_invocations_swap_for`; a roster without them replays with every invocation kept.
+- New fixture `invocation_swap.jsonl`: a Warlock gives Eldritch Mind for Lessons of the First Ones, which teaches Skilled, then Lessons for the Pact of the Tome, and the three skills are gone. The level-ups of `gifts` and `spell_swap` answer the new choice, so their later prompt ids move.
+
 ## Engine contract unchanged, a Fighting Style or a Metamagic option changed at a new level (ENG-97, 2026-12-26)
 - No wire type changes. A Fighter's and a Sorcerer's later levels ask one more choice, `keep` first and recommended (protocol §4.14). A client that sends no `picks` goes on as before, an answer later.
 - `save_roster` writes the answers as `choice.fighting_style_swap`, `choice.sorcerer.metamagic_swap` and `choice.sorcerer.metamagic_swap_for`; a roster without them replays with every feat kept.

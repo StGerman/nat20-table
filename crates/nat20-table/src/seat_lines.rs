@@ -2876,6 +2876,7 @@ mod tests {
             include_str!("../../../contract/fixtures/wilds.jsonl"),
             include_str!("../../../contract/fixtures/spell_swap.jsonl"),
             include_str!("../../../contract/fixtures/feat_swap.jsonl"),
+            include_str!("../../../contract/fixtures/invocation_swap.jsonl"),
         );
         let names = SeatNames::new(Language::Ru, Vec::new(), PeopleBook::default());
         for line in fixtures.lines() {
