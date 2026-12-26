@@ -248,6 +248,19 @@ impl Transcript {
     }
 }
 
+/// The system line that says the table is in scene `id` from here on.
+pub fn scene_line(id: &str) -> String {
+    format!("scene {id}")
+}
+
+impl TranscriptRecord {
+    /// The scene the table is in from this line on, when it is a [`scene_line`].
+    pub fn enters(&self) -> Option<&str> {
+        let id = self.text.strip_prefix("scene ")?;
+        (self.kind == RecordKind::System && !id.contains(' ')).then_some(id)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

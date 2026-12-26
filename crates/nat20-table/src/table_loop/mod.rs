@@ -49,7 +49,7 @@ use crate::seat_lines::{event_line, told_line};
 use crate::state::{About, GameState, StopKind};
 use crate::suggest::Suggester;
 use crate::tools::{DmTools, PlayerTools, ScenePasses, TextSceneTerms};
-use crate::transcript::{DmWake, Entry, FallbackCause, RecordKind};
+use crate::transcript::{DmWake, Entry, FallbackCause, RecordKind, scene_line};
 use crate::view::tellable;
 use crate::words;
 
@@ -1296,7 +1296,7 @@ impl TableLoop {
                 left_waiting: None,
             });
         });
-        self.system(&format!("scene {scene_id}"));
+        self.system(&scene_line(scene_id));
         if !first {
             self.close_scene().await?;
         }
