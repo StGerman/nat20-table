@@ -3599,7 +3599,7 @@ impl Game {
                 if targets.is_empty() {
                     return Err(rejected(
                         RejectReason::NeedsTarget,
-                        "This option needs a target.",
+                        "This option needs a target: name one of its listed targets in targets.",
                     ));
                 }
                 for target in targets {
@@ -5137,7 +5137,7 @@ fn reason_for(debug: &str) -> (RejectReason, String) {
         (
             "NoTargetsProvided",
             RejectReason::NeedsTarget,
-            "This option needs a target.",
+            "This option needs a target: name one of its listed targets in targets.",
         ),
         (
             "ExceedsMaxTargets",

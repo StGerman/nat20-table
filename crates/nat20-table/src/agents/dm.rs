@@ -999,7 +999,7 @@ impl DmSeat {
             "submit" => t.submit(&decision(a)).await,
             "end_turn" => t.end_turn().await,
             "propose_road" => propose_road(t, a).await,
-            "grant_action" => Ok(t.grant_action(str_of("actor"))),
+            "grant_action" => t.grant_action(str_of("actor")).await,
             other => Ok(refused(&format!("No tool named {other}."))),
         }
     }
