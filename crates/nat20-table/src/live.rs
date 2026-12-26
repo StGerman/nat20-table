@@ -47,7 +47,6 @@ use crate::suggest::{Suggester, SuggesterConfig};
 use crate::table_loop::{CampaignLoop, LoopOptions, OnNight, RunReport, SceneTime, TableLoop};
 use crate::tools::TextSceneTerms;
 use crate::transcript::RecordKind;
-use crate::usage::UsageLog;
 
 /// The model every seat plays on but the Narrator of a human's table ([`HUMAN_DM_MODEL`]).
 pub const MODEL: &str = "gpt-6.1-terra";
@@ -710,7 +709,7 @@ pub async fn play(
     let adventure = &cast.pack.adventure;
     // The pack's site keeps its deeds (ENG-44): a person killed in one scene stays dead later.
     let site = site_of(adventure)?;
-    let started_at = crate::transcript::now_iso();
+    let started_at = nat20_runtime::now_iso();
     let engine_log = EngineLogFile::create(run_dir)?;
     create_tapes(run_dir)?;
     let party = options.party.as_ref();
@@ -796,7 +795,7 @@ pub async fn play(
         .map_err(|_| "the writer did not end after the run".to_string())
         .and_then(|joined| joined.map_err(|e| e.to_string()))
         .and_then(|written| written);
-    record.ended_at = Some(crate::transcript::now_iso());
+    record.ended_at = Some(nat20_runtime::now_iso());
     record_end(&mut record, &report, adventure);
     // The report first, then run.json whatever came of it: a write that fails loses nothing the
     // run played, and run.json always says how it ended.
@@ -839,7 +838,7 @@ fn create_tapes(run_dir: &Path) -> Result<(), String> {
 /// Opens the agents' sessions over `transport`, each turn's tokens and times written to the run's
 /// `usage.jsonl`.
 fn session_opener(run_dir: &Path, transport: SharedTransport) -> Result<OpenSession, String> {
-    let usage = UsageLog::new(Some(&run_dir.join("usage.jsonl")))?;
+    let usage = nat20_runtime::UsageLog::new(Some(&run_dir.join("usage.jsonl")))?;
     let usage = Arc::new(Mutex::new(usage));
     Ok(Arc::new(move |mut config, tools| {
         config.usage = Some(usage.clone());
@@ -1322,9 +1321,9 @@ fn scene_records(adventure: &Adventure, times: &[SceneTime]) -> Vec<SceneRecord>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::relay::CallItem;
     use crate::responses::{FakeTransport, ScriptedAnswer};
     use crate::roster::PartyChoice;
+    use nat20_runtime::CallItem;
 
     fn repo() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")

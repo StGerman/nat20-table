@@ -315,6 +315,7 @@ async fn play_on(
         repo: options.repo.clone(),
         runs: run_dir.clone(),
         token_file: options.token_file.clone(),
+        remote: None,
     })
     .await
     .map_err(|e| format!("cannot listen: {e}"))?;

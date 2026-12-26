@@ -19,6 +19,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use nat20_api_contract::Handle;
+use nat20_runtime::{
+    FunctionTool, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture, TurnError,
+};
 use nat20_seat_contract::{Language, PlayerIntent};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -26,9 +29,6 @@ use serde_json::{Value, json};
 use crate::agents::language::names_line;
 use crate::agents::player::{OpenSession, card_name, prompt_card};
 use crate::prompts::Prompt;
-use crate::responses::{
-    FunctionTool, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture, TurnError,
-};
 
 /// How many rows a question gets.
 pub const ROWS: usize = 3;
@@ -188,7 +188,7 @@ impl Suggester {
     pub fn question(&self, ask: &str, scene: Option<String>) -> Suggestion {
         let c = &self.config;
         Suggestion {
-            at: crate::transcript::now_iso(),
+            at: nat20_runtime::now_iso(),
             ask: ask.into(),
             scene,
             hero: c.hero.0.clone(),
@@ -387,7 +387,7 @@ fn append(path: &Path, file: &mut Option<File>, question: &Suggestion) -> std::i
 mod tests {
     use super::*;
     use crate::prompts::PromptName;
-    use crate::responses::{ResponsesCall, Transport, call_pair};
+    use nat20_runtime::{ResponsesCall, Transport, call_pair};
     use tokio_util::sync::CancellationToken;
 
     #[test]

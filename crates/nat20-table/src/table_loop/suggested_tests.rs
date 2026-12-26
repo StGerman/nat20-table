@@ -7,6 +7,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use nat20_api_contract::Handle;
+use nat20_runtime::{
+    CallEnd, CallItem, FakeTransport, ResponsesCall, ScriptedAnswer, SessionConfig, SessionHandle,
+    SharedTransport, Transport,
+};
 use nat20_seat_contract::{HumanPrompt, Language, PlayerIntent};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -16,11 +20,6 @@ use super::{LoopOptions, TableLoop};
 use crate::agents::Seat;
 use crate::engine::GameEngine;
 use crate::prompts::{PromptName, prompts_dir, read_prompt_file};
-use crate::relay::CallItem;
-use crate::responses::{
-    CallEnd, FakeTransport, ResponsesCall, ScriptedAnswer, SessionConfig, SessionHandle,
-    SharedTransport, Transport,
-};
 use crate::scripted::TrailDm;
 use crate::seat::{OUTBOX, Outgoing, SeatConfig, SeatHandle};
 use crate::state::{GameState, TableOptions, write_out};
@@ -46,7 +45,7 @@ struct Never(mpsc::UnboundedSender<&'static str>);
 
 impl Transport for Never {
     fn post(&self, _body: &Value, cancel: CancellationToken) -> ResponsesCall {
-        let (items, done, call) = crate::responses::call_pair();
+        let (items, done, call) = nat20_runtime::call_pair();
         let says = self.0.clone();
         let _ = says.send("posted");
         tokio::spawn(async move {
