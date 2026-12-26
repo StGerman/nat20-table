@@ -24,6 +24,18 @@ pub struct OnEnd {
     pub remember: String,
 }
 
+/// One thing that lies in the scene (MAP-73). It is data so that the load can check it and the
+/// tier 1 coverage check can count it; the Narrator lays it with `place_item` once somebody could
+/// see it, since what lies on the ground is public.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Find {
+    /// The item id, as on a sheet.
+    pub item: String,
+    /// The place anchor it lies at.
+    pub at: String,
+}
+
 /// Which end of a fight an `on_end` rule answers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -85,6 +97,9 @@ pub struct Header {
     /// the Narrator is given that one's block of the prose ([`Blocks`]) and no other.
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     pub stands: IndexMap<String, Vec<String>>,
+    /// Things that lie here, for the Narrator to lay when somebody comes on them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub finds: Vec<Find>,
     /// What the world remembers when the scene's fight ends.
     #[serde(default)]
     pub on_end: Vec<OnEnd>,
@@ -224,6 +239,10 @@ fn problems(h: &Header) -> Vec<String> {
             .enumerate()
             .map(|(i, w)| (format!("later.{i}"), Some(w.as_str()))),
     );
+    for (i, find) in h.finds.iter().enumerate() {
+        ids.push((format!("finds.{i}.item"), Some(&find.item)));
+        ids.push((format!("finds.{i}.at"), Some(&find.at)));
+    }
     ids.extend(
         h.on_end
             .iter()
@@ -649,6 +668,22 @@ mod tests {
         assert_eq!(
             serde_json::to_value(end_rules(&scene.header)).unwrap(),
             json!([{"when": {"kind": "surrender"}, "remember": "snitt_yielded"}])
+        );
+    }
+
+    #[test]
+    fn a_header_lists_what_lies_in_the_scene() {
+        let cell =
+            "---\nplace: cell\ntitle: T\nfinds:\n  - { item: hat_of_disguise, at: chest }\n---\n";
+        let find = Find {
+            item: "hat_of_disguise".into(),
+            at: "chest".into(),
+        };
+        assert_eq!(parse("s1", cell).unwrap().header.finds, [find]);
+        assert_eq!(super::told(cell), cell, "the Narrator reads the list");
+        assert_eq!(
+            parse("s1", &cell.replace("chest", "the chest")).unwrap_err(),
+            ["scenes/s1.md finds.0.at: a plain snake_case id"]
         );
     }
 

@@ -364,8 +364,8 @@ fn read_world(root: &Path, world: &Path, out: &mut Placed) -> Result<(), String>
     Ok(())
 }
 
-/// Reads one scene the skeleton lists: a text scene's `here`, `later` and every variant in its
-/// `stands`, or the creatures and spawns of a scene file written by hand. Returns the names a
+/// Reads one scene the skeleton lists: a text scene's finds, `here`, `later` and every variant in
+/// its `stands`, or the creatures and spawns of a scene file written by hand. Returns the names a
 /// text scene stands. The skeleton says which it is, as it does for the game: a text scene's
 /// entry is its id alone, and a text beside a longer entry is not played.
 fn read_scene(pack: &Path, entry: &Value, out: &mut Placed) -> Result<Vec<String>, String> {
@@ -378,6 +378,9 @@ fn read_scene(pack: &Path, entry: &Value, out: &mut Placed) -> Result<Vec<String
         let header = text_scene::parse(id, &text)
             .map_err(|faults| format!("{}: {}", pack.display(), faults.join("; ")))?
             .header;
+        for find in &header.finds {
+            out.add(Kind::Item, &find.item);
+        }
         let variants = header.stands.into_values().flatten();
         return Ok(header
             .here

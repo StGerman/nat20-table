@@ -99,6 +99,7 @@ mod spots;
 mod things_file;
 mod wear;
 pub use goods::purse;
+pub use ground::check_ground_item;
 pub use night::DAYS_FOOD_QUARTER_LB;
 pub use npcs::NpcNow;
 
