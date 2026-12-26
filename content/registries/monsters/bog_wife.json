@@ -1,0 +1,54 @@
+{
+    "id": "nat20_demo::monster.bog_wife",
+    "name": "Bog-Wife",
+    "_comment": "Ours (CC-BY-4.0), MON-27, for a person of Wend who casts: Mother Sedge. AC 11 is 10 + Dex 1. Wisdom: DC 12. Druidcraft at will; 3/Day, the other two between them. Its numbers are ours on the SRD 5.2.1 frame; the spells are core's.",
+    "size": "medium",
+    "creature_type": "humanoid",
+    "challenge_rating": "1/4",
+    "hit_points": {
+        "average": 13,
+        "dice": "3d8"
+    },
+    "speed": "30 feet",
+    "abilities": {
+        "strength": 9,
+        "dexterity": 12,
+        "constitution": 10,
+        "intelligence": 12,
+        "wisdom": 15,
+        "charisma": 11
+    },
+    "skills": {
+        "nature": "proficient",
+        "medicine": "proficient"
+    },
+    "gear": [
+        "nat20_core::item.quarterstaff"
+    ],
+    "spellcasting": {
+        "ability": "wisdom",
+        "spells": [
+            {
+                "id": "nat20_core::spell.druidcraft"
+            },
+            {
+                "id": "nat20_core::spell.speak_with_animals",
+                "uses": {
+                    "resource": "nat20_demo::resource.monster.spells_a_day",
+                    "per_day": 3
+                }
+            },
+            {
+                "id": "nat20_core::spell.pass_without_trace",
+                "uses": {
+                    "resource": "nat20_demo::resource.monster.spells_a_day",
+                    "per_day": 3
+                }
+            }
+        ]
+    },
+    "effects": [],
+    "factions": [
+        "nat20_core::faction.townsfolk"
+    ]
+}

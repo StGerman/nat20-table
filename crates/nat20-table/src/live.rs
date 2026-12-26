@@ -78,7 +78,7 @@ pub struct LiveOptions {
     /// start to its end. A human's table plays only while it isn't waiting on them
     /// ([`SeatHandle::idle`], AGT-196).
     pub time_limit: Duration,
-    /// Quiet explore rounds before the run stops as stalled; none when zero.
+    /// Quiet rounds before an all-AI run stops as stalled; none when zero.
     pub stall_rounds: u32,
     /// Decisions before the run stops.
     pub max_steps: u64,

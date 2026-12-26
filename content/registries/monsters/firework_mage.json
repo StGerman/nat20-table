@@ -1,0 +1,54 @@
+{
+    "id": "nat20_demo::monster.firework_mage",
+    "name": "Firework Mage",
+    "_comment": "Ours (CC-BY-4.0), MON-27, for a person of Wend who casts: Niko, a battle-mage of the border war. AC 12 is 10 + Dex 2. Intelligence: DC 13, +5 to hit. Dancing Lights at will; 2/Day, the other two between them. Its numbers are ours on the SRD 5.2.1 frame; the spells are core's.",
+    "size": "medium",
+    "creature_type": "humanoid",
+    "challenge_rating": "2",
+    "hit_points": {
+        "average": 38,
+        "dice": "7d8 + 7"
+    },
+    "speed": "30 feet",
+    "abilities": {
+        "strength": 10,
+        "dexterity": 14,
+        "constitution": 12,
+        "intelligence": 16,
+        "wisdom": 11,
+        "charisma": 14
+    },
+    "skills": {
+        "arcana": "proficient",
+        "performance": "proficient"
+    },
+    "gear": [
+        "nat20_core::item.dagger"
+    ],
+    "spellcasting": {
+        "ability": "intelligence",
+        "spells": [
+            {
+                "id": "nat20_core::spell.dancing_lights"
+            },
+            {
+                "id": "nat20_core::spell.scorching_ray",
+                "uses": {
+                    "resource": "nat20_demo::resource.monster.spells_a_day",
+                    "per_day": 2
+                }
+            },
+            {
+                "id": "nat20_core::spell.faerie_fire",
+                "uses": {
+                    "resource": "nat20_demo::resource.monster.spells_a_day",
+                    "per_day": 2
+                }
+            }
+        ]
+    },
+    "effects": [],
+    "factions": [
+        "nat20_core::faction.townsfolk"
+    ]
+}

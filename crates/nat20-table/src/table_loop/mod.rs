@@ -106,7 +106,8 @@ pub struct LoopOptions {
     /// How long a reaction may take before it is cancelled.
     pub bark_timeout: Duration,
     /// Explore rounds in a row with no engine event, or combat rounds in a row in which nothing
-    /// moved the fight on (AGT-192), before the run stops as `stalled`; 0: never.
+    /// moved the fight on (AGT-192), before an all-AI run stops as `stalled`; 0: never. A human's
+    /// table is never stopped for them (AGT-207).
     pub stall_rounds: u32,
     /// The run's folder: `session-log.jsonl` is written there at the end.
     pub run_dir: Option<PathBuf>,
@@ -2101,6 +2102,27 @@ mod stall_tests {
     async fn a_still_fight_never_ends_a_humans_evening() {
         let (table, _) = yard_fight(3, true).await;
         assert!(!still_rounds(&table));
+        assert!(!table.ended());
+    }
+
+    /// Talk that changes nothing in the engine stops an all-AI run at `stall_rounds` rounds in a
+    /// row, and never a human's evening, however long they talk (AGT-207).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_long_talk_stops_an_all_ai_run_and_never_a_humans() {
+        let (table, _) = yard_fight(3, false).await;
+        for same in [true, true, false, true, true] {
+            table.talk_still(same);
+            assert!(
+                !table.ended(),
+                "a round that changed something starts the count again"
+            );
+        }
+        table.talk_still(true);
+        assert_eq!(table.table(|s| s.stop), Some(StopKind::Stalled));
+        let (table, _) = yard_fight(3, true).await;
+        for _ in 0..30 {
+            table.talk_still(true);
+        }
         assert!(!table.ended());
     }
 

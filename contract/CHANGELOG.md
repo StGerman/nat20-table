@@ -3,6 +3,10 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, a creature the engine plays follows its own hit (MON-27, 2026-12-26)
+- No wire type changes. A scripted creature takes the reaction its own action offers it (a block that casts Divine Smite smites on a hit); until now it declined every reaction an enemy had not set off.
+- Six stat blocks of ours are in the overlay, `nat20_demo::monster.<id>`: `bog_wife`, `tooth_puller`, `council_surveyor`, `clause_debtor`, `soup_sister`, `firework_mage`, each with up to three spells, for `place_creature`, a scene file and a world's people.
+
 ## 1.0.0-dev.112, people remember a neighbour's death and what they were told (API-107, 2026-12-26)
 - No type changes. A roster person placed on arrival or by a mention (protocol §4.16) who dies in the scene writes `killed_<id>`, by whoever dealt the last blow, with its `deed_remembered`; until now only a card fight's named NPC and a scene creature with `npc` did. A `remembers` line can read it.
 - New fixture `resident_death.jsonl`: the innkeeper of the Crossing Inn dies in a fight, the deed is remembered, and she is not there at the next visit. `allies.jsonl` and `merchant_death.jsonl` are recorded again: the merchant is a roster person, so his death writes `killed_old_tobin` before `old_tobin_dead`.

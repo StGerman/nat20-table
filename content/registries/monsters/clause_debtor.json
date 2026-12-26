@@ -1,0 +1,54 @@
+{
+    "id": "nat20_demo::monster.clause_debtor",
+    "name": "Clause Debtor",
+    "_comment": "Ours (CC-BY-4.0), MON-27, for a person of Wend who casts: Paula, who signed a paper unread and was given something for it. AC 12 is 10 + Dex 2. Charisma: DC 13, +5 to hit. Eldritch Blast at will; 2/Day, the other two between them. Its numbers are ours on the SRD 5.2.1 frame; the spells are core's.",
+    "size": "medium",
+    "creature_type": "humanoid",
+    "challenge_rating": "1",
+    "hit_points": {
+        "average": 27,
+        "dice": "5d8 + 5"
+    },
+    "speed": "30 feet",
+    "abilities": {
+        "strength": 10,
+        "dexterity": 14,
+        "constitution": 12,
+        "intelligence": 12,
+        "wisdom": 10,
+        "charisma": 16
+    },
+    "skills": {
+        "deception": "proficient",
+        "persuasion": "proficient"
+    },
+    "gear": [
+        "nat20_core::item.dagger"
+    ],
+    "spellcasting": {
+        "ability": "charisma",
+        "spells": [
+            {
+                "id": "nat20_core::spell.eldritch_blast"
+            },
+            {
+                "id": "nat20_core::spell.hex",
+                "uses": {
+                    "resource": "nat20_demo::resource.monster.spells_a_day",
+                    "per_day": 2
+                }
+            },
+            {
+                "id": "nat20_core::spell.hellish_rebuke",
+                "uses": {
+                    "resource": "nat20_demo::resource.monster.spells_a_day",
+                    "per_day": 2
+                }
+            }
+        ]
+    },
+    "effects": [],
+    "factions": [
+        "nat20_core::faction.townsfolk"
+    ]
+}

@@ -36,17 +36,27 @@ impl TableLoop {
         });
         // Out of combat the engine logs no turn bookkeeping, so a round that left the log as it
         // was changed nothing (M7 design §3.1).
-        let same = self.log_head() == head;
+        self.talk_still(self.log_head() == head);
+        Ok(())
+    }
+
+    /// Counts a round out of combat that left the engine's log as it was (`same`), and stops an
+    /// all-AI run as stalled at `stall_rounds` of them in a row. A human's table plays on: a long
+    /// talk is their game, never a stall (AGT-207).
+    pub(super) fn talk_still(&self, same: bool) {
         let quiet = self.st(|st| {
             st.quiet_rounds = if same { st.quiet_rounds + 1 } else { 0 };
             st.quiet_rounds
         });
-        if self.stall_rounds > 0 && quiet >= self.stall_rounds && !self.ended() {
-            let why =
-                format!("stalled: {quiet} explore rounds in a row changed nothing in the engine");
-            self.end(&why, Some(StopKind::Stalled));
+        if self.stall_rounds == 0
+            || quiet < self.stall_rounds
+            || self.ended()
+            || self.table(|s| s.human.is_some())
+        {
+            return;
         }
-        Ok(())
+        let why = format!("stalled: {quiet} explore rounds in a row changed nothing in the engine");
+        self.end(&why, Some(StopKind::Stalled));
     }
 
     /// A round out of combat at a table with no human (AGT-40).
