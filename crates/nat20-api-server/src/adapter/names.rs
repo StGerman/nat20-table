@@ -96,7 +96,8 @@ pub fn option_id_and_name(action_id: &ActionId, weapon: Option<&str>) -> (String
 }
 
 /// The option id and display name of an action taken in `context`: a spell is
-/// `cast/<spell>/<slot level>` (a cantrip `cast/<spell>`) named after the spell; an item used
+/// `cast/<spell>/<slot level>` (a cantrip `cast/<spell>`) named after the spell, and after the
+/// weapon it is cast with, if any ("True Strike (Longsword)"); an item used
 /// from the pack or worn (a potion, the Periapt of Health) is `use/<item>` named after the item; anything else is [`option_id_and_name`] with the weapon
 /// the context uses, and an action made with an attack that is more than the attack (Reckless
 /// Attack, an Opportunity Attack) is named after itself and what it attacks with, e.g.
@@ -114,7 +115,11 @@ pub fn option_for(
         Some(spell) => {
             let id = spell.id.id();
             let word = id.strip_prefix("spell.").unwrap_or(id);
-            let name = title(&word.replace('_', " "));
+            let mut name = title(&word.replace('_', " "));
+            // A spell cast with a weapon (True Strike) is offered once for each in hand
+            if let Some(weapon) = weapon_of(engine, entity, context) {
+                name = format!("{name} ({})", title(&weapon.replace('_', " ")));
+            }
             match spell.level {
                 0 => (format!("cast/{word}"), name),
                 level => (format!("cast/{word}/{level}"), name),

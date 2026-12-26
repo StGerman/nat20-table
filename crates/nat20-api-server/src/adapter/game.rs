@@ -114,19 +114,22 @@ const MAX_SCRIPTED_ACTIONS_PER_TURN: usize = 4;
 /// the action (core #146).
 const EXTRA_ATTACK: &str = "nat20_core::resource.extra_attack";
 /// Actions the actor may take on itself as well as on a creature beside it: core's default ones
-/// that tend a creature a web holds or an infernal wound hurts (core #149, #153), and the
-/// Paladin's Lay On Hands, whose touch may be their own.
-const ON_SELF_TOO: [&str; 3] = [
+/// that tend a creature a web or Ensnaring Strike's vines hold, or an infernal wound hurts (core
+/// #149, #153, #257), and the Paladin's Lay On Hands, whose touch may be their own.
+const ON_SELF_TOO: [&str; 4] = [
     "nat20_core::action.attack_web",
+    "nat20_core::action.break_ensnaring_vines",
     "nat20_core::action.paladin.lay_on_hands",
     "nat20_core::action.stanch_infernal_wound",
 ];
 /// Core's default actions every creature has but can take only in a situation: on a burning
-/// creature, a webbed one or an infernal wound (core #149, #150, #153). They are offered when it
+/// creature, a webbed one, one in Ensnaring Strike's vines or an infernal wound (core #149, #150,
+/// #153, #257). They are offered when it
 /// holds and never listed as unavailable, so a sheet without a fire does not say "no action left
 /// to put the fire out".
-const SITUATIONAL: [&str; 3] = [
+const SITUATIONAL: [&str; 4] = [
     "nat20_core::action.attack_web",
+    "nat20_core::action.break_ensnaring_vines",
     "nat20_core::action.extinguish_burning",
     "nat20_core::action.stanch_infernal_wound",
 ];
@@ -5246,6 +5249,8 @@ mod tests {
     use nat20_api_contract::{RollKind, RollOutcome, RollView};
     use nat20_core::components::actions::action::ActionConditionResolution;
     use nat20_core::components::effects::effect::{EffectInstanceTemplate, EffectLifetimeTemplate};
+    use nat20_core::components::id::SpellId;
+    use nat20_core::components::spells::spellbook::{GrantedSpellSource, SpellSource};
 
     use super::*;
 
@@ -5463,9 +5468,9 @@ mod tests {
         );
     }
 
-    /// Core #149's infernal wound and #150's Burning (API-78). With nothing to tend, Bren is
-    /// offered neither Stanch nor Extinguish, nor told he can't take them. Wounded, he may stanch
-    /// himself; burning, he may roll out the fire.
+    /// Core #149's infernal wound, #150's Burning (API-78) and #257's vines. With nothing to tend,
+    /// Bren is offered none of the actions that tend them, nor told he can't take them. Wounded,
+    /// he may stanch himself; burning, he may roll out the fire; held by vines, he may break them.
     #[test]
     fn a_wound_and_a_fire_are_tended_only_while_they_last() {
         let (mut game, _) = bren_in_the_zombie_yard();
@@ -5473,7 +5478,12 @@ mod tests {
             options.iter().map(|o| o.option_id.0.clone()).collect()
         };
         let (options, unavailable) = game.legal_actions("bren").unwrap();
-        for word in ["stanch_infernal_wound", "extinguish_burning", "attack_web"] {
+        for word in [
+            "stanch_infernal_wound",
+            "extinguish_burning",
+            "attack_web",
+            "break_ensnaring_vines",
+        ] {
             assert!(
                 !options
                     .iter()
@@ -5497,6 +5507,40 @@ mod tests {
         lay_on_bren(&mut game, "effect.burning");
         let (options, _) = game.legal_actions("bren").unwrap();
         assert!(ids(&options).contains(&"extinguish_burning".to_owned()));
+        lay_on_bren(&mut game, "effect.spell.ensnaring_strike");
+        let (options, _) = game.legal_actions("bren").unwrap();
+        let vines = options
+            .iter()
+            .find(|o| o.option_id.0 == "break_ensnaring_vines")
+            .unwrap();
+        assert!(
+            vines.targets.iter().any(|t| t.handle.0 == "bren"),
+            "Bren may break the vines that hold him"
+        );
+    }
+
+    /// True Strike is cast with a weapon in hand (core #251), so its option says which.
+    #[test]
+    fn a_spell_cast_with_a_weapon_names_it() {
+        let (mut game, _) = bren_in_the_zombie_yard();
+        let bren = game.entity("bren").unwrap();
+        systems::spells::add_spell(
+            &mut game.engine,
+            bren,
+            &SpellId::new("nat20_core", "spell.true_strike"),
+            &SpellSource::Granted {
+                source: GrantedSpellSource::Species("nat20_core::species.human".parse().unwrap()),
+                level: 0,
+            },
+        )
+        .unwrap();
+        let (options, unavailable) = game.legal_actions("bren").unwrap();
+        let names: Vec<&str> = options
+            .iter()
+            .filter(|o| o.option_id.0.starts_with("cast/true_strike"))
+            .map(|o| o.name.as_str())
+            .collect();
+        assert_eq!(names, ["True Strike (Longsword)"], "{unavailable:?}");
     }
 
     /// The infernal wound's Hit Point loss at Bren's turn's start (`HitPointsLost`, no damage),

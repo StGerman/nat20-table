@@ -5,7 +5,7 @@ title: "Core: the Compelled effect for one turn, and Command as its first case"
 pri: P1
 dest: Fork
 size: M
-state: todo
+state: done
 ---
 
 Design §13 C3, §7.2, §7.3; exit rows 9 and 14.
@@ -14,4 +14,6 @@ Done means, by decision 0157 (Stas, 2026-12-24 18:02Z: «никаких искл
 
 ## Status
 
-todo. Filed 2026-12-13 (Yan). Waits on ENG-64. Nobody has taken it on 2026-12-25; ENG-93 waits on it. Rewritten 2026-12-25 for decision 0157 (table #906): it said "forced action", an act the engine plays. Not written in either design: whether a blow between the word and the turn gives one more Resist (rule C7) for Command too.
+done 2026-12-26: core #261, pinned by this task's table PR. All five words are built; Drop leaves a Shield on its strap. Command gives one save, when the word is spoken: a blow between the word and the turn gives no second one.
+
+Filed 2026-12-13 (Yan). Rewritten 2026-12-25 for decision 0157 (table #906): it said "forced action", an act the engine plays.

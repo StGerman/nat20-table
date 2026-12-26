@@ -63,7 +63,7 @@ pub fn hand_answer(text: &str) -> Hand {
     let unread = || Hand::Unread {
         text: str::trim(text).to_owned(),
     };
-    let Some((word, rest)) = answer(text) else {
+    let Some((word, rest)) = answer(text, &["SPEAK", "BOTH", "ACT", "PASS"]) else {
         return unread();
     };
     let rest = str::trim(closing_quotes_cut(rest));
@@ -98,15 +98,22 @@ pub fn hand_answer(text: &str) -> Hand {
     }
 }
 
+/// What a companion answers when a surrender is left to it (decision 0162): `SPARE` accepts it,
+/// `FIGHT` fights on, and anything else leaves it where it was.
+pub fn surrender_answer(text: &str) -> Option<bool> {
+    answer(text, &["SPARE", "FIGHT"]).map(|(word, _)| word == "SPARE")
+}
+
 /// TS `ANSWER`, `/^\s*["“*]*\s*(SPEAK|BOTH|ACT|PASS)\b["”*]*\s*[:.,\-–—]?\s*(.*)$/is`: the word
 /// and what follows it. Every part before `(.*)` is greedy and nothing after it can fail, so the
 /// first way through is the match.
-fn answer(text: &str) -> Option<(&'static str, &str)> {
+fn answer<'a>(text: &'a str, words: &[&'static str]) -> Option<(&'static str, &'a str)> {
     let s = text.trim_start_matches(char::is_whitespace);
     let s = s.trim_start_matches(['"', '“', '*']);
     let s = s.trim_start_matches(char::is_whitespace);
-    let word = ["SPEAK", "BOTH", "ACT", "PASS"]
-        .into_iter()
+    let word = words
+        .iter()
+        .copied()
         .find(|w| s.get(..w.len()).is_some_and(|h| h.eq_ignore_ascii_case(w)))?;
     let after = &s[word.len()..];
     // `\b` with no `u` flag: an ASCII word character may not follow.
@@ -235,6 +242,15 @@ fn name_pattern(form: &str, address_only: bool) -> Option<Regex> {
     }
     kept.insert(key, pattern.clone());
     Some(pattern)
+}
+
+/// The question a narration closes on, and what stands before it: the last sentence, when it is
+/// the Narrator's own and asks. A question inside a person's words («Кит, ты идёшь?») ends with its
+/// quote, so it is not one.
+pub fn closing_question(text: &str) -> Option<(&str, &str)> {
+    let text = text.trim_end();
+    let last = SENTENCE.find_iter(text).last()?;
+    (last.end() == text.len() && text.ends_with('?')).then(|| text.split_at(last.start()))
 }
 
 /// The AI players named in `lines` (the human's line, then the DM's last narration), in the order
@@ -412,6 +428,34 @@ mod tests {
             )
             .is_empty()
         );
+    }
+
+    /// The Mill of 2026-12-25: the Narrator's own last question, not one a person in the story asks.
+    #[test]
+    fn a_narration_closes_on_the_narrators_own_question() {
+        let line = "Венна кивает Киту: «Крестики ставь с краю, со стороны дороги». Брен, сколько ты отсчитываешь Киту и Ильзе?";
+        let (before, question) = closing_question(line).expect("a question");
+        assert!(before.ends_with("дороги». ") || before.ends_with("дороги»."));
+        assert_eq!(
+            question.trim(),
+            "Брен, сколько ты отсчитываешь Киту и Ильзе?"
+        );
+        for line in [
+            "Гоблин смотрит на Кита: «Кит, ты скажешь ей, чтоб не била?»",
+            "Кит, сколько ты отдаёшь? Бертил ждёт.",
+            "Бертил ждёт.",
+            "",
+        ] {
+            assert_eq!(closing_question(line), None, "{line}");
+        }
+    }
+
+    #[test]
+    fn a_surrender_answer_is_one_of_two_words() {
+        assert_eq!(surrender_answer("SPARE"), Some(true));
+        assert_eq!(surrender_answer("**Fight** — он врёт"), Some(false));
+        assert_eq!(surrender_answer("SPARED"), None);
+        assert_eq!(surrender_answer("Кит опускает меч."), None);
     }
 
     #[test]
