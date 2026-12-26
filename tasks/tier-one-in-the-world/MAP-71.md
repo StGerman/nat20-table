@@ -16,4 +16,4 @@ Lowest layer (decision 0080): a test with no model (`pack load`, `pack deeds`, t
 
 ## Status
 
-todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 4 and 10 (table #906). Waits on: DAT-14, API-98. Waits on MAP-87 too: the quest opens at `quarantine_yard` (decision 0163). It writes the deed the father and son read (scope, round 6; the arc's design).
+todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 4 and 10 (table #906). Waits on nothing since 2026-12-26: DAT-14, API-98 and MAP-87 are done; the quest opens at `quarantine_yard` (decision 0163). It writes the deed the father and son read (scope, round 6; the arc's design).

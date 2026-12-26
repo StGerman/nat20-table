@@ -1,6 +1,6 @@
 # Nine quests, and the name that gets used
 
-Status: Proposed, 2026-12-26. Lev Neiman's second pass, cut down by the thread the same day after Stas parked the winter for v2 (decision 0164) and asked whether we were overcomplicating.
+Status: Accepted, 2026-12-26, Stas's `/lgtm` on table #988. Lev Neiman's second pass, cut down by the thread the same day after Stas parked the winter for v2 (decision 0164) and asked whether we were overcomplicating.
 
 ## 1. What the player gets
 
@@ -68,7 +68,7 @@ When a site session opens at a place, that place's eligible `certain` scenes loa
 | 1 | table: a `certain` scene at the opening of a site session | API-73, API-77 |
 | 2 | studio: the father and the son, the ask on the quay, the son on the lighter; roster records for the boatman, the harbourmaster's boy and the surveyor | 1; MAP-71, MAP-72 |
 
-Everything else rides in the quests' own rows (MAP-71, MAP-72, MAP-79 to MAP-86). Rows for these two are filed once Stas accepts this design.
+Everything else rides in the quests' own rows (MAP-71, MAP-72, MAP-79 to MAP-86). Their rows are API-104 and MAP-89.
 
 ## 7. Exit rows
 

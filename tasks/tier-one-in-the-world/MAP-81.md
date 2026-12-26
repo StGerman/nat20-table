@@ -16,4 +16,4 @@ Lowest layer (decision 0080): a test with no model (`pack load`, `pack deeds`, t
 
 ## Status
 
-todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 10 (table #906). Waits on: DAT-14, API-98, Wings (no rows yet). Waits on MAP-87 too: the quest opens at `high_pasture` (decision 0163). It plays in late autumn, at the count (decision 0164), so it waits on no season; design `nine-quests-arc-design.md` §4 (Proposed) lists what changes in Yetta's text.
+todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 10 (table #906). Waits on: DAT-14, API-98, Wings (no rows yet). Waits on MAP-87 too: the quest opens at `high_pasture` (decision 0163). It plays in late autumn, at the count (decision 0164), so it waits on no season; design `nine-quests-arc-design.md` §4 lists what changes in Yetta's text.
