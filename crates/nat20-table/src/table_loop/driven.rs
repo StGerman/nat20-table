@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use super::{LoopState, TableLoop};
 use crate::agents::WakeError;
-use crate::hold_lines::{RESIST, resist_words};
+use crate::hold_lines::{RESIST, not_yours_yet};
 use crate::transcript::DmWake;
 use crate::view::format_options;
 
@@ -165,7 +165,7 @@ impl TableLoop {
     /// The human's one move. Whatever they say or press is the try: nothing else is open to them.
     async fn human_resists(self: &Arc<Self>, human: &Handle) -> Result<(), WakeError> {
         self.show(TableEvent::Status {
-            text: resist_words(self.language()).1.into(),
+            text: not_yours_yet(self.language()).into(),
         });
         self.offer_choices(true).await?;
         while !self.ended() && self.is_turn_of(human) {
@@ -405,7 +405,7 @@ pub(super) fn telling_lines(part: &[Event]) -> Vec<String> {
                 ),
             };
             lines.push(format!(
-                "{a}'s turn was not {a}'s own: {doing}. Tell it with relish and in close detail, on {a}'s own body as it is: {how}. The body does not change: no whiskers, tail or snout."
+                "{a}'s turn was not {a}'s own: {doing}. Tell it with relish and in close detail, on {a}'s own body as it is: {how}. One or two things, each of them seen, and say {by} where the doing is {by}'s. The body does not change: no whiskers, tail or snout."
             ));
         }
         lines.push(format!(

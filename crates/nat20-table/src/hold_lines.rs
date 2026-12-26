@@ -18,12 +18,20 @@ pub fn resist_words(language: Language) -> (&'static str, &'static str) {
     match language {
         Language::En => (
             "Resist",
-            "Try to break free. If you do, this turn is yours.",
+            "Try to break free. If it works, this turn is yours.",
         ),
         Language::Ru => (
             "Сопротивляться",
             "Попробовать вырваться. Получится — этот ход твой.",
         ),
+    }
+}
+
+/// What the seat says over a held hero's one move.
+pub fn not_yours_yet(language: Language) -> &'static str {
+    match language {
+        Language::En => "Your body isn't yours yet.",
+        Language::Ru => "Тело пока не твоё.",
     }
 }
 
@@ -82,12 +90,19 @@ impl Holds {
                 HoldTold::Line(laid(seat.names, target, source, hold.kind))
             }
             EventKind::TurnDriven {
-                actor, one_turn, ..
+                actor,
+                by,
+                hold,
+                one_turn,
             } => {
                 if !seat.party.contains(actor) {
                     return HoldTold::Nothing;
                 }
-                HoldTold::Line(lost(seat.names, actor, *one_turn))
+                HoldTold::Line(if *one_turn {
+                    told_to(seat.names, actor)
+                } else {
+                    lost(seat.names, actor, by, *hold)
+                })
             }
             EventKind::EffectEnded {
                 target,
@@ -102,6 +117,12 @@ impl Holds {
                     _ => HoldTold::Nothing,
                 }
             }
+            EventKind::Action {
+                actor, option_id, ..
+            } => match obeys(seat.names, actor, &option_id.0) {
+                Some(line) => HoldTold::Line(line),
+                None => HoldTold::Other,
+            },
             EventKind::DamageTaken { target, .. } => {
                 if self.held.get(target) == Some(&false) {
                     self.struck.insert(target.clone());
@@ -174,48 +195,100 @@ fn laid(names: &SeatNames, target: &Handle, source: &Handle, kind: CompelledKind
     let pronoun = names.pronoun(&target.0);
     let f = forms(pronoun);
     let she = pronoun == Some(Pronoun::She);
-    match (names.language, kind) {
+    let what = match (names.language, kind) {
+        (Language::En, CompelledKind::Possession) => format!("{by} has taken {name}'s body."),
+        (Language::En, CompelledKind::Word) => format!("{by} speaks, and {name}'s body obeys."),
         (Language::En, CompelledKind::Curse) => format!(
             "{name} should have fallen. {} {} up instead, and {} not quite {}.",
             f.subject, f.gets, f.is, f.reflexive
         ),
+        (Language::Ru, CompelledKind::Possession) => {
+            let inside = names.who(&source.0);
+            format!(
+                "{name} себе больше не {}: в теле {inside}.",
+                master(pronoun)
+            )
+        }
+        (Language::Ru, CompelledKind::Word) => format!("{by} говорит, и {name} слушается."),
         (Language::Ru, CompelledKind::Curse) if she => {
             format!("{name} должна была упасть. Но она встаёт, и это уже не совсем она.")
         }
         (Language::Ru, CompelledKind::Curse) => {
             format!("{name} должен был упасть. Но он встаёт, и это уже не совсем он.")
         }
-        (Language::En, _) => format!(
-            "{by} has taken {name}'s body. On each of {} turns {name} can try to break free.",
+    };
+    match names.language {
+        Language::En => format!(
+            "{what} On each of {} turns {name} can try to break free.",
             f.own
         ),
-        (Language::Ru, _) => format!(
-            "{by}: тело больше не слушается. В каждый свой ход {name} может попробовать вырваться."
-        ),
+        Language::Ru => format!("{what} В каждый свой ход {name} может попробовать вырваться."),
     }
 }
 
-/// Line 4, and Command's: this turn is not theirs.
-fn lost(names: &SeatNames, actor: &Handle, one_turn: bool) -> String {
-    let name = names.person(&actor.0);
+/// Who is their own master, in Russian.
+fn master(pronoun: Option<Pronoun>) -> &'static str {
+    if pronoun == Some(Pronoun::She) {
+        "хозяйка"
+    } else {
+        "хозяин"
+    }
+}
+
+/// Line 4: the try failed, and this turn is not theirs.
+fn lost(names: &SeatNames, actor: &Handle, by: &Handle, kind: CompelledKind) -> String {
+    let (name, by) = (names.person(&actor.0), names.person(&by.0));
     let pronoun = names.pronoun(&actor.0);
-    let f = forms(pronoun);
-    match (names.language, one_turn) {
-        (Language::En, true) => format!("This turn {name} does only what {} told.", f.was),
-        (Language::Ru, true) => format!("В этот ход {name} делает только то, что велено."),
-        (Language::En, false) => format!(
-            "It holds. This turn {name} is not {} own; next turn, another try.",
-            f.own
-        ),
-        (Language::Ru, false) => {
-            let master = if pronoun == Some(Pronoun::She) {
-                "хозяйка"
+    match names.language {
+        Language::En => {
+            let by = if kind == CompelledKind::Curse {
+                "The curse".to_owned()
             } else {
-                "хозяин"
+                by
             };
-            format!("Держит. В этот ход {name} себе не {master}; в следующий — новая попытка.")
+            format!(
+                "{by} holds on. This turn {name} is not {} own; next turn, another try.",
+                forms(pronoun).own
+            )
+        }
+        Language::Ru => {
+            let by = if kind == CompelledKind::Curse {
+                "Проклятие".to_owned()
+            } else {
+                by
+            };
+            format!(
+                "{by} не отпускает. В этот ход {name} себе не {}; в следующий — новая попытка.",
+                master(pronoun)
+            )
         }
     }
+}
+
+/// Command's own line: this one turn is spoken for.
+fn told_to(names: &SeatNames, actor: &Handle) -> String {
+    let name = names.person(&actor.0);
+    match names.language {
+        Language::En => format!(
+            "This one turn {name} does only what {} told.",
+            forms(names.pronoun(&actor.0)).was
+        ),
+        Language::Ru => format!("В этот один ход {name} делает только то, что велено."),
+    }
+}
+
+/// The try, and what a word has the body do, as something seen rather than an option used.
+fn obeys(names: &SeatNames, actor: &Handle, option: &str) -> Option<String> {
+    let name = names.person(&actor.0);
+    Some(match (names.language, option) {
+        (Language::En, RESIST) => format!("{name} tries to break free."),
+        (Language::Ru, RESIST) => format!("{name} пробует вырваться."),
+        (Language::En, "grovel") => format!("{name} goes face down on the ground."),
+        (Language::Ru, "grovel") => format!("{name} падает ниц."),
+        (Language::En, "drop") => format!("{name} lets go of everything in hand."),
+        (Language::Ru, "drop") => format!("{name} выпускает всё из рук."),
+        _ => return None,
+    })
 }
 
 /// Lines 3 and 5, and a hold that ends any other way; `own` is the human's own turn. A hero at 0
@@ -242,10 +315,13 @@ fn ended(
             format!("The fight is over, and {name} is {} own again.", f.own)
         }
         (Language::Ru, CompulsionEndReason::FightOver) => {
-            format!("Бой окончен, и {name} снова в своём теле.")
+            format!(
+                "Бой окончен, и {name} снова себе {}.",
+                master(names.pronoun(&target.0))
+            )
         }
         (Language::En, _) => format!("{name} is {} own again.", f.own),
-        (Language::Ru, _) => format!("{name} снова в своём теле."),
+        (Language::Ru, _) => format!("{name} снова себе {}.", master(names.pronoun(&target.0))),
     })
 }
 
@@ -361,7 +437,7 @@ mod tests {
                 Ru,
                 "ghost",
                 started("bren", "ghost", possession()),
-                "Призрак: тело больше не слушается. В каждый свой ход Брен может попробовать вырваться.",
+                "Брен себе больше не хозяин: в теле призрак. В каждый свой ход Брен может попробовать вырваться.",
             ),
             (
                 En,
@@ -386,25 +462,25 @@ mod tests {
                 En,
                 "bren",
                 driven("bren", false),
-                "It holds. This turn Bren is not their own; next turn, another try.",
+                "Ghost holds on. This turn Bren is not their own; next turn, another try.",
             ),
             (
                 Ru,
                 "maren",
                 driven("maren", false),
-                "Держит. В этот ход Марен себе не хозяйка; в следующий — новая попытка.",
+                "Призрак не отпускает. В этот ход Марен себе не хозяйка; в следующий — новая попытка.",
             ),
             (
                 En,
                 "bren",
                 driven("bren", true),
-                "This turn Bren does only what they were told.",
+                "This one turn Bren does only what they were told.",
             ),
             (
                 Ru,
                 "bren",
                 driven("bren", true),
-                "В этот ход Брен делает только то, что велено.",
+                "В этот один ход Брен делает только то, что велено.",
             ),
             (
                 En,
@@ -416,23 +492,42 @@ mod tests {
                 Ru,
                 "bren",
                 let_go("bren", "source_gone"),
-                "Брен снова в своём теле.",
+                "Брен снова себе хозяин.",
             ),
             (
                 En,
                 "rat",
                 curse(),
-                "Maren should have fallen. She gets up instead, and is not quite herself.",
+                "Maren should have fallen. She gets up instead, and is not quite herself. On each of her turns Maren can try to break free.",
             ),
             (
                 Ru,
                 "rat",
                 curse(),
-                "Марен должна была упасть. Но она встаёт, и это уже не совсем она.",
+                "Марен должна была упасть. Но она встаёт, и это уже не совсем она. В каждый свой ход Марен может попробовать вырваться.",
             ),
         ] {
             assert_eq!(line(language, turn, kind), wanted);
         }
+    }
+
+    /// The try and an obeyed word are told as something seen, not as an option used.
+    #[test]
+    fn an_obeyed_word_is_told_as_something_seen() {
+        let does = |option: &str| {
+            json!({"kind": "action", "actor": "bren", "option_id": option, "name": option,
+                "targets": ["bren"]})
+        };
+        for (language, option, wanted) in [
+            (Language::En, "resist", "Bren tries to break free."),
+            (Language::Ru, "resist", "Брен пробует вырваться."),
+            (Language::En, "grovel", "Bren goes face down on the ground."),
+            (Language::Ru, "drop", "Брен выпускает всё из рук."),
+        ] {
+            assert_eq!(line(language, "bren", does(option)), wanted);
+        }
+        let dodge = told(Language::En, "bren", &[does("dodge")]);
+        assert_eq!(dodge, [HoldTold::Other]);
     }
 
     /// A foe under a hero's word, a Command as it is spoken and a hero who falls have no line of
