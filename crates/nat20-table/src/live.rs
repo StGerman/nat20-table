@@ -1058,6 +1058,7 @@ fn loop_options(
                     .map(|r| serde_json::to_value(r).unwrap_or(Value::Null))
                     .collect(),
                 names: t.names.into_iter().collect(),
+                blocks: t.blocks.into_iter().collect(),
                 stands: t.stands.into_iter().collect(),
             };
             (id, terms)

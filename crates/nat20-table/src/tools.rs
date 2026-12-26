@@ -1259,6 +1259,8 @@ pub struct TextSceneTerms {
     pub on_end: Vec<Value>,
     /// What the table calls each of those people, by id, in the run's language.
     pub names: HashMap<String, String>,
+    /// The `stat_blocks` entry each of those people has, by id: what they carry and fight as.
+    pub blocks: HashMap<String, String>,
     /// Who is here in each of its variants, by the id the engine names (API-98).
     pub stands: HashMap<String, String>,
 }
@@ -1932,7 +1934,7 @@ impl DmTools {
         let cmd = json!({"cmd": "end_scene", "ending": ending});
         self.send(cmd, |_| {
             format!(
-                "the scene ended ({ending}); the engine has written what the world remembers of it"
+                "the scene ended ({ending}); the engine has written what the world remembers of it. Nothing in it is left to settle: narrate its close, then load the scene its text goes on to as soon as nobody waits for an answer"
             )
         })
         .await
@@ -2112,6 +2114,10 @@ impl DmTools {
                 "{person} stands in the scene already, under that handle: nothing to place."
             )));
         }
+        // A person has their own stat block and coin, whatever entry the DM named: in the first
+        // live Yellow Flag every person stood as a weretiger with an empty purse (MAP-71).
+        let own = person.and_then(|p| text.as_ref()?.blocks.get(p));
+        let entry = own.map_or(entry, String::as_str);
         let list = self.stat_blocks();
         let Some(found) = list.iter().find(|s| s.id == entry) else {
             if list.is_empty() {

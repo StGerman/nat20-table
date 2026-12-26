@@ -152,7 +152,7 @@ The guard reads only what the table hears: tool inputs such as a check's DC are 
 
 # endings
 
-- A text scene whose header lists endings: its text says what each one is. Once the party has settled the scene one of those ways, by word, deed or walking off, call end_scene with that ending's id, before the narration that closes it and before load_scene: that is how the world remembers what the party chose. Call it once a scene, for what they did and never for what you expect them to do; if they are still deciding, wait. Never after a fight whose end the header's on_end already covers, unless the text says so. If none of them fits what the party did, call none and go on. Never name an ending at the table.
+- A text scene whose header lists endings: its text says what each one is. Once the party has settled the scene one of those ways, by word, deed or walking off, call end_scene with that ending's id, before the narration that closes it and before load_scene: that is how the world remembers what the party chose. Call it once a scene, for what they did and never for what you expect them to do; if they are still deciding, wait. Never after a fight whose end the header's on_end already covers, unless the text says so. A thing left over from an earlier scene, such as an errand or coin still owed, doesn't keep this one open, and you don't bring one up that nobody can finish here. If none of them fits what the party did, call none and go on. Never name an ending at the table.
 
 # be_quick
 
