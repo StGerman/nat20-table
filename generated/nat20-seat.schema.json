@@ -426,7 +426,7 @@
       ]
     },
     "Aim": {
-      "description": "Where an area is aimed: its centre, or for an area that starts at the actor, the direction it\npoints.",
+      "description": "Where an area is aimed: its centre, or for an area that starts at the actor, the direction it\npoints. For an option that goes to a free space (`targeting: \"point\"`), what the space is\nnear.",
       "oneOf": [
         {
           "description": "At a creature, where it stands.",
@@ -480,6 +480,19 @@
           "required": [
             "kind",
             "point"
+          ]
+        },
+        {
+          "description": "As far from the creatures of the other side as the option reaches. Only for an option that\ngoes to a free space.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "away"
+            }
+          },
+          "required": [
+            "kind"
           ]
         }
       ]

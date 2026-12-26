@@ -348,6 +348,18 @@ impl Seat {
             format!("{option} at {at}: catches {catches}")
         }
     }
+    /// Where a hero goes to be as far from the other side as a leap takes them (API-101).
+    pub fn away_from_foes(self) -> &'static str {
+        self.pick("away from your enemies", "подальше от врагов")
+    }
+    /// A leap to a free space beside `who`.
+    pub fn go_beside(self, option: &str, who: &str) -> String {
+        if self.ru() {
+            format!("{option} → встать рядом: {who}")
+        } else {
+            format!("{option} → next to {who}")
+        }
+    }
     /// The road to a place.
     pub fn take_road(self, to: &str, miles: i64) -> String {
         if self.ru() {
@@ -1041,6 +1053,10 @@ fn refused(reason: RejectReason) -> (&'static str, &'static str) {
         ),
         R::NoItemLeft => ("There is none of it left.", "Этого больше не осталось."),
         R::AreaEmpty => ("There is nobody there.", "Там никого нет."),
+        R::NoFreeSpace => (
+            "You see no free space there. Nothing is spent: pick another place.",
+            "Свободного места там не видно. Ничего не потрачено: выбери другое.",
+        ),
         R::NotCarried => ("You don't have it with you.", "У тебя этого нет с собой."),
         R::InsufficientFunds => ("Not enough money.", "Не хватает денег."),
         R::NotFallen => (

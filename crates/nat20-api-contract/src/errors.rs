@@ -143,6 +143,9 @@ pub enum RejectReason {
     NoItemLeft,
     /// The area option's aim catches no creature, so nothing is cast and nothing is spent.
     AreaEmpty,
+    /// The place an option goes to (Misty Step) is taken, out of sight, or no place to stand.
+    /// Nothing is spent.
+    NoFreeSpace,
     /// The creature does not carry that item, or carries it only worn or wielded. For `unequip`: it
     /// neither wears nor wields it.
     NotCarried,

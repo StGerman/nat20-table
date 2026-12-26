@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.104"
+    "version": "1.0.0-dev.105"
   },
   "$defs": {
     "Ability": {
@@ -232,6 +232,13 @@
             }
           ]
         },
+        "spots": {
+          "description": "Free spaces the option can take the actor to, for an option whose `targeting` is `point`\n(protocol §4.4). Left out when none.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Spot"
+          }
+        },
         "summary": {
           "description": "What the option does, in one to three plain sentences: the rule's own short text from the\nengine, the same for every viewer. It never carries a DC, odds or a computed number. Absent\nwhen the rule has none (a monster's own attacks).",
           "type": [
@@ -328,7 +335,7 @@
       ]
     },
     "Aim": {
-      "description": "Where an area is aimed: its centre, or for an area that starts at the actor, the direction it\npoints.",
+      "description": "Where an area is aimed: its centre, or for an area that starts at the actor, the direction it\npoints. For an option that goes to a free space (`targeting: \"point\"`), what the space is\nnear.",
       "oneOf": [
         {
           "description": "At a creature, where it stands.",
@@ -382,6 +389,19 @@
           "required": [
             "kind",
             "point"
+          ]
+        },
+        {
+          "description": "As far from the creatures of the other side as the option reaches. Only for an option that\ngoes to a free space.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "away"
+            }
+          },
+          "required": [
+            "kind"
           ]
         }
       ]
@@ -7373,6 +7393,11 @@
           "const": "area_empty"
         },
         {
+          "description": "The place an option goes to (Misty Step) is taken, out of sight, or no place to stand.\nNothing is spent.",
+          "type": "string",
+          "const": "no_free_space"
+        },
+        {
           "description": "The creature does not carry that item, or carries it only worn or wielded. For `unequip`: it\nneither wears nor wields it.",
           "type": "string",
           "const": "not_carried"
@@ -10124,6 +10149,30 @@
         "attack_bonus"
       ]
     },
+    "Spot": {
+      "description": "A free space an option can take its actor to: in range, in sight, and with room to stand.",
+      "type": "object",
+      "properties": {
+        "aim": {
+          "description": "Pass it as `submit.aim`.",
+          "$ref": "#/$defs/Aim"
+        },
+        "distance_ft": {
+          "description": "How far that is from the actor, in feet.",
+          "type": "number",
+          "format": "float"
+        },
+        "point": {
+          "description": "Where the actor comes to stand.",
+          "$ref": "#/$defs/PointFt"
+        }
+      },
+      "required": [
+        "aim",
+        "point",
+        "distance_ft"
+      ]
+    },
     "State": {
       "description": "The session state, projected for the request's `viewer`, tagged by `view`.",
       "oneOf": [
@@ -10502,7 +10551,7 @@
           "const": "multiple"
         },
         {
-          "description": "A point.",
+          "description": "A free space the actor goes to (Misty Step), named with `submit.aim`; `spots` lists the ones\nthe engine found.",
           "type": "string",
           "const": "point"
         },

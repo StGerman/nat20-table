@@ -1,13 +1,18 @@
 //! Creatures shoved out of their place: a Push weapon's blow, Thunderwave, a hooves' kick
 //! (CON-127). Core moves them over the next ticks and logs nothing, so the adapter watches the
-//! ticks and logs a `moved` itself.
+//! ticks and logs a `moved` itself. A creature that vanishes here to appear there (Misty Step,
+//! API-101) is logged the same way, as a move of its own.
 
 use super::*;
 
-/// A creature pushed or pulled from where it stood.
+/// A creature that leaves where it stood without a walk.
 pub(super) struct Shove {
     entity: Entity,
     from: Point3<f32>,
+    /// The anchor it went to by its own will; `forced` is false then.
+    anchor: Option<String>,
+    /// A blow or a spell pushed or pulled it.
+    forced: bool,
 }
 
 impl Game {
@@ -23,6 +28,8 @@ impl Game {
                 Some(Shove {
                     entity: c.entity,
                     from,
+                    anchor: None,
+                    forced: true,
                 })
             })
             .collect();
@@ -36,7 +43,29 @@ impl Game {
         }));
     }
 
-    /// Logs each shove as a forced `moved` once the creature has landed, after what the batch
+    /// `entity` about to take an option that carries it to a free space, from where it stands;
+    /// `None` for any other option.
+    pub(super) fn leap_of(
+        &self,
+        entity: Entity,
+        option: &ActionOption,
+        aim: Option<&Aim>,
+    ) -> Option<Shove> {
+        if option.targeting != Targeting::Point {
+            return None;
+        }
+        Some(Shove {
+            entity,
+            from: systems::geometry::get_foot_position(&self.engine.world, entity)?,
+            anchor: match aim {
+                Some(Aim::Anchor { anchor }) => Some(anchor.clone()),
+                _ => None,
+            },
+            forced: false,
+        })
+    }
+
+    /// Logs each shove as a `moved`, `forced` unless the creature went by itself, once the creature has landed, after what the batch
     /// already says of the blow.
     pub(super) fn log_shoves(&mut self, round: Option<u32>, entries: &mut Vec<Pending>) {
         for shove in std::mem::take(&mut self.shoves) {
@@ -54,8 +83,8 @@ impl Game {
                     actor: Handle(self.handle_of(shove.entity)),
                     from: from_core_point(shove.from),
                     to: from_core_point(landed),
-                    anchor: None,
-                    forced: Some(true),
+                    anchor: shove.anchor,
+                    forced: shove.forced.then_some(true),
                 },
             ));
         }
