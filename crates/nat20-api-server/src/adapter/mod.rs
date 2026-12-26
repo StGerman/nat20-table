@@ -12,7 +12,7 @@ pub mod sheet;
 use nat20_core::{
     components::{ownership::OwnedBy, rng},
     engine::command::PlayerId,
-    registry::registry::ClassesRegistry,
+    registry::registry::{ClassesRegistry, ItemsRegistry, MonstersRegistry, SpellsRegistry},
     uuid::Uuid,
 };
 
@@ -46,6 +46,39 @@ pub fn use_registry_overlay() {
 pub fn loaded_class_count() -> usize {
     use_registry_overlay();
     ClassesRegistry::keys().count()
+}
+
+/// What [`registered`] lists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Registered<'a> {
+    /// Every monster's stat block.
+    Monsters,
+    /// Every spell.
+    Spells,
+    /// Every item, magic or not.
+    Items,
+    /// The spell list of one class, by its registry id (`nat20_core::class.wizard`); empty for a
+    /// class that casts nothing and for one core does not have.
+    ClassSpells(&'a str),
+}
+
+/// The registry ids of `what`, sorted, as strings: core's registries with our overlay
+/// (DAT-14, the tier 1 coverage check). No core type leaves this module (Rule 5).
+pub fn registered(what: Registered<'_>) -> Vec<String> {
+    use_registry_overlay();
+    let mut ids: Vec<String> = match what {
+        Registered::Monsters => MonstersRegistry::keys().map(ToString::to_string).collect(),
+        Registered::Spells => SpellsRegistry::keys().map(ToString::to_string).collect(),
+        Registered::Items => ItemsRegistry::keys().map(ToString::to_string).collect(),
+        Registered::ClassSpells(class) => ClassesRegistry::keys()
+            .filter(|id| id.to_string() == class)
+            .filter_map(ClassesRegistry::get)
+            .filter_map(|class| class.base.spellcasting.as_ref())
+            .flat_map(|casting| casting.spell_list.iter().map(ToString::to_string))
+            .collect(),
+    };
+    ids.sort_unstable();
+    ids
 }
 
 /// Rolls one die with `sides` sides on core's seeded dice, for a world table (API-43): a
