@@ -10,6 +10,10 @@ use super::*;
 const BESIDE_FT: f32 = 7.5;
 /// How far from an anchor still counts as standing at it.
 const AT_ANCHOR_FT: f32 = 5.0;
+/// How many squares out from a creature, and from an anchor, a space still counts as there: the
+/// squares around a creature are the ones beside it.
+const SQUARES_BESIDE: i32 = 1;
+const SQUARES_AT_ANCHOR: i32 = 2;
 /// How much farther from the nearest foe a space must be to be worth offering as `away`.
 const WORTH_FLEEING_FT: f32 = 5.0;
 
@@ -45,11 +49,11 @@ impl Leap<'_> {
         }
     }
 
-    /// The space nearest `at` that the option reaches: `at` itself, then the squares around it out
-    /// to 10 feet, the ones on the actor's side first.
-    fn near(&self, at: PointFt, here: PointFt) -> Option<PointFt> {
-        let mut squares: Vec<(i32, f32, PointFt)> = (-2i32..=2)
-            .flat_map(|dx| (-2i32..=2).map(move |dy| (dx, dy)))
+    /// The space nearest `at` that the option reaches: `at` itself, then the squares around it,
+    /// `out` of them at most, the ones on the actor's side first.
+    fn near(&self, at: PointFt, out: i32, here: PointFt) -> Option<PointFt> {
+        let mut squares: Vec<(i32, f32, PointFt)> = (-out..=out)
+            .flat_map(|dx| (-out..=out).map(move |dy| (dx, dy)))
             .map(|(dx, dy)| {
                 let square = self.on_the_ground(PointFt {
                     x_ft: at.x_ft + dx as f32 * 5.0,
@@ -143,7 +147,7 @@ impl Leap<'_> {
             .filter(|(_, at, _)| apart(*at, here) > BESIDE_FT)
             .map(|(handle, at, _)| {
                 let handle = Handle((*handle).clone());
-                (Aim::Creature { handle }, *at)
+                (Aim::Creature { handle }, *at, SQUARES_BESIDE)
             })
             .chain(
                 anchors
@@ -151,13 +155,13 @@ impl Leap<'_> {
                     .filter(|(_, at)| apart(*at, here) > AT_ANCHOR_FT)
                     .map(|(anchor, at)| {
                         let anchor = anchor.clone();
-                        (Aim::Anchor { anchor }, *at)
+                        (Aim::Anchor { anchor }, *at, SQUARES_AT_ANCHOR)
                     }),
             );
         self.away(&foes, here)
             .map(|space| (Aim::Away, space))
             .into_iter()
-            .chain(named.filter_map(|(aim, at)| Some((aim, self.near(at, here)?))))
+            .chain(named.filter_map(|(aim, at, out)| Some((aim, self.near(at, out, here)?))))
             .map(|(aim, point)| Spot {
                 aim,
                 distance_ft: round_ft(apart(point, here) * METERS_PER_FOOT),

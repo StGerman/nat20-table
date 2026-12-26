@@ -3918,3 +3918,56 @@ fn a_mentioned_owner_joins_the_wagon_fight_as_one_creature() {
     assert_eq!(tobins.len(), 1, "{state}");
     assert_eq!(tobins[0]["side"], "party", "{state}");
 }
+
+/// "Beside a creature" means one square from it: a creature whose nearest reachable space is two
+/// squares off is not offered (protocol §4.4).
+#[test]
+fn a_leap_beside_a_creature_lands_next_to_it() {
+    const SCROLL: &str = "spell_scroll_misty_step";
+    let goblin = |handle: &str, x_ft| {
+        let mut goblin = creature(handle, ("monster", "goblin_warrior"), "hostile", x_ft);
+        goblin["control"] = json!("client");
+        goblin
+    };
+    let dir = data_dir(
+        "leap",
+        &[(
+            "leap",
+            json!({ "id": "leap",
+                "creatures": [
+                    creature("bren", ("pregen", "wizard_l2"), "party", 0.0),
+                    goblin("in_reach", 20.0),
+                    goblin("too_far", 39.5)
+                ],
+                "anchors": [anchor("start", 0.0)] }),
+        )],
+    );
+    let mut api = Api::new(Server::with_data_dir(dir.clone()));
+    for request in [
+        json!({ "cmd": "load_scene", "scene_id": "leap" }),
+        json!({ "cmd": "place_item", "at": "start", "handle": "found", "item": SCROLL }),
+        json!({ "cmd": "pick_up", "actor": "bren", "item": "found" }),
+    ] {
+        let done = api.call("dm", request);
+        assert_eq!(done["ok"], true, "{done}");
+    }
+    let legal = api.call("dm", json!({ "cmd": "legal_actions", "actor": "bren" }));
+    let option = legal["result"]["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["option_id"] == format!("use/{SCROLL}"))
+        .unwrap_or_else(|| panic!("{legal}"));
+    let beside: Vec<(&str, f64)> = option["spots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|spot| spot["aim"]["kind"] == "creature")
+        .map(|spot| {
+            let handle = spot["aim"]["handle"].as_str().unwrap();
+            (handle, spot["point"]["x_ft"].as_f64().unwrap())
+        })
+        .collect();
+    assert_eq!(beside, [("in_reach", 15.0)], "{option}");
+    std::fs::remove_dir_all(dir).unwrap();
+}
