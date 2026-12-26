@@ -5,14 +5,17 @@
 //! through its operation journal. It replaces the relay wire, where the table wrote every request.
 //!
 //! The table writes no model text on this wire: a wake names its kind, the engine events it is
-//! about and the tools it may call, and the runtime writes the briefing from the prompt pack. No
-//! message has a field that could carry a token, a plan name or a model request.
+//! about, what it tells the agent as typed lines ([`BriefingLine`]) and the tools it may call, and
+//! the runtime writes the briefing from the prompt pack. No message has a field that could carry a
+//! token, a plan name or a model request.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::BriefingLine;
+
 /// The agent wire's version: bumped on any change to a message, with the hash.
-pub const AGENT_VERSION: u32 = 1;
+pub const AGENT_VERSION: u32 = 2;
 
 /// What the device's agent runtime sends. Every message after `hello` carries the epoch the
 /// table's `welcome` gave it; one with an older epoch is answered `stale` and changes nothing.
@@ -123,6 +126,10 @@ pub enum RefereeMessage {
         /// The engine events it is about, by their `seq`: the device already has them.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         events: Vec<u64>,
+        /// What the wake tells the agent, in order: facts, which the runtime writes into the
+        /// briefing from the prompt pack's templates.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        context: Vec<BriefingLine>,
         /// The tools this wake may call; any other is refused.
         tools: Vec<String>,
         /// How many tool calls it may make.
@@ -182,6 +189,8 @@ pub enum WakeKind {
     Narrate,
     /// The Narrator: the human answered a surrender offer in words.
     SurrenderWords,
+    /// The Narrator: a held hero's turn, whose body it plays.
+    Drive,
     /// The Narrator: a fight ended.
     CombatOver,
     /// The Narrator: a draw offered two or three road cards.

@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 
 use super::{JourneyEnd, OwnMove, TableLoop, Woke};
 use crate::agents::{PlayerAgent, PlayerWake, WakeError};
+use crate::briefing::{BriefingLine, data, render};
 use crate::choices::{
     CardSeen, OWN_MOVE, SeatTalk, blank, card_choices, choice_lines, level_up_choices,
     road_choices, takes_move,
@@ -24,28 +25,15 @@ use crate::choices::{
 use crate::seat_data::{CardWords as SeatCardWords, card_data};
 use crate::seat_lines::{CardOnSeat, coin_phrase, coins_ru};
 use crate::state::{About, RoadStep, ToolOutcome};
-use crate::tools::{AI_FALLS_MAX, CardWords, OWN_MOVE_RULE, card_drawn_line, send, value};
+use crate::tools::{AI_FALLS_MAX, CardWords, card_drawn_line, send, value};
 use crate::transcript::{DmWake, FallbackCause, RecordKind};
 use crate::view::offered_line;
 
-/// How a wake opens a road card (AGT-100), in the pick wake and the card wake alike.
-pub(super) const CARD_OPENING: &str = "Open it in two to four sentences, on what the people in it do and want: do not retell the card's words, which the table shows next, and do not decide it or tell how a choice turns out. Narrate last.";
-
 // DEPRECATED(AGT-164): drop down to `read_suggested`: the own-move invite and suggested cards go
 // (decision 0124); `card_lines` and `preset_choice` are reworked for a drawn scene's decision,
-// where the vote stays (0062).
-/// The AI players' own-move line in a card briefing (AGT-99), while the card has no own move.
-pub const OWN_MOVE_INVITE: &str = "The written choices are only the obvious ones: if your character would rather try something of their own (talk someone round, a trick, a skill they are good at), say it with own_move, in one sentence.";
-
+// where the vote stays (0062). The road cards' lines of `prompts/briefing.md` go with them.
 /// The engine's limit on an own move's words (API-56).
 const OWN_MOVE_MAX_CHARS: usize = 300;
-
-/// The ask at a living world's end (AGT-91). The cards are for Stas to read, never loaded.
-const SUGGEST_ASK: &str = concat!(
-    "The journey is over. Suggest up to two new road cards that would carry on what this party did on it: a deed they wrote, a person they met, a choice that cost them. Stas reads them after the run; they are never loaded into play.\n",
-    "Each card follows the deck file's format and the card tests: someone wants something, the stake is visible, two or three choices that each name an action and never its outcome, each choice different in what it changes.\n",
-    r#"Your final answer is only this JSON, nothing else, and call no tool: {"cards": [{"id": "snake_case_id", "zone": "a road zone or a place id", "when": "road", "target": "blades", "text": "what the players read", "choices": [{"id": "snake_case", "text": "an action"}]}], "why": ["one line per card: what it carries on"]}"#,
-);
 
 /// The DM's suggested cards (AGT-91): up to two, each with its one-line reason, or the answer as
 /// written when it was not JSON (TS `SuggestedCards`).
@@ -156,14 +144,8 @@ fn word<T: Serialize>(t: &T) -> String {
 /// A road card for an AI player's briefing: its words, whose call it is, the choices and what
 /// was said; `invite`: the own-move line, left out once the DM answered the seat's words (TS
 /// `cardLines`).
-fn card_lines(card: &CardPlayer, owner: bool, invite: bool, fallen: u32) -> Vec<String> {
-    let whose = if owner {
-        "the caravan's, and the caravan is yours: you make the call after the Blades' advice"
-    } else if card.target == CardTarget::Caravan {
-        "the caravan's: the merchant decides, and your word is advice"
-    } else {
-        "the Blades': you vote, and most votes win"
-    };
+fn card_lines(card: &CardPlayer, owner: bool, invite: bool, fallen: u32) -> Vec<BriefingLine> {
+    let text = card.text.clone();
     let choices: Vec<String> = card
         .choices
         .iter()
@@ -179,39 +161,54 @@ fn card_lines(card: &CardPlayer, owner: bool, invite: bool, fallen: u32) -> Vec<
         })
         .collect();
     let mut lines = vec![
-        format!("A road card waits for your word ({whose}): {}", card.text),
-        format!("Choices: {}", choices.join(" | ")),
+        if owner {
+            BriefingLine::CardYourCall { text }
+        } else if card.target == CardTarget::Caravan {
+            BriefingLine::CardMerchants { text }
+        } else {
+            BriefingLine::CardVote { text }
+        },
+        BriefingLine::CardChoices {
+            choices: choices.join(" | "),
+        },
     ];
     if !card.said.is_empty() {
-        let said: Vec<String> = card
-            .said
-            .iter()
-            .map(|s| format!("{} {}", s.actor.0, s.choice))
-            .collect();
-        lines.push(format!("Said so far: {}.", said.join(", ")));
+        let said = card.said.iter();
+        lines.push(BriefingLine::CardSaid {
+            said: said
+                .map(|s| format!("{} {}", s.actor.0, s.choice))
+                .collect(),
+        });
     }
-    if fallen > 0 {
-        let moves = if fallen == 1 {
-            "One own move".to_string()
-        } else {
-            format!("{fallen} own moves")
-        };
-        let it = if fallen == 1 { "it" } else { "them" };
-        let next =
-            if takes_move(card.choices.iter().map(|c| c.id.as_str())) && fallen < AI_FALLS_MAX {
-                " One more may be tried, another way."
-            } else {
-                " The card waits for a written choice."
-            };
-        lines.push(format!(
-            "{moves} on this card came to nothing: no choice came of {it}.{next}"
-        ));
+    match fallen {
+        0 => {}
+        1 if may_try(card, fallen) => lines.push(BriefingLine::OneMoveFell),
+        1 => lines.push(BriefingLine::LastMoveFell),
+        moves => lines.push(BriefingLine::MovesFell { moves }),
     }
     // The invite is for a card no own move was tried on yet (decision 0081, rule 5).
     if card.own_move.is_none() && fallen == 0 && invite {
-        lines.push(OWN_MOVE_INVITE.into());
+        lines.push(BriefingLine::OwnMoveInvite);
     }
     lines
+}
+
+/// Whether an AI seat may try an own move on `card` after `fallen` of them (0081).
+fn may_try(card: &CardPlayer, fallen: u32) -> bool {
+    takes_move(card.choices.iter().map(|c| c.id.as_str())) && fallen < AI_FALLS_MAX
+}
+
+/// The ask of an AI player's `card` wake: its word, or the caravan's call for an `owner`, and an
+/// own move while it may try one.
+fn card_ask(card: &CardPlayer, owner: bool, fallen: u32) -> BriefingLine {
+    match (owner, may_try(card, fallen), fallen > 0) {
+        (false, false, _) => BriefingLine::GiveWord,
+        (false, true, false) => BriefingLine::GiveWordOrMove,
+        (false, true, true) => BriefingLine::GiveWordOrAnotherMove,
+        (true, false, _) => BriefingLine::MakeCall,
+        (true, true, false) => BriefingLine::MakeCallOrMove,
+        (true, true, true) => BriefingLine::MakeCallOrAnotherMove,
+    }
 }
 
 /// Whether words name a number no player may see (API-56): the engine takes them as said only
@@ -243,37 +240,26 @@ pub(super) fn choice_of(outcome: &ToolOutcome) -> Option<LevelUpChoice> {
 
 /// What the DM is told of the escort's pay, and its ask. Whose purse paid decides the scene
 /// (ENG-49, rule M4): a dead merchant pays nobody. `opened`: its last words told the arrival.
-fn pay_told(destination: &str, purse: ArrivalPurse, text: &str, opened: bool) -> [String; 2] {
-    let (what, scene) = match purse {
+fn pay_told(destination: &str, purse: ArrivalPurse, text: &str, opened: bool) -> Vec<BriefingLine> {
+    let (place, event) = (destination.to_string(), text.to_string());
+    let (what, whole, alone) = match purse {
         ArrivalPurse::Owner => (
-            format!(
-                "The caravan reached {destination}, and the merchant paid the Blades what they are owed: {text}"
-            ),
-            "the merchant's words, the coin changing hands",
+            BriefingLine::PaidByMerchant { place, event },
+            BriefingLine::TellMerchantPay,
+            BriefingLine::TellMerchantPayOnly,
         ),
         ArrivalPurse::Carried => (
-            format!(
-                "The caravan reached {destination}; the merchant is dead, and the Blades were paid from the purse they carried in: {text}"
-            ),
-            "who counts the coin out of the dead merchant's purse, and who takes the wagon",
+            BriefingLine::PaidFromPurse { place, event },
+            BriefingLine::TellPursePay,
+            BriefingLine::TellPursePayOnly,
         ),
         ArrivalPurse::Shared => (
-            format!(
-                "The caravan reached {destination}; the merchant is dead, and the Blades shared the purse out on the road, so nobody pays them here: {text}"
-            ),
-            "the gate, the wagon with no merchant, and no one to pay",
+            BriefingLine::PurseShared { place, event },
+            BriefingLine::TellNoPay,
+            BriefingLine::TellNoPayOnly,
         ),
     };
-    let ask = if opened {
-        format!(
-            "Your last narration opened the arrival: don't tell it again. Narrate the pay alone as a scene, once, in two to four sentences: {scene}. Name an amount only as the engine's lines give it, never a sum of your own."
-        )
-    } else {
-        format!(
-            "Narrate the arrival and the pay as a scene, in two to four sentences: {scene}. Name an amount only as the engine's lines give it, never a sum of your own."
-        )
-    };
-    [what, ask]
+    vec![what, if opened { alone } else { whole }]
 }
 
 /// The road's lines numbered from 1, with `not_yet` after them.
@@ -427,12 +413,8 @@ impl TableLoop {
     /// The DM's suggested cards (AGT-91), asked once the journey is over. Not a decision of the
     /// run: a failure is logged and counts no fallback.
     pub(super) async fn suggest_cards(self: &Arc<Self>) -> Option<SuggestedCards> {
-        let lines = [SUGGEST_ASK.to_string()];
-        let answer = match self
-            .dm
-            .wake(DmWake::Suggest, &lines.join("\n"), &self.dm_tools)
-            .await
-        {
+        let ask = render(&[BriefingLine::SuggestCards]);
+        let answer = match self.dm.wake(DmWake::Suggest, &ask, &self.dm_tools).await {
             Ok(answer) => answer,
             Err(e) if super::stops_the_run(&e) => return None,
             Err(e) => {
@@ -466,11 +448,8 @@ impl TableLoop {
         destination: &str,
     ) -> Result<(), WakeError> {
         self.st(|st| st.journey_end = None);
-        let lines = [
-            "The journey is over: the escort contract is done, and the story rests here.".to_string(),
-            "Write the closing narration in three to five sentences: the road the party travelled, how they stand now, and what is still open in the world (a foe who got away, a promise, a road not taken). No new event: nothing happens after this.".to_string(),
-        ];
-        self.wake_dm(DmWake::Road, None, &lines).await?;
+        let lines = vec![BriefingLine::JourneyOver];
+        self.wake_dm(DmWake::Road, None, lines).await?;
         self.settle().await?;
         if let Some(human) = self.table(|s| s.human.clone()) {
             let sheet = self.human_sheet().await?;
@@ -582,26 +561,27 @@ impl TableLoop {
         });
         let mut lines = Vec::new();
         lines.extend(fell.clone());
-        lines.push(format!("A road card was settled: {}", event.text));
-        lines.push("The engine has already applied the card: any fight it brings has started and any creature it brings is placed. Narrate what comes of it in one to three sentences; never start the fight again. Name coin or a price only as the engine's lines give it, never a sum of your own.".into());
+        lines.push(BriefingLine::CardSettled {
+            event: event.text.clone(),
+        });
+        lines.push(BriefingLine::TellCardOutcome);
         if fell.is_some() {
-            lines.push("Then tell how the card was settled.".into());
+            lines.push(BriefingLine::TellCardSettled);
         }
-        self.wake_dm(DmWake::Road, None, &lines).await?;
+        self.wake_dm(DmWake::Road, None, lines).await?;
         self.settle().await
     }
 
     /// A night passed: the DM tells it, the night is saved, and the day limit may end the run.
     async fn night_passed(self: &Arc<Self>, event: &Event) -> Result<(), WakeError> {
         let next = self.dm_world().await?;
-        let mut lines = vec![
-            format!("The night passed: {}", event.text),
-            "Narrate the night and the morning in one to three sentences: who slept well, who went hungry, as the engine says.".into(),
-        ];
+        let mut lines = vec![BriefingLine::NightPassed {
+            event: event.text.clone(),
+        }];
         if card_waits(next.as_ref()) {
-            lines.push("A road card follows: do not close the night.".into());
+            lines.push(BriefingLine::CardFollows);
         }
-        self.wake_dm(DmWake::Road, None, &lines).await?;
+        self.wake_dm(DmWake::Road, None, lines).await?;
         self.settle().await?;
         if let Some(on_night) = self.campaign.as_ref().and_then(|c| c.on_night.clone()) {
             on_night().await;
@@ -637,7 +617,7 @@ impl TableLoop {
             &event.text,
             self.st(|st| st.arrival_opened),
         );
-        self.wake_dm(DmWake::Road, None, &what).await?;
+        self.wake_dm(DmWake::Road, None, what).await?;
         self.st(|st| st.arrival_opened = false);
         self.settle().await?;
         // The human has one last turn at the destination before the closing (B7); a table
@@ -710,33 +690,29 @@ impl TableLoop {
                 });
             }
         });
-        let text = if rolled {
-            format!(
-                "{actor}'s own move{words} failed its roll: tell how the attempt falls short, in one or two sentences. The scene still answers: a person on the card, if there is one, reacts to this try, going on from their answer to the last one: one step further, never to giving way or leaving; the card decides that. A companion may speak."
-            )
+        let attempt = format!("{actor}'s own move{words}");
+        let told = if rolled {
+            BriefingLine::OwnMoveFailed { attempt }
         } else {
             let down = match &known {
                 Some(h) => !self.is_up(h).await?,
                 None => false,
             };
-            let why = if down {
-                format!("{actor} is down or not here")
+            if down {
+                BriefingLine::OwnMoveDown { attempt, actor }
             } else {
-                "the attempt could not be made".into()
-            };
-            format!(
-                "{actor}'s own move{words} was never tried ({why}): say so in one sentence, with no roll for the move."
-            )
+                BriefingLine::OwnMoveImpossible { attempt }
+            }
         };
         if !waits {
-            self.st(|st| st.fell_settled = Some(text));
+            self.st(|st| st.fell_settled = Some(told));
             return Ok(());
         }
         self.st(|st| st.fell_line = Some((id.into(), rolled)));
-        let mut lines = vec![text];
+        let mut lines = vec![told];
         lines.extend(earlier);
-        lines.push("Nothing else changes and nobody is worse off for it; the card still waits: do not decide it, and never tell or remember any of the card's choices happening.".into());
-        self.wake_dm(DmWake::Road, None, &lines).await?;
+        lines.push(BriefingLine::CardStillWaits);
+        self.wake_dm(DmWake::Road, None, lines).await?;
         self.settle().await
     }
 
@@ -750,7 +726,7 @@ impl TableLoop {
     }
 
     /// The moves that fell on card `id` so far, as one line for the DM; none when none did.
-    fn falls_line(&self, id: &str) -> Option<String> {
+    fn falls_line(&self, id: &str) -> Option<BriefingLine> {
         let told: Vec<String> = self.st(|st| {
             let moves = st
                 .falls
@@ -778,13 +754,9 @@ impl TableLoop {
                 })
                 .collect()
         });
-        if told.is_empty() {
-            return None;
-        }
-        Some(format!(
-            "Own moves that already came to nothing on this card, in order: {}.",
-            told.join("; ")
-        ))
+        (!told.is_empty()).then(|| BriefingLine::EarlierFalls {
+            moves: told.join("; "),
+        })
     }
 
     /// Whether `handle` is in the scene and conscious, as the engine's `table()` checks it.
@@ -865,30 +837,22 @@ impl TableLoop {
         offered: &[OfferedCard],
         deeds: &[DeedDm],
     ) -> Result<(Option<WorldDm>, bool), WakeError> {
-        let mut lines = vec![
-            "Pick a road card: a draw offered these, in the order they were rolled.".to_string(),
-        ];
+        let mut lines = vec![BriefingLine::PickCard];
         lines.extend(
             offered
                 .iter()
                 .enumerate()
-                .map(|(i, c)| offered_line(c, i + 1)),
+                .map(|(i, c)| data(offered_line(c, i + 1))),
         );
         lines.push(if deeds.is_empty() {
-            "The world remembers no deeds yet.".into()
+            BriefingLine::NoDeeds
         } else {
-            let names: Vec<&str> = deeds.iter().map(|d| d.deed.as_str()).collect();
-            format!("Deeds the world remembers: {}.", names.join(", "))
+            BriefingLine::Deeds {
+                deeds: deeds.iter().map(|d| d.deed.clone()).collect(),
+            }
         });
-        let mut opening = CARD_OPENING.chars();
-        let lowered: String = opening
-            .next()
-            .map(|c| c.to_lowercase().chain(opening).collect())
-            .unwrap_or_default();
-        lines.push(format!(
-            "Call pick_card once, with the card's id and one line of why. Then {lowered}"
-        ));
-        self.wake_dm(DmWake::Pick, None, &lines).await?;
+        lines.push(BriefingLine::PickThenOpen);
+        self.wake_dm(DmWake::Pick, None, lines).await?;
         let failed = self.st(|st| st.dm_wake_failed);
         let frame = !self.table(|s| s.wake_narrated) && !failed;
         let world = self.dm_world().await?;
@@ -940,14 +904,14 @@ impl TableLoop {
         let framed = self.st(|st| st.framed.clone());
         if frame && framed.as_deref() != Some(card.id.as_str()) && !self.ended() {
             let mut lines = vec![
-                "A road card is on the table.".to_string(),
-                card_drawn_line(&value(card)),
+                BriefingLine::CardOnTable,
+                data(card_drawn_line(&value(card))),
             ];
             if self.st(|st| st.arrival_opened) {
-                lines.push("The scene's opening told the arrival: open only the card.".into());
+                lines.push(BriefingLine::ArrivalTold);
             }
-            lines.push(CARD_OPENING.into());
-            self.wake_dm_once(DmWake::Card, None, &lines).await?;
+            lines.push(BriefingLine::OpenCard);
+            self.wake_dm_once(DmWake::Card, None, lines).await?;
         }
         self.st(|st| {
             st.framed = Some(card.id.clone());
@@ -1010,7 +974,7 @@ impl TableLoop {
             if now.is_none_or(|n| n.id != card.id || !n.waiting_for.contains(handle)) {
                 continue;
             }
-            self.ai_card(agent, "Give your word", false).await?;
+            self.ai_card(agent, false).await?;
             if self.move_fell_since(since, &card.id).await? {
                 return Ok(true);
             }
@@ -1080,7 +1044,7 @@ impl TableLoop {
         if human.as_ref() == Some(owner) {
             self.human_card(now, true).await?;
         } else if let Some(agent) = self.agent(owner) {
-            self.ai_card(agent, "Make the caravan's call", true).await?;
+            self.ai_card(agent, true).await?;
         }
         // A call for an own move that fell gets no fallback in this round (decision 0079).
         if self.move_fell_since(since, id).await? {
@@ -1122,7 +1086,6 @@ impl TableLoop {
     async fn ai_card(
         self: &Arc<Self>,
         agent: Arc<dyn PlayerAgent>,
-        ask: &str,
         owner: bool,
     ) -> Result<(), WakeError> {
         let handle = agent.handle().clone();
@@ -1140,21 +1103,9 @@ impl TableLoop {
             _ => 0,
         });
         tools.own_moves_fell.store(fallen, Ordering::SeqCst);
-        let offer =
-            if takes_move(card.choices.iter().map(|c| c.id.as_str())) && fallen < AI_FALLS_MAX {
-                format!(
-                    ", or try something of your own{} with own_move",
-                    if fallen > 0 { ", another way," } else { "" }
-                )
-            } else {
-                String::new()
-            };
         let mut lines = card_lines(&card, owner, true, fallen);
-        lines.push(format!(
-            "{ask} with choose_card, with a choice id{offer}. Say why in one line with say, if your character would."
-        ));
-        let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
-        let briefing = self.player_briefing(&handle, &refs).await?;
+        lines.push(card_ask(&card, owner, fallen));
+        let briefing = self.player_briefing(&handle, lines).await?;
         self.wake_player(agent.clone(), PlayerWake::Card, &briefing, None)
             .await?;
         let Some(said) = tools.take_own_move() else {
@@ -1185,14 +1136,15 @@ impl TableLoop {
         self.table(|s| s.reset_retries(&handle.0));
         let mut lines = Vec::new();
         if let Some(answer) = answer {
-            lines.push(format!("The DM answered your words: {answer}"));
+            lines.push(BriefingLine::WordsAnswered { answer });
         }
         lines.extend(card_lines(&now, owner, false, fallen));
-        lines.push(format!(
-            "Your words made no choice of the card. {ask} with choose_card, with a choice id."
-        ));
-        let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
-        let briefing = self.player_briefing(&handle, &refs).await?;
+        lines.push(if owner {
+            BriefingLine::MakeCallAgain
+        } else {
+            BriefingLine::GiveWordAgain
+        });
+        let briefing = self.player_briefing(&handle, lines).await?;
         self.wake_player(agent, PlayerWake::Card, &briefing, None)
             .await?;
         // Words a second time are only said aloud: the card wants a choice now.
@@ -1239,9 +1191,15 @@ impl TableLoop {
         // answered.
         let takes = takes_move(card.choices.iter().map(|c| c.id.as_str()));
         let answer_only = if !takes {
-            Some("the card has an own move waiting for the table's word")
+            Some((
+                "the card has an own move waiting for the table's word",
+                BriefingLine::WordsWhileMoveWaits,
+            ))
         } else if names_a_number(words) {
-            Some("the words name a number no player may see")
+            Some((
+                "the words name a number no player may see",
+                BriefingLine::WordsNameNumber,
+            ))
         } else {
             None
         };
@@ -1251,33 +1209,28 @@ impl TableLoop {
         self.dm_tools.set_card_words(Some(CardWords {
             actor: handle.clone(),
             words: cut_at_word(words, OWN_MOVE_MAX_CHARS),
-            answer_only: answer_only.map(str::to_string),
+            answer_only: answer_only.as_ref().map(|(why, _)| (*why).to_string()),
         }));
         self.dm_tools.set_own_move_made(false);
         self.dm_tools.set_card_answer(None);
         self.table(|s| {
             s.hold = Some(Arc::new(move |e: &Event| super::seq(e) > head));
         });
-        let mut lines = vec![
-            format!(
-                "A player's words on the road card: {} says or does: \"{words}\"",
-                handle.0
-            ),
-            card_drawn_line(&value(&card)),
-            match answer_only {
-                Some(why) => format!(
-                    "These words make no move ({why}): call own_move_or_answer with your narration only, one or two sentences, and the card waits. The scene still answers: a person on the card, if there is one, says what the plan would cost them or asks something back."
-                ),
-                None => OWN_MOVE_RULE.into(),
-            },
-        ];
         // After a fall (decision 0081): the earlier tries, the way rule, and what was said.
-        if let Some(earlier) = earlier.filter(|_| answer_only.is_none()) {
+        let earlier = earlier.filter(|_| answer_only.is_none());
+        let mut lines = vec![
+            BriefingLine::PlayerWords {
+                actor: handle.0.clone(),
+                words: words.into(),
+            },
+            data(card_drawn_line(&value(&card))),
+            answer_only.map_or(BriefingLine::OwnMoveRule, |(_, rule)| rule),
+        ];
+        if let Some(earlier) = earlier {
             lines.push(earlier);
-            lines.push("The same skill toward the same choice will be refused: a move must be another way. If these words are the same attempt again, make no move: a person in the scene says it has been tried.".into());
-            lines.push("A later move goes on from what the earlier tries already said to a person on the card. If these words unsay it, answer them with that person holding the table to what it already said, and make no move.".into());
+            lines.push(BriefingLine::AnotherWay);
         }
-        let woke = self.wake_dm(DmWake::CardWords, None, &lines).await;
+        let woke = self.wake_dm(DmWake::CardWords, None, lines).await;
         self.table(|s| s.hold = None);
         self.dm_tools.set_card_words(None);
         woke?;
@@ -1732,15 +1685,11 @@ impl TableLoop {
         };
         let handle = agent.handle().clone();
         self.table(|s| s.reset_retries(&handle.0));
-        let ask = if let Some(at) = lodging {
-            let step_word = word(&at);
-            format!(
-                "The party is settling down for the night, as the DM tells it. You drive the caravan: end the day with rest_night with where {step_word}, or say in one line with say why your character keeps going."
-            )
-        } else {
-            "The party is ready to move on, as the DM tells it. You drive the caravan: move it on with travel, or say in one line with say why your character waits.".to_string()
+        let ask = match lodging {
+            Some(at) => BriefingLine::RestOrGoOn { at: word(&at) },
+            None => BriefingLine::TravelOrWait,
         };
-        let briefing = self.player_briefing(&handle, &[ask.as_str()]).await?;
+        let briefing = self.player_briefing(&handle, [ask]).await?;
         let _: Woke = self
             .wake_player(agent, PlayerWake::Road, &briefing, None)
             .await?;
