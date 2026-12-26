@@ -5,7 +5,7 @@ title: "Stat blocks for the named casters: people of Wend with three spells of t
 pri: P1
 dest: Ours
 size: M
-state: todo
+state: partial
 ---
 
 A person record names a stat block and no spells, so a caster is a block (design §2 items 3 and 4).
@@ -16,4 +16,6 @@ Lowest layer (decision 0080): a test with no model (the registry loads, each blo
 
 ## Status
 
-todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 9 and §2 item 4 (table #906). Waits on: ENG-64 with its pin (API-72); for the second batch also DAT-9 to DAT-11 and API-88.
+partial, 2026-12-26. The first six blocks are in `content/registries/monsters/`, for the people pass (MAP-70): `bog_wife` (Mother Sedge), `tooth_puller` (Zeb), `council_surveyor` (Vilma), `clause_debtor` (Paula), `soup_sister` (Pia), `firework_mage` (Niko); Zoya chose who casts what. The coverage check counts a spell a placed block casts. Tests: every listed spell is there to cast, and Hellish Rebuke and Divine Smite are played in a fight.
+
+Left: the second batch, for the scenes of MAP-74; it waits on DAT-9 to DAT-11 and API-88.

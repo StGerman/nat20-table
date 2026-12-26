@@ -1,0 +1,6 @@
+{
+    "id": "nat20_demo::resource.monster.spells_a_day",
+    "_comment": "X/Day for a stat block of ours that shares its uses among its spells (MON-27): the block says how many.",
+    "kind": "flat",
+    "recharge": "long_rest"
+}

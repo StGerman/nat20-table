@@ -3,6 +3,10 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, a creature the engine plays follows its own hit (MON-27, 2026-12-26)
+- No wire type changes. A scripted creature takes the reaction its own action offers it (a block that casts Divine Smite smites on a hit); until now it declined every reaction an enemy had not set off.
+- Six stat blocks of ours are in the overlay, `nat20_demo::monster.<id>`: `bog_wife`, `tooth_puller`, `council_surveyor`, `clause_debtor`, `soup_sister`, `firework_mage`, each with up to three spells, for `place_creature`, a scene file and a world's people.
+
 ## 1.0.0-dev.110, a roster keeps what an item cast today (API-106, 2026-12-26)
 - Additive: `RosterCharacter.cast_today`, a list of `CastToday {item, spells}`: the spells cast since the last dawn from an item that casts each of its own once a day (the Helm of Telepathy, core #279). Left out when empty. `new_session` puts them back with the session's first scene, as it does `charges_spent`; dawn clears both (protocol §4.15, §4.21).
 - A roster without the field loads as before. A server older than this version refuses one that has it, as it does any field it does not know.

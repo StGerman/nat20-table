@@ -214,6 +214,7 @@ fn core_with(entries: &[&Entry], spells: &[&str]) -> Registry {
     Registry {
         ids,
         class_spells: BTreeMap::from([(WIZARD.to_string(), spells)]),
+        block_spells: BTreeMap::new(),
     }
 }
 
@@ -332,6 +333,26 @@ fn a_spell_is_on_an_offered_list_and_a_scene_shaping_one_has_a_caster() {
             "K1: spell hex waits on nothing and is neither placed nor held",
         ]
     );
+}
+
+/// A spell that needs a caster has one when a stat block the world stands casts it (MON-27).
+#[test]
+fn a_person_whose_block_casts_a_spell_is_its_caster() {
+    let placed = valley().placed();
+    let mut sleep = entry(Kind::Spell, &["sleep"], "");
+    sleep.needs_caster = true;
+    let mut core = core_with(&[&sleep], &["sleep"]);
+    let casts = |block: &str| {
+        BTreeMap::from([(
+            format!("nat20_core::monster.{block}"),
+            BTreeSet::from(["nat20_core::spell.sleep".to_string()]),
+        )])
+    };
+    core.block_spells = casts("lich");
+    let rows = std::slice::from_ref(&sleep);
+    assert_eq!(problems(rows, &[], &core, &placed, false).len(), 1);
+    core.block_spells = casts("commoner");
+    assert!(problems(rows, &[], &core, &placed, false).is_empty());
 }
 
 #[test]

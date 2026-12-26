@@ -3885,14 +3885,15 @@ impl Game {
                 } if self.control_of(reactor) == Some(Control::Scripted) => {
                     self.note_provoker();
                     // Scripted creatures take the first reaction offered (for a goblin, the
-                    // opportunity attack) when an enemy set it off, and decline otherwise: the
-                    // engine offers an opportunity attack on any creature leaving reach, ally
-                    // or not.
-                    let enemy = trigger.is_some_and(|t| {
-                        systems::factions::mutual_attitude(&self.engine.world, reactor, t)
-                            == Attitude::Hostile
+                    // opportunity attack) when an enemy set it off or their own hit did (Divine
+                    // Smite, MON-27), and decline otherwise: the engine offers an opportunity
+                    // attack on any creature leaving reach, ally or not.
+                    let wanted = trigger.is_some_and(|t| {
+                        t == reactor
+                            || systems::factions::mutual_attitude(&self.engine.world, reactor, t)
+                                == Attitude::Hostile
                     });
-                    let choice = enemy.then_some(0);
+                    let choice = wanted.then_some(0);
                     if self.react_entity(reactor, choice).is_err()
                         && let Err(e) = self.react_entity(reactor, None)
                     {

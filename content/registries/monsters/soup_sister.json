@@ -1,0 +1,62 @@
+{
+    "id": "nat20_demo::monster.soup_sister",
+    "name": "Soup Sister",
+    "_comment": "Ours (CC-BY-4.0), MON-27, for a person of Wend who casts: Pia, once a soldier, of Embra's temple. AC 13 is the Chain Shirt. Charisma: DC 12. 3/Day, all three between them. Its numbers are ours on the SRD 5.2.1 frame; the spells are core's.",
+    "size": "medium",
+    "creature_type": "humanoid",
+    "challenge_rating": "1",
+    "hit_points": {
+        "average": 26,
+        "dice": "4d8 + 8"
+    },
+    "speed": "30 feet",
+    "abilities": {
+        "strength": 16,
+        "dexterity": 10,
+        "constitution": 14,
+        "intelligence": 10,
+        "wisdom": 13,
+        "charisma": 14
+    },
+    "skills": {
+        "athletics": "proficient",
+        "religion": "proficient"
+    },
+    "saving_throws": {
+        "wisdom": "proficient"
+    },
+    "gear": [
+        "nat20_core::item.chain_shirt",
+        "nat20_core::item.mace"
+    ],
+    "spellcasting": {
+        "ability": "charisma",
+        "spells": [
+            {
+                "id": "nat20_core::spell.divine_smite",
+                "uses": {
+                    "resource": "nat20_demo::resource.monster.spells_a_day",
+                    "per_day": 3
+                }
+            },
+            {
+                "id": "nat20_core::spell.aid",
+                "uses": {
+                    "resource": "nat20_demo::resource.monster.spells_a_day",
+                    "per_day": 3
+                }
+            },
+            {
+                "id": "nat20_core::spell.lesser_restoration",
+                "uses": {
+                    "resource": "nat20_demo::resource.monster.spells_a_day",
+                    "per_day": 3
+                }
+            }
+        ]
+    },
+    "effects": [],
+    "factions": [
+        "nat20_core::faction.townsfolk"
+    ]
+}
