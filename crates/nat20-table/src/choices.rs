@@ -107,9 +107,11 @@ pub fn fight_only(id: &str) -> bool {
         "barbarian/rage",
         "barbarian/extend_rage",
     ];
-    const ATTACKS: [&str; 6] = [
+    const ATTACKS: [&str; 8] = [
         "melee_attack",
+        "melee_push_attack",
         "ranged_attack",
+        "ranged_push_attack",
         "unarmed_attack",
         "opportunity_attack",
         "barbarian/reckless_attack",

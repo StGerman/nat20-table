@@ -82,6 +82,29 @@ fn by_option<'a, T>(map: &'a HashMap<String, T>, id: &str) -> Option<&'a T> {
     })
 }
 
+/// A weapon's attack with no line of its own, in Russian: what it is, then the weapon, which the
+/// lines of things name (`melee_push_attack/warhammer` is «Удар с отбрасыванием (боевой молот)»).
+/// None for a weapon they don't know, such as a beast's bite, and for any other option.
+fn weapon_attack_ru(id: &str) -> Option<String> {
+    let (attack, weapon) = id.rsplit_once('/')?;
+    let act = match attack {
+        "melee_attack" => "Удар",
+        "melee_push_attack" => "Удар с отбрасыванием",
+        "ranged_attack" if SHOOTS.iter().any(|w| weapon.contains(w)) => "Выстрел",
+        "ranged_attack" => "Бросок",
+        "ranged_push_attack" => "Выстрел с отбрасыванием",
+        "cleave" => "Тем же взмахом",
+        "opportunity_attack" => "Удар вдогонку",
+        "barbarian/reckless_attack" => "Безрассудный удар",
+        _ => return None,
+    };
+    let weapon = crate::things::name_of(weapon, Language::Ru)?.to_lowercase();
+    Some(format!("{act} ({weapon})"))
+}
+
+/// The weapons that shoot; any other ranged attack is a throw.
+const SHOOTS: [&str; 6] = ["bow", "sling", "blowgun", "musket", "pistol", "firearm"];
+
 /// The spell an option casts: `bane` for `cast/bane/1`.
 fn spell_of(option_id: &str) -> Option<&str> {
     option_id.strip_prefix("cast/")?.split('/').next()
@@ -485,6 +508,7 @@ impl SeatNames {
         if self.ru() {
             by_option(&ru_dictionary().options, id)
                 .cloned()
+                .or_else(|| weapon_attack_ru(id))
                 .or_else(|| {
                     let spell = ru_dictionary().things.get(spell_of(id)?)?;
                     let weapon = name.strip_suffix(')').and_then(|n| n.split_once(" ("));
@@ -539,6 +563,7 @@ impl SeatNames {
                 return Some(words.into());
             }
             by_option(&ru_dictionary().summaries, id)
+                .or_else(|| ru_dictionary().summaries.get(id.rsplit_once('/')?.0))
                 .or_else(|| ru_dictionary().level_up.get(spell_of(id)?))
                 .cloned()
                 .or_else(|| summary.map(String::from))
@@ -2407,6 +2432,88 @@ mod tests {
         assert!(vex(None).contains("Bren's next attack"));
         let bane = line(Language::Ru, "effect_started", "spell/bane", None);
         assert!(!bane.contains("Sap"), "{bane}");
+    }
+
+    /// An attack with any SRD weapon reads in Russian, and with a line that explains it; only six
+    /// weapons have a phrase of their own (API-83).
+    #[test]
+    fn every_weapon_attack_reads_in_russian() {
+        let names = SeatNames::new(Language::Ru, Vec::new(), PeopleBook::default());
+        let pushes = ["greatclub", "pike", "warhammer", "heavy_crossbow"];
+        let mut read = 0;
+        for weapon in [
+            "battleaxe",
+            "blowgun",
+            "club",
+            "dagger",
+            "dart",
+            "flail",
+            "glaive",
+            "greataxe",
+            "greatclub",
+            "greatsword",
+            "halberd",
+            "hand_crossbow",
+            "handaxe",
+            "heavy_crossbow",
+            "javelin",
+            "lance",
+            "light_crossbow",
+            "light_hammer",
+            "longbow",
+            "longsword",
+            "mace",
+            "maul",
+            "morningstar",
+            "musket",
+            "pike",
+            "pistol",
+            "quarterstaff",
+            "rapier",
+            "scimitar",
+            "shortbow",
+            "shortsword",
+            "sickle",
+            "sling",
+            "spear",
+            "trident",
+            "war_pick",
+            "warhammer",
+            "whip",
+        ] {
+            for attack in [
+                "melee_attack",
+                "ranged_attack",
+                "melee_push_attack",
+                "cleave",
+            ] {
+                if attack == "melee_push_attack" && !pushes.contains(&weapon) {
+                    continue;
+                }
+                let id = format!("{attack}/{weapon}");
+                let name = names.option(&id, "English attack");
+                let line = names.summary(&id, None).unwrap_or_default();
+                for words in [&name, &line] {
+                    assert!(!words.is_empty(), "{id}");
+                    assert!(
+                        !words.contains(|c: char| c.is_ascii_alphabetic()),
+                        "{id}: {words}"
+                    );
+                }
+                read += 1;
+            }
+        }
+        assert_eq!(read, 38 * 3 + 4);
+        let name = |id| names.option(id, "English attack");
+        assert_eq!(name("ranged_attack/longbow"), "Выстрел (длинный лук)");
+        assert_eq!(name("ranged_attack/javelin"), "Бросок (метательное копьё)");
+        assert_eq!(
+            name("melee_push_attack/warhammer"),
+            "Удар с отбрасыванием (боевой молот)"
+        );
+        assert_eq!(name("cleave/greataxe"), "Тем же взмахом (секира)");
+        // Nobody's weapon by that name: the engine's own name stays.
+        assert_eq!(name("melee_attack/dire_wolf_bite"), "English attack");
     }
 
     /// A goblin a blow knocks away didn't walk: the seat says so, and so does the fact the Narrator

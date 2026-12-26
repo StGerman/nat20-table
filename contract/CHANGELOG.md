@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, names for two weapon attacks (API-83, 2026-12-26)
+- No wire type changes. The second form of a Push weapon's attack is named "Warhammer attack with a push", where it read "Melee Push Attack (Warhammer)", and the hit Cleave adds is "Greataxe follow-through", where it read "Cleave (Greataxe)". Ids are the same. The names move in `m5_fights.jsonl` and `shoved.jsonl`.
+
 ## 1.0.0-dev.104, a shove is told (CON-127, 2026-12-26)
 - New optional `moved.forced`: true when a blow or a spell pushed or pulled the creature. Absent on a walk. Additive.
 - Behaviour: a creature shoved by a Push weapon, Thunderwave or a monster's kick logs a `moved`, after the damage. The engine moved it and the log said nothing, so a view of the map kept it where it had stood and the Narrator was told that nobody moved.
