@@ -51,8 +51,10 @@ use tokio_util::sync::CancellationToken;
 
 use crate::agent_wire::{self, AgentWire};
 use crate::agents::clerk::{ModelClerk, OpenSession};
+use crate::langfuse::LangfuseKeys;
 use crate::prompts::Prompts;
 use crate::roster::{Party, PartyChoice};
+use crate::tracing::{TraceRun, Tracer};
 use crate::{
     admin_lists, arrivals,
     art::{self, ArtRoots, Etags},
@@ -93,6 +95,10 @@ pub struct ServerConfig {
     /// The ChatGPT sign-in an all-AI table makes its model calls with
     /// (`NAT20_CHATGPT_TOKEN_FILE`); a phone's table calls through the phone.
     pub token_file: Option<PathBuf>,
+    /// The Langfuse project every live game's agent turns are traced to (decision 0072), read by
+    /// the command that starts the server ([`crate::langfuse::trace_keys`]); `None` traces nothing,
+    /// as in a test.
+    pub traces: Option<LangfuseKeys>,
     /// The iroh endpoint a phone off this network dials (CON-101); `None` listens on `bind` only.
     pub remote: Option<RemoteConfig>,
 }
@@ -144,6 +150,8 @@ struct Shared {
     etags: Etags,
     /// The one transport every all-AI table calls with, so the tables share its token refresh.
     direct: Option<SharedTransport>,
+    /// The HTTP client every game's traces go out with, when they do.
+    langfuse: Option<reqwest::Client>,
     /// Every game's task, a stopped table's too: the server waits for them as it stops, so each
     /// live game writes its run folder.
     games: Mutex<Vec<JoinHandle<()>>>,
@@ -151,6 +159,29 @@ struct Shared {
 
 /// How long a stopping server waits for its games to write their run folders.
 const GAMES_GRACE: Duration = Duration::from_secs(60);
+
+/// How long a game that is over waits for its last traces to go out.
+const TRACES_GRACE: Duration = Duration::from_secs(15);
+
+impl Shared {
+    /// Where the turns of the run `session_id` are traced, if this server traces.
+    fn tracer(&self, session_id: &str, tags: &[&str]) -> Option<Tracer> {
+        let (keys, client) = (self.config.traces.clone()?, self.langfuse.clone()?);
+        let run = TraceRun {
+            session_id: session_id.to_string(),
+            tags: tags.iter().map(ToString::to_string).collect(),
+        };
+        Some(Tracer::langfuse(run, keys, client))
+    }
+}
+
+/// Waits until a game's last traces are out, at most [`TRACES_GRACE`]: a server that stops waits
+/// for its games, and takes nothing with it.
+async fn traces_out(tracer: Option<Tracer>) {
+    if let Some(tracer) = tracer {
+        tracer.flush(TRACES_GRACE).await;
+    }
+}
 
 #[derive(Default)]
 struct Registry {
@@ -181,8 +212,11 @@ pub async fn start(config: ServerConfig) -> io::Result<Running> {
         .map(|file| DirectTransport::new(file).map(|t| Arc::new(t) as SharedTransport))
         .transpose()
         .map_err(io::Error::other)?;
+    let langfuse = config.traces.as_ref().map(|_| crate::http::client());
+    let langfuse = langfuse.transpose().map_err(io::Error::other)?;
     let shared = Arc::new(Shared {
         config,
+        langfuse,
         port: addr.port(),
         stop: stop.clone(),
         tables: Mutex::new(Registry::default()),
@@ -911,10 +945,11 @@ fn arrivals_game(
             let transport: SharedTransport = Arc::new(RelayTransport::new(relay.clone()));
             let open: OpenSession =
                 Arc::new(move |c, tools| SessionHandle::open(c, transport.clone(), tools));
-            Some((
-                ModelClerk::session_config(&prompts, live::MODEL, "medium"),
-                open,
-            ))
+            let mut config = ModelClerk::session_config(&prompts, live::MODEL, "medium");
+            let run = format!("arrivals-{}", run_time());
+            let tracer = shared.tracer(&run, &["arrivals"]);
+            config.tracer = tracer.as_ref().map(|t| t.traces(prompts));
+            Some((config, open, tracer))
         }
     };
     let calls = model.is_some();
@@ -948,7 +983,7 @@ fn arrivals_game(
             }
             let lang = language.into();
             match model {
-                Some((config, open)) => {
+                Some((config, open, tracer)) => {
                     let mut clerk = ModelClerk::new(config, &open);
                     // A quit while his call waits on the relay ends the visit too, not only one
                     // that answers an ask.
@@ -959,6 +994,7 @@ fn arrivals_game(
                     };
                     clerk.close().await;
                     keep(made.as_ref(), save, &saved);
+                    traces_out(tracer).await;
                 }
                 None => {
                     let mut clerk = arrivals::ByTheBook;
@@ -1088,7 +1124,7 @@ async fn live_game(
     let title = cast.title_in(language);
     let seat = SeatHandle::spawn(
         SeatConfig {
-            run,
+            run: run.clone(),
             language,
             handle: cast.human.as_ref().map(|h| h.0.clone()).unwrap_or_default(),
             title: title.clone(),
@@ -1102,7 +1138,10 @@ async fn live_game(
         language,
         ..live::LiveOptions::for_seat(phone)
     };
-    let agents = AgentWire::here(transport);
+    let seated = if phone { "phone" } else { "ai" };
+    let tracer = shared.tracer(&run, &[adventure, seated]);
+    let traces = tracer.as_ref().map(|t| t.traces(cast.prompts.clone()));
+    let agents = AgentWire::here_traced(transport, traces);
     let task = tokio::spawn({
         let (seat, stop, agents) = (seat.clone(), stop.clone(), agents.clone());
         async move {
@@ -1111,6 +1150,7 @@ async fn live_game(
                 Ok(report) => eprintln!("{}: the run ended: {}", run_dir.display(), report.ended),
                 Err(why) => eprintln!("{}: the run failed: {why}", run_dir.display()),
             }
+            traces_out(tracer).await;
         }
     });
     Ok(Game {

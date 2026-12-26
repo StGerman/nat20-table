@@ -1,12 +1,11 @@
 //! Langfuse tracing of agent turns (TS `game/src/tracing.ts`; AGT-16, CON-51). Off unless the
-//! three `LANGFUSE_*` keys are there ([`crate::langfuse`]); then every turn a session records in
-//! `usage.jsonl` is also sent as one Langfuse trace: an agent observation, a generation per API
+//! three `LANGFUSE_*` keys are there ([`crate::langfuse`]) and the server is started with them;
+//! then every turn a session finishes in this process is sent as one Langfuse trace: an agent observation, a generation per API
 //! call and a tool observation per table tool call. Nothing reads traces back.
 //!
 //! The spans go over OTLP/HTTP as JSON with the TS table's exporter's values: the same span
 //! names and times, attributes in the same order and encoding, the same resource, scope and
-//! Langfuse headers (`game/test/tracing-parity.test.ts` holds this against the TS exporter's own
-//! POSTs). Two things differ and Langfuse reads neither: one POST carries one turn's spans (the
+//! Langfuse headers. Two things differ and Langfuse reads neither: one POST carries one turn's spans (the
 //! TS processor batches by count and time), and the body is not gzipped.
 
 use std::sync::Arc;
@@ -17,8 +16,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
 
-use crate::langfuse::{LangfuseKeys, half_set_in_shell, langfuse_env, process_env};
-use nat20_runtime::{Outcome, TracedCall, TracedTool, TracedTurn, iso};
+use crate::langfuse::LangfuseKeys;
+use crate::prompts::Prompts;
+use nat20_runtime::{Outcome, TracedCall, TracedTool, TracedTurn, TurnTraces, iso};
 
 /// The scope and version the TS exporter names its spans with.
 const SCOPE: (&str, &str) = ("langfuse-sdk", "6.2.0");
@@ -357,6 +357,17 @@ impl Tracer {
         let _ = self.jobs.send(Job::Turn(Box::new(turn), link));
     }
 
+    /// Where a session, or the runtime that opens them, hands its finished turns: each goes out
+    /// linked to its role's version in `prompts`.
+    pub fn traces(&self, prompts: Prompts) -> TurnTraces {
+        let tracer = self.clone();
+        Arc::new(move |turn| {
+            let link = prompts.link(turn.role.as_deref());
+            let link = link.map(|(name, version)| (name.to_string(), version));
+            tracer.turn(turn, link);
+        })
+    }
+
     /// How many turns Langfuse did not take so far.
     pub fn failed(&self) -> usize {
         self.failed.load(Ordering::Relaxed)
@@ -406,29 +417,6 @@ async fn post(client: &reqwest::Client, keys: &LangfuseKeys, body: &Value) -> Re
         status.as_u16(),
         text.chars().take(200).collect::<String>()
     ))
-}
-
-/// A run command's tracer: Langfuse when the keys are there (shell, else `.env` at the
-/// repository root), otherwise none, with one line on stderr when the shell sets only some keys.
-pub fn tracer_from_env(run: TraceRun) -> Option<Tracer> {
-    let env = process_env();
-    let Some(keys) = langfuse_env(&env, &crate::pack::repo().join(".env")) else {
-        if let Some((set, missing)) = half_set_in_shell(&env) {
-            eprintln!(
-                "tracing: off, the shell sets {} but not {}, so .env is not read (all three come from one place)",
-                set.join(", "),
-                missing.join(", ")
-            );
-        }
-        return None;
-    };
-    match crate::http::client() {
-        Ok(client) => Some(Tracer::langfuse(run, keys, client)),
-        Err(e) => {
-            eprintln!("tracing: off, Langfuse did not start ({e})");
-            None
-        }
-    }
 }
 
 #[cfg(test)]
