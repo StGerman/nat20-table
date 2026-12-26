@@ -558,7 +558,7 @@ fn score_ru(summary: &str) -> Option<String> {
     let rolls = rolls.strip_suffix('.')?;
     let rolls = if let Some(stay) = rolls.strip_prefix("its rolls stay at ") {
         let (bonus, next) = stay.split_once(" until ")?;
-        format!("к броскам по-прежнему {bonus}, прибавит на {next}")
+        format!("к броскам по-прежнему {bonus}, пока не дойдёт до {next}")
     } else {
         let (bonus, was) = rolls.split_once(" to its rolls, up from ")?;
         format!("к броскам {bonus} вместо {was}")
@@ -2532,7 +2532,7 @@ mod tests {
         assert_eq!(
             score_ru("Force and lifting. 8 now, 9 after: its rolls stay at -1 until 10.")
                 .as_deref(),
-            Some("Сейчас 8, станет 9: к броскам по-прежнему -1, прибавит на 10.")
+            Some("Сейчас 8, станет 9: к броскам по-прежнему -1, пока не дойдёт до 10.")
         );
         assert_eq!(
             score_ru("You move first. Your next attack hits harder."),
