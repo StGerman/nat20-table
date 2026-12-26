@@ -127,6 +127,12 @@ struct Desk {
     resets: BTreeMap<u64, (String, PendingReset)>,
 }
 
+/// A `hello` that took the table: its epoch, and the wakes that were open.
+pub struct TakenOver {
+    epoch: u64,
+    open: Vec<String>,
+}
+
 type Revision = dyn Fn() -> u64 + Send + Sync;
 
 /// One table's referee.
@@ -295,7 +301,10 @@ impl Referee {
     {
         let epoch = self.epoch();
         match message {
-            RuntimeMessage::Hello { checkpoints, .. } => self.hello(&checkpoints).await,
+            RuntimeMessage::Hello { checkpoints, .. } => {
+                let taken = self.take_over();
+                self.settle(taken, &checkpoints).await
+            }
             message if epoch_of(&message).is_some_and(|e| e != epoch) => {
                 vec![RefereeMessage::Stale { epoch }]
             }
@@ -327,9 +336,9 @@ impl Referee {
         }
     }
 
-    /// A good `hello` (the route checked its wire and hash): a new epoch, then each open wake
-    /// resumed from the device's checkpoint, or interrupted.
-    async fn hello(&self, checkpoints: &[String]) -> Vec<RefereeMessage> {
+    /// A good `hello` (the route checked its wire and hash) takes the table: a new epoch, at once.
+    /// What it means for the wakes open now is for [`Referee::settle`].
+    pub fn take_over(&self) -> TakenOver {
         let (epoch, mut open) = self.desk(|d| {
             d.epoch += 1;
             let open: Vec<String> = d
@@ -341,6 +350,13 @@ impl Referee {
             (d.epoch, open)
         });
         open.sort_by_key(|wake| wake_number(wake));
+        TakenOver { epoch, open }
+    }
+
+    /// Answers the `hello` that took the table: each wake open then is resumed from the device's
+    /// checkpoint, or interrupted. Once a later `hello` took the table, this ends nothing more.
+    pub async fn settle(&self, taken: TakenOver, checkpoints: &[String]) -> Vec<RefereeMessage> {
+        let TakenOver { epoch, open } = taken;
         let pack = self.pack.get().cloned().unwrap_or_default();
         let mut out = vec![RefereeMessage::Welcome { epoch, pack }];
         for wake in open {

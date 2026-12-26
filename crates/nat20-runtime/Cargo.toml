@@ -7,10 +7,19 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
-# It is built into the phone's app too: never the engine, the table or an HTTP client here.
+# It is built into the phone's app too: never the engine, the table or an HTTP client here. hyper and
+# tungstenite below only read and write one stream of the table's connection; neither can open one.
+# (iroh brings an HTTP client of its own, for its relay.)
 [dependencies]
+bytes = "1.12"
+futures-util = { workspace = true }
 getrandom = { workspace = true }
+http-body-util = "0.1.5"
+hyper = { version = "1.13", default-features = false, features = ["client", "http1"] }
+hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"] }
 indexmap = { workspace = true }
+# The phone's way to a table by its key (CON-102, decision 0142).
+iroh = { workspace = true }
 jiff = { workspace = true }
 # The agent wire's types: what a wake says.
 nat20-seat-contract = { workspace = true }
@@ -25,6 +34,7 @@ serde_json = { workspace = true }
 # A pack's id is the hash of its bytes.
 sha2 = "0.10"
 tokio = { workspace = true }
+tokio-tungstenite = { workspace = true }
 tokio-util = { workspace = true }
 
 [dev-dependencies]

@@ -3194,8 +3194,14 @@ dependencies = [
 name = "nat20-runtime"
 version = "0.1.0"
 dependencies = [
+ "bytes",
+ "futures-util",
  "getrandom 0.4.3",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "indexmap 2.14.2",
+ "iroh",
  "jiff 1.1.1",
  "nat20-seat-contract",
  "rig-agent",
@@ -3205,6 +3211,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tokio",
+ "tokio-tungstenite 0.30.0",
  "tokio-util",
 ]
 
@@ -3263,7 +3270,7 @@ dependencies = [
 [[package]]
 name = "nat20_core"
 version = "0.1.0"
-source = "git+https://github.com/StGerman/nat20?rev=d8a6ee9060d991509dc4cc4f12b6e68178559af3#d8a6ee9060d991509dc4cc4f12b6e68178559af3"
+source = "git+https://github.com/StGerman/nat20?rev=d2232c01c2886036ee30c040fbf4c5b19d3334fd#d2232c01c2886036ee30c040fbf4c5b19d3334fd"
 dependencies = [
  "enum-iterator",
  "enum_dispatch",

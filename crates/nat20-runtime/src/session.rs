@@ -96,6 +96,8 @@ pub struct SessionConfig {
     pub stop_on: HashMap<String, Vec<String>>,
     /// Where a turn's usage record goes, once its loop is over.
     pub usage: Option<UsageSink>,
+    /// While it is true a turn's clock stands still; the transport's own hold when none.
+    pub held: Option<watch::Receiver<bool>>,
     /// Where turns are traced.
     pub tracer: Option<TurnTraces>,
     /// Waits before each try again; a test sets them to 0.
@@ -115,6 +117,7 @@ impl SessionConfig {
             turn_timeouts_ms: HashMap::new(),
             stop_on: HashMap::new(),
             usage: None,
+            held: None,
             tracer: None,
             retry_delays_ms: RETRY_DELAYS_MS,
         }
@@ -210,7 +213,7 @@ struct Turn {
 pub struct SessionHandle {
     agent: String,
     config: SessionConfig,
-    transport: SharedTransport,
+    held: Option<watch::Receiver<bool>>,
     tx: Mutex<Option<mpsc::UnboundedSender<Turn>>>,
     task: Mutex<Option<JoinHandle<()>>>,
     latest: Mutex<Option<Cut>>,
@@ -226,12 +229,13 @@ impl SessionHandle {
         tools: Arc<dyn ToolSet>,
     ) -> Self {
         let (tx, rx) = mpsc::unbounded_channel();
-        let worker = Worker::new(config.clone(), transport.clone(), tools);
+        let held = config.held.clone().or_else(|| transport.held());
+        let worker = Worker::new(config.clone(), transport, tools);
         let task = tokio::spawn(worker.run(rx));
         SessionHandle {
             agent: config.agent.clone(),
             config,
-            transport,
+            held,
             tx: Mutex::new(Some(tx)),
             task: Mutex::new(Some(task)),
             latest: Mutex::new(None),
@@ -287,7 +291,7 @@ impl SessionHandle {
             if let Some(limit) = limit {
                 tokio::spawn(turn_clock(
                     limit,
-                    self.transport.held(),
+                    self.held.clone(),
                     clock.clone(),
                     cut.clone(),
                     out_of_time(&self.agent, limit),

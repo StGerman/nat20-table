@@ -66,6 +66,8 @@ struct Inner {
     wire: (u32, String),
     packs: PackSource,
     transport: SharedTransport,
+    /// Whether no run's time counts now: the table is not on the line, or the calls are held.
+    paused: watch::Sender<bool>,
     state: Mutex<State>,
 }
 
@@ -131,6 +133,7 @@ impl AgentRuntime {
                 wire,
                 packs,
                 transport,
+                paused: watch::Sender::new(true),
                 state: Mutex::default(),
             }),
         }
@@ -162,7 +165,10 @@ impl AgentRuntime {
                     }
                     inner.receive(message, &held).await;
                 }
-                now = changed(&mut held) => inner.say_held(now).await,
+                now = changed(&mut held) => {
+                    inner.tell_paused(now);
+                    inner.say_held(now).await;
+                }
             }
         };
         inner.lose_link();
@@ -289,6 +295,11 @@ impl Inner {
         }
     }
 
+    /// Lets the runs' time go on, or stops it: it runs only on a welcomed line with no call held.
+    fn tell_paused(&self, held: bool) {
+        self.paused.send_replace(held || self.link().is_none());
+    }
+
     async fn say_held(&self, held: bool) {
         self.say(|epoch| Some(RuntimeMessage::Held { epoch, held }))
             .await;
@@ -304,7 +315,9 @@ impl Inner {
                 if let Some(link) = &mut self.state().link {
                     link.epoch = Some(epoch);
                 }
-                if held.as_ref().is_some_and(|h| *h.borrow()) {
+                let held = held.as_ref().is_some_and(|h| *h.borrow());
+                self.tell_paused(held);
+                if held {
                     self.say_held(true).await;
                 }
                 self.say_again(epoch).await;
@@ -406,6 +419,7 @@ impl Inner {
     /// session replaces it.
     fn open(self: &Arc<Self>, agent: &str, pack: Arc<Pack>) -> Option<mpsc::UnboundedSender<Job>> {
         let mut setup = pack.setup(agent)?.clone();
+        setup.config.held = Some(self.paused.subscribe());
         let inner = Arc::downgrade(self);
         setup.config.usage = Some(Arc::new(move |record| {
             if let Some(inner) = inner.upgrade() {
@@ -532,6 +546,7 @@ impl Inner {
     /// The connection is gone. A run the table cancelled is not resumed, so its call has no answer
     /// to wait for.
     fn lose_link(&self) {
+        self.paused.send_replace(true);
         let mut state = self.state();
         state.link = None;
         for run in state.runs.values_mut() {

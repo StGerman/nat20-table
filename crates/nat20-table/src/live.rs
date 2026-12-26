@@ -25,7 +25,7 @@ use tokio_util::sync::CancellationToken;
 use crate::agent_wire::AgentWire;
 use crate::agents::dm::{ModelDm, ModelDmConfig};
 use crate::agents::player::{Human, ModelPlayer, ModelPlayerConfig, Speech, card_name};
-use crate::agents::{DmAgent, PlayerAgent, Seat};
+use crate::agents::Seat;
 use crate::engine::GameEngine;
 use crate::guards;
 use crate::pack::adventure::{Adventure, SeatKind};
@@ -729,10 +729,11 @@ pub async fn play(
     ));
     follow_the_run(&agents, &engine, run_dir)?;
     let (dm, players) = seat_the_agents(&cast, &options, &agents, asking.as_ref())?;
+    let players = players.into_iter().map(|p| Arc::new(p) as _).collect();
     let mut lo = loop_options(
         &cast,
         &options,
-        LoopOptions::new(game.clone(), dm, players, seat),
+        LoopOptions::new(game.clone(), Arc::new(dm), players, seat),
     )?;
     lo.run_dir = Some(run_dir.to_path_buf());
     if let Some(campaign) = &mut lo.campaign {
@@ -901,17 +902,14 @@ fn seat_the_agents(
     options: &LiveOptions,
     agents: &AgentWire,
     seat: Option<&SeatHandle>,
-) -> Result<(Arc<dyn DmAgent>, Vec<Arc<dyn PlayerAgent>>), String> {
+) -> Result<(ModelDm, Vec<ModelPlayer>), String> {
     let dm = narrator(cast, options, agents, seat)?;
     let players = player_agents(cast, options, agents)?;
     let packed = std::iter::once(dm.pack_agent())
         .chain(players.iter().map(ModelPlayer::pack_agent))
         .collect();
     agents.carry(&cast.prompts.pack(packed))?;
-    let players = players
-        .into_iter()
-        .map(|p| Arc::new(p) as Arc<dyn PlayerAgent>);
-    Ok((Arc::new(dm), players.collect()))
+    Ok((dm, players))
 }
 
 /// The AI players, in the cast's order.
