@@ -23,4 +23,8 @@ Do not flag:
 
 One row may have one flag, the strongest. When the page can't settle it, it is not a flag.
 
+Then compare what was offered with what the player did. For every question marked "Sent, own words", also where no rows came, write one line in `own`:
+- went_for: the move they made, in three to eight words: the deed or what they were after, not a quote. "Asks for more pay", "Turns to the silent women", "Listens on".
+- row: the number of the row that offered the same move, whatever the words: the same deed towards the same person, or the same thing asked of them. A row on the same subject that asks or does something else is not the same. null when no row did, or none came.
+
 Then write one note for the scene, two or three short sentences, facts only: what the player went for in words of their own that no row had offered, what the rows kept coming back to instead, and what that says about how the suggester works here. "Asked twice about pay, which no row had offered; the rows kept helping the miller" is a note. Don't count rows or answers, code does. Praise, advice and guesses about the player's character are not a note.

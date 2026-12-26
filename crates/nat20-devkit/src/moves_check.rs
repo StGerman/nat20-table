@@ -45,10 +45,22 @@ pub struct Flag {
     pub claim: String,
 }
 
+/// What the player did in words of their own, against the rows of that question.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub struct Own {
+    /// The question.
+    pub ask: String,
+    /// The row that offered the same move, from 1; none when no row did, or none was offered.
+    pub row: Option<u32>,
+    /// The move they made, in a few words of Dina's.
+    pub went_for: String,
+}
+
 /// Dina's answer on one scene.
 #[derive(Debug, Clone, Deserialize)]
 struct Report {
     flags: Vec<Flag>,
+    own: Vec<Own>,
     note: String,
 }
 
@@ -71,6 +83,10 @@ pub struct SceneCheck {
     pub taken: usize,
     /// How many were answered in the player's own words.
     pub own_words: usize,
+    /// How many of those had no rows to compare with.
+    pub own_unoffered: usize,
+    /// Each answer in the player's own words, against the rows.
+    pub own: Vec<Own>,
     /// What she flagged.
     pub flags: Vec<Flag>,
     /// What the scene says about how the suggester works.
@@ -155,10 +171,10 @@ pub fn write_scenes(run: &Path) -> Result<Outcome, String> {
         format!("Write your answers to `{ANSWERS}` in this folder, one entry per scene below, and keep the entries that are there already:"),
         String::new(),
         "```json".into(),
-        r#"{ "scenes": { "s1@a1": { "flags": [{ "ask": "a3", "row": 2, "kind": "absent", "claim": "…" }, { "ask": "a4", "row": null, "kind": "missed", "claim": "…" }], "note": "…" } } }"#.into(),
+        r#"{ "scenes": { "s1@a1": { "flags": [{ "ask": "a3", "row": 2, "kind": "absent", "claim": "…" }, { "ask": "a4", "row": null, "kind": "missed", "claim": "…" }], "own": [{ "ask": "a3", "row": null, "went_for": "…" }], "note": "…" } } }"#.into(),
         "```".into(),
         String::new(),
-        r#"Every scene gets an entry with a note, and an empty `"flags": []` when nothing is wrong."#.into(),
+        r#"Every scene gets an entry with a note, an empty `"flags": []` when nothing is wrong, and one line in `"own"` for each question the player answered in own words, in their order."#.into(),
         String::new(),
         "## Rules".into(),
         String::new(),
@@ -263,7 +279,9 @@ pub fn read_answers(run: &Path) -> Result<Outcome, String> {
             .ok_or_else(|| format!("{ANSWERS} has no {key}: run /dina moves first"))?;
         let report: Report = serde_json::from_value(answer)
             .map_err(|e| format!("{ANSWERS} has no valid {key}: {e}"))?;
-        valid(&report, &scene).map_err(|why| format!("{ANSWERS}, {key}: {why}"))?;
+        valid(&report, &scene)
+            .and_then(|()| valid_own(&report, &scene))
+            .map_err(|why| format!("{ANSWERS}, {key}: {why}"))?;
         let first = &scene.questions[0].record;
         checks.push(SceneCheck {
             scene: scene.key.clone(),
@@ -276,6 +294,10 @@ pub fn read_answers(run: &Path) -> Result<Outcome, String> {
                 matches!(sent(&q.record), Sent::Offered(_) | Sent::Changed(_))
             }),
             own_words: count(&scene, |q| sent(&q.record) == Sent::Own),
+            own_unoffered: count(&scene, |q| {
+                sent(&q.record) == Sent::Own && q.record.rows.is_none()
+            }),
+            own: report.own,
             flags: report.flags,
             note: report.note,
         });
@@ -334,6 +356,31 @@ fn valid(report: &Report, scene: &Scene) -> Result<(), String> {
     Ok(())
 }
 
+/// Every answer in the player's own words is compared once, in order, with a row that was offered.
+fn valid_own(report: &Report, scene: &Scene) -> Result<(), String> {
+    let own = scene.questions.iter().map(|q| &q.record);
+    let own: Vec<_> = own.filter(|r| sent(r) == Sent::Own).collect();
+    let asks: Vec<&String> = own.iter().map(|r| &r.ask).collect();
+    if !report.own.iter().map(|o| &o.ask).eq(asks.iter().copied()) {
+        return Err(format!(
+            "\"own\" takes one line for each answer in own words, in their order: {asks:?}"
+        ));
+    }
+    for (line, record) in report.own.iter().zip(own) {
+        let offered = record.rows.is_some();
+        let fits = line
+            .row
+            .is_none_or(|row| offered && (1..=ROWS).contains(&(row as usize)));
+        if !fits || line.went_for.trim().is_empty() {
+            return Err(format!(
+                "\"own\" at {} is malformed: it takes \"went_for\", and the row that offered the same or null",
+                line.ask
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// One scene's check as a person reads it, each flag with the row it is on.
 fn check_lines(check: &SceneCheck, asked: &Asked) -> Vec<String> {
     let mut lines = vec![
@@ -357,6 +404,19 @@ fn check_lines(check: &SceneCheck, asked: &Asked) -> Vec<String> {
         let row = row.map_or(String::new(), |row| format!(" \"{row}\""));
         lines.push(format!("  {} {}:{row} {}", flag.ask, flag.kind, flag.claim));
     }
+    for own in &check.own {
+        let question = asked.questions.iter().find(|q| q.record.ask == own.ask);
+        let offered = question.is_some_and(|q| q.record.rows.is_some());
+        let against = match own.row {
+            Some(row) => format!("row {row} offered it"),
+            None if offered => "no row offered it".into(),
+            None => "no rows came".into(),
+        };
+        lines.push(format!(
+            "  {} the player's own move ({against}): {}",
+            own.ask, own.went_for
+        ));
+    }
     lines
 }
 
@@ -369,6 +429,18 @@ pub fn checked(run: &Path) -> Result<Vec<SceneCheck>, String> {
         .lines()
         .map(|line| serde_json::from_str(line).map_err(|e| format!("{CHECK}: {e}")))
         .collect()
+}
+
+/// The moves the player made in own words against the rows offered there, in one line.
+pub fn own_totals(checks: &[&SceneCheck]) -> String {
+    let same = |check: &&SceneCheck| check.own.iter().filter(|own| own.row.is_some()).count();
+    let all: usize = checks.iter().map(|check| check.own.len()).sum();
+    let unoffered: usize = checks.iter().map(|check| check.own_unoffered).sum();
+    let same: usize = checks.iter().map(same).sum();
+    format!(
+        "a row had offered the same {same}, no row had {}, no rows came {unoffered}",
+        all - unoffered - same
+    )
 }
 
 /// The flags of `checks` by kind, in one line for the counts.
@@ -440,6 +512,14 @@ mod tests {
         run
     }
 
+    /// Dina's answer on a scene whose `own` questions the player answered by sitting down.
+    fn scene_answer(own: &[&str], flags: Value) -> Value {
+        let own = own
+            .iter()
+            .map(|ask| json!({"ask": ask, "row": null, "went_for": "sits down"}));
+        json!({"flags": flags, "own": own.collect::<Vec<_>>(), "note": "Sat down."})
+    }
+
     fn answer(run: &Path, scenes: Value) {
         fs::write(run.join(ANSWERS), json!({"scenes": scenes}).to_string()).expect("the answers");
     }
@@ -456,7 +536,10 @@ mod tests {
         assert_eq!(asked.matches("> dm: The wheel has stopped.").count(), 1);
         assert!(asked.contains("The character sees the same as before."));
 
-        answer(&run, json!({"s1@a1": {"flags": [], "note": "Sat down."}}));
+        answer(
+            &run,
+            json!({"s1@a1": scene_answer(&["a1", "a2"], json!([]))}),
+        );
         fs::write(
             run.join("run.json"),
             r#"{"ended_at": "2026-12-27T19:00:00Z"}"#,
@@ -502,28 +585,32 @@ mod tests {
         let run = run_of("read", true);
         let flag = json!({"ask": "a3", "row": 2, "kind": "absent", "claim": "the reeve is gone"});
         let missed = json!({"ask": "a2", "row": null, "kind": "missed", "claim": "nobody answers"});
+        let mut second = scene_answer(&["a3"], json!([flag]));
+        second["own"][0]["row"] = json!(3);
         answer(
             &run,
-            json!({
-                "s1@a1": {"flags": [missed], "note": "Sat down."},
-                "s2@a3": {"flags": [flag], "note": "Asked for the reeve."},
-            }),
+            json!({"s1@a1": scene_answer(&["a1", "a2"], json!([missed])), "s2@a3": second}),
         );
         // An older check is written over, whatever is in it.
         fs::write(run.join(CHECK), "{}\n").expect("an old check");
         let found = read_answers(&run).expect("the check");
         assert_eq!(
-            found.lines[4..],
+            found.lines[5..],
             [
+                "  a2 the player's own move (no row offered it): sits down",
                 "",
-                "s2@a3: 1 questions, rows at 1, a row sent 0, own words 1; 1 flags. Asked for the reeve.",
+                "s2@a3: 1 questions, rows at 1, a row sent 0, own words 1; 1 flags. Sat down.",
                 "  a3 absent: \"Ask the reeve\" the reeve is gone",
+                "  a3 the player's own move (row 3 offered it): sits down",
             ]
         );
         let counts = crate::suggestions::counts(&[read_checked(&run).expect("the run")]);
         assert_eq!(
-            counts.last().map(String::as_str),
-            Some("  Dina read 3 questions in 2 scenes: absent 1, missed 1")
+            counts[counts.len() - 2..],
+            [
+                "  Dina read 3 questions in 2 scenes: absent 1, missed 1",
+                "  the player's own moves: a row had offered the same 1, no row had 2, no rows came 0",
+            ]
         );
         fs::remove_dir_all(&run).expect("cleaned");
     }
@@ -577,8 +664,8 @@ mod tests {
         let on = |ask: &str| {
             let flag = json!({"ask": ask, "row": 2, "kind": "repeat", "claim": "again"});
             json!({
-                "s1@a1": {"flags": [flag], "note": "Sat down."},
-                "s2@a3": {"flags": [], "note": "Sat down."},
+                "s1@a1": scene_answer(&["a1", "a2"], json!([flag])),
+                "s2@a3": scene_answer(&["a3"], json!([])),
             })
         };
         answer(&run, on("a2"));
@@ -597,8 +684,8 @@ mod tests {
         answer(
             &run,
             json!({
-                "s1@a1": {"flags": [], "note": "Sat down."},
-                "s2@a3": {"flags": [flag], "note": "Asked for the reeve."},
+                "s1@a1": scene_answer(&["a1", "a2"], json!([])),
+                "s2@a3": scene_answer(&["a3"], json!([flag])),
             }),
         );
         read_answers(&run).expect("the check");
@@ -617,16 +704,32 @@ mod tests {
     #[test]
     fn an_answer_out_of_shape_is_refused() {
         let run = run_of("bad", true);
-        let good = json!({"flags": [], "note": "Sat down."});
-        let on = |ask: &str, row: Value, kind: &str| json!({"flags": [{"ask": ask, "row": row, "kind": kind, "claim": "c"}], "note": "n"});
+        let own = ["a1", "a2"];
+        let on = |ask: &str, row: Value, kind: &str| {
+            let flag = json!({"ask": ask, "row": row, "kind": kind, "claim": "c"});
+            scene_answer(&own, json!([flag]))
+        };
+        let with = |field: &str, value: Value| {
+            let mut answer = scene_answer(&own, json!([]));
+            answer[field] = value;
+            answer
+        };
+        let compared = |ask: &str, row: Value| json!({"ask": ask, "row": row, "went_for": "sits"});
         for bad in [
             Value::Null,
-            json!({"flags": [], "note": " "}),
+            with("note", json!(" ")),
+            // An answer of the player's left out, and a row that is not there.
+            scene_answer(&["a1"], json!([])),
+            with(
+                "own",
+                json!([compared("a1", json!(4)), compared("a2", Value::Null)]),
+            ),
             on("a3", json!(1), "absent"),
             on("a1", json!(4), "absent"),
             on("a1", json!(1), "missed"),
             on("a1", Value::Null, "dull"),
         ] {
+            let good = scene_answer(&["a3"], json!([]));
             answer(&run, json!({"s1@a1": bad, "s2@a3": good}));
             assert!(
                 read_answers(&run).is_err_and(|e| e.contains("s1@a1")),

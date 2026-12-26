@@ -26,7 +26,7 @@ use nat20_table::suggest::{
 use serde::Deserialize;
 
 use crate::Outcome;
-use crate::moves_check::{SceneCheck, checked, totals};
+use crate::moves_check::{SceneCheck, checked, own_totals, totals};
 
 /// A replayed call that takes longer is given up, so one that hangs doesn't hold the report back.
 /// The table waits less (`nat20_table::suggest::LIMIT`): here a slow answer is still worth reading.
@@ -193,6 +193,7 @@ pub fn counts(runs: &[Asked]) -> Vec<String> {
             .collect();
         if !read.is_empty() {
             lines.push(format!("  Dina read {}", totals(&read)));
+            lines.push(format!("  the player's own moves: {}", own_totals(&read)));
         }
     }
     lines

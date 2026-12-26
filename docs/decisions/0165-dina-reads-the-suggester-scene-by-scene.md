@@ -29,14 +29,14 @@ What a reader needs is in the run folder as the game goes on: each question's me
 
 ## Decision
 
-B. Dina reads each finished scene from the run folder, flags the rows that are wrong on the page the suggester itself read, and leaves a note of two or three sentences on how the player used them. Her flags are highlights, as in 0110. Decision 0156 stands: no agent at the table reads the record or hears that a line was suggested.
+B. Dina reads each finished scene from the run folder, flags the rows that are wrong on the page the suggester itself read, sets every answer the player gave in own words against the rows that were offered (the same move, or one no row had), and leaves a note of two or three sentences on how the player used them. Her flags are highlights, as in 0110. Decision 0156 stands: no agent at the table reads the record or hears that a line was suggested.
 
 She reads the suggester on Sonnet, not on Haiku as the narration. Both read the first live scene (the Mill, 13 questions, rows at 6) with the same rules: Haiku flagged 4 rows, all rightly, and passed over the help offered again and again to a miller who never asked, which is what Vera had complained of first; Sonnet flagged those 4 and 4 more, that one included, and one of them ("no row answers the offer") is arguable. One reading took 25 to 60 seconds.
 
 ## Consequences
 
 - `nat20-dev suggestions <run> --scenes` lays out the finished scenes she has not read; `--answers` reads hers back and writes `suggestion-check.jsonl`. Her rules are `crates/nat20-devkit/src/dina/moves.md`.
-- `nat20-dev suggestions <run>…` counts her flags beside each version of the prompt, so two prompts can be compared over real games. A prompt is still never chosen by how many rows were taken.
+- `nat20-dev suggestions <run>…` counts her flags and how the player's own moves met the rows beside each version of the prompt, so two prompts can be compared over real games. A prompt is still never chosen by how many rows were taken.
 - A thread that follows a game with a human runs `/dina moves` after each scene; a run analysis runs it once, after `/dina check`.
 
 ## Revisit when
