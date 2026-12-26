@@ -14,7 +14,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use nat20_runtime::{SessionConfig, SessionHandle, SharedTransport};
 use nat20_table::agents::player::OpenSession;
@@ -27,6 +27,10 @@ use crate::Outcome;
 
 /// The three rows' places, as the prompt orders them.
 const PLACES: [&str; 3] = ["to do", "to say", "another way"];
+
+/// A replayed call that takes longer is given up, so one that hangs doesn't hold the report back.
+/// The table waits less (`nat20_table::suggest::LIMIT`): here a slow answer is still worth reading.
+const REPLAY_LIMIT: Duration = Duration::from_secs(30);
 
 /// One question of a run.
 pub struct Question {
@@ -387,7 +391,9 @@ impl Replay {
             let r = &question.record;
             let config = SessionConfig::new(&seat_of(&r.hero), &r.model, &r.effort, prompt);
             let started = Instant::now();
-            let rows = ask_rows(&self.open, config, message).await;
+            let asking = ask_rows(&self.open, config, message);
+            let rows = tokio::time::timeout(REPLAY_LIMIT, asking).await;
+            let rows = rows.unwrap_or(Err(NoRows::Timeout));
             let took = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
             match rows {
                 Ok(rows) => {
@@ -409,8 +415,9 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
 
-    use nat20_runtime::{CallItem, FakeTransport, ScriptedAnswer};
+    use nat20_runtime::{CallItem, FakeTransport, ResponsesCall, ScriptedAnswer, Transport};
     use serde_json::{Value, json};
+    use tokio_util::sync::CancellationToken;
 
     const STORY: &str = "The table waits for the player's words. Three moves:";
 
@@ -544,6 +551,34 @@ mod tests {
         assert_eq!(bodies.len(), 2);
         assert!(bodies[0].contains("The old prompt.") && bodies[1].contains("The new prompt."));
         assert!(bodies.iter().all(|b| b.contains("The wheel has stopped.")));
+    }
+
+    /// A model that takes the call and never answers.
+    struct Never;
+
+    impl Transport for Never {
+        fn post(&self, _body: &Value, cancel: CancellationToken) -> ResponsesCall {
+            let (items, done, call) = nat20_runtime::call_pair();
+            tokio::spawn(async move {
+                cancel.cancelled().await;
+                drop((items, done));
+            });
+            call
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_call_that_hangs_does_not_hold_the_report() {
+        let run = run_of("hangs", &[record("a1", json!({}))]);
+        let asked = read(&run).expect("the run");
+        std::fs::remove_dir_all(&run).expect("cleaned");
+        let replay = Replay {
+            prompt: "The new prompt.".into(),
+            open: Arc::new(|c, tools| SessionHandle::open(c, Arc::new(Never), tools)),
+        };
+        let report = report(&[asked], Some(&replay)).await;
+        let last = "  again with the new prompt, no rows: they took too long";
+        assert_eq!(report.lines.last().map(String::as_str), Some(last));
     }
 
     #[test]
