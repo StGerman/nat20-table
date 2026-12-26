@@ -1,6 +1,7 @@
 //! One table as the app holds it: its seat, its pictures, and its agents, which think here and whose
 //! model calls the app makes with the player's own sign-in.
 
+use std::path::{Path, PathBuf};
 use std::sync::{
     Arc,
     atomic::{AtomicU64, Ordering},
@@ -8,7 +9,7 @@ use std::sync::{
 
 use nat20_runtime::{
     AgentRuntime, Answer, Heard, LineError, LinkEnd, OUTBOX, Outgoing, RelayHandle, RelayTransport,
-    TableAddress, TableWindow, Ways, wires,
+    Shelf, TableAddress, TableWindow, Ways, wires,
 };
 use nat20_seat_contract::{CLOSE_AGENTS_OUTDATED, CLOSE_AGENTS_REPLACED};
 use tokio::{
@@ -35,6 +36,9 @@ pub struct TableLink {
     pub seat: String,
     /// The token that runs the table's agents, when a phone runs them.
     pub agents: Option<String>,
+    /// A folder of the app's own, with nothing else in it, where the agents are kept so they go on
+    /// after the system took the app away.
+    pub keep: PathBuf,
 }
 
 /// One table, from the link to the day the player leaves it. Made inside a tokio runtime.
@@ -70,7 +74,13 @@ impl PhoneTable {
         let at = format!("/table/{}", link.table);
         let (leave, left) = oneshot::channel();
         let agents = link.agents.map(|token| Agents {
-            runtime: agents(&line, &calls, format!("{at}/pack/"), token.clone()),
+            runtime: agents(
+                &line,
+                &calls,
+                format!("{at}/pack/"),
+                token.clone(),
+                &link.keep,
+            ),
             wire: format!("{at}/agents?relay={token}"),
             left: Arc::new(Mutex::new(Some(leave))),
         });
@@ -142,8 +152,16 @@ impl Drop for PhoneTable {
     }
 }
 
-/// The runtime, its packs fetched over the line and its calls handed to the app.
-fn agents(line: &Arc<Line>, calls: &RelayHandle, packs: String, token: String) -> AgentRuntime {
+/// The runtime, its packs fetched over the line, its calls handed to the app and its agents kept in
+/// `keep`.
+fn agents(
+    line: &Arc<Line>,
+    calls: &RelayHandle,
+    packs: String,
+    token: String,
+    keep: &Path,
+) -> AgentRuntime {
+    let shelf = Shelf::new(keep, &token);
     let line = line.clone();
     let packs = Arc::new(move |id: String| {
         let (line, token) = (line.clone(), token.clone());
@@ -158,7 +176,7 @@ fn agents(line: &Arc<Line>, calls: &RelayHandle, packs: String, token: String) -
     });
     let own = wires::agent();
     let transport = Arc::new(RelayTransport::new(calls.clone()));
-    AgentRuntime::new((own.version, own.hash), packs, transport)
+    AgentRuntime::kept((own.version, own.hash), packs, transport, shelf)
 }
 
 /// Runs the agents while the app is in front, over one connection after another, until they leave
