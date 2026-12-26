@@ -5,7 +5,7 @@ title: "The persons wave: Zack, Una, Pete, Lora and Yetta, and what comes back f
 pri: P1
 dest: Ours
 size: L
-state: todo
+state: partial
 ---
 
 The four lycanthropes and the Green Hag have their people, accepted by Stas on 2026-12-25 21:07Z, and stand nowhere.
@@ -16,4 +16,4 @@ Lowest layer (decision 0080): a test with no model (`pack load`, `pack deeds`, t
 
 ## Status
 
-todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 12 (table #906). Waits on: MON-28 and DAT-15 (Green Hag) with a pin that holds them, AGT-199; the scenes on MAP-71, MAP-72, MAP-81 and MAP-85; the variants on MAP-42, ENG-52 and AGT-164. As one wave it closes after «Ягнятопад» and «Костры», so after Wings and the long tail.
+partial. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 12 (table #906). Waits on: MON-28 and DAT-15 (Green Hag) with a pin that holds them, AGT-199; the scenes on MAP-71, MAP-72, MAP-81 and MAP-85; the variants on MAP-42, ENG-52 and AGT-164. As one wave it closes after «Ягнятопад» and «Костры», so after Wings and the long tail. Lora stands on the ship in `the_yellow_flag` (MAP-71, studio #32), so the Weretiger's `waits_on` is cleared; her return on the quay and the second visit to the ship are still to write.
