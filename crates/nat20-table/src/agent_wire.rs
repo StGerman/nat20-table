@@ -101,6 +101,10 @@ struct Session {
 struct OpenWake {
     inbox: mpsc::Sender<RuntimeMessage>,
     ended: Option<oneshot::Sender<TurnEnd>>,
+    cut: CancellationToken,
+    /// Cancelled with the wake, and when another `hello` takes the table: what the device before
+    /// was writing then is not shown.
+    writing: CancellationToken,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -330,6 +334,10 @@ impl Inner {
                     .iter()
                     .any(|held| held.agent == *agent && held.session == now.number)
         });
+        for open in state.wakes.values_mut() {
+            open.writing.cancel();
+            open.writing = open.cut.child_token();
+        }
         // The epoch turns with the device, under one lock: a handler of the device before finds
         // itself out of date and changes nothing.
         let taken = self.referee.take_over();
@@ -412,6 +420,14 @@ impl Inner {
         for message in said {
             self.send(&mut state, &message);
         }
+    }
+
+    /// What the text a device is writing for `wake` lives by; none for a device that is not here
+    /// any more.
+    fn writing(&self, epoch: u64, wake: &str) -> Option<CancellationToken> {
+        let state = lock(&self.state);
+        let open = state.wakes.get(wake)?;
+        (epoch == self.referee.epoch()).then(|| open.writing.clone())
     }
 
     /// Tells each wake that ended how it did.
@@ -721,6 +737,8 @@ impl WakeRun {
         let open = OpenWake {
             inbox: to_wake,
             ended: Some(end),
+            writing: self.cut.token().child_token(),
+            cut: self.cut.token().clone(),
         };
         state.wakes.insert(wake.clone(), open);
         self.wire.send(&mut state, &message);
@@ -729,18 +747,22 @@ impl WakeRun {
 
     async fn hear(&self, message: RuntimeMessage) {
         if let RuntimeMessage::Writing {
+            epoch,
+            wake,
             name,
             after,
             arguments,
-            ..
         } = &message
         {
+            let Some(turn) = self.wire.writing(*epoch, wake) else {
+                return;
+            };
             let call = Written {
                 name,
                 after,
                 args: arguments,
             };
-            return self.tools.writing(call, self.cut.token()).await;
+            return self.tools.writing(call, &turn).await;
         }
         let run = |_: String, name: String, args: Value| {
             let (tools, cut, answer) = (self.tools.clone(), self.cut.clone(), self.answer.clone());
@@ -825,6 +847,7 @@ impl WakeRun {
 
 #[cfg(test)]
 mod tests {
+    use std::pin::Pin;
     use std::sync::atomic::{AtomicU32, Ordering};
 
     use nat20_runtime::{
@@ -1194,6 +1217,66 @@ mod tests {
         assert_eq!(answer["type"], "tool_results", "{answer}");
         assert_eq!(answer["results"][0]["op"], 1);
         assert_eq!(strike.struck.load(Ordering::SeqCst), 1);
+    }
+
+    /// Reads the narration while it is written, slowly, and keeps whether it may still be shown.
+    #[derive(Default)]
+    struct Slow {
+        reading: Notify,
+        go: Notify,
+        shown: Mutex<Vec<bool>>,
+    }
+
+    impl ToolSet for Slow {
+        fn tools(&self) -> Vec<FunctionTool> {
+            Vec::new()
+        }
+
+        fn run<'a>(&'a self, _: &'a str, _: Value) -> ToolsFuture<'a> {
+            Box::pin(async { said("it lands") })
+        }
+
+        fn writing<'a>(
+            &'a self,
+            _: Written<'a>,
+            turn: &'a CancellationToken,
+        ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+            Box::pin(async move {
+                self.reading.notify_one();
+                self.go.notified().await;
+                lock(&self.shown).push(!turn.is_cancelled());
+            })
+        }
+    }
+
+    /// Another device takes the table while the table still reads what the first one was writing:
+    /// that text is not shown.
+    #[tokio::test]
+    async fn a_replaced_device_writes_nothing_more() {
+        let table = AgentWire::new();
+        let session = Arc::new(table.open(setup()));
+        let mut before = socket(&table, 1).await;
+        table.frame(1, hello(&json!([]), &json!([]))).await;
+        assert_eq!(heard(&mut before).await["type"], "welcome");
+        let slow = Arc::new(Slow::default());
+        let waking = {
+            let (session, slow) = (session.clone(), slow.clone());
+            tokio::spawn(async move { session.wake(WakeKind::Narrate, Vec::new(), slow).await })
+        };
+        let wake = heard(&mut before).await["wake"].clone();
+        let writing = json!({"type": "writing", "epoch": 1, "wake": wake, "name": "narrate",
+            "after": [], "arguments": "{\"text\":\"The yard"});
+        for shown in [true, false] {
+            table.frame(1, writing.to_string()).await;
+            soon(slow.reading.notified()).await;
+            if !shown {
+                let _now = socket(&table, 2).await;
+                table.frame(2, hello(&json!([]), &json!([]))).await;
+            }
+            slow.go.notify_one();
+        }
+        assert!(soon(waking).await.unwrap().is_err(), "its wake is lost");
+        assert_eq!(*lock(&slow.shown), [true, false]);
     }
 
     /// The connection is away for longer than the wake may take: the phone's own clock stands
