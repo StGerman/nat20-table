@@ -5,6 +5,10 @@
 //! - `GET /table/{id}/relay?relay=…`: the relay wire, with the table's relay token.
 //! - `GET /table/{id}/art/<path>`: a picture the seat was told of, with the seat token in an
 //!   `Authorization: Bearer` header (never in the URL).
+//!
+//! With a [`RemoteConfig`], the seat and the art answer over iroh too ([`crate::remote`], CON-101),
+//! for a phone on any network. The relay wire and `/admin` answer only on the TCP listener.
+//!
 //! - `/admin/tables[/{id}]`: what `nat20` asks; only from `127.0.0.1` with the admin token.
 //!
 //! Both WebSockets refuse a request that carries an `Origin` header: every browser sends one, the
@@ -24,7 +28,7 @@ use std::{
 };
 
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     extract::{
         ConnectInfo, DefaultBodyLimit, Path as UrlPath, Query, State,
         ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade},
@@ -50,8 +54,9 @@ use crate::roster::{Party, PartyChoice};
 use crate::{
     admin_lists, arrivals,
     art::{self, ArtRoots, Etags},
-    link, live, relay,
+    awake, link, live, relay,
     relay::RelayHandle,
+    remote::{self, RemoteConfig},
     replay::{self, Tape},
     responses::{DirectTransport, RelayTransport, SessionHandle, SharedTransport, read_token_file},
     seat::{self, Outbox, Outgoing, SeatConfig, SeatHandle},
@@ -83,6 +88,8 @@ pub struct ServerConfig {
     /// The ChatGPT sign-in an all-AI table makes its model calls with
     /// (`NAT20_CHATGPT_TOKEN_FILE`); a phone's table calls through the phone.
     pub token_file: Option<PathBuf>,
+    /// The iroh endpoint a phone off this network dials (CON-101); `None` listens on `bind` only.
+    pub remote: Option<RemoteConfig>,
 }
 
 /// A server that is running.
@@ -176,19 +183,13 @@ pub async fn start(config: ServerConfig) -> io::Result<Running> {
         direct,
         games: Mutex::new(Vec::new()),
     });
-    let waiting = shared.clone();
-    let app = Router::new()
-        .route("/table/{id}/seat", get(seat_socket))
-        .route("/table/{id}/relay", get(relay_socket))
-        .route("/table/{id}/art/{*art}", get(art_file))
-        .route("/admin/tables", get(list_tables).post(new_table))
-        .route("/admin/tables/{id}", get(show_table).delete(stop_table))
-        .route("/admin/adventures", get(list_adventures))
-        .route("/admin/heroes", get(list_heroes))
-        .route("/admin/heroes/{id}/face", get(hero_face))
-        // An admin body is a few hundred bytes; read before its token is checked, it stays small.
-        .layer(DefaultBodyLimit::max(ADMIN_BODY))
-        .with_state(shared);
+    let watched = shared.clone();
+    tokio::spawn(awake::hold(move || phones(watched.clone()), stop.clone()));
+    let away = match &shared.config.remote {
+        Some(remote) => Some(serve_remote(&shared, remote, addr).await?),
+        None => None,
+    };
+    let app = home_routes().with_state(shared.clone());
     let shutdown = stop.clone();
     let done = tokio::spawn(async move {
         axum::serve(
@@ -197,14 +198,92 @@ pub async fn start(config: ServerConfig) -> io::Result<Running> {
         )
         .with_graceful_shutdown(shutdown.cancelled_owned())
         .await?;
+        if let Some(away) = away {
+            let _ = away.await;
+        }
         // Every table's token is a child of the server's, so each game is ending now.
-        let games = std::mem::take(&mut *waiting.games.lock().expect("games lock"));
+        let games = std::mem::take(&mut *shared.games.lock().expect("games lock"));
         for game in games {
             let _ = tokio::time::timeout(GAMES_GRACE, game).await;
         }
         Ok(())
     });
     Ok(Running { addr, stop, done })
+}
+
+/// Which way a request came.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Carrier {
+    /// The TCP listener: this machine or its network.
+    Network,
+    /// The iroh endpoint.
+    Remote,
+}
+
+impl Carrier {
+    /// Whether a phone that came this way may sit at a table. One whose model calls this server
+    /// makes with its own sign-in, no phone at it, is never played from outside (design §5, the
+    /// sign-in's terms §3.1).
+    fn seats(self, phone_table: bool) -> bool {
+        self == Carrier::Network || phone_table
+    }
+}
+
+/// What a phone at a table asks for, the same on both carriers.
+fn table_routes(carrier: Carrier) -> Router<Arc<Shared>> {
+    Router::new()
+        .route("/table/{id}/seat", get(seat_socket))
+        .route("/table/{id}/art/{*art}", get(art_file))
+        .layer(Extension(carrier))
+}
+
+/// What the TCP listener answers: the table's routes, the relay wire, and `/admin`.
+fn home_routes() -> Router<Arc<Shared>> {
+    table_routes(Carrier::Network)
+        .route("/table/{id}/relay", get(relay_socket))
+        .route("/admin/tables", get(list_tables).post(new_table))
+        .route("/admin/tables/{id}", get(show_table).delete(stop_table))
+        .route("/admin/adventures", get(list_adventures))
+        .route("/admin/heroes", get(list_heroes))
+        .route("/admin/heroes/{id}/face", get(hero_face))
+        // An admin body is a few hundred bytes; read before its token is checked, it stays small.
+        .layer(DefaultBodyLimit::max(ADMIN_BODY))
+}
+
+/// Serves the table's routes, and nothing else, over iroh until the server stops.
+async fn serve_remote(
+    shared: &Arc<Shared>,
+    config: &RemoteConfig,
+    addr: SocketAddr,
+) -> io::Result<JoinHandle<()>> {
+    let endpoint = remote::bind(config, addr).await?;
+    let stop = shared.stop.clone();
+    tokio::spawn(remote::warn_without_relay(endpoint.clone()));
+    let streams = remote::listen(endpoint, stop.clone());
+    let app = table_routes(Carrier::Remote).with_state(shared.clone());
+    Ok(tokio::spawn(async move {
+        let _ = axum::serve(streams, app)
+            .with_graceful_shutdown(stop.cancelled_owned())
+            .await;
+    }))
+}
+
+/// Every game a phone has sat down to that is not over, and whether a phone is there now.
+async fn phones(shared: Arc<Shared>) -> Vec<bool> {
+    let seats: Vec<SeatHandle> = {
+        let registry = shared.tables.lock().expect("registry lock");
+        let playing = |t: &&Table| t.phone && !t.game.is_finished();
+        let tables = registry.tables.values().filter(playing);
+        tables.map(|t| t.seat.clone()).collect()
+    };
+    let mut there = Vec::new();
+    for seat in seats {
+        let status = seat.status().await;
+        if status.ever_seated {
+            there.push(status.seated);
+        }
+    }
+    there
 }
 
 // --- The sockets ----------------------------------------------------------------------------
@@ -253,13 +332,16 @@ impl Door {
 
 async fn seat_socket(
     State(shared): State<Arc<Shared>>,
+    Extension(carrier): Extension<Carrier>,
     UrlPath(id): UrlPath<String>,
     Query(query): Query<SeatQuery>,
     headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Response {
-    let door =
-        |t: &Table| token::same(&query.token, &t.seat_token).then(|| Door::Seat(t.seat.clone()));
+    let door = |t: &Table| {
+        (token::same(&query.token, &t.seat_token) && carrier.seats(t.phone))
+            .then(|| Door::Seat(t.seat.clone()))
+    };
     open_socket(&shared, &id, door, &headers, ws, seat::MAX_FRAME)
 }
 
@@ -579,13 +661,20 @@ async fn described(info: TableInfo, seat: &SeatHandle, phone: bool) -> TableInfo
 }
 
 fn opened(shared: &Shared, table: &Table) -> String {
-    link::table_link(
-        &shared.config.link_host,
-        shared.port,
-        &table.seat_token,
-        table.calls.then_some(table.relay_token.as_str()),
-        &table.id,
-    )
+    link::TableLink {
+        host: &shared.config.link_host,
+        port: shared.port,
+        token: &table.seat_token,
+        relay: table.calls.then_some(table.relay_token.as_str()),
+        table: &table.id,
+        dial: shared
+            .config
+            .remote
+            .as_ref()
+            .map(RemoteConfig::dial)
+            .as_ref(),
+    }
+    .to_string()
 }
 
 fn not_found(id: &str) -> (StatusCode, Json<AdminError>) {
@@ -1110,4 +1199,16 @@ async fn stop_table(
     // writes its run folder at its next decision.
     table.stop.cancel();
     Ok((StatusCode::OK, Json(TableStopped { id: table.id })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_all_ai_table_takes_no_phone_from_outside() {
+        assert!(Carrier::Remote.seats(true));
+        assert!(!Carrier::Remote.seats(false));
+        assert!(Carrier::Network.seats(false));
+    }
 }
