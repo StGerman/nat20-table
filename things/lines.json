@@ -353,6 +353,11 @@
       "ru": {"name": "бинт"},
       "en": {"name": "Bandage"}
     },
+    "barbed_devils_bracelet": {
+      "kind": "worn", "rarity": "uncommon", "on": "wear",
+      "ru": {"name": "браслет с шипами", "line": "Пока он на тебе, вместо кисти у тебя коготь в острых шипах, и бьёт он больнее кулака. Снимешь, и рука снова твоя."},
+      "en": {"name": "Spined Bracelet", "line": "While you wear it, your hand is a claw covered in spines, and it hits harder than a fist. Take it off, and the hand is yours again."}
+    },
     "barrel": {
       "kind": "plain",
       "ru": {"name": "бочка", "acc": "бочку"},
@@ -773,6 +778,11 @@
       "ru": {"name": "набор исследователя подземелий"},
       "en": {"name": "Dungeoneer's Pack"}
     },
+    "dust_of_disappearance": {
+      "kind": "plain", "rarity": "uncommon", "use": "throw",
+      "ru": {"name": "пыль исчезновения", "line": "Подбрось щепотку, и на несколько минут все, кто рядом, станут невидимы: и ты, и друзья, и враги. Кто ударит, того снова видно, а остальных по-прежнему нет."},
+      "en": {"name": "Vanishing Dust", "line": "Throw a pinch in the air, and for a few minutes all of you nearby are invisible: you, your friends and your foes. Whoever strikes is seen again, the rest are not."}
+    },
     "dust_of_dryness": {
       "kind": "plain", "rarity": "uncommon", "use": "use",
       "ru": {"name": "иссушающая пыль", "acc": "иссушающую пыль", "line": "Щепотка стянет целый пруд в шарик с горошину. Раздави его, и вода вернётся."},
@@ -897,6 +907,11 @@
       "kind": "plain",
       "ru": {"name": "рыболовная верша", "acc": "рыболовную вершу"},
       "en": {"name": "Fish Trap"}
+    },
+    "fizzy_lifter": {
+      "kind": "plain", "use": "use",
+      "ru": {"name": "бодрящая шипучка", "acc": "бодрящую шипучку", "line": "Дай понюхать тому, кто лежит без чувств: пузырьки ударят в нос, и он очнётся. Умирающему не поможет."},
+      "en": {"name": "Waking Fizz", "line": "Let someone out cold take a sniff: the bubbles go up their nose, and they wake. It can't help the dying."}
     },
     "fizzy_rocks": {
       "kind": "plain", "use": "eat", "last": "ends",
@@ -1133,6 +1148,11 @@
       "ru": {"name": "шлем языков", "line": "В нём понятна любая речь и любая страница, если вести по строчкам рукой."},
       "en": {"name": "Helm of Languages", "line": "In it you understand any speech, and any page you run your hand along."}
     },
+    "helm_of_telepathy": {
+      "kind": "worn", "rarity": "uncommon", "on": "wear", "use": "use",
+      "ru": {"name": "шлем тайного разговора", "line": "В нём говоришь с теми, кто рядом, не открывая рта. А ещё раз в день он даст подслушать чужие мысли, и раз в день кто-нибудь может поддаться и сделать, о чём попросишь."},
+      "en": {"name": "Helm of Silent Speech", "line": "In it you talk to people near you without opening your mouth. Once a day it also lets you overhear someone's thoughts, and once a day a person may give way and do as you ask."}
+    },
     "herbalism_kit": {
       "kind": "tool",
       "ru": {"name": "набор травника"},
@@ -1172,6 +1192,11 @@
       "kind": "light", "use": "light",
       "ru": {"name": "фонарь с колпаком", "line": "Светит дальше лампы, а колпаком его можно притушить. Одной фляги масла хватает на шесть часов."},
       "en": {"name": "Hooded Lantern", "line": "Reaches further than a lamp, and its hood can dim it. One flask of oil lasts six hours."}
+    },
+    "hook_hand": {
+      "kind": "worn", "on": "wear",
+      "ru": {"name": "рука-крюк", "acc": "руку-крюк", "line": "Железный крюк тому, кто остался без кисти. Им можно и драться."},
+      "en": {"name": "Hook Hand", "line": "An iron hook for someone who has lost a hand. You can fight with it too."}
     },
     "horn": {
       "kind": "instrument",
@@ -1502,6 +1527,11 @@
       "kind": "worn", "rarity": "uncommon", "on": "wear",
       "ru": {"name": "траурный медальон", "line": "Шнурок сплетён из волос того, кого уже нет. Кого, не написано."},
       "en": {"name": "Mourning Medallion", "line": "Its cord is braided from the hair of someone now dead. It doesn't say who."}
+    },
+    "mug_of_warming": {
+      "kind": "plain", "use": "use", "last": "crumbles",
+      "ru": {"name": "горячая кружка", "acc": "горячую кружку", "line": "Что ни налей, сразу станет горячим, хоть сто раз на дню. Но можно и плеснуть в того, кто рядом: питьё обернётся огнём, и кружка потратит часть силы."},
+      "en": {"name": "Hot Mug", "line": "Whatever you pour in is hot at once, a hundred times a day if you like. Or splash it at someone beside you: the drink turns to fire, and the mug spends some of its power."}
     },
     "musket": {
       "kind": "weapon", "on": "wield",

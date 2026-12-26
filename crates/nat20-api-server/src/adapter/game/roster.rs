@@ -87,7 +87,7 @@ impl Game {
             choices.retain(|c| c.level != open.level());
         }
         let exhaustion = systems::exhaustion::exhaustion(world, entity);
-        let (attuned, charges_spent) = self.saved_bonds(entity);
+        let bonds = self.saved_bonds(entity);
         Some(RosterCharacter {
             handle: Handle(creature.handle.clone()),
             pregen,
@@ -95,8 +95,9 @@ impl Game {
             xp,
             choices,
             equipment: gear(&self.engine, entity),
-            attuned,
-            charges_spent,
+            attuned: bonds.attuned,
+            charges_spent: bonds.charges_spent,
+            cast_today: bonds.cast_today,
             purse: goods::purse(&self.engine, entity).coins,
             exhaustion: exhaustion.level,
             malnutrition: exhaustion.from_malnutrition,

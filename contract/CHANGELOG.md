@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.110, a roster keeps what an item cast today (API-106, 2026-12-26)
+- Additive: `RosterCharacter.cast_today`, a list of `CastToday {item, spells}`: the spells cast since the last dawn from an item that casts each of its own once a day (the Helm of Telepathy, core #279). Left out when empty. `new_session` puts them back with the session's first scene, as it does `charges_spent`; dawn clears both (protocol §4.15, §4.21).
+- A roster without the field loads as before. A server older than this version refuses one that has it, as it does any field it does not know.
+- Fixture `once_a_day.jsonl`: a hero casts Detect Thoughts from the helm, saves, and in the next session has only Suggestion left; after a night both are back.
+
 ## Engine contract unchanged, a table is reached from any network by default (CON-102, 2026-12-26)
 - No wire type changes and no wire's hash moves. `nat20 serve` listens over iroh without `--remote` on a machine that has the relay's token, so its links carry `peer`, `via` and `pass` (protocol, the seat server). A server without the token gives the links it gave before.
 
