@@ -191,11 +191,6 @@ pub fn cited_rolls(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// The time now as JavaScript's `toISOString` writes it: milliseconds, UTC, `Z`.
-pub fn now_iso() -> String {
-    format!("{:.3}", jiff::Timestamp::now())
-}
-
 type Sink = Box<dyn FnMut(&str) + Send>;
 type Clock = Box<dyn Fn() -> String + Send>;
 type LogHead = Box<dyn Fn() -> u64 + Send>;
@@ -278,6 +273,5 @@ mod tests {
             lines.lock().unwrap()[0],
             r#"{"at":"T","speaker":"dm","channel":"table","kind":"narration","text":"Hit [r3], miss [r12] [rx]","rolls":["r3","r12"],"log_head":7,"wake":"scene_open"}"#
         );
-        assert!(now_iso().ends_with('Z') && now_iso().len() == 24);
     }
 }

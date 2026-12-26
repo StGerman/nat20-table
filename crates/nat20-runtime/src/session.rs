@@ -28,14 +28,13 @@ use rig_core::completion::{
 use rig_core::message::{AssistantContent, ToolName};
 use rig_core::tool::{ToolOutput, ToolResult as RigToolResult};
 
-use super::body::{FunctionTool, RETRY_DELAYS_MS, TurnError, error_of, retryable};
-use super::direct::now_ms;
-use super::transport::SharedTransport;
-use super::wire::{ModelWire, read_payloads};
-use super::writing::Written;
-use crate::pack::json::Json;
-use crate::tracing::{PromptLink, TracedCall, TracedTool, TracedTurn, Tracer};
+use crate::body::{FunctionTool, RETRY_DELAYS_MS, TurnError, error_of, retryable};
+use crate::clock::{now_iso, now_ms};
+use crate::traced::{TracedCall, TracedTool, TracedTurn, TurnTraces};
+use crate::transport::SharedTransport;
 use crate::usage::{ApiCallTiming, Outcome, UsageLog, UsageRecord, api_equivalent_usd};
+use crate::wire::{ModelWire, read_payloads};
+use crate::writing::Written;
 
 /// A tool's answer: text for the model, flagged when the call was refused; `settles_as` names the
 /// tool the call counts as for `settle_on` and `stop_on`.
@@ -95,8 +94,8 @@ pub struct SessionConfig {
     pub stop_on: HashMap<String, Vec<String>>,
     /// Where usage records go.
     pub usage: Option<Arc<Mutex<UsageLog>>>,
-    /// Where turns are traced, with the role's prompt link.
-    pub tracer: Option<(Tracer, Option<PromptLink>)>,
+    /// Where turns are traced.
+    pub tracer: Option<TurnTraces>,
     /// Waits before each try again; a test sets them to 0.
     pub retry_delays_ms: [u64; 3],
 }
@@ -818,8 +817,8 @@ impl Worker {
                 eprintln!("usage: {e}");
             }
         }
-        if let Some((tracer, link)) = &self.config.tracer {
-            tracer.turn(run.trace(&self.config, &result), link.clone());
+        if let Some(tracer) = &self.config.tracer {
+            tracer(run.trace(&self.config, &result));
         }
         result
     }
@@ -939,7 +938,7 @@ impl TurnRun {
                 call: index,
                 started: self.epoch(started),
                 ended: self.epoch(now),
-                input: serde_json::from_value::<Json>(input).unwrap_or(Json::Null),
+                input,
                 output,
                 refused,
             };
@@ -990,7 +989,7 @@ impl TurnRun {
             tool_ms: Some(f64::round(tool_ms) as u64),
             settled_early: self.settled_at.map(|_| true),
             waited_ms: self.settled_at.map(|t| self.at(t)),
-            at: crate::transcript::now_iso(),
+            at: now_iso(),
         }
     }
 
@@ -1026,11 +1025,7 @@ impl TurnRun {
                         0,
                         call.output,
                     ),
-                    content: call
-                        .content
-                        .iter()
-                        .map(|c| serde_json::from_value::<Json>(c.clone()).unwrap_or(Json::Null))
-                        .collect(),
+                    content: call.content.clone(),
                 })
                 .collect(),
             tools: self.tool_calls.clone(),
@@ -1040,11 +1035,10 @@ impl TurnRun {
 
 #[cfg(test)]
 mod tests {
-    use super::super::transport::{
-        CallEnd, FakeTransport, ResponsesCall, ScriptedAnswer, Transport, call_pair,
-    };
     use super::*;
-    use crate::relay::CallItem;
+    use crate::transport::{
+        CallEnd, CallItem, FakeTransport, ResponsesCall, ScriptedAnswer, Transport, call_pair,
+    };
     use serde_json::json;
 
     /// One tool, `say`, that answers `said`.
@@ -1488,61 +1482,5 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(20)).await;
         assert!(matches!(turn.await.unwrap(), Err(TurnError::Timeout(_))));
         session.close().await;
-    }
-
-    /// A turn recorded through the rig path plays again with no model: each call finds its
-    /// recorded answer by its body, the same result comes back, and nothing is left over.
-    #[tokio::test]
-    async fn a_recorded_turn_replays_through_the_rig_path_with_no_model() {
-        use super::super::record::{RecordingTransport, ReplayTransport, read_recording};
-        let say =
-            json!({"type": "function_call", "call_id": "c1", "name": "say", "arguments": "{}"});
-        let reasoning =
-            json!({"type": "reasoning", "id": "rs_1", "encrypted_content": "E", "summary": []});
-        let script = move |_: &Value, n: usize| match n {
-            1 => ScriptedAnswer {
-                events: vec![CallItem::Data(
-                    json!({"type": "response.completed", "response": {
-                        "output": [reasoning.clone(), say.clone()],
-                        "usage": {"input_tokens": 10, "output_tokens": 2,
-                                  "input_tokens_details": {"cached_tokens": 8}}}})
-                    .to_string(),
-                )],
-                end: None,
-            },
-            _ => text("The green is quiet."),
-        };
-        let dir = std::env::temp_dir().join(format!("nat20-rig-replay-{}", std::process::id()));
-        let file = dir.join("responses.jsonl");
-        let recording = Arc::new(RecordingTransport::new(
-            Arc::new(FakeTransport::new(script)),
-            &file,
-        ));
-        let session = open(recording.clone(), None);
-        let first = session.turn("Narrate.", "narrate").await.expect("a turn");
-        let second = session.turn("Again.", "narrate").await.expect("a turn");
-        session.close().await;
-        recording.written().await;
-        assert_eq!(first.usage.cache_read_tokens, 8);
-        assert_eq!(first.usage.input_tokens, 2);
-        assert_eq!(first.usage.tools, vec!["say".to_string()]);
-
-        let calls = read_recording(&file).expect("the recording");
-        assert_eq!(calls.len(), 3);
-        let stops = Arc::new(Mutex::new(Vec::new()));
-        let heard = stops.clone();
-        let replay = Arc::new(ReplayTransport::new(calls, move |why| {
-            heard.lock().unwrap().push(why.to_string());
-        }));
-        let again = open(replay.clone(), None);
-        let replayed = again.turn("Narrate.", "narrate").await.expect("a turn");
-        let replayed_second = again.turn("Again.", "narrate").await.expect("a turn");
-        again.close().await;
-        assert_eq!(replayed.final_text, first.final_text);
-        assert_eq!(replayed_second.final_text, second.final_text);
-        let report = replay.report();
-        assert_eq!((report.answered, report.unused), (3, 0));
-        assert!(stops.lock().unwrap().is_empty(), "{:?}", report.stopped);
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

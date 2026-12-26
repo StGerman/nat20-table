@@ -19,6 +19,7 @@ cognitive_complexity = "warn"
 nat20-api-contract = { path = "crates/nat20-api-contract" }
 nat20-api-server = { path = "crates/nat20-api-server" }
 nat20-ledger = { path = "crates/nat20-ledger" }
+nat20-runtime = { path = "crates/nat20-runtime" }
 nat20-seat-contract = { path = "crates/nat20-seat-contract" }
 nat20-table = { path = "crates/nat20-table" }
 nat20-world = { path = "crates/nat20-world" }
@@ -68,7 +69,7 @@ nat20-world = { path = "crates/nat20-world" }
 # 9d2803e = fork `master` after core #164 to #172: fixes for Stas's 14 bestiary review findings.
 # 94782d6 = fork `master` after core #178 (Paladin levels 1 and 2, ENG-74) and core #179 (Magic
 # Initiate casts with slots, ENG-75).
-nat20_core = { git = "https://github.com/StGerman/nat20", rev = "2dd45e2db849f9c78563fdde62ae0740c58b4ebc" }
+nat20_core = { git = "https://github.com/StGerman/nat20", rev = "6a25ff19c7bcf783eff7093a14ca45af1645400b" }
 schemars = "1.2.1"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.145"
@@ -77,8 +78,12 @@ axum = { version = "0.8.9", default-features = false, features = ["http1", "json
 clap = { version = "4.6.10", features = ["derive"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 getrandom = "0.4.3"
+jiff = "1.1.1"
 qrcode = { version = "0.15.0", default-features = false }
 reqwest = { version = "0.13.5", default-features = false, features = ["json"] }
+# The table over the internet (decision 0142, CON-101): the QUIC endpoint a phone dials by its key.
+# The ring provider, as reqwest's; `portmapper` asks the home router for a port, so more paths go direct.
+iroh = { version = "1.7.0", default-features = false, features = ["portmapper", "tls-ring-ml-kem"] }
 tokio = { version = "1.53.3", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-util = "0.7.20"
 

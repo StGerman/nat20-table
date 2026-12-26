@@ -1,0 +1,5 @@
+{"server":{"remote":true}}
+{"admin":{"method":"POST","path":"/admin/tables","body":{"source":{"kind":"replay","tape":"$TAPE","pace_ms":0}}},"answer":{"status":201,"body":{"table":{"id":"t1","title":"remote-tape","kind":"replay","state":"waiting","seated":false},"link":"fineprint://table?host=127.0.0.1&port=$PORT&token=$TOKEN&table=t1&peer=ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c&via=https%3A%2F%2Fnat20-relay.fly.dev%2F&pass=the-relay-pass"}}}
+{"connect":{"table":"t1"}}
+{"host":{"type":"hello","wire":1,"hash":"$SEAT_HASH","seq":0,"run":"remote-tape","language":"en","handle":"bren","title":""}}
+{"host":{"type":"event","seq":1,"event":{"kind":"narration","speaker":"dm","text":"Goblins wait in the mill yard."}}}

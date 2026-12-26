@@ -6,7 +6,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
 use reqwest::header::HeaderMap;
@@ -14,9 +13,9 @@ use serde_json::{Map, Value};
 use tokio::sync::mpsc::UnboundedSender;
 use tokio_util::sync::CancellationToken;
 
-use super::transport::{CallEnd, ResponsesCall, Transport, call_pair};
-use super::wire::{SESSION_HEADERS, session_of};
-use crate::relay::CallItem;
+use nat20_runtime::{
+    CallEnd, CallItem, ResponsesCall, SESSION_HEADERS, Transport, call_pair, now_ms, session_of,
+};
 
 const RESPONSES_URL: &str = "https://api.openai.com/v1/responses";
 const TOKEN_URL: &str = "https://auth.openai.com/api/accounts/oauth/token";
@@ -312,13 +311,6 @@ fn write_private(file: &Path, text: &str) -> std::io::Result<()> {
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     std::io::Write::write_all(&mut options.open(&next)?, text.as_bytes())?;
     std::fs::rename(&next, file)
-}
-
-/// Epoch milliseconds with their fraction, as JS's `Date.now()` and `performance` give them.
-pub(super) fn now_ms() -> f64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0.0, |d| d.as_secs_f64() * 1000.0)
 }
 
 /// The sign-in a developer keeps on their Mac: what the Mac sign-in spike wrote.

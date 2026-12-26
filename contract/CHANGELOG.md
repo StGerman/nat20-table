@@ -8,8 +8,15 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - Behaviour: a Ranger with Hunter's Lore has an entry for the creature their Hunter's Mark is on. The engine knew it and told nobody.
 - Fixture `hunters_lore.jsonl`: Reed marks a skeleton and his sheet has its nature, which Bren's views never have; then he marks a goblin boss, and the entry says there is nothing to know. Scene `hunters_lane`.
 
-## Engine contract unchanged, the core pin with a spell's casts in order (CON-113, 2026-12-26)
-- No wire type changes and no fixture changes. The core pin moves to core #267's head, 2dd45e2d. A spell a caster has twice, such as a Ranger's Hunter's Mark, lists its free cast before the slot's, every time: `cast/hunters_mark/1` is the free one and `cast/hunters_mark/1/1` spends a slot. The order was random at each asking, so either id could spend either.
+## Engine contract unchanged, the core pin with a spell's casts in order (CON-113, CON-114, 2026-12-26)
+- No wire type changes and no fixture changes. The core pin moves to core #268's head, 6a25ff19, with core #267.
+- A spell a caster has twice, such as a Ranger's Hunter's Mark, lists its free cast before the slot's, every time: `cast/hunters_mark/1` is the free one and `cast/hunters_mark/1/1` spends a slot. The order was random at each asking, so either id could spend either.
+- A Druid in a Beast's form keeps her coins at hand, what she is given there, and her attunements over a rest.
+
+## Engine contract unchanged, a table reached from any network (CON-101, 2026-12-26)
+- No wire type changes and no wire's hash moves. A server started with `nat20 serve --remote` also answers the seat and the art over iroh, one HTTP/1.1 connection to a stream (protocol, the seat server). The relay wire and `/admin` do not answer there.
+- A table's link gains `peer`, `via` and `pass` on such a server. Additive: an app that does not know them sits down over `host` and `port` as before.
+- Fixture `contract/seat/remote.jsonl`.
 
 ## Seat contract 1, what became of the suggested moves (AGT-181, 2026-12-26; engine contract unchanged)
 - Additive (protocol §10): the seat wire's `intent` gains `suggestions{seen, tapped}`, what the window alone knows of the rows it was sent for that ask: whether they were on the screen, and which were tapped, in order. Absent when the ask was sent none or the window doesn't say. A `tapped` row below 1 is refused as any number below 1 is.

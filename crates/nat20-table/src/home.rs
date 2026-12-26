@@ -1,7 +1,10 @@
 //! `~/.nat20/server.json` (design §5.4): where `nat20 serve` says its port and admin token, readable
 //! only by the user. `NAT20_HOME` names another folder than `~/.nat20`, for tests.
 
-use std::{fs, io, path::PathBuf};
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+};
 
 use nat20_seat_contract::ServerFile;
 
@@ -22,29 +25,37 @@ pub fn server_file() -> io::Result<PathBuf> {
 
 /// Writes the server file with mode 0600, its folder 0700.
 pub fn write(file: &ServerFile) -> io::Result<PathBuf> {
-    let dir = dir()?;
-    fs::create_dir_all(&dir)?;
-    let path = dir.join("server.json");
+    let path = server_file()?;
     let text = serde_json::to_string_pretty(file).expect("the server file serializes");
+    write_private(&path, text.as_bytes())?;
+    Ok(path)
+}
+
+/// Writes a file only this user reads: mode 0600, its folder made with 0700.
+pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let dir = path
+        .parent()
+        .ok_or_else(|| io::Error::other("no folder to write in"))?;
+    fs::create_dir_all(dir)?;
     #[cfg(unix)]
     {
         use std::{
             io::Write,
             os::unix::fs::{OpenOptionsExt, PermissionsExt},
         };
-        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700))?;
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
         // Removed first, so a file left with wider bits is never written into.
-        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(path);
         let mut out = fs::OpenOptions::new()
             .write(true)
             .create_new(true)
             .mode(0o600)
-            .open(&path)?;
-        out.write_all(text.as_bytes())?;
+            .open(path)?;
+        out.write_all(bytes)?;
     }
     #[cfg(not(unix))]
-    fs::write(&path, text)?;
-    Ok(path)
+    fs::write(path, bytes)?;
+    Ok(())
 }
 
 /// Reads the server file; `None` when there is none.

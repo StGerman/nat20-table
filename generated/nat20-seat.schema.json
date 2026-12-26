@@ -9148,7 +9148,7 @@
       "type": "object",
       "properties": {
         "link": {
-          "description": "`fineprint://table?host=…&port=…&token=…&table=…`, the relay's token added when the table\nmakes model calls. The command line prints it and its QR code as it is.",
+          "description": "`fineprint://table?host=…&port=…&token=…&table=…`, the relay's token added when the table\nmakes model calls, and `peer=…&via=…&pass=…` when the server is started to be reached from\nany network (CON-101). The command line prints it and its QR code as it is.",
           "type": "string"
         },
         "table": {
