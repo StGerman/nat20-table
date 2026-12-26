@@ -18,7 +18,7 @@ Lowest layer (decision 0080): a test with no model (core); exit row 2.
 
 done 2026-12-25: core #259 (one PR for DAT-10 and DAT-11), pinned by this task's table PR. Sixteen spells; Alter Self, Enthrall, Zone of Truth, the probe of Detect Thoughts and Continual Flame have what rules core can give them, the rest are told.
 
-Of the 141 seed rows: landed 119, held 22. Held for Wings: Entangle, Fog Cloud, Grease, Gust of Wind, Levitate, Moonbeam, Silence, Spike Growth, Web. For Summons: Find Familiar, Find Steed, Flaming Sphere, Floating Disk, Spiritual Weapon. For the long tail: Enlarge/Reduce, Goodberry, Phantasmal Force. For the Godmother: Dissonant Whispers, Sanctuary, Suggestion. For climb and jump: Jump, Spider Climb.
+Of the 141 seed rows: landed 120, held 21. Held for Wings: Entangle, Fog Cloud, Grease, Gust of Wind, Levitate, Moonbeam, Silence, Spike Growth, Web. For Summons: Find Familiar, Find Steed, Flaming Sphere, Floating Disk, Spiritual Weapon. For the long tail: Enlarge/Reduce, Goodberry, Phantasmal Force. For the Godmother: Dissonant Whispers, Sanctuary (Suggestion landed with ENG-93, core #262). For climb and jump: Jump, Spider Climb.
 
 Alter Self is also one of the Draconic Sorcerer's level 3 spells (CHR-21). The PR that lands it adds it to `subclasses/sorcerer/draconic_sorcery.json` and takes it out of the dropped clause in `classes/sorcerer.test.json`.
 

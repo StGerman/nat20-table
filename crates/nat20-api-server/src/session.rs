@@ -11,7 +11,7 @@ use nat20_world as world;
 use nat20_ledger::{Asset, Entry, Holder, Holdings, Journal, Reason};
 
 use nat20_api_contract::{
-    Aim, ApiError, ArrivalPurse, Awaiting, CheckSpec, CombatOverReason, Command, CommandResult,
+    ApiError, ArrivalPurse, Awaiting, CheckSpec, CombatOverReason, Command, CommandResult,
     EndCombatReason, ErrorCode, Event, EventKind, Goods, Handle, HelpSpec, HitDiceSpend,
     LedgerGoods, LedgerReason, Lodging, Mode, MoveTarget, NightView, OptionId, Pace, PromptId,
     ROSTER_FORMAT, ReactionTrigger, RejectReason, RollId, RollView, Roster, RosterStart,
@@ -19,12 +19,13 @@ use nat20_api_contract::{
 };
 
 mod cards;
+mod driven;
 mod level_up;
 
 use crate::{
     adapter::{
         events::Pending,
-        game::{DAYS_FOOD_QUARTER_LB, FightTerms, Game, TriggerCause, Wait},
+        game::{DAYS_FOOD_QUARTER_LB, FightTerms, Game, TriggerCause, Wait, With},
     },
     campaign::{Campaign, SiteWorld, clock_view},
     errors::{error, rejected, with_awaiting},
@@ -79,6 +80,8 @@ pub struct Session {
     last_blow: HashMap<String, String>,
     /// The creature that took the last option (ENG-36): the blow's dealer when no roll is cited
     last_actor: Option<String>,
+    /// Whose turn is not their own now, and whose were not in this fight (CON-124).
+    driven: driven::DrivenTurns,
     /// The place a leg just reached, whose arrival pile waits for the leg's road card to be
     /// decided and any fight it started to be over (ENG-35). Not saved in a roster: a roster
     /// saved with the road card on the table loses the arrival card, never the pay.
@@ -119,6 +122,7 @@ impl Session {
             rollers: HashMap::new(),
             last_blow: HashMap::new(),
             last_actor: None,
+            driven: Default::default(),
             site,
             endings_reached: std::collections::HashSet::new(),
         };
@@ -294,6 +298,7 @@ impl Session {
         );
         self.last_blow.clear();
         self.last_actor = None;
+        self.driven = Default::default();
         self.decided = true;
         self.push(Pending::public(
             None,
@@ -1238,17 +1243,31 @@ impl Session {
                 unavailable,
                 can_end_turn: false,
                 budget: None,
+                driven: None,
             });
         }
-        let prompt_id = self.require_prompt(actor, None, false)?;
-        let (options, unavailable) = self.game_mut()?.legal_actions(actor)?;
-        let budget = self.game_mut()?.turn_budget(actor)?;
+        let prompt_id = PromptId(self.require_prompt(actor, None, false)?);
+        let game = self.game_mut()?;
+        let driven = game.driven(actor);
+        // A driven turn is the DM's to play: its owner reads who has it, and nothing to do.
+        if driven.is_some() && *viewer != Viewer::Dm {
+            return Ok(CommandResult::LegalActions {
+                prompt_id,
+                options: Vec::new(),
+                unavailable: Vec::new(),
+                can_end_turn: false,
+                budget: None,
+                driven,
+            });
+        }
+        let (options, unavailable) = game.legal_actions(actor)?;
         Ok(CommandResult::LegalActions {
-            prompt_id: PromptId(prompt_id),
+            prompt_id,
             options,
             unavailable,
-            can_end_turn: true,
-            budget: Some(budget),
+            can_end_turn: !game.owes_resist(actor),
+            budget: Some(game.turn_budget(actor)?),
+            driven,
         })
     }
 
@@ -1260,14 +1279,13 @@ impl Session {
         prompt_id: Option<&str>,
         option_id: &OptionId,
         targets: &[Handle],
-        aim: Option<&Aim>,
-        variant: Option<&str>,
+        with: With<'_>,
     ) -> Result<CommandResult, ApiError> {
         let targets: Vec<String> = targets.iter().map(|t| t.0.clone()).collect();
         if self.game_mut()?.mode() == Mode::Explore && prompt_id.is_none() {
-            let result =
-                self.game_mut()?
-                    .explore_submit(actor, &option_id.0, &targets, aim, variant);
+            let result = self
+                .game_mut()?
+                .explore_submit(actor, &option_id.0, &targets, with);
             self.after_decision(result)?;
             return Ok(CommandResult::Submit {});
         }
@@ -1286,9 +1304,7 @@ impl Session {
             ));
         };
         self.require_prompt(actor, Some(prompt_id), false)?;
-        let result = self
-            .game_mut()?
-            .submit(actor, &option_id.0, &targets, aim, variant);
+        let result = self.game_mut()?.submit(actor, &option_id.0, &targets, with);
         self.after_decision(result)?;
         Ok(CommandResult::Submit {})
     }
@@ -1910,6 +1926,7 @@ impl Session {
         let death = self.follow_blows(&kind);
         let mut deeds = self.scene_deeds(&kind);
         deeds.extend(self.wagon_deeds(&kind));
+        deeds.extend(self.follow_driven(&kind));
         self.log.push(Event {
             seq,
             round: pending.round,

@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "389ad3c1ded9619e7babc9c108282e6127103c7fa0a0720b60942ed3318d2157"
+    public static let hash = "4c11c14f8bfc8fab30dda044661e4804f1eb9388532b26d49b1d4d24d417e595"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -1073,6 +1073,132 @@ public enum Wire {
         }
     }
 
+    /// The hold an effect has on a creature: on the creature's turns in a fight its body is not its
+    /// own (decision 0157; protocol §4.22). Public.
+    public struct Compelled: Equatable, Sendable, Codable {
+        /// What kind of hold it is.
+        public let kind: CompelledKind
+        /// True for a hold of one turn (Command): its save was made when it was laid, and no turn
+        /// opens with another. Left out for one that holds from turn to turn.
+        public let oneTurn: Bool?
+        /// The course it was told to follow, as `submit.words` gave it (Suggestion).
+        public let words: String?
+
+        public init(kind: CompelledKind, oneTurn: Bool? = nil, words: String? = nil) {
+            self.kind = kind
+            self.oneTurn = oneTurn
+            self.words = words
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case kind
+            case oneTurn = "one_turn"
+            case words
+        }
+    }
+
+    /// What kind of hold compels a creature (decision 0157; protocol §4.22).
+    public enum CompelledKind: Hashable, Sendable, Codable {
+        /// Something else is in the body (a ghost's Possession).
+        case possession
+        /// A curse moves the body (a lycanthrope's bite, once it has stood its victim up).
+        case curse
+        /// A word it was told holds it (Command, Suggestion, Dominate Person).
+        case word
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .possession: "possession"
+            case .curse: "curse"
+            case .word: "word"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "possession": self = .possession
+            case "curse": self = .curse
+            case "word": self = .word
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+
+    /// Why an effect that compelled a creature ended (decision 0157; protocol §4.22).
+    public enum CompulsionEndReason: Hashable, Sendable, Codable {
+        /// The creature resisted: its save succeeded.
+        case resisted
+        /// The creature dropped to 0 Hit Points.
+        case zeroHitPoints
+        /// The fight ended.
+        case fightOver
+        /// Whoever was in the body is dead or gone.
+        case sourceGone
+        /// Whoever compelled it, or a friend of theirs, hurt it (Suggestion).
+        case hurtBySource
+        /// It did what it was told to (`release`).
+        case completed
+        /// It was let go: whoever compelled it left (`release`), or nobody else of the party stands.
+        case released
+        /// Its time, or its caster's Concentration, ran out.
+        case ranOut
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .resisted: "resisted"
+            case .zeroHitPoints: "zero_hit_points"
+            case .fightOver: "fight_over"
+            case .sourceGone: "source_gone"
+            case .hurtBySource: "hurt_by_source"
+            case .completed: "completed"
+            case .released: "released"
+            case .ranOut: "ran_out"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "resisted": self = .resisted
+            case "zero_hit_points": self = .zeroHitPoints
+            case "fight_over": self = .fightOver
+            case "source_gone": self = .sourceGone
+            case "hurt_by_source": self = .hurtBySource
+            case "completed": self = .completed
+            case "released": self = .released
+            case "ran_out": self = .ranOut
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+
     /// Why concentration ended (SRD 5.2.1, Concentration).
     public enum ConcentrationEndReason: Hashable, Sendable, Codable {
         /// The caster started concentrating on another spell.
@@ -1453,6 +1579,8 @@ public enum Wire {
 
     /// A lasting effect on a creature.
     public struct EffectLine: Equatable, Sendable, Codable {
+        /// Present when the effect compels the creature: `source` is whoever compels it (CON-124).
+        public let compelled: Compelled?
         /// Effect id from the registry with `/` for dots, e.g. `spell/bless`, `help/attack_roll`.
         public let id: String
         /// Display name, e.g. "Bless".
@@ -1460,7 +1588,8 @@ public enum Wire {
         /// The creature whose action put it there: the creature itself for its own Dash or Rage.
         public let source: Handle
 
-        public init(id: String, name: String, source: Handle) {
+        public init(compelled: Compelled? = nil, id: String, name: String, source: Handle) {
+            self.compelled = compelled
             self.id = id
             self.name = name
             self.source = source
@@ -1598,11 +1727,15 @@ public enum Wire {
         /// A caster's concentration ended, and with it the spell's effects. Public.
         case concentrationEnded(ConcentrationEndedBody)
         /// A lasting effect began on a creature (Bless, a Help's Advantage, Rage). Owner and DM
-        /// only: the table hears the spell or action, not its numbers.
+        /// only: the table hears the spell or action, not its numbers. Public when it compels the
+        /// creature (`compelled`).
         case effectStarted(EffectStartedBody)
         /// A lasting effect on a creature ended: it ran out, was used, or its Concentration ended.
-        /// Owner and DM only.
+        /// Owner and DM only; public when it compelled the creature (`reason`).
         case effectEnded(EffectEndedBody)
+        /// A creature's turn is not its own (protocol §4.22): it is compelled and has not shaken it
+        /// off. What the body does follows as ordinary events. Public.
+        case turnDriven(TurnDrivenBody)
         /// A creature used up a carried item, e.g. drank a Potion of Healing or gave it to someone.
         /// Public: it is seen at the table. Logged right after the `action` that used it.
         case itemUsed(ItemUsedBody)
@@ -2089,8 +2222,12 @@ public enum Wire {
         }
 
         /// A lasting effect began on a creature (Bless, a Help's Advantage, Rage). Owner and DM
-        /// only: the table hears the spell or action, not its numbers.
+        /// only: the table hears the spell or action, not its numbers. Public when it compels the
+        /// creature (`compelled`).
         public struct EffectStartedBody: Equatable, Sendable, Codable {
+            /// Present when the effect compels the creature: `source` is whoever compels it
+            /// (CON-124).
+            public let compelled: Compelled?
             /// The effect's id, as in `effects` on the sheet (`spell/bless`).
             public let effect: String
             /// Its display name.
@@ -2100,7 +2237,8 @@ public enum Wire {
             /// On whom.
             public let target: Handle
 
-            public init(effect: String, name: String, source: Handle, target: Handle) {
+            public init(compelled: Compelled? = nil, effect: String, name: String, source: Handle, target: Handle) {
+                self.compelled = compelled
                 self.effect = effect
                 self.name = name
                 self.source = source
@@ -2109,19 +2247,50 @@ public enum Wire {
         }
 
         /// A lasting effect on a creature ended: it ran out, was used, or its Concentration ended.
-        /// Owner and DM only.
+        /// Owner and DM only; public when it compelled the creature (`reason`).
         public struct EffectEndedBody: Equatable, Sendable, Codable {
             /// The effect's id, as in `effects` on the sheet (`spell/bless`).
             public let effect: String
             /// Its display name.
             public let name: String
+            /// Why it let go, for an effect that compelled the creature (CON-124).
+            public let reason: CompulsionEndReason?
             /// On whom.
             public let target: Handle
 
-            public init(effect: String, name: String, target: Handle) {
+            public init(effect: String, name: String, reason: CompulsionEndReason? = nil, target: Handle) {
                 self.effect = effect
                 self.name = name
+                self.reason = reason
                 self.target = target
+            }
+        }
+
+        /// A creature's turn is not its own (protocol §4.22): it is compelled and has not shaken it
+        /// off. What the body does follows as ordinary events. Public.
+        public struct TurnDrivenBody: Equatable, Sendable, Codable {
+            /// Whose turn.
+            public let actor: Handle
+            /// Whoever laid the effect that drives it.
+            public let by: Handle
+            /// What kind of hold it is.
+            public let hold: CompelledKind
+            /// True when the hold takes this one turn only (Command). Left out when the creature may
+            /// try again to shake it off on its next turn.
+            public let oneTurn: Bool?
+
+            public init(actor: Handle, by: Handle, hold: CompelledKind, oneTurn: Bool? = nil) {
+                self.actor = actor
+                self.by = by
+                self.hold = hold
+                self.oneTurn = oneTurn
+            }
+
+            private enum CodingKeys: String, CodingKey {
+                case actor
+                case by
+                case hold
+                case oneTurn = "one_turn"
             }
         }
 
@@ -2878,6 +3047,7 @@ public enum Wire {
             case "concentration_ended": self = .concentrationEnded(try ConcentrationEndedBody(from: decoder))
             case "effect_started": self = .effectStarted(try EffectStartedBody(from: decoder))
             case "effect_ended": self = .effectEnded(try EffectEndedBody(from: decoder))
+            case "turn_driven": self = .turnDriven(try TurnDrivenBody(from: decoder))
             case "item_used": self = .itemUsed(try ItemUsedBody(from: decoder))
             case "item_dropped": self = .itemDropped(try ItemDroppedBody(from: decoder))
             case "item_placed": self = .itemPlaced(try ItemPlacedBody(from: decoder))
@@ -2996,6 +3166,9 @@ public enum Wire {
                 try body.encode(to: encoder)
             case .effectEnded(let body):
                 try container.encode("effect_ended", forKey: .kind)
+                try body.encode(to: encoder)
+            case .turnDriven(let body):
+                try container.encode("turn_driven", forKey: .kind)
                 try body.encode(to: encoder)
             case .itemUsed(let body):
                 try container.encode("item_used", forKey: .kind)

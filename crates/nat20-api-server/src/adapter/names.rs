@@ -19,8 +19,15 @@ use nat20_core::{
 /// `fighter/second_wind`.
 pub fn option_stem(id: &ActionId) -> String {
     let id = id.id();
-    id.strip_prefix("action.").unwrap_or(id).replace('.', "/")
+    let tail = id.strip_prefix("action.").unwrap_or(id);
+    tail.strip_prefix(COMPELLED)
+        .unwrap_or(tail)
+        .replace('.', "/")
 }
+
+/// The folder of what only a compelling effect gives (protocol §4.22): `resist`, `drop` and
+/// `grovel` go by their own word.
+const COMPELLED: &str = "compelled.";
 
 /// The wire id of an action variant: `nat20_core::variant.help.sleight_of_hand` becomes
 /// `help/sleight_of_hand`.
@@ -58,6 +65,7 @@ pub fn action_words(id: &ActionId) -> String {
     let id = id.id();
     let tail = id.strip_prefix("action.").unwrap_or(id);
     let tail = tail.strip_prefix("item.").unwrap_or(tail);
+    let tail = tail.strip_prefix(COMPELLED).unwrap_or(tail);
     tail.replace(['.', '_'], " ")
 }
 

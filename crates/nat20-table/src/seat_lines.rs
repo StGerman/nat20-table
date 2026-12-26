@@ -542,6 +542,7 @@ pub struct SeatContext<'a> {
 /// The line the seat shows for `event`, or none to show nothing.
 pub fn seat_line(event: &Event, ctx: &SeatContext) -> Option<String> {
     match ctx.names.language {
+        _ if ctx.site != SeatSite::Log && is_of_a_hold(&event.kind) => None,
         Language::En => en_line(event, ctx),
         Language::Ru => ru_line(event, ctx),
     }
@@ -1161,6 +1162,23 @@ fn road_en(event: &Event, ctx: &SeatContext) -> String {
     }
 }
 
+/// Whether the event tells of a hold on a creature (protocol §4.22). The table's own lines for the
+/// seat come with the driven turn (AGT-199); until then only the log keeps these.
+fn is_of_a_hold(kind: &EventKind) -> bool {
+    matches!(
+        kind,
+        EventKind::TurnDriven { .. }
+            | EventKind::EffectStarted {
+                compelled: Some(_),
+                ..
+            }
+            | EventKind::EffectEnded {
+                reason: Some(_),
+                ..
+            }
+    )
+}
+
 /// An event's line in Russian; `None` when the seat is told nothing, or the Narrator tells it.
 fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
     use EventKind as K;
@@ -1206,6 +1224,11 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         | K::LifeState { .. }
         | K::XpAwarded { .. }
         | K::LeveledUp { .. } => body_ru(event, ctx),
+        K::TurnDriven { actor, by, .. } => Some(format!(
+            "{}: этот ход не свой, телом правит {}.",
+            ctx.names.person(&actor.0),
+            ctx.names.person(&by.0)
+        )),
         K::ItemUsed { .. }
         | K::ItemDropped { .. }
         | K::ItemPlaced { .. }
@@ -1410,6 +1433,7 @@ fn body_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
             target,
             effect,
             name,
+            ..
         } => {
             format!(
                 "{}: больше не действует {}.",
