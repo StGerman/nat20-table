@@ -9,7 +9,7 @@ use nat20_core::components::items::{
     equipment::slots::SlotProvider,
     inventory::{ItemContainer, ItemInstance},
 };
-use nat20_core::registry::registry::ItemsRegistry;
+use nat20_core::registry::registry::{ActionsRegistry, ItemsRegistry};
 
 use super::super::use_registry_overlay;
 use super::ground::stat_block_only;
@@ -73,6 +73,19 @@ fn does(item: &ItemInstance) -> (bool, bool) {
     (used, anything)
 }
 
+/// The charges the item's cheapest use takes, or none for a thing that spends none.
+fn takes(item: &ItemInstance) -> Option<u32> {
+    let acts = match item {
+        ItemInstance::Equipment(equipment) => equipment.actions.as_slice(),
+        _ => &[],
+    };
+    let acts = acts
+        .iter()
+        .filter_map(|id| ActionsRegistry::get(id)?.item_charges);
+    let spells = item.item().spells.iter().map(|s| s.charges);
+    acts.chain(spells).filter(|n| *n > 0).min()
+}
+
 /// Every entry names an item core has, whole in both languages, at core's rarity; a thing that
 /// does something says so in a line of its own, and one with a use names the move that uses it.
 #[test]
@@ -125,6 +138,13 @@ fn every_entry_is_whole_and_names_a_thing_core_has() {
             wrong.push(format!(
                 "{word}: last {}, core's is {last:?}",
                 entry["last"]
+            ));
+        }
+        let cheapest = takes(item).filter(|n| *n > 1);
+        if entry["takes"].as_u64() != cheapest.map(u64::from) {
+            wrong.push(format!(
+                "{word}: takes {}, core's cheapest use takes {cheapest:?}",
+                entry["takes"]
             ));
         }
         let using = text(entry, "/use");
