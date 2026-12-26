@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.97"
+    "version": "1.0.0-dev.98"
   },
   "$defs": {
     "Ability": {
@@ -8684,6 +8684,11 @@
           "description": "The d20 rolled when an item's last charge is spent, where the item says it may be destroyed\n(SRD 5.2.1, Charges): a `failure` destroys it. Public.",
           "type": "string",
           "const": "last_charge"
+        },
+        {
+          "description": "The d6s rolled for a creature's images when an attack roll hits it (SRD 5.2.1, Mirror\nImage), one for each image: logged when a 3 or higher sends the hit into an image, which\nis destroyed. Public.",
+          "type": "string",
+          "const": "mirror_image"
         },
         {
           "description": "The d6 a monster rolls at the start of its turn for a spent Recharge X–Y action (SRD\n5.2.1, Parts of a Stat Block). DM only: whether an ability is back is stat-block data.",

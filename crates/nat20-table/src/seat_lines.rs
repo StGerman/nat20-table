@@ -979,7 +979,7 @@ fn serves_en(event: &Event, ctx: &SeatContext) -> Option<String> {
     Some(line)
 }
 
-/// A roll: a check and a last charge in the seat's own words, the rest in the engine's.
+/// A roll: a check, a last charge and a hit on an image in the seat's own words, the rest in the engine's.
 fn roll_en(event: &Event, roll: &Roll, ctx: &SeatContext) -> String {
     if ctx.site != SeatSite::Seat {
         return engine_line(event, ctx);
@@ -1000,6 +1000,11 @@ fn roll_en(event: &Event, roll: &Roll, ctx: &SeatContext) -> String {
                 )
             }
         }
+        RollKind::MirrorImage => format!(
+            "But it was only an image of {}, and it vanishes. The image's die shows {}.",
+            ctx.names.person(roll.roller),
+            roll.total
+        ),
         _ => engine_line(event, ctx),
     }
 }
@@ -1754,6 +1759,10 @@ fn roll_ru(roll: &Roll, n: &SeatNames, human: Option<&str>) -> String {
                 format!("Последний заряд истрачен, и {thing} {crumbles} в прах. На кости {total}.")
             }
         }
+        RollKind::MirrorImage => {
+            // The attack's line above names whose image it is.
+            format!("Но это был лишь двойник, и он исчезает. На кости двойника {total}.")
+        }
         // The recharge rolls are DM only and never reach a seat (CON-71, API-94); the line is for
         // a DM reader only.
         RollKind::Table | RollKind::Recharge | RollKind::ItemRecharge => {
@@ -2323,6 +2332,42 @@ mod tests {
         let gone = serde_json::json!({"kind": "item_destroyed", "actor": "bren", "item": "cloak"});
         assert_eq!(line(Language::En, gone.clone()), None);
         assert_eq!(line(Language::Ru, gone), None);
+    }
+
+    /// A hit that lands on an image (CON-126) is told as that, not as a roll that worked.
+    #[test]
+    fn a_hit_on_an_image_reads_in_both_languages() {
+        let line = |language| {
+            let names = SeatNames::new(language, Vec::new(), PeopleBook::default());
+            let event: Event = serde_json::from_value(serde_json::json!({
+                "seq": 7, "text": "", "visibility": {"scope": "public"}, "kind": "roll",
+                "roll": {
+                    "view": "player", "id": "r7", "kind": "mirror_image", "roller": "ilsa",
+                    "label": "for an image to take the hit", "advantage": "normal",
+                    "total": 5, "outcome": "success",
+                    "dice": [{"source": "Mirror Image", "dice": "2d6", "kept": 5, "results": [4, 5]}]
+                }
+            }))
+            .expect("an event");
+            let ctx = SeatContext {
+                names: &names,
+                human: Some("bren"),
+                site: SeatSite::Seat,
+                party: None,
+                card: None,
+            };
+            seat_line(&event, &ctx).expect("a line")
+        };
+        let en = line(Language::En);
+        assert!(
+            en.starts_with("But it was only an image of ")
+                && en.ends_with(", and it vanishes. The image's die shows 5."),
+            "{en}"
+        );
+        assert_eq!(
+            line(Language::Ru),
+            "Но это был лишь двойник, и он исчезает. На кости двойника 5."
+        );
     }
 
     /// The held, stuck and afraid lines (CON-72): a grapple ends as "breaks free" whoever

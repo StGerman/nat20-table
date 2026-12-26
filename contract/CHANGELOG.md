@@ -8,6 +8,11 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - Behaviour: Command's five words are five effects, `spell/command/approach` and so on, where one narrated `spell/command` stood. A creature a word holds is offered only what the word allows. A scripted one stands still on that turn, and a party member is offered `compelled/drop`, `compelled/grovel` or `compelled/resist` by its core name, until the wire has its own part of this (CON-124).
 - New content: the four lycanthropes as `monster`s, `werewolf`, `wererat`, `wereboar` and `weretiger`, each with its three forms as Bonus Actions and the bite that lays the curse.
 
+## 1.0.0-dev.98, the dice of Mirror Image (CON-126, 2026-12-26)
+- New roll kind `mirror_image`, public: the d6s rolled for a creature's images when a hit lands on one of them, logged right after the attack. Additive.
+- Behaviour: an attack that hits a creature and strikes one of its images reads `hit`, with no damage after it. It read `miss` for a total that beat the AC, and its d6s were in no event.
+- Fixture `mirror_image.jsonl`: Ilsa reads a scroll of Mirror Image, and a goblin's hits land on her images.
+
 ## Engine contract unchanged, the core pin with the spells of levels 0 to 2 (DAT-7 to DAT-11, 2026-12-25)
 - No wire type changes. The core pin moves to fork `master` 6fb2cbf, which brings New trades' core #251, #257, #258 and #259: core has 119 of the SRD's 141 spells of levels 0 to 2, each on its classes' lists. The other 22 wait for rules core lacks (`tasks/new-trades/DAT-11.md`). It also brings core #260, monster spellcasting with the Cultist Fanatic (ENG-64), which no scene uses yet.
 - Behaviour: a spell cast with a weapon in hand names it: True Strike is one option for each weapon, "True Strike (Longsword)". Option ids keep their shape.

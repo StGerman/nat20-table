@@ -107,6 +107,10 @@ impl RollKeys {
 /// The modifier core adds to a copy of a damage roll that a successful save halves.
 const SAVE_HALVING: &str = "Successful Save";
 
+/// "If any of the d6s rolls a 3 or higher, one of the duplicates is hit instead of you" (SRD
+/// 5.2.1, Mirror Image); core keeps its own number private.
+const IMAGE_STRUCK_FROM: i32 = 3;
+
 /// `roll` without the halving a successful save added to it, or `None` when it has none.
 fn without_save_halving(roll: &DamageRollResult) -> Option<DamageRollResult> {
     let halving = ModifierSource::Custom(SAVE_HALVING.to_owned());
@@ -650,6 +654,9 @@ impl LogWriter<'_> {
             self.concentration.failed_save.push(actor.id());
         }
         let outcome = match (kind, result.outcome, success) {
+            // Core turns a hit on an image into a miss of its creature; the roll itself hit. An
+            // image takes no damage, so a natural 20 is no Critical Hit there.
+            _ if result.diverted.is_some() => RollOutcome::Hit,
             (RollKind::Attack, Some(D20CheckOutcome::CriticalSuccess), _) => {
                 RollOutcome::CriticalHit
             }
@@ -668,7 +675,49 @@ impl LogWriter<'_> {
             outcome,
             dc_source,
         });
-        vec![self.public(EventKind::Roll { roll })]
+        let mut entries = vec![self.public(EventKind::Roll { roll })];
+        if let (Some(dice), D20CheckDC::AttackRoll { target, .. }) = (&result.diverted, dc) {
+            entries.push(self.image_struck(target, dice));
+        }
+        entries
+    }
+
+    /// Mirror Image's d6s (Rule 4), one for each image `owner` had: the highest is a 3 or more, so
+    /// the hit struck an image. Core reports the dice only then.
+    fn image_struck(&mut self, owner: &EntityIdentifier, faces: &[u8]) -> Pending {
+        let key = self.keys.key();
+        let highest = i32::from(faces.iter().copied().max().unwrap_or(0));
+        let dice = vec![DiceRolled {
+            source: "Mirror Image".to_owned(),
+            dice: format!("{}d6", faces.len()),
+            kept: highest,
+            results: faces.iter().copied().map(u32::from).collect(),
+        }];
+        let mut view = plain_roll(
+            RollKind::MirrorImage,
+            "for an image to take the hit".to_owned(),
+            self.who(owner),
+            dice,
+            Vec::new(),
+            highest,
+        );
+        if let RollView::Full {
+            against,
+            outcome,
+            dc_source,
+            ..
+        } = &mut view
+        {
+            *against = Some(Against {
+                kind: AgainstKind::Dc,
+                value: IMAGE_STRUCK_FROM,
+            });
+            *outcome = RollOutcome::Success;
+            *dc_source = Some(DcSource::Rule);
+        }
+        self.public(EventKind::Roll {
+            roll: keyed(view, &key),
+        })
     }
 
     /// What a check is, what it is against and whose number that is.
