@@ -24,6 +24,8 @@ for target in aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin; do
   slices+=(-library "$out/$target/libnat20_phone.a" -headers "$out/headers")
 done
 xcodebuild -create-xcframework "${slices[@]}" -output "$out/Nat20Phone.xcframework"
+# The licences of the crates inside travel with them: nat20-app takes this file for its Credits.
+cargo run --locked -q -p xtask -- licences "$out/Nat20Phone.xcframework/licences.txt"
 
 # The glue and the library together, as the app compiles them: Swift 6, no warnings.
 sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
