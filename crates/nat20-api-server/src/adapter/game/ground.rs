@@ -235,8 +235,10 @@ impl Game {
     }
 }
 
-/// Why `item` cannot be laid on the ground, for a pack's load (MAP-73).
+/// Why `item` cannot be laid on the ground, for a pack's load (MAP-73). A pack is checked before
+/// any server starts, so this may be the first read of the registries: ours are added first.
 pub fn check_ground_item(item: &str) -> Result<(), String> {
+    crate::adapter::use_registry_overlay();
     ground_item_id(item).map(drop).map_err(|e| e.message)
 }
 
