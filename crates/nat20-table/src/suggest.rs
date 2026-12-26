@@ -375,7 +375,7 @@ fn head(config: &SuggesterConfig) -> String {
 }
 
 /// The rows of a model's answer: exactly [`ROWS`] different lines, a number, a bullet and a last
-/// full stop taken off each. [`NoRows::Quiet`] when it is [`SILENCE`]; unusable when they are fewer
+/// full stop taken off each. [`NoRows::Quiet`] when it is a dash alone; unusable when they are fewer
 /// or more, when one is longer than [`MAX_ROW`], or when one would read as a command.
 pub fn rows_of(answer: &str) -> Rows {
     if SILENCE.contains(&answer.trim()) {
