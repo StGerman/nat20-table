@@ -835,8 +835,8 @@
     },
     "eyes_of_charming": {
       "kind": "worn", "rarity": "uncommon", "use": "use",
-      "ru": {"name": "линзы очарования", "line": "Взгляни на человека, и он примет тебя за друга. Можно очаровать и троих сразу, но тогда вся сила уйдёт до рассвета."},
-      "en": {"name": "Lenses of Charming", "line": "Look at someone, and they take you for a friend. You can win over three at once, but that takes all the power until dawn."}
+      "ru": {"name": "линзы очарования", "line": "Посмотри человеку в глаза, и он примет тебя за друга. Можно очаровать и троих сразу, но тогда вся сила уйдёт до рассвета."},
+      "en": {"name": "Lenses of Charming", "line": "Look someone in the eye, and they take you for a friend. You can win over three at once, but that takes all the power until dawn."}
     },
     "eyes_of_minute_seeing": {
       "kind": "worn", "rarity": "uncommon",
@@ -910,7 +910,7 @@
     },
     "fizzy_lifter": {
       "kind": "plain", "use": "use",
-      "ru": {"name": "бодрящая шипучка", "acc": "бодрящую шипучку", "line": "Поднеси открытую к носу того, кто лежит без чувств: пузырьки ударят в нос, и он очнётся. Умирающему не поможет."},
+      "ru": {"name": "бодрящая шипучка", "acc": "бодрящую шипучку", "line": "Открой её под носом у того, кто лежит без чувств: пузырьки защекочут, и он очнётся. Умирающему не поможет."},
       "en": {"name": "Waking Fizz", "line": "Hold it open under the nose of someone out cold: the bubbles sting, and they wake. It can't help the dying."}
     },
     "fizzy_rocks": {
@@ -960,8 +960,8 @@
     },
     "friendly_joybuzzer": {
       "kind": "worn", "rarity": "uncommon", "on": "wear", "use": "use",
-      "ru": {"name": "кольцо с сюрпризом", "line": "Пожми кому-нибудь руку, и минуту он будет тебе рад, если не заметит подвоха. Или пусти через рукопожатие молнию, но всего раз: кольцо сгорит."},
-      "en": {"name": "Prank Ring", "line": "Shake someone's hand, and for a minute they are glad of you, unless they catch the trick. Or let lightning run through the handshake, just once: the ring burns out."}
+      "ru": {"name": "кольцо с сюрпризом", "line": "Пожми кому-нибудь руку, и минуту он будет тебе рад, если не заметит подвоха. Или пусти через рукопожатие молнию, но всего раз: кольцо перегорит."},
+      "en": {"name": "Prank Ring", "line": "Shake someone's hand, and for a minute they like you, unless they catch the trick. Or let lightning run through the handshake, just once: the ring burns out."}
     },
     "gallow_hand": {
       "kind": "light", "rarity": "uncommon", "use": "light",
@@ -1150,8 +1150,8 @@
     },
     "helm_of_telepathy": {
       "kind": "worn", "rarity": "uncommon", "on": "wear", "use": "use",
-      "ru": {"name": "шлем тайного разговора", "line": "В нём говоришь с теми, кто рядом, не открывая рта. Есть у него и два дара, каждый раз в день: подслушать чужие мысли и заставить кого-нибудь сделать, о чём попросишь, если он поддастся."},
-      "en": {"name": "Helm of Silent Speech", "line": "In it you talk to people near you without opening your mouth. It also has two gifts, each once a day: to overhear someone's thoughts, and to make a person do as you ask, if they give way."}
+      "ru": {"name": "шлем тайного разговора", "line": "В нём говоришь с теми, кто рядом, не открывая рта. Есть у него и два дара: подслушать чужие мысли и склонить кого-нибудь сделать, о чём попросишь, если тот поддастся. И то и другое лишь раз в день."},
+      "en": {"name": "Helm of Silent Speech", "line": "In it you talk to people near you without opening your mouth. It also has two gifts: to overhear someone's thoughts, and to make a person do as you ask, if they give way. Each works once a day."}
     },
     "herbalism_kit": {
       "kind": "tool",
@@ -1530,8 +1530,8 @@
     },
     "mug_of_warming": {
       "kind": "plain", "use": "use", "last": "crumbles",
-      "ru": {"name": "горячая кружка", "acc": "горячую кружку", "line": "Что ни налей, сразу станет горячим, хоть сто раз на дню. Но можно и плеснуть в того, кто рядом: питьё обернётся огнём. Так кружка может всего несколько раз, а к рассвету понемногу набирается сил."},
-      "en": {"name": "Hot Mug", "line": "Whatever you pour in is hot at once, a hundred times a day if you like. Or splash it at someone beside you: the drink turns to fire. The mug can do that a few times, and by dawn it gets a little of its strength back."}
+      "ru": {"name": "горячая кружка", "acc": "горячую кружку", "line": "Что ни налей, сразу станет горячим, хоть сто раз на дню. Но можно и плеснуть в того, кто рядом: питьё обернётся огнём. Огня в ней всего на несколько раз, но с каждым рассветом его прибавляется."},
+      "en": {"name": "Hot Mug", "line": "Whatever you pour in is hot at once, a hundred times a day if you like. Or splash it at someone beside you: the drink turns to fire. There is fire in it for only a few times, and a little more comes back each dawn."}
     },
     "musket": {
       "kind": "weapon", "on": "wield",
@@ -2045,7 +2045,7 @@
     },
     "skeleton_key": {
       "kind": "plain", "rarity": "uncommon", "use": "use",
-      "ru": {"name": "ключ-скелетик", "line": "Дай ему каплю крови, и он сам дойдёт до ближайшего замка, с грохотом откроет его и растает красным туманом."},
+      "ru": {"name": "ключ-скелетик", "line": "Ключ в виде крошечного скелета. Дай ему каплю крови, и он сам дойдёт до ближайшего замка, с грохотом откроет его и растает красным туманом."},
       "en": {"name": "Little Skeleton Key", "line": "A key shaped like a tiny skeleton. Give it a drop of blood, and it walks to the nearest lock, opens it with a bang, and is gone in a red mist."}
     },
     "skull_liqueur": {
