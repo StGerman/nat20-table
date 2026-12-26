@@ -17,7 +17,8 @@ use nat20_api_contract::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::adapter::choices::SKILLS_PROMPT;
+use crate::adapter::choices::{self, SKILLS_PROMPT};
+use crate::adapter::pregen::{expertise_picks, trains_in};
 
 /// The trades a made hero can follow: the SRD's twelve classes. One is offered once it has its
 /// template ([`present`]).
@@ -58,9 +59,13 @@ pub struct HeroTemplate {
     pub open: OpenPicks,
     /// The skill picks a level 2 feature asks for, by the registry id that asks (the Wizard's
     /// Scholar, `nat20_core::effect.wizard.scholar`): the skills in the order the trade prefers
-    /// them. [`at_level_two`] takes the first one the hero is trained in.
+    /// them. [`at_level_two`] takes the first ones the hero is trained in, as many as it asks.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub level_two_skills: BTreeMap<String, Vec<Skill>>,
+    /// The same at level 1 (the Rogue's Expertise, `nat20_core::class.rogue`): [`compose`] and
+    /// [`fit`] answer it, after the clerk's skills are known.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub level_one_skills: BTreeMap<String, Vec<Skill>>,
 }
 
 /// What a trade leaves open at level 1 for the clerk: each list is SRD 5.2.1 and in core.
@@ -241,7 +246,7 @@ pub fn fit(
         }
         None => None,
     };
-    let mut hero = compose(template, species, arms, id, name)?;
+    let mut hero = dressed(template, species, arms, id, name)?;
 
     fit_scores(&mut hero, open, picks, &mut refused);
 
@@ -279,6 +284,7 @@ pub fn fit(
             Err(why) => refused.push(format!("{prompt} {chosen:?}: {why}")),
         }
     }
+    double_skills(&mut hero, template, &template.level_one_skills);
 
     Ok(Fitted { hero, refused })
 }
@@ -556,13 +562,13 @@ pub fn with_background(
         list.from.retain(|p| !given.contains(&p));
     }
 
-    // The class's skills are the open list with the old background's put back.
+    // The class's skills are the open list with the old background's that it trains put back.
     let class: Vec<Skill> = t
         .open
         .skills
         .from
         .iter()
-        .chain(old.skills.iter())
+        .chain(old.skills.iter().filter(|s| trains_in(&hero.class, **s)))
         .copied()
         .fold(Vec::new(), |mut v, s| {
             if !v.contains(&s) {
@@ -648,6 +654,54 @@ fn magic_initiate_list(prompt: &str, class: &str) -> Option<&'static str> {
 /// The pregen file of a hero made from `template` with `species` and the set of arms `arms`
 /// (`None` takes the first), given the pregen id `id` and the name `name`.
 pub fn compose(
+    template: &HeroTemplate,
+    species: &SpeciesDefaults,
+    arms: Option<&str>,
+    id: &str,
+    name: &str,
+) -> Result<PregenFile, String> {
+    let mut hero = dressed(template, species, arms, id, name)?;
+    double_skills(&mut hero, template, &template.level_one_skills);
+    Ok(hero)
+}
+
+/// Answers what doubles skills at the hero's level: each source in `asked` takes the first of its
+/// preferred skills the hero is trained in, as many as core asks.
+fn double_skills(
+    hero: &mut PregenFile,
+    template: &HeroTemplate,
+    asked: &BTreeMap<String, Vec<Skill>>,
+) {
+    // At level 1 core asks before the species' and its feat's own skills are answered, so only the
+    // class's and the background's can be doubled there.
+    let answered = hero.skill_choices.iter().filter(|_| hero.level > 1);
+    let trained: Vec<Skill> = hero
+        .skills
+        .iter()
+        .chain(&template.open.background_skills)
+        .chain(answered.flat_map(|c| &c.skills))
+        .copied()
+        .collect();
+    for (source, preferred) in asked {
+        let count = expertise_picks(&hero.class, hero.level, source);
+        let skills: Vec<Skill> = preferred
+            .iter()
+            .filter(|s| trained.contains(s))
+            .take(count)
+            .copied()
+            .collect();
+        if !skills.is_empty() {
+            hero.skill_choices.push(PregenSkillChoice {
+                comment: None,
+                source: source.clone(),
+                skills,
+            });
+        }
+    }
+}
+
+/// [`compose`] before the skills a level 1 feature doubles.
+fn dressed(
     template: &HeroTemplate,
     species: &SpeciesDefaults,
     arms: Option<&str>,
@@ -744,46 +798,39 @@ pub fn at_level_two(template: &HeroTemplate, hero: &PregenFile) -> PregenFile {
         }
         list.and_then(|l| l.from.iter().find(|f| f.rsplit('.').next() == Some(pick)))
             .cloned()
+            // A fighting style, a Metamagic option or an invocation is on no open list.
+            .or_else(|| choices::feat_of(pick))
             .unwrap_or_else(|| pick.to_owned())
     };
     // A skill pick is answered below, by what asks for it, not by its prompt's id.
     let level_two = |r: &&PregenRecommendation| r.level == 2 && r.prompt_id != SKILLS_PROMPT;
     for r in template.hero.recommended.iter().filter(level_two) {
         let list = template.open.choices.get(&r.prompt_id);
-        let held: Vec<String> = out.choices.iter().flat_map(|c| c.picks.clone()).collect();
-        let picks: Vec<String> = r
-            .picks
-            .iter()
-            .map(|p| {
-                let want = full(p, list);
-                if !held.contains(&want) {
-                    return want;
-                }
-                list.and_then(|l| l.from.iter().find(|f| !held.contains(f)))
-                    .cloned()
-                    .unwrap_or(want)
-            })
-            .collect();
+        let mut held: Vec<String> = out.choices.iter().flat_map(|c| c.picks.clone()).collect();
+        let wanted: Vec<String> = r.picks.iter().map(|p| full(p, list)).collect();
+        let mut picks: Vec<String> = Vec::new();
+        for want in &wanted {
+            let pick = if held.contains(want) {
+                // Neither held yet nor another of the picks recommended here.
+                list.and_then(|l| {
+                    l.from
+                        .iter()
+                        .find(|f| !held.contains(f) && !wanted.contains(f))
+                })
+                .unwrap_or(want)
+            } else {
+                want
+            };
+            held.push(pick.clone());
+            picks.push(pick.clone());
+        }
         out.choices.push(PregenChoice {
             comment: None,
             prompt_id: r.prompt_id.clone(),
             picks,
         });
     }
-    for (source, preferred) in &template.level_two_skills {
-        let trained = |skill: &&Skill| {
-            hero.skills.contains(skill)
-                || template.open.background_skills.contains(skill)
-                || hero.skill_choices.iter().any(|c| c.skills.contains(skill))
-        };
-        if let Some(skill) = preferred.iter().find(trained) {
-            out.skill_choices.push(PregenSkillChoice {
-                comment: None,
-                source: source.clone(),
-                skills: vec![*skill],
-            });
-        }
-    }
+    double_skills(&mut out, template, &template.level_two_skills);
     out.recommended.retain(|r| r.level > 2);
     out
 }

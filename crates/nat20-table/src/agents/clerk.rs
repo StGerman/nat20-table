@@ -672,6 +672,28 @@ pub fn describe_message(visit: &Visit<'_>) -> String {
     .join("\n")
 }
 
+/// A set of arms as his message lists it: its id and what is in it.
+fn arms_words(set: &template::ArmsSet) -> String {
+    let items: Vec<String> = set
+        .items
+        .iter()
+        .map(|i| {
+            i.item
+                .rsplit('.')
+                .next()
+                .unwrap_or_default()
+                .replace('_', " ")
+        })
+        .collect();
+    // The Monk's empty hands.
+    let items = if items.is_empty() {
+        "nothing".to_owned()
+    } else {
+        items.join(", ")
+    };
+    format!("{} ({items})", set.id)
+}
+
 /// His message once the book is closed: what the trade leaves open, from its template.
 pub fn build_message(visit: &Visit<'_>) -> String {
     let mut lines = vec![the_book_now(visit), String::new()];
@@ -718,24 +740,7 @@ pub fn build_message(visit: &Visit<'_>) -> String {
             }
             lines.push(format!(
                 "- arms: one of {}.",
-                t.arms
-                    .iter()
-                    .map(|a| format!(
-                        "{} ({})",
-                        a.id,
-                        a.items
-                            .iter()
-                            .map(|i| i
-                                .item
-                                .rsplit('.')
-                                .next()
-                                .unwrap_or_default()
-                                .replace('_', " "))
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    ))
-                    .collect::<Vec<_>>()
-                    .join("; ")
+                t.arms.iter().map(arms_words).collect::<Vec<_>>().join("; ")
             ));
         }
         Err(why) => lines.push(format!("(No template: {why}. Call `build` with nothing.)")),

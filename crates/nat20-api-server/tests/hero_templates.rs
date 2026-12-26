@@ -174,7 +174,7 @@ fn picked_what_the_template_recommends(api: &mut Api, t: &HeroTemplate, what: &s
 
 /// AGT-183: every pick the clerk may make is one core builds, at level 1.
 fn every_open_pick_builds(yard: &Yard, t: &HeroTemplate, human: &SpeciesDefaults) {
-    for picks in open_picks(t) {
+    for picks in open_picks(t, human) {
         let what = format!("{} on {} {picks:?}", t.trade, t.hero.background);
         let fitted = template::fit(t, human, &picks, "hero", "Hero").unwrap();
         assert!(fitted.refused.is_empty(), "{what}: {:?}", fitted.refused);
@@ -183,7 +183,7 @@ fn every_open_pick_builds(yard: &Yard, t: &HeroTemplate, human: &SpeciesDefaults
 }
 
 /// Every option of every open list, in turn.
-fn open_picks(t: &HeroTemplate) -> Vec<template::Picks> {
+fn open_picks(t: &HeroTemplate, human: &SpeciesDefaults) -> Vec<template::Picks> {
     let mut tries: Vec<template::Picks> = Vec::new();
     for (prompt, list) in &t.open.choices {
         for start in 0..list.from.len() {
@@ -197,12 +197,20 @@ fn open_picks(t: &HeroTemplate) -> Vec<template::Picks> {
         }
     }
     let skills = &t.open.skills;
+    let hero = template::compose(t, human, None, "hero", "Hero").unwrap();
+    // The Rogue's Expertise doubles a skill of the class: that one stays the clerk's to pick.
+    let of_the_species: Vec<_> = hero
+        .skill_choices
+        .iter()
+        .filter(|c| !t.level_one_skills.contains_key(&c.source))
+        .flat_map(|c| &c.skills)
+        .collect();
     for start in 0..skills.from.len() {
         let chosen: Vec<_> = (0..skills.count)
             .map(|i| skills.from[(start + i) % skills.from.len()])
             .collect();
-        // Human's Skillful takes Survival: that pick is the fit's to refuse, not core's.
-        if chosen.contains(&nat20_api_contract::Skill::Survival) {
+        // What Human's Skillful and Skilled take is the fit's to refuse, not core's.
+        if chosen.iter().any(|s| of_the_species.contains(&s)) {
             continue;
         }
         tries.push(template::Picks {
@@ -317,7 +325,13 @@ fn counts_each_skill_once(on: &HeroTemplate, b: &Background, species: &SpeciesFi
             .skills
             .iter()
             .chain(&b.skills)
-            .chain(hero.skill_choices.iter().flat_map(|c| &c.skills))
+            .chain(
+                // What doubles a skill (the Rogue's Expertise) names one already counted.
+                hero.skill_choices
+                    .iter()
+                    .filter(|c| !on.level_one_skills.contains_key(&c.source))
+                    .flat_map(|c| &c.skills),
+            )
             .collect();
         for (i, k) in all.iter().enumerate() {
             assert!(!all[..i].contains(k), "{what} / {}: {k:?} twice", s.species);
@@ -410,18 +424,27 @@ fn every_template_builds_with_every_species_and_levels_to_four_on_its_recommende
 /// CHR-30: a made hero carries the class's SRD pack, unpacked, and every thing of the background
 /// it stands on, whatever background the template itself names.
 fn holds_the_books_things(sheet: &Value, trade: &str, b: &Background, what: &str) {
-    // What tells each pack from the others, by SRD 5.2.1: Explorer's, Priest's, Dungeoneer's and
-    // Scholar's.
+    // What tells each pack from the others, by SRD 5.2.1: Explorer's, Entertainer's, Priest's,
+    // Dungeoneer's, Burglar's and Scholar's.
     let pack: &[(&str, u64)] = match trade {
-        "barbarian" => &[("bedroll", 1), ("rope", 1), ("rations", 10), ("torch", 10)],
-        "cleric" => &[
+        "barbarian" | "druid" | "monk" | "ranger" => {
+            &[("bedroll", 1), ("rope", 1), ("rations", 10), ("torch", 10)]
+        }
+        "bard" => &[("costume", 3), ("mirror", 1), ("oil", 8), ("rations", 9)],
+        "cleric" | "paladin" => &[
             ("blanket", 1),
             ("holy_water", 1),
             ("lamp", 1),
             ("rations", 7),
         ],
-        "fighter" => &[("caltrops", 1), ("crowbar", 1), ("rope", 1), ("torch", 10)],
-        "wizard" => &[("ink", 1), ("ink_pen", 1), ("lamp", 1), ("parchment", 10)],
+        "fighter" | "sorcerer" => &[("caltrops", 1), ("crowbar", 1), ("rope", 1), ("torch", 10)],
+        "rogue" => &[
+            ("ball_bearings", 1),
+            ("crowbar", 1),
+            ("hooded_lantern", 1),
+            ("rations", 5),
+        ],
+        "wizard" | "warlock" => &[("ink", 1), ("ink_pen", 1), ("lamp", 1), ("parchment", 10)],
         other => panic!("{other}: which pack does the SRD give it?"),
     };
     let word = |id: &str| id.rsplit(['.', ':']).next().unwrap_or(id).to_owned();

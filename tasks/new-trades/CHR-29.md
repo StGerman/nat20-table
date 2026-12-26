@@ -18,4 +18,4 @@ Lowest layer (decision 0080): a test with no model (studio CI's pack load) and a
 
 todo. Filed 2026-12-24 from `docs/design/new-trades-design.md` §12 PR 38, on main 895cf6a (table #905: scope, design and decision 0153, merged on Stas's `/lgtm` 2026-12-24 17:11Z). The scope's and design's "Stas's answers" sections win over the body. Priority P1: all of SRD tier 1 gates v1.0 (Stas, 2026-12-24 07:22Z). Size: the thread's, from the design's list; the design gives none. Waits on: API-88.
 
-The Druid's lands (level 3) and Wild Shape forms (levels 2 and 4) have no Russian words at a level-up yet: they come with that template (API-102).
+The words of the Druid's lands and forms are in, and the empty set of arms is checked (API-103).

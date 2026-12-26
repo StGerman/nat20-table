@@ -20,6 +20,7 @@ use nat20_core::{
 
 use super::{names, sheet};
 
+mod forms;
 mod gifts;
 
 /// The id a skill prompt goes by, which core asks without one.
@@ -318,6 +319,14 @@ fn ability_option(ability: Ability, now: i32) -> LevelUpOption {
     }
 }
 
+/// The registry id of the feat a level-up lists under `option`.
+pub fn feat_of(option: &str) -> Option<String> {
+    FeatsRegistry::keys()
+        .map(|feat| ChoiceItem::Feat(feat.clone()))
+        .find(|item| choice_option(item).id == option)
+        .map(|item| item.to_string())
+}
+
 /// A core choice option on the wire: the id's last part, its name, and a spell's summary.
 fn choice_option(item: &ChoiceItem) -> LevelUpOption {
     let full = item.to_string();
@@ -337,7 +346,11 @@ fn choice_option(item: &ChoiceItem) -> LevelUpOption {
         ChoiceItem::Spell(spell, _) => {
             SpellsRegistry::get(spell).and_then(|s| s.action().summary.clone())
         }
+        ChoiceItem::Feat(_) if full.contains(".wild_shape.") => forms::line(last).map(String::from),
         ChoiceItem::Feat(feat) => FeatsRegistry::get(feat).map(|f| feat_line(&id, f.description())),
+        ChoiceItem::Effect(_) => gifts::prey_line(last)
+            .or_else(|| gifts::land_line(last))
+            .map(String::from),
         _ => None,
     };
     LevelUpOption { id, name, summary }

@@ -1,0 +1,110 @@
+{
+  "_comment": "Reed, a Ranger for wilds.jsonl (CHR-29): a Dwarf at level 1 by the trade's template, who levels to 4. Reed is in no adventure.",
+  "id": "ranger_l1",
+  "name": "Reed",
+  "species": "nat20_core::species.dwarf",
+  "background": "nat20_core::background.soldier",
+  "class": "nat20_core::class.ranger",
+  "level": 1,
+  "ability_scores": {
+    "strength": 12,
+    "dexterity": 15,
+    "constitution": 13,
+    "intelligence": 8,
+    "wisdom": 14,
+    "charisma": 10,
+    "plus_2": "dexterity",
+    "plus_1": "constitution"
+  },
+  "choices": [
+    {
+      "_comment": "Level 1 prepares two.",
+      "prompt_id": "choice.spells",
+      "picks": [
+        "nat20_core::spell.cure_wounds",
+        "nat20_core::spell.ensnaring_strike"
+      ]
+    }
+  ],
+  "skills": [
+    "nature",
+    "perception",
+    "stealth"
+  ],
+  "recommended": [
+    {
+      "_comment": "Level 2: Archery, for the bow.",
+      "level": 2,
+      "prompt_id": "choice.fighting_style",
+      "picks": [
+        "archery"
+      ]
+    },
+    {
+      "_comment": "Level 2 prepares a third.",
+      "level": 2,
+      "prompt_id": "choice.spells",
+      "picks": [
+        "longstrider"
+      ]
+    },
+    {
+      "_comment": "Level 2, Deft Explorer: Expertise in Perception.",
+      "level": 2,
+      "prompt_id": "choice.skills",
+      "picks": [
+        "perception"
+      ]
+    },
+    {
+      "_comment": "Level 3: Colossus Slayer, once a turn more harm to whoever is hurt already.",
+      "level": 3,
+      "prompt_id": "choice.hunters_prey",
+      "picks": [
+        "colossus_slayer"
+      ]
+    },
+    {
+      "_comment": "Level 3 prepares a fourth.",
+      "level": 3,
+      "prompt_id": "choice.spells",
+      "picks": [
+        "speak_with_animals"
+      ]
+    },
+    {
+      "_comment": "Level 4: Animal Friendship.",
+      "level": 4,
+      "prompt_id": "choice.spells",
+      "picks": [
+        "animal_friendship"
+      ]
+    }
+  ],
+  "equipment": [
+    {
+      "item": "nat20_core::item.studded_leather_armor",
+      "quantity": 1,
+      "equip": "armor"
+    },
+    {
+      "item": "nat20_core::item.longbow",
+      "quantity": 1,
+      "equip": "ranged_main_hand"
+    },
+    {
+      "item": "nat20_core::item.shortsword",
+      "quantity": 1,
+      "equip": "melee_main_hand"
+    },
+    {
+      "item": "nat20_core::item.arrows",
+      "quantity": 1
+    },
+    {
+      "item": "nat20_core::item.quiver",
+      "quantity": 1
+    }
+  ],
+  "money": "21 GP"
+}
