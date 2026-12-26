@@ -177,12 +177,7 @@ fn scene_lines(asked: &Asked, scene: &Scene) -> Vec<String> {
         if last.is_none()
             && let Some(now) = &now
         {
-            lines.push(now.who.trim().into());
-            lines.extend([
-                "The character sheet:".into(),
-                now.sheet.trim().into(),
-                String::new(),
-            ]);
+            lines.extend([now.who.trim().into(), String::new()]);
             if !before.is_empty() {
                 lines.push("Rows offered at the last questions before this scene:".into());
                 lines.extend(before.iter().map(|row| format!("- {row}")));
@@ -213,9 +208,12 @@ fn new_rows_before(questions: &[Question]) -> Vec<&String> {
     last.iter().copied().flatten().collect()
 }
 
-/// What the character sees and the story lines, less what stood at the question before.
+/// The sheet, what the character sees and the story lines, less what stood at the question before.
 fn moment_lines(now: &Parts, before: Option<&Parts>) -> Vec<String> {
     let mut lines = Vec::new();
+    if before.is_none_or(|before| before.sheet != now.sheet) {
+        lines.push(format!("The character sheet:\n{}\n", now.sheet.trim()));
+    }
     if before.is_none_or(|before| before.sees != now.sees) {
         lines.push(format!("The character sees:\n{}", now.sees.trim()));
     } else {
@@ -506,6 +504,22 @@ mod tests {
             out += &format!("{record}\n");
         }
         fs::write(run.join(LOG_FILE), out).expect("the record");
+    }
+
+    /// The suggester reads the sheet as it stands at each question, so Dina gets it again once it
+    /// has changed.
+    #[test]
+    fn a_sheet_that_changed_is_printed_again() {
+        let run = run_of("sheet", true);
+        let inputs = fs::read_to_string(run.join("inputs.jsonl")).expect("the inputs");
+        let (first, rest) = inputs.split_once('\n').expect("two inputs");
+        let rest = rest.replace("Hit Points 20", "Hit Points 7");
+        fs::write(run.join("inputs.jsonl"), format!("{first}\n{rest}")).expect("the inputs");
+        write_scenes(&run).expect("the scenes");
+        let asked = fs::read_to_string(run.join(SCENES)).expect("the file");
+        let second = asked.split("### a2").nth(1).expect("the second question");
+        assert!(second.starts_with("\nThe character sheet:\nHit Points 7"));
+        fs::remove_dir_all(&run).expect("cleaned");
     }
 
     /// The table shows the same rows again at an unchanged question: that is no repeat of the

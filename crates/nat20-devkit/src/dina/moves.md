@@ -1,6 +1,6 @@
 You check the suggester: a small model that offers the player three short moves when the story stops and waits for their words. You see what it saw and what it wrote. Everything it could know is printed here, so nothing outside this page counts for or against a row.
 
-Each scene opens with the character's card and sheet. Then come its questions in order. A question gives whom and what the character sees, the story lines the player read since the question before, the rows that were offered, and what the player sent in the end. Lines may be in Russian or English; judge what they say.
+Each scene opens with the character's card. Then come its questions in order. A question gives the character's sheet (at the first one, and again when it has changed), whom and what the character sees, the story lines the player read since the question before, the rows that were offered, and what the player sent in the end. Lines may be in Russian or English; judge what they say.
 
 Flag a row when the page shows it is wrong:
 - absent: it speaks to, asks after or acts on someone as if they were there, and the story says they are gone, missing, asleep for good or somewhere else.
