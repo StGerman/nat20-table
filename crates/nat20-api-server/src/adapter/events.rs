@@ -427,6 +427,7 @@ impl LogWriter<'_> {
             round: self.round,
             visibility: Visibility::Owner {
                 handle: Handle(handle.to_owned()),
+                also: None,
             },
             kind: EventKind::HitPoints {
                 target: Handle(handle.to_owned()),
@@ -676,7 +677,11 @@ impl LogWriter<'_> {
             outcome,
             dc_source,
         });
-        let mut entries = vec![self.public(EventKind::Roll { roll })];
+        // An effect this roll uses up cites it.
+        let key = self.keys.key();
+        let mut entries = vec![self.public(EventKind::Roll {
+            roll: keyed(roll, &key),
+        })];
         if let (Some(dice), D20CheckDC::AttackRoll { target, .. }) = (&result.diverted, dc) {
             entries.push(self.image_struck(target, dice));
         }
@@ -1120,6 +1125,7 @@ impl LogWriter<'_> {
             round: self.round,
             visibility: Visibility::Owner {
                 handle: actor.clone(),
+                also: None,
             },
             kind: if attuned {
                 EventKind::Attuned { actor, item }
@@ -1235,6 +1241,7 @@ impl LogWriter<'_> {
             round: self.round,
             visibility: Visibility::Owner {
                 handle: Handle(handle.clone()),
+                also: None,
             },
             kind: EventKind::HitPoints {
                 target: Handle(handle),
@@ -1310,6 +1317,7 @@ impl LogWriter<'_> {
             round: self.round,
             visibility: Visibility::Owner {
                 handle: Handle(handle.to_owned()),
+                also: None,
             },
             kind: EventKind::HitPoints {
                 target: Handle(handle.to_owned()),

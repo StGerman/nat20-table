@@ -90,6 +90,7 @@ mod night;
 mod npcs;
 mod options;
 mod roster;
+mod spent;
 #[cfg(test)]
 mod things_file;
 mod wear;
@@ -682,22 +683,27 @@ impl Game {
             };
             let before = self.shown.remove(&entity).unwrap_or_default();
             let target = Handle(handle.clone());
-            let owner = Visibility::Owner {
+            // Whoever laid an effect hears of it, but not of one on the dead.
+            let dead = life_state_name(&self.engine, entity) == "dead";
+            let owners = |source: &Handle| Visibility::Owner {
                 handle: target.clone(),
+                also: (*source != target && !dead).then(|| source.clone()),
             };
             for old in &before.effects {
                 if snap.effects.iter().any(|e| e.instance == old.instance) {
                     continue;
                 }
                 let anchor = self.effect_end_anchor(old);
+                let roll = self.roll_that_used(old, &target);
                 let compelled = old.line.compelled.is_some();
                 self.insert_after(
                     anchor,
-                    seen_by(compelled, &owner),
+                    seen_by(compelled, &owners(&old.line.source)),
                     EventKind::EffectEnded {
                         target: target.clone(),
                         effect: old.line.id.clone(),
                         name: old.line.name.clone(),
+                        roll,
                         reason: compelled.then(|| self.why_ended(entity, &old.effect)),
                     },
                 );
@@ -723,7 +729,7 @@ impl Game {
                 }
                 self.insert_after(
                     None,
-                    seen_by(new.line.compelled.is_some(), &owner),
+                    seen_by(new.line.compelled.is_some(), &owners(&new.line.source)),
                     EventKind::EffectStarted {
                         target: target.clone(),
                         effect: new.line.id.clone(),

@@ -17,7 +17,7 @@ use nat20_core::{
         modifier::ModifierSource,
         time::TurnBoundary,
     },
-    engine::engine_state::EngineState,
+    engine::{engine_state::EngineState, event::EventKindTag},
 };
 
 use super::{game::wire_kind, names};
@@ -43,6 +43,9 @@ pub struct EffectSnap {
     pub ends_at: Option<(Entity, TurnBoundary)>,
     /// The spell it belongs to, when it is a spell's effect (`bless`).
     pub spell: Option<String>,
+    /// Core's id of the effect, when a d20 roll uses it up (Sap, a Help): a roll it changed names
+    /// it among its sources of Advantage, its dice or its modifiers.
+    pub until_roll: Option<String>,
 }
 
 /// The creature's conditions, in the contract's order, each once.
@@ -170,9 +173,23 @@ pub fn effects_of(
                     .id()
                     .starts_with("effect.spell.")
                     .then(|| names::effect_spell(&i.effect_id)),
+                until_roll: ends_with_a_roll(i).then(|| i.effect_id.to_string()),
             }
         })
         .collect()
+}
+
+/// Whether a d20 roll may end the effect, by its own rule or its action's.
+fn ends_with_a_roll(instance: &EffectInstance) -> bool {
+    instance
+        .end_condition
+        .iter()
+        .chain(&instance.effect().end_conditions)
+        .any(|end| {
+            end.event_filter
+                .kinds()
+                .contains(&EventKindTag::D20CheckPerformed)
+        })
 }
 
 /// The wire id of an effect: `nat20_core::effect.spell.bless` becomes `spell/bless`.

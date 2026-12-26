@@ -210,6 +210,7 @@ mod tests {
                 target: Handle("bren".to_owned()),
                 effect: "monster/possession".to_owned(),
                 name: "Possession".to_owned(),
+                roll: None,
                 reason: Some(CompulsionEndReason::Released),
             },
         ];

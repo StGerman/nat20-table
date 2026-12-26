@@ -476,7 +476,7 @@ Some effects take a creature's turns from it: a ghost in the body, a lycanthrope
 | AC, saves, stat block, resources, slots; spellcasting (spell save DC, spell attack bonus), spells and the sheet's `concentration` | yes | yes | no |
 | Conditions | yes | yes | only visible ones (all SRD conditions except `invisible` while unseen) |
 | Who laid a condition: `condition_added.by` and `condition_sources` on a creature or sheet (the holder of a grapple, whoever frightens or charms it; CON-71) | yes | yes | yes, for the conditions that viewer sees (the holder of a grapple is never hidden from the held or the table) |
-| Lasting effects on a creature (state and sheet `effects`, the events `effect_started` and `effect_ended`) | yes | yes | no; the table hears the spell or action, not its effect |
+| Lasting effects on a creature (state and sheet `effects`, the events `effect_started` and `effect_ended`) | yes | yes | no; the table hears the spell or action, not its effect. The two events also reach the player of whoever laid the effect, while the target lives |
 | An effect that compels a creature: its line in `effects` with `compelled` (kind, words) and `source`, its `effect_started` and its `effect_ended` with `reason` (§4.22) | yes | yes | yes (everyone sees whose body is not their own, and whose doing it is) |
 | `turn_driven`, and that a turn is not the creature's own | yes | yes | yes |
 | The options of a driven turn | yes | no; `driven` alone, with no options and no `budget` | no (`legal_actions` for another actor is `not_visible`) |
@@ -546,7 +546,7 @@ The server projects; it doesn't authenticate. The engine trusts its single clien
 
 ## 6. Events
 
-Every event: `{ seq, kind, round?, scene?, visibility, text }` plus a kind-specific payload. `visibility` is `{scope:"public"}`, `{scope:"dm"}` or `{scope:"owner", handle}`; the projection drops events the viewer may not see and turns `full` rolls into `player` rolls for player viewers.
+Every event: `{ seq, kind, round?, scene?, visibility, text }` plus a kind-specific payload. `visibility` is `{scope:"public"}`, `{scope:"dm"}` or `{scope:"owner", handle, also?}` (`also`: a second creature whose player sees it); the projection drops events the viewer may not see and turns `full` rolls into `player` rolls for player viewers.
 
 | `kind` | Payload |
 |---|---|
@@ -565,7 +565,7 @@ Every event: `{ seq, kind, round?, scene?, visibility, text }` plus a kind-speci
 | `healed` | `target`, `amount`, `source_roll?` |
 | `hit_points` | `target`, `hp`, `hp_max`, `temp_hp` (DM or owner visibility only) |
 | `condition_added` / `condition_removed` | `target`, `condition`, `source`; `by?` on `condition_added` |
-| `effect_started` / `effect_ended` | `target`, `effect`, `name`, and `source` on start (DM and the target's owner only); `compelled` on start or `reason` on end for an effect that compels, which is public (§4.22) |
+| `effect_started` / `effect_ended` | `target`, `effect`, `name`, `source` on start, and on end `roll`, the roll that used the effect up, when one did, such as a sapped creature's attack or the d6s that lose a Mirror Image duplicate (the DM, the target's owner and the source's); `compelled` on start or `reason` on end for an effect that compels, which is public (§4.22) |
 | `turn_driven` | `actor`, `by`, `hold: possession\|curse\|word`, `one_turn?` (public; §4.22) |
 | `concentration_started` | `actor`, `spell` (public: a caster visibly maintains a spell) |
 | `concentration_ended` | `actor`, `spell`, `reason: replaced\|failed_save\|incapacitated\|expired\|ended` (public) |
@@ -587,7 +587,7 @@ Every event: `{ seq, kind, round?, scene?, visibility, text }` plus a kind-speci
 | `theft_noticed` | `thief`, `target` (public) |
 
 - `concentration_started` follows the cast that applied the spell's effect, once per cast however many targets it has. `concentration_ended` comes when the engine ends it: a failed Concentration save after damage (`failed_save`; the save is logged first, a Constitution save with `dc_source: "rule"` and DC 10 or half the damage), dropping to 0 Hit Points (`incapacitated`), or casting another Concentration spell (`replaced`, logged before the new cast's `action` and its `concentration_started`). When the spell's duration runs out (`expired`), its effects end and so does the Concentration: in a fight that is at the start of the caster's turn, and the entry comes right after that `turn_start`; between scenes it comes right before `scene_loaded` (§2).
-- `condition_added`, `condition_removed`, `effect_started` and `effect_ended` are found by comparing each creature with what the log last showed, since core logs none of them. Each comes right after the entry that explains it: Unconscious after the creature's `life_state`; an effect that runs out at a turn boundary after that `turn_start` or `turn_end`; a spell's effect after its caster's `concentration_ended` for that spell. Anything else, such as an effect a spell or Help applies, or a Help's Advantage used up by a roll, comes at the end of the command's entries. Ends come before starts, so a spell cast again shows its old effect ending first. `condition_*` is public with `source` absent for now; `effect_*` goes to the DM and the target's owner, or to everyone when the effect compels (§4.22).
+- `condition_added`, `condition_removed`, `effect_started` and `effect_ended` are found by comparing each creature with what the log last showed, since core logs none of them. Each comes right after the entry that explains it: Unconscious after the creature's `life_state`; an effect that runs out at a turn boundary after that `turn_start` or `turn_end`; a spell's effect after its caster's `concentration_ended` for that spell. Anything else, such as an effect a spell or Help applies, or a Help's Advantage used up by a roll, comes at the end of the command's entries; the last names that roll in `roll`. Ends come before starts, so a spell cast again shows its old effect ending first. `condition_*` is public with `source` absent for now; `effect_*` goes to the DM, the target's owner and, while the target lives, the owner of whoever laid it (`also` in its visibility), or to everyone when the effect compels (§4.22).
 - **Who laid a condition (CON-71).** `by` is logged with the condition: a `condition_added` for `grappled`, `frightened` or `charmed` carries `by`, the creature that laid it (the grapple's holder, the source of the fear, the charmer), whenever a creature of the scene did; with two such sources, the first by handle. The creature's state and sheet then carry the same pair in `condition_sources` (`{condition, by}`, sorted by condition then handle, left out when empty) until the condition ends, so a later round reads who holds, frightens or charms whom without remembering the event. It is public, as the condition is: a player viewer gets the pairs for the conditions it sees. No other condition carries `by` yet.
 | `spawned` | `spawn_id`, `handles[]` (DM only) |
 | `creature_placed` | `handle`, `monster` (DM only): a `place_creature` (§4.10) |

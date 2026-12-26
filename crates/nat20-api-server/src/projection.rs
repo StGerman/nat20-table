@@ -466,7 +466,9 @@ pub fn sees(viewer: &Viewer, visibility: &Visibility) -> bool {
     match (viewer, visibility) {
         (Viewer::Dm, _) | (_, Visibility::Public) => true,
         (Viewer::Creature(_), Visibility::Dm) => false,
-        (Viewer::Creature(own), Visibility::Owner { handle }) => *own == handle.0,
+        (Viewer::Creature(own), Visibility::Owner { handle, also }) => {
+            *own == handle.0 || also.as_ref().is_some_and(|h| *own == h.0)
+        }
     }
 }
 
