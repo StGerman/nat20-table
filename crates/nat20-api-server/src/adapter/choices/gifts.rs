@@ -60,13 +60,13 @@ pub(super) fn metamagic_line(id: &str) -> Option<&'static str> {
 pub(super) fn invocation_line(id: &str) -> Option<&'static str> {
     Some(match id {
         _ if id.starts_with("agonizing_blast_") => {
-            "The cantrip you know hits harder: your Charisma bonus is added to its damage."
+            "This cantrip hits harder: your Charisma bonus is added to its damage."
         }
         _ if id.starts_with("eldritch_spear_") => {
-            "The cantrip you know reaches 30 feet farther for each of your Warlock levels."
+            "This cantrip reaches 30 feet farther for each of your Warlock levels."
         }
         _ if id.starts_with("repelling_blast_") => {
-            "Whoever the cantrip you know hits is thrown up to 10 feet back, unless they are bigger \
+            "When this cantrip hits, it throws its target up to 10 feet back, unless they are bigger \
              than a horse."
         }
         "armor_of_shadows" => {
@@ -95,6 +95,21 @@ pub(super) fn invocation_line(id: &str) -> Option<&'static str> {
         "pact_of_the_tome" => {
             "You carry a book of shadows: three more cantrips and two rituals, from any kind of \
              magic."
+        }
+        _ => return None,
+    })
+}
+
+/// The line of an Eldritch Invocation the hero may give up, when more goes with it than its own
+/// line says.
+pub(super) fn held_invocation_line(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "lessons_of_the_first_ones" => {
+            "It taught you one more talent. Give it up, and that talent goes too."
+        }
+        "pact_of_the_tome" => {
+            "It gave you your book of shadows. Give it up, and the book's cantrips and rituals go \
+             too."
         }
         _ => return None,
     })
