@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, the clerk's book is visited at home (CON-129, 2026-12-26)
+- No wire type changes and no wire's hash moves. On a server started with `nat20 serve --remote`, the link to an arrivals book with the model's clerk has no `peer`, `via` or `pass`: his calls need the relay wire, which iroh does not carry (protocol, the seat server). A device that dialled such a link would wait for him for ever. Every other table's link is as it was.
+
 ## Agent wire 4, the prompt pack (CON-97, 2026-12-26; engine contract unchanged)
 - New route `GET /table/{id}/pack/{pack}`, over TCP and over iroh (protocol §10): `AgentPack`, the prompt files, each agent's prompt as pieces of them, its model, effort and tools, and the settlements its wakes end on. The agent wire's hash covers the pack.
 - `welcome` gains `pack`, the pack's id (its sha256), and comes once the table's agents are seated. `hello` gains `pack`, the four versions the runtime knows (`templates`, `variables`, `tools`, `results`, all 1 now), required.

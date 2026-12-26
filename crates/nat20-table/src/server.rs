@@ -712,7 +712,10 @@ async fn described(info: TableInfo, seat: &SeatHandle, phone: bool) -> TableInfo
     }
 }
 
+/// The table's link. The way from any network is left out where a phone would make model calls that
+/// are not its agents': only the relay route brings those, and iroh carries none (decision 0142).
 fn opened(shared: &Shared, table: &Table) -> String {
+    let anywhere = table.agents.is_some() || !table.calls;
     link::TableLink {
         host: &shared.config.link_host,
         port: shared.port,
@@ -723,6 +726,7 @@ fn opened(shared: &Shared, table: &Table) -> String {
             .config
             .remote
             .as_ref()
+            .filter(|_| anywhere)
             .map(RemoteConfig::dial)
             .as_ref(),
     }
