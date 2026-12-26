@@ -18,4 +18,4 @@ Lowest layer (decision 0080): a test with no model (studio CI's pack load) and a
 
 todo. Filed 2026-12-24 from `docs/design/new-trades-design.md` §12 PR 34, on main 895cf6a (table #905: scope, design and decision 0153, merged on Stas's `/lgtm` 2026-12-24 17:11Z). The scope's and design's "Stas's answers" sections win over the body. Priority P1: all of SRD tier 1 gates v1.0 (Stas, 2026-12-24 07:22Z). Size: the thread's, from the design's list; the design gives none. Waits on: AGT-191, API-86.
 
-The Ranger's level 3 choice (Colossus Slayer, Horde Breaker) has no Russian words yet: they come with that template (API-102).
+The words of the Ranger's level 3 choice are in (API-103).

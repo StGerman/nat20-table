@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use nat20_api_contract::{EquipSlot, PregenFile, RosterCharacter};
+use nat20_api_contract::{EquipSlot, PregenFile, RosterCharacter, Skill};
 use nat20_core::hecs::Entity;
 use nat20_core::{
     components::{
@@ -21,7 +21,7 @@ use nat20_core::{
     },
     engine::engine_state::EngineState,
     entities::creature::Character,
-    registry::registry::{ItemsRegistry, rules},
+    registry::registry::{ClassesRegistry, ItemsRegistry, rules},
     systems::{
         self,
         level_up::{LevelUpDecision, LevelUpPromptError, LevelUpSession},
@@ -310,9 +310,12 @@ impl<'a> Answers<'a> {
             LevelUpPrompt::AbilityScores(_, _) => {
                 Ok(LevelUpDecision::AbilityScores(self.abilities.clone()))
             }
-            LevelUpPrompt::SkillProficiency { source, .. } => {
+            LevelUpPrompt::SkillProficiency {
+                source, expertise, ..
+            } => {
                 let skills = match source {
-                    ModifierSource::Class(_) => &self.file.skills,
+                    // The class's own Expertise (Rogue, Bard) is not its skill proficiencies.
+                    ModifierSource::Class(_) if !expertise => &self.file.skills,
                     _ => self.skills_from(source, used, level)?,
                 };
                 Ok(LevelUpDecision::SkillProficiency(
@@ -461,9 +464,42 @@ fn option_id(item: &ChoiceItem) -> Option<String> {
     })
 }
 
+/// Whether `class` lists `skill` among the ones it trains; false for a class core has not.
+pub fn trains_in(class: &str, skill: Skill) -> bool {
+    super::use_registry_overlay();
+    parse::<ClassId>(&normalize(class))
+        .ok()
+        .and_then(|id| ClassesRegistry::get(&id))
+        .is_some_and(|class| class.base.skill_proficiencies.contains(&core_skill(skill)))
+}
+
+/// How many skills `class` doubles at `level` where `source` asks (the Rogue's and the Bard's
+/// Expertise, the Ranger's Deft Explorer, the Wizard's Scholar); 0 when it asks for none.
+pub fn expertise_picks(class: &str, level: u8, source: &str) -> usize {
+    super::use_registry_overlay();
+    let source = normalize(source);
+    parse::<ClassId>(&normalize(class))
+        .ok()
+        .and_then(|id| ClassesRegistry::get(&id))
+        .and_then(|class| class.base.prompts_by_level.get(&level).cloned())
+        .into_iter()
+        .flatten()
+        .find_map(|prompt| match prompt {
+            LevelUpPrompt::SkillProficiency {
+                source: asker,
+                choices,
+                expertise: true,
+                ..
+            } if source_id(&asker).as_ref() == Some(&source) => Some(usize::from(choices)),
+            _ => None,
+        })
+        .unwrap_or(0)
+}
+
 /// The registry id of what asks a prompt, for matching `skill_choices`.
 fn source_id(source: &ModifierSource) -> Option<String> {
     Some(match source {
+        ModifierSource::Class(id) => id.to_string(),
         ModifierSource::Species(id) => id.to_string(),
         ModifierSource::Subspecies(id) => id.to_string(),
         ModifierSource::Background(id) => id.to_string(),

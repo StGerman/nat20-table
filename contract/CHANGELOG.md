@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, a Druid's forms and a Ranger's prey say what they do (API-103, 2026-12-26)
+- No wire type changes. At a level-up the Hunter's Prey options and the lands of the Circle of the Land had no `summary`, and a form of Wild Shape had "You know the form of a Rat for your Wild Shape." Each now has a line of ours, in no numbers of the stat block.
+- Pregen files: `skill_choices` answers the Expertise a class asks for (the Rogue's at level 1, the Bard's at level 2), by the class's id as `source`. It took the file's class skills for that answer, and core refused it.
+- Fixture `wilds.jsonl`: a Druid reaches level 4 and a Ranger level 3 on every recommended pick. Two characters for it, `druid_l1` and `ranger_l1`; `cast.jsonl`'s list of known pregens has them.
+
 ## Engine contract unchanged, a Warlock's gifts told apart (API-102, 2026-12-26)
 - No wire type changes. At a Warlock's level-up the invocations taken for one cantrip (Agonizing Blast, Eldritch Spear, Repelling Blast) had the same option id, the cantrip's, so a pick could not say which. Each now has both in its id and its name: `agonizing_blast_eldritch_blast`, "Agonizing Blast (Eldritch Blast)". Metamagic options and invocations have a line of ours for `summary`, where core's rule stood.
 - Fixture `gifts.jsonl`: a Sorcerer picks two Metamagic options and a Warlock two invocations at level 2. Two characters for it, `sorcerer_l1` and `warlock_l1`; `cast.jsonl`'s list of known pregens has them.

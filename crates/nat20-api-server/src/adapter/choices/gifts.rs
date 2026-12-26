@@ -1,5 +1,6 @@
-//! What a Sorcerer's Metamagic and a Warlock's Eldritch Invocations are called and read as in a
-//! list of level-up options: core has their SRD rules, which run long and speak of rolls.
+//! What a Sorcerer's Metamagic, a Warlock's Eldritch Invocations, a Hunter's prey and a Druid's
+//! land and beast forms are called and read as in a list of level-up options: core has their SRD
+//! rules, which run long and speak of rolls, or no line at all.
 
 /// The invocations taken for one cantrip, a feat of core's for each cantrip.
 const FOR_A_CANTRIP: [&str; 3] = ["agonizing_blast", "eldritch_spear", "repelling_blast"];
@@ -94,6 +95,38 @@ pub(super) fn invocation_line(id: &str) -> Option<&'static str> {
         "pact_of_the_tome" => {
             "You carry a book of shadows: three more cantrips and two rituals, from any kind of \
              magic."
+        }
+        _ => return None,
+    })
+}
+
+/// The line of a Hunter's Prey option, by its option id.
+pub(super) fn prey_line(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "colossus_slayer" => {
+            "Once a turn, your weapon wounds deeper when the enemy is already hurt."
+        }
+        "horde_breaker" => {
+            "Once a turn, when you strike at an enemy, you strike at another beside them too."
+        }
+        _ => return None,
+    })
+}
+
+/// The line of a land of the Circle of the Land, by its option id: the spells it keeps prepared.
+pub(super) fn land_line(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "arid" => {
+            "Dry country lends you fire and heat haze: Blur, Burning Hands and Fire Bolt are always ready."
+        }
+        "polar" => {
+            "Frozen country lends you its cold: Hold Person and Ray of Frost are always ready."
+        }
+        "temperate" => {
+            "Woods and fields lend you mist, storm and slumber: Misty Step, Shocking Grasp and Sleep are always ready."
+        }
+        "tropical" => {
+            "Hot wet country lends you its poisons: Acid Splash and Ray of Sickness are always ready."
         }
         _ => return None,
     })
