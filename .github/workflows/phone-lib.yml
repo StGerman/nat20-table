@@ -1,0 +1,75 @@
+# The library the Fine Print app links (crates/nat20-phone, CON-98), built on a Mac: for the iPhone,
+# its simulator and the Mac. A PR that touches it is built and nothing more. On main the same build
+# becomes the release `phone-<commit>`, which nat20-app names by its address and checksum
+# (Packages/TableKit, `ci/pull-phone.sh` there), so the app's own builds need no Rust.
+#
+# Not one of ci-ok's jobs: it runs only when the library changes.
+name: phone-lib
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - .github/workflows/phone-lib.yml
+      - crates/nat20-phone/**
+      - crates/nat20-runtime/**
+      - crates/nat20-seat-contract/**
+      - generated/phone/**
+      - generated/nat20-seat.wires.json
+      - tools/phone-lib/**
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-lib-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: phone-lib
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust release pinned in rust-toolchain.toml
+        run: rustup toolchain install
+      - name: Build for the iPhone, its simulator and the Mac
+        run: tools/phone-lib/build.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: phone-lib
+          path: |
+            target/phone-lib/Nat20Phone.xcframework.zip
+            target/phone-lib/checksum
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: phone-lib-release
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The one job that writes: a release of this repository, with the files built above.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: phone-lib
+      - name: Release phone-<commit>
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          checksum=$(cat checksum)
+          echo "$checksum  Nat20Phone.xcframework.zip" | sha256sum -c -
+          gh release create "phone-${GITHUB_SHA::12}" Nat20Phone.xcframework.zip \
+            --target "$GITHUB_SHA" --latest=false --title "Phone library ${GITHUB_SHA::12}" \
+            --notes "Built from $GITHUB_SHA by phone-lib.yml for nat20-app. sha256 $checksum"
