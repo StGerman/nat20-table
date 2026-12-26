@@ -9,6 +9,7 @@ use std::fs;
 use std::path::Path;
 
 use nat20_table::suggest::{Parts, REMEMBERED, ROWS, parts};
+use nat20_table::transcript::TranscriptRecord;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -85,7 +86,7 @@ struct Scene<'a> {
 }
 
 /// The scenes that are over: each stretch of questions in one scene, the last one only once the
-/// run has ended.
+/// table has moved on to another scene or the run has ended.
 fn finished<'a>(run: &Path, asked: &'a Asked) -> Vec<Scene<'a>> {
     let mut scenes = Vec::new();
     let mut from = 0;
@@ -102,10 +103,23 @@ fn finished<'a>(run: &Path, asked: &'a Asked) -> Vec<Scene<'a>> {
         });
         from += questions.len();
     }
-    if !ended(run) {
+    let last = asked.questions.last().map(|q| q.record.scene.as_deref());
+    if last.is_some_and(|last| !ended(run) && !left(run, last)) {
         scenes.pop();
     }
     scenes
+}
+
+/// Whether the table is in another scene than `scene` by now. A fight asks the suggester nothing,
+/// so the transcript says it and not the next question. Its last line may be half written.
+fn left(run: &Path, scene: Option<&str>) -> bool {
+    let transcript = crate::read(run, "transcript.jsonl").unwrap_or_default();
+    let records = transcript
+        .lines()
+        .rev()
+        .filter_map(|line| serde_json::from_str::<TranscriptRecord>(line).ok());
+    let mut entered = records.filter_map(|record| record.enters().map(String::from));
+    entered.next().is_some_and(|now| Some(&*now) != scene)
 }
 
 /// Whether the run is over. One with no record of itself is a folder nobody plays in.
@@ -383,6 +397,7 @@ mod tests {
 
     use crate::suggestions::read_checked;
     use nat20_table::suggest::LOG_FILE;
+    use nat20_table::transcript::scene_line;
     use serde_json::json;
 
     /// A run at two scenes, `ended` or still played, whose suggester read a growing story.
@@ -455,6 +470,30 @@ mod tests {
         );
         assert!(!asked.contains("## s1@a1") && asked.contains("## s2@a3"));
         assert!(asked.contains("Rows offered at the last questions before this scene:\n- Look a1"));
+        fs::remove_dir_all(&run).expect("cleaned");
+    }
+
+    /// A fight asks the suggester nothing, and the scene before it is read while it is fought.
+    #[test]
+    fn a_scene_is_over_once_the_table_is_in_the_next() {
+        let run = run_of("fight", false);
+        let line = |text: &str| {
+            json!({"at": "T", "speaker": "table", "channel": "run", "kind": "system",
+                "text": text, "rolls": [], "log_head": 7})
+        };
+        let in_s2 = format!("{}\n", line(&scene_line("s2")));
+        let held = line("scene s3 opens after the road card met on the way");
+        let read_so_far = |transcript: String| {
+            fs::write(run.join("transcript.jsonl"), transcript).expect("the transcript");
+            write_scenes(&run).expect("the scenes").lines
+        };
+        let waits = ["Wrote suggestion-scenes.md: 1 scenes to read, 0 read before."];
+        assert_eq!(read_so_far(in_s2.clone()), waits);
+        assert_eq!(read_so_far(format!("{in_s2}{held}\n")), waits);
+        assert_eq!(
+            read_so_far(format!("{in_s2}{}\n{{\"at\": \"T", line(&scene_line("s3")))),
+            ["Wrote suggestion-scenes.md: 2 scenes to read, 0 read before."]
+        );
         fs::remove_dir_all(&run).expect("cleaned");
     }
 
