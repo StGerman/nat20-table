@@ -218,6 +218,10 @@
   "things": {
     "A spell to trade for another": "какое заклинание сменить на другое",
     "A cantrip to trade for another": "какой заговор сменить на другой",
+    "Magic Initiate (Cleric): a spell to trade for another": "твой дар, магия жреца: какое заклинание сменить на другое",
+    "Magic Initiate (Wizard): a spell to trade for another": "твой дар, магия волшебника: какое заклинание сменить на другое",
+    "Druidic Warrior: a cantrip to trade for another": "твой боевой стиль, магия друида: какой заговор сменить на другой",
+    "Blessed Warrior: a cantrip to trade for another": "твой боевой стиль, магия жреца: какой заговор сменить на другой",
     "keep": "Ничего не менять",
     "Known Forms": "в каких зверей ты умеешь превращаться",
     "Land": "какая земля тебя учит",
