@@ -113,6 +113,7 @@ pub fn sheet(
         class,
         subclass,
         species,
+        form: conditions::form_of(engine, entity).map(|f| f.form),
         proficiency_bonus,
         abilities,
         skills,

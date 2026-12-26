@@ -16,8 +16,9 @@ use std::time::Duration;
 
 use axum::body::Bytes;
 use nat20_runtime::{
-    AgentRuntime, Cut, Pack, PackSource, SharedTransport, ToolResult, ToolSet, TurnError,
-    UsageSink, Written, can_read, error_of_failure, out_of_time, pack_id, turn_clock, wake_name,
+    AgentRuntime, Cut, OUTBOX, Outbox, Outgoing, Pack, PackSource, SharedTransport, ToolResult,
+    ToolSet, TurnError, UsageSink, Written, can_read, error_of_failure, out_of_time, pack_id,
+    turn_clock, wake_name, wires,
 };
 use nat20_seat_contract::{
     AgentPack, BriefingLine, CLOSE_AGENTS_OUTDATED, CLOSE_AGENTS_REFUSED, CLOSE_AGENTS_REPLACED,
@@ -31,8 +32,6 @@ use tokio_util::sync::CancellationToken;
 use crate::referee::{
     DEADLINE_GRACE, MAX_ARGUMENTS, Referee, TakenOver, TurnEnd, WakeSpec, epoch_of,
 };
-use crate::seat::{OUTBOX, Outbox, Outgoing};
-use crate::wire;
 
 /// The largest frame a runtime may send: a batch of calls, each up to [`MAX_ARGUMENTS`] characters.
 pub const MAX_FRAME: usize = 1024 * 1024;
@@ -220,7 +219,7 @@ impl AgentWire {
                 Box::pin(async move { body.map(Vec::from) })
             })
         };
-        let id = wire::agent();
+        let id = wires::agent();
         let runtime = AgentRuntime::new((id.version, id.hash), packs, transport);
         let (out, outbox) = mpsc::channel(OUTBOX);
         lock(&self.inner.state).strangers.insert(LOCAL, out);
@@ -566,7 +565,7 @@ fn well_formed(message: &RuntimeMessage) -> bool {
         RuntimeMessage::Hello {
             wire, hash, pack, ..
         } => {
-            let own = wire::agent();
+            let own = wires::agent();
             *wire == own.version && *hash == own.hash && can_read(pack, &PACK_VERSIONS)
         }
         RuntimeMessage::Writing { arguments, .. } => arguments.chars().count() <= MAX_ARGUMENTS,
@@ -1037,7 +1036,7 @@ mod tests {
     /// A player's phone: a runtime with nothing of the table's in it but the wire. It gets the pack
     /// from `table` as it would over HTTP.
     fn phone(table: &AgentWire, transport: SharedTransport) -> AgentRuntime {
-        let id = wire::agent();
+        let id = wires::agent();
         let table = table.clone();
         let packs: PackSource = Arc::new(move |id| {
             let body = table.pack(&id).ok_or_else(|| "no such pack".to_string());
@@ -1214,7 +1213,7 @@ mod tests {
     async fn a_device_of_another_wire_is_refused() {
         let table = seated(AgentWire::here(model(&[], "Still here.")));
         let session = open(&table);
-        let own = wire::agent();
+        let own = wires::agent();
         let mut older = PACK_VERSIONS;
         older.templates -= 1;
         for (hello, close) in [
@@ -1254,7 +1253,7 @@ mod tests {
     }
 
     fn hello(sessions: &Value, checkpoints: &Value) -> String {
-        let own = wire::agent();
+        let own = wires::agent();
         json!({"type": "hello", "wire": own.version, "hash": own.hash, "pack": PACK_VERSIONS,
             "sessions": sessions, "checkpoints": checkpoints})
         .to_string()
@@ -1392,7 +1391,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_slow_pack_costs_no_wake_its_time() {
         let table = seated(AgentWire::new());
-        let own = wire::agent();
+        let own = wires::agent();
         let packs: PackSource = {
             let table = table.clone();
             Arc::new(move |id| {

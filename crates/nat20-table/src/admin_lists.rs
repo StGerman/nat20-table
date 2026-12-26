@@ -1,5 +1,5 @@
 //! What the `/admin` lists read (CON-106): the adventures the checkout can open, the heroes the
-//! arrivals book saved, and a character's face, so a launcher on the same Mac never reads the
+//! arrivals book saved, and a character's face and doodle, so a launcher on the same Mac never reads the
 //! table's files itself (nat20-app `docs/table-launcher-design.md` §5).
 
 use std::path::{Path, PathBuf};
@@ -8,6 +8,7 @@ use std::time::SystemTime;
 use nat20_seat_contract::{AdventureInfo, AdventureList, HeroInfo, HeroList};
 use serde_json::Value;
 
+use crate::arrivals::{self, Pronoun};
 use crate::art::{self, ArtRoots};
 use crate::pack::{self, characters};
 
@@ -104,6 +105,46 @@ fn face_file(id: &str, roots: &ArtRoots, made: &Path) -> Option<PathBuf> {
         return Some(own);
     }
     art::file_of(&format!("portraits/{id}.jpg"), roots).filter(|f| f.is_file())
+}
+
+/// A character's doodle for the middle of a table's code: the head and shoulders of the pencil
+/// figure the arrivals book drew the hero as (`portraits/heroes/head/`), the character's own by id
+/// first. None where the studio has no such head, and for an id that is not a plain folder name.
+pub fn doodle(id: &str, roots: &ArtRoots) -> Option<PathBuf> {
+    doodle_file(
+        id,
+        roots,
+        &[characters::characters_dir(), characters::made_dir()],
+    )
+}
+
+/// `folders` are searched in order, the companions before the made heroes, as a table seats them.
+fn doodle_file(id: &str, roots: &ArtRoots, folders: &[PathBuf]) -> Option<PathBuf> {
+    if !plain_id(id) {
+        return None;
+    }
+    let head = |stem: &str| {
+        let file = roots.portraits.join(format!("heroes/head/{stem}.webp"));
+        file.is_file().then_some(file)
+    };
+    head(id).or_else(|| {
+        let folder = folders.iter().find(|f| f.join(id).is_dir())?;
+        head(&figure_of(folder, id)?)
+    })
+}
+
+/// The figure of a character by what their folder says: people, how they are spoken of, trade.
+fn figure_of(folder: &Path, id: &str) -> Option<String> {
+    let header = characters::read_character_in(folder, id).ok()?.header;
+    let build: Value = pack::read_json(&folder.join(id).join("build.json")).ok()?;
+    let pronoun = match header.pronouns.as_deref()?.split('/').next()? {
+        "he" => Pronoun::He,
+        "she" => Pronoun::She,
+        _ => Pronoun::They,
+    };
+    let last = |key: &str| build[key].as_str()?.rsplit(['.', ':']).next();
+    let figure = arrivals::figure(last("species")?, pronoun, &header.name, last("class")?);
+    plain_id(&figure).then_some(figure)
 }
 
 /// A folder name a route may take: lowercase letters, digits, `_` and `-`, not starting with `-`.
@@ -203,6 +244,36 @@ mod tests {
         );
         for bad in ["../bren", "Bren", "", "-x", "bren.jpg"] {
             assert_eq!(face_file(bad, &roots, &made), None, "{bad}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_doodle_is_the_characters_own_head_else_their_figures() {
+        let dir = std::env::temp_dir().join(format!("admin-doodles-{}", std::process::id()));
+        let (party, made) = (dir.join("characters"), dir.join("made"));
+        let heads = dir.join("portraits/heroes/head");
+        std::fs::create_dir_all(&heads).unwrap();
+        hero(&party, "kit", "Kit", "paladin");
+        hero(&party, "bren", "Bren", "fighter");
+        hero(&made, "korney", "Korney", "ranger");
+        hero(&made, "ansa", "Ansa", "wizard");
+        for stem in ["bren", "hill_dwarf-he-fighter", "hill_dwarf-he-leather"] {
+            std::fs::write(heads.join(format!("{stem}.webp")), b"webp").unwrap();
+        }
+        let (roots, folders) = (roots(&dir), [party, made]);
+        let doodle = |id| doodle_file(id, &roots, &folders);
+        assert_eq!(doodle("bren"), Some(heads.join("bren.webp")));
+        assert_eq!(
+            doodle("kit"),
+            Some(heads.join("hill_dwarf-he-fighter.webp"))
+        );
+        assert_eq!(
+            doodle("korney"),
+            Some(heads.join("hill_dwarf-he-leather.webp"))
+        );
+        for none in ["ansa", "nobody", "../bren", "Bren", ""] {
+            assert_eq!(doodle(none), None, "{none}");
         }
         std::fs::remove_dir_all(&dir).unwrap();
     }

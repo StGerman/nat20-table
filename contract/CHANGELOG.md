@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Admin, a hero's drawn head (2026-12-26; engine contract unchanged)
+- Additive, admin only (protocol §10): `GET /admin/heroes/{id}/doodle` answers a character's head and shoulders as `image/webp`, or 404 `not_found`. The Mac's launcher draws it in the middle of the table's round code, and draws an F on a 404, so an older server is no refusal.
+- No type changes; the seat, relay and agent wires and their hashes are unchanged.
+- Fixture `contract/seat/admin-lists.jsonl`: the two 404s, a name that is no folder name and a hero nobody made.
+
 ## Agent wire 4, the prompt pack (CON-97, 2026-12-26; engine contract unchanged)
 - New route `GET /table/{id}/pack/{pack}`, over TCP and over iroh (protocol §10): `AgentPack`, the prompt files, each agent's prompt as pieces of them, its model, effort and tools, and the settlements its wakes end on. The agent wire's hash covers the pack.
 - `welcome` gains `pack`, the pack's id (its sha256), and comes once the table's agents are seated. `hello` gains `pack`, the four versions the runtime knows (`templates`, `variables`, `tools`, `results`, all 1 now), required.
@@ -12,6 +17,14 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - Behaviour at the table: a Narrator's new session begins in Plain, and the voice the player chose is told in its first wake's context, as a change of voice in play always was; before, it was in the instructions. Every other prompt reads as it did.
 - The seat and relay wires, their hashes and the generated Swift are unchanged. No device speaks the agent wire yet.
 - Fixture `contract/seat/agent/turn.jsonl`: `hello` and `welcome` carry `pack`.
+
+## 1.0.0-dev.107, the shape a creature is in (CON-114, 2026-12-26)
+- New struct `Form{id, name}` and an optional `form` on `CreatureFull`, `CreatureObserved` and `Sheet`: the Beast whose shape a creature is in (Wild Shape). Public, and nothing of the Beast's numbers with it (protocol §4.2, §5). Additive.
+- New public event `form_changed{actor, form?, was?, reason}`, `reason` one of `taken`, `left`, `expired`, `dropped`. Additive.
+- New reject reason `in_beast_shape`: a creature in a Beast's shape casts no spell and puts nothing on. A spell was refused as `invalid_target` or `insufficient_resource`, and a wolf could take up a sword it was given. Additive.
+- Behaviour: a shape is no longer listed in `effects`. `save_roster` writes a Druid's own gear and attunements while the Druid is a wolf; it wrote the wolf's.
+- Fixture `beast_shape.jsonl`: Teasel becomes a wolf, can't cast, is saved with the gear that merged, is a Druid again by choice, then a wolf brought to 0 Hit Points: unconscious first, and then the shape falls away. Scene `wolfs_yard`.
+- Seat contract 1, additive (protocol §10): `SituationMe` and `SituationCreature` gain an optional `form`, the seat's word for the Beast. The seat wire's hash changes; the goldens are stamped by `xtask gen` and the Swift types regenerate.
 
 ## Engine contract unchanged, the core pin with a spell swapped at a new level (API-100, 2026-12-26)
 - No wire type changes and no fixture changes. The core pin moves to core master 11d75409, with core #270 and core #271. At a new level core now offers a Bard, a Sorcerer or a Warlock one spell and one cantrip to swap for others, and a Cleric or a Druid one cantrip (SRD 5.2.1); before, no swap could be made. The adapter answers that nothing is given back, as every level-up has been until now; offering the swap at the table is API-100's own change.

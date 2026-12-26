@@ -12,6 +12,7 @@
 //! | `GET /admin/adventures` | none | [`AdventureList`] |
 //! | `GET /admin/heroes` | none | [`HeroList`] |
 //! | `GET /admin/heroes/{id}/face` | none | the face, `image/jpeg` |
+//! | `GET /admin/heroes/{id}/doodle` | none | the drawn head and shoulders, `image/webp` |
 //!
 //! Any refusal answers [`AdminError`] with an HTTP status of 4xx.
 
@@ -271,7 +272,7 @@ pub struct AdminError {
 pub enum AdminErrorCode {
     /// Not from this machine, or without the admin token (HTTP 401).
     Unauthorized,
-    /// No table with that id, or no face for that hero (HTTP 404).
+    /// No table with that id, or no face or doodle for that hero (HTTP 404).
     NotFound,
     /// The body is not a request this server reads (HTTP 400).
     BadRequest,
