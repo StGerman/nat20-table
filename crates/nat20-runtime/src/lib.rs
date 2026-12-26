@@ -9,11 +9,13 @@
 //!
 //! - [`SessionHandle`]: one agent's session, its turns in order.
 //! - [`Transport`]: where a call goes; [`FakeTransport`] answers from a script.
+//! - [`TableLine`]: a phone's way to its table from any network, over iroh (decision 0142).
 //! - [`UsageRecord`], [`UsageLog`]: what a turn cost and how long it took; [`TracedTurn`]: all of
 //!   it, for a trace.
 
 mod body;
 mod clock;
+mod line;
 mod session;
 mod traced;
 mod transport;
@@ -23,6 +25,9 @@ mod writing;
 
 pub use body::{FunctionTool, RETRY_DELAYS_MS, STOP_CODES, TurnError, error_of, retryable};
 pub use clock::{iso, now_iso, now_ms};
+pub use line::{
+    ALPN, Answer, Heard, LineError, NotAnAddress, TableAddress, TableLine, TableWindow, Ways,
+};
 pub use session::{
     NOT_RUN, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture, TurnResult, outcome_of,
 };
