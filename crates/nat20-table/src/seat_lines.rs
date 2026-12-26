@@ -1001,7 +1001,7 @@ fn roll_en(event: &Event, roll: &Roll, ctx: &SeatContext) -> String {
             }
         }
         RollKind::MirrorImage => format!(
-            "The hit lands on an image of {}, and it vanishes. The die shows {}.",
+            "But it was only an image of {}, and it vanishes. The image's die shows {}.",
             ctx.names.person(roll.roller),
             roll.total
         ),
@@ -1760,7 +1760,8 @@ fn roll_ru(roll: &Roll, n: &SeatNames, human: Option<&str>) -> String {
             }
         }
         RollKind::MirrorImage => {
-            format!("{who}: удар достаётся двойнику, и тот исчезает. На кости {total}.")
+            // The attack's line above names whose image it is.
+            format!("Но это был лишь двойник, и он исчезает. На кости двойника {total}.")
         }
         // The recharge rolls are DM only and never reach a seat (CON-71, API-94); the line is for
         // a DM reader only.
@@ -2359,13 +2360,13 @@ mod tests {
         };
         let en = line(Language::En);
         assert!(
-            en.contains("The hit lands on an image of") && en.ends_with("The die shows 5."),
+            en.starts_with("But it was only an image of ")
+                && en.ends_with(", and it vanishes. The image's die shows 5."),
             "{en}"
         );
-        let ru = line(Language::Ru);
-        assert!(
-            ru.ends_with("удар достаётся двойнику, и тот исчезает. На кости 5."),
-            "{ru}"
+        assert_eq!(
+            line(Language::Ru),
+            "Но это был лишь двойник, и он исчезает. На кости двойника 5."
         );
     }
 
