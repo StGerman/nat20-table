@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Ability, AdvantageState, CardCame, CardChoiceView, CardDecided, CardTarget, CardWhen,
-    ClockView, Condition, DamageType, DeedDm, Handle, LegView, LifeState, Mode, NightView,
-    OfferedCard, OptionId, PointFt, RollId, Side, Skill, state::CombatOverReason,
+    ClockView, Compelled, CompelledKind, Condition, DamageType, DeedDm, Handle, LegView, LifeState,
+    Mode, NightView, OfferedCard, OptionId, PointFt, RollId, Side, Skill, state::CombatOverReason,
 };
 
 /// One log entry.
@@ -238,7 +238,8 @@ pub enum EventKind {
         reason: ConcentrationEndReason,
     },
     /// A lasting effect began on a creature (Bless, a Help's Advantage, Rage). For the DM,
-    /// the target's owner and the source's: the table hears the spell or action, not its numbers.
+    /// the target's owner and the source's: the table hears the spell or action, not its numbers. Public
+    /// when it compels the creature (`compelled`).
     EffectStarted {
         /// On whom.
         target: Handle,
@@ -248,9 +249,14 @@ pub enum EventKind {
         name: String,
         /// The creature whose action put it there.
         source: Handle,
+        /// Present when the effect compels the creature: `source` is whoever compels it
+        /// (CON-124).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        compelled: Option<Compelled>,
     },
     /// A lasting effect on a creature ended: it ran out, was used, or its Concentration ended.
-    /// For the DM, the target's owner and the owner of whoever laid it.
+    /// For the DM, the target's owner and the owner of whoever laid it; public
+    /// when it compelled the creature (`reason`).
     EffectEnded {
         /// On whom.
         target: Handle,
@@ -261,6 +267,23 @@ pub enum EventKind {
         /// The roll that used it up (a sapped creature's next attack), when one did.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         roll: Option<RollId>,
+        /// Why it let go, for an effect that compelled the creature (CON-124).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<CompulsionEndReason>,
+    },
+    /// A creature's turn is not its own (protocol §4.22): it is compelled and has not shaken it
+    /// off. What the body does follows as ordinary events. Public.
+    TurnDriven {
+        /// Whose turn.
+        actor: Handle,
+        /// Whoever laid the effect that drives it.
+        by: Handle,
+        /// What kind of hold it is.
+        hold: CompelledKind,
+        /// True when the hold takes this one turn only (Command). Left out when the creature may
+        /// try again to shake it off on its next turn.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        one_turn: bool,
     },
     /// A creature used up a carried item, e.g. drank a Potion of Healing or gave it to someone.
     /// Public: it is seen at the table. Logged right after the `action` that used it.
@@ -930,6 +953,28 @@ pub enum DcSource {
     SpellSaveDc,
     /// The target's passive score, as core computes it: passive Perception against a theft.
     Passive,
+}
+
+/// Why an effect that compelled a creature ended (decision 0157; protocol §4.22).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CompulsionEndReason {
+    /// The creature resisted: its save succeeded.
+    Resisted,
+    /// The creature dropped to 0 Hit Points.
+    ZeroHitPoints,
+    /// The fight ended.
+    FightOver,
+    /// Whoever was in the body is dead or gone.
+    SourceGone,
+    /// Whoever compelled it, or a friend of theirs, hurt it (Suggestion).
+    HurtBySource,
+    /// It did what it was told to (`release`).
+    Completed,
+    /// It was let go: whoever compelled it left (`release`), or nobody else of the party stands.
+    Released,
+    /// Its time, or its caster's Concentration, ran out.
+    RanOut,
 }
 
 /// Why concentration ended (SRD 5.2.1, Concentration).

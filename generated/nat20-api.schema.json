@@ -239,6 +239,10 @@
             "null"
           ]
         },
+        "takes_words": {
+          "description": "Whether `submit.words` may carry the course its target is told to follow (Suggestion,\nprotocol §4.22). Left out while false.",
+          "type": "boolean"
+        },
         "targeting": {
           "description": "What `submit` must name as targets.",
           "$ref": "#/$defs/Targeting"
@@ -1554,12 +1558,23 @@
               ]
             },
             "can_end_turn": {
-              "description": "Whether `end_turn` is accepted now; always false in explore mode.",
+              "description": "Whether `end_turn` is accepted now; always false in explore mode, for a creature that\nhas still to `resist`, and for the owner of one that is `driven`.",
               "type": "boolean"
             },
             "cmd": {
               "type": "string",
               "const": "legal_actions"
+            },
+            "driven": {
+              "description": "Present on a turn that is not the actor's own (protocol §4.22): the DM is given what\nthe body can do, its owner no options and no budget.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Driven"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "options": {
               "description": "Options the actor can take now.",
@@ -1621,6 +1636,19 @@
             "cmd": {
               "type": "string",
               "const": "end_turn"
+            }
+          },
+          "required": [
+            "cmd"
+          ]
+        },
+        {
+          "description": "The creature was let go; `effect_ended` is in `events`.",
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "release"
             }
           },
           "required": [
@@ -2269,6 +2297,95 @@
         }
       ]
     },
+    "Compelled": {
+      "description": "The hold an effect has on a creature: on the creature's turns in a fight its body is not its\nown (decision 0157; protocol §4.22). Public.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "description": "What kind of hold it is.",
+          "$ref": "#/$defs/CompelledKind"
+        },
+        "one_turn": {
+          "description": "True for a hold of one turn (Command): its save was made when it was laid, and no turn\nopens with another. Left out for one that holds from turn to turn.",
+          "type": "boolean"
+        },
+        "words": {
+          "description": "The course it was told to follow, as `submit.words` gave it (Suggestion).",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    },
+    "CompelledKind": {
+      "description": "What kind of hold compels a creature (decision 0157; protocol §4.22).",
+      "oneOf": [
+        {
+          "description": "Something else is in the body (a ghost's Possession).",
+          "type": "string",
+          "const": "possession"
+        },
+        {
+          "description": "A curse moves the body (a lycanthrope's bite, once it has stood its victim up).",
+          "type": "string",
+          "const": "curse"
+        },
+        {
+          "description": "A word it was told holds it (Command, Suggestion, Dominate Person).",
+          "type": "string",
+          "const": "word"
+        }
+      ]
+    },
+    "CompulsionEndReason": {
+      "description": "Why an effect that compelled a creature ended (decision 0157; protocol §4.22).",
+      "oneOf": [
+        {
+          "description": "The creature resisted: its save succeeded.",
+          "type": "string",
+          "const": "resisted"
+        },
+        {
+          "description": "The creature dropped to 0 Hit Points.",
+          "type": "string",
+          "const": "zero_hit_points"
+        },
+        {
+          "description": "The fight ended.",
+          "type": "string",
+          "const": "fight_over"
+        },
+        {
+          "description": "Whoever was in the body is dead or gone.",
+          "type": "string",
+          "const": "source_gone"
+        },
+        {
+          "description": "Whoever compelled it, or a friend of theirs, hurt it (Suggestion).",
+          "type": "string",
+          "const": "hurt_by_source"
+        },
+        {
+          "description": "It did what it was told to (`release`).",
+          "type": "string",
+          "const": "completed"
+        },
+        {
+          "description": "It was let go: whoever compelled it left (`release`), or nobody else of the party stands.",
+          "type": "string",
+          "const": "released"
+        },
+        {
+          "description": "Its time, or its caster's Concentration, ran out.",
+          "type": "string",
+          "const": "ran_out"
+        }
+      ]
+    },
     "ConcentrationEndReason": {
       "description": "Why concentration ended (SRD 5.2.1, Concentration).",
       "oneOf": [
@@ -2428,7 +2545,7 @@
           }
         },
         "effects": {
-          "description": "Lasting effects on it that run out or end, such as Bless or a Help's Advantage, in the\norder they began. Owner and DM only: other players learn of them from the table.",
+          "description": "Lasting effects on it that run out or end, such as Bless or a Help's Advantage, in the\norder they began. Owner and DM only: other players learn of them from the table, and see\nonly those that compel it.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/EffectLine"
@@ -2529,6 +2646,13 @@
           "description": "Distance from the viewer, in feet.",
           "type": "number",
           "format": "float"
+        },
+        "effects": {
+          "description": "The effects that compel it, each with `compelled` (CON-124); left out when none. Its other\neffects are its owner's and the DM's.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EffectLine"
+          }
         },
         "handle": {
           "description": "Session handle.",
@@ -2766,10 +2890,61 @@
         "kept"
       ]
     },
+    "Driven": {
+      "description": "A turn that is not the creature's own: who drives it (protocol §4.22).",
+      "type": "object",
+      "properties": {
+        "by": {
+          "description": "Whoever laid the effect that drives it.",
+          "$ref": "#/$defs/Handle"
+        },
+        "kind": {
+          "description": "What kind of hold it is.",
+          "$ref": "#/$defs/CompelledKind"
+        },
+        "one_turn": {
+          "description": "True when the hold takes this one turn only (Command): the order is all the body does.",
+          "type": "boolean"
+        },
+        "walk_to": {
+          "description": "Where the order has it walk now, a point `move` takes: toward `by` (Command's Approach) or\naway from them (Flee). Left out when no walk is ordered or none is left.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PointFt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "words": {
+          "description": "The course the creature was told to follow (Suggestion).",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "by",
+        "kind"
+      ]
+    },
     "EffectLine": {
       "description": "A lasting effect on a creature.",
       "type": "object",
       "properties": {
+        "compelled": {
+          "description": "Present when the effect compels the creature: `source` is whoever compels it (CON-124).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Compelled"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "id": {
           "description": "Effect id from the registry with `/` for dots, e.g. `spell/bless`, `help/attack_roll`.",
           "type": "string"
@@ -3827,9 +4002,20 @@
           ]
         },
         {
-          "description": "A lasting effect began on a creature (Bless, a Help's Advantage, Rage). For the DM,\nthe target's owner and the source's: the table hears the spell or action, not its numbers.",
+          "description": "A lasting effect began on a creature (Bless, a Help's Advantage, Rage). For the DM,\nthe target's owner and the source's: the table hears the spell or action, not its numbers. Public\nwhen it compels the creature (`compelled`).",
           "type": "object",
           "properties": {
+            "compelled": {
+              "description": "Present when the effect compels the creature: `source` is whoever compels it\n(CON-124).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Compelled"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "effect": {
               "description": "The effect's id, as in `effects` on the sheet (`spell/bless`).",
               "type": "string"
@@ -3860,7 +4046,7 @@
           ]
         },
         {
-          "description": "A lasting effect on a creature ended: it ran out, was used, or its Concentration ended.\nFor the DM, the target's owner and the owner of whoever laid it.",
+          "description": "A lasting effect on a creature ended: it ran out, was used, or its Concentration ended.\nFor the DM, the target's owner and the owner of whoever laid it; public\nwhen it compelled the creature (`reason`).",
           "type": "object",
           "properties": {
             "effect": {
@@ -3874,6 +4060,17 @@
             "name": {
               "description": "Its display name.",
               "type": "string"
+            },
+            "reason": {
+              "description": "Why it let go, for an effect that compelled the creature (CON-124).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CompulsionEndReason"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "roll": {
               "description": "The roll that used it up (a sapped creature's next attack), when one did.",
@@ -3896,6 +4093,38 @@
             "target",
             "effect",
             "name"
+          ]
+        },
+        {
+          "description": "A creature's turn is not its own (protocol §4.22): it is compelled and has not shaken it\noff. What the body does follows as ordinary events. Public.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Whose turn.",
+              "$ref": "#/$defs/Handle"
+            },
+            "by": {
+              "description": "Whoever laid the effect that drives it.",
+              "$ref": "#/$defs/Handle"
+            },
+            "hold": {
+              "description": "What kind of hold it is.",
+              "$ref": "#/$defs/CompelledKind"
+            },
+            "kind": {
+              "type": "string",
+              "const": "turn_driven"
+            },
+            "one_turn": {
+              "description": "True when the hold takes this one turn only (Command). Left out when the creature may\ntry again to shake it off on its next turn.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "by",
+            "hold"
           ]
         },
         {
@@ -7039,6 +7268,11 @@
           "const": "condition_prevents"
         },
         {
+          "description": "The actor is compelled and has still to `resist` before anything else this turn\n(protocol §4.22).",
+          "type": "string",
+          "const": "resist_first"
+        },
+        {
           "description": "The actor does not know this spell or feature.",
           "type": "string",
           "const": "not_known"
@@ -7247,6 +7481,21 @@
           "description": "`own_move` whose success and failure are the same choice, or whose failure breaks a\ncustom (API-56), or whose skill and success choice were already rolled on this card\nor already fell twice (decision 0081); the message says which, so the DM can correct\nit or answer the player from it.",
           "type": "string",
           "const": "bad_own_move"
+        }
+      ]
+    },
+    "ReleaseWhy": {
+      "description": "Why `release` lets go of a compelled creature.",
+      "oneOf": [
+        {
+          "description": "It has done what it was told to: a Suggestion ends when the course has been run.",
+          "type": "string",
+          "const": "completed"
+        },
+        {
+          "description": "Whoever compelled it left it.",
+          "type": "string",
+          "const": "released"
         }
       ]
     },
@@ -7468,6 +7717,13 @@
                 "string",
                 "null"
               ]
+            },
+            "words": {
+              "description": "The course a Suggestion tells its target to follow, for an option with `takes_words`:\nat most 25 words (`bad_request` over that, or for an option that takes none). Shown to\neveryone in the effect's `compelled.words`.",
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [
@@ -7529,6 +7785,29 @@
             "cmd",
             "actor",
             "prompt_id"
+          ]
+        },
+        {
+          "description": "Lets go of a creature an effect holds from turn to turn, for an ending the engine can't see\n(protocol §4.22). The DM's command.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "The compelled creature.",
+              "$ref": "#/$defs/Handle"
+            },
+            "cmd": {
+              "type": "string",
+              "const": "release"
+            },
+            "why": {
+              "description": "Why it is let go.",
+              "$ref": "#/$defs/ReleaseWhy"
+            }
+          },
+          "required": [
+            "cmd",
+            "actor",
+            "why"
           ]
         },
         {

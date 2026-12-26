@@ -94,6 +94,29 @@ impl Game {
             })
             .collect();
 
+        let let_go = new_events
+            .iter()
+            .filter_map(|event| match &event.kind {
+                EngineKind::CompulsionEnded {
+                    entity,
+                    effect,
+                    reason,
+                    ..
+                } => Some((entity.id(), effect.clone(), *reason)),
+                _ => None,
+            })
+            .collect();
+        let dropper = new_events.iter().rev().find_map(|event| match &event.kind {
+            EngineKind::ActionRequested { action }
+                if action.action_id == systems::compelled::drop_action() =>
+            {
+                Some(action.actor.id())
+            }
+            _ => None,
+        });
+
+        self.note_ends(let_go);
+        self.find_dropped(dropper, round, &mut entries);
         self.take_off_the_ground(&takers, round, &mut entries);
         self.log_walks(held, round, &mut entries);
         self.log_dropped_option(round, &mut entries);

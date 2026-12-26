@@ -110,6 +110,9 @@ pub enum RejectReason {
     ActionAlreadyUsed,
     /// A condition on the actor prevents the option.
     ConditionPrevents,
+    /// The actor is compelled and has still to `resist` before anything else this turn
+    /// (protocol §4.22).
+    ResistFirst,
     /// The actor does not know this spell or feature.
     NotKnown,
     /// The option needs a target.

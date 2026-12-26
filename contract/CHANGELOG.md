@@ -21,6 +21,18 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - Behaviour: a pregen of a class that may swap a spell at a level (Bard, Sorcerer, Warlock, Ranger) loads, keeping the spells its file names. It was refused.
 - Fixture `monk.jsonl`: a Monk deflects a goblin's hit, sends it back for a Focus Point, then spends one on a Flurry of Blows. The fixtures' options gain `pool`; no other line moves, but `cast.jsonl`'s list of known pregens, which has the new `monk_l3`.
 
+## 1.0.0-dev.99: a compelled creature on the wire (CON-124, 2026-12-26)
+- New (protocol §4.22, decision 0157), all additive. An effect that compels a creature has `compelled{kind, words?, one_turn?}` on its line in `effects` and on `effect_started`; `effect_ended` gives its `reason`. These are public, and another player's view of a creature gains `effects` with such lines only. New event `turn_driven{actor, by, hold, one_turn?}`. `legal_actions` gains `driven{by, kind, words?, one_turn?, walk_to?}`. An option may say `takes_words`, and `submit` takes `words`, which never name a DC or an AC. New command `release{actor, why}`. New reject reason `resist_first`.
+- Behaviour: a turn of a creature that a hold keeps from turn to turn opens with the option `resist` and nothing else. On a failed save, and on a turn under Command, only `dm` decides for the creature, and `give`, `steal`, `loot`, `drop`, `equip` and `unequip` by it are refused.
+- Behaviour: out of a fight an option that compels never lists a creature of the party's side among its targets, and refuses one sent anyway (`invalid_target`). A fight with no foe left goes on while a standing hero is held.
+- Behaviour: the options of Command's words are `drop` and `grovel`, and a scripted creature under a word follows it, where it stood still.
+- New fixture `compelled.jsonl` (scene `word_yard`): a Command that drops a sword, a Suggestion resisted on its second turn, and one the DM releases. `errors.jsonl` line 3 lists the new command.
+
+## Engine contract unchanged, the core pin with Compelled (ENG-65, ENG-93, MON-28, API-99, 2026-12-26)
+- No wire type changes and no fixture changes. The core pin moves to fork `master` 68470061, which brings core #261 to #263. #261 and #262 (decision 0157): one effect, Compelled, by which a creature's turn is not its own. Command lays it for one turn, and Suggestion, Dominate Person, a possession and a lycanthrope's curse until it is resisted or ends.
+- Behaviour: Command's five words are five effects, `spell/command/approach` and so on, where one narrated `spell/command` stood. A creature a word holds is offered only what the word allows. A scripted one stands still on that turn, and a party member is offered `compelled/drop`, `compelled/grovel` or `compelled/resist` by its core name, until the wire has its own part of this (CON-124).
+- New content: the four lycanthropes as `monster`s, `werewolf`, `wererat`, `wereboar` and `weretiger`, each with its three forms as Bonus Actions and the bite that lays the curse.
+
 ## 1.0.0-dev.98, the dice of Mirror Image (CON-126, 2026-12-26)
 - New roll kind `mirror_image`, public: the d6s rolled for a creature's images when a hit lands on one of them, logged right after the attack. Additive.
 - Behaviour: an attack that hits a creature and strikes one of its images reads `hit`, with no damage after it. It read `miss` for a total that beat the AC, and its d6s were in no event.
