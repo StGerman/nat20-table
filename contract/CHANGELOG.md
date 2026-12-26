@@ -30,6 +30,10 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - Fixture `beast_shape.jsonl`: Teasel becomes a wolf, can't cast, is saved with the gear that merged, is a Druid again by choice, then a wolf brought to 0 Hit Points: unconscious first, and then the shape falls away. Scene `wolfs_yard`.
 - Seat contract 1, additive (protocol §10): `SituationMe` and `SituationCreature` gain an optional `form`, the seat's word for the Beast. The seat wire's hash changes; the goldens are stamped by `xtask gen` and the Swift types regenerate.
 
+## Engine contract unchanged, the core pin with a spell swapped at a new level (API-100, 2026-12-26)
+- No wire type changes and no fixture changes. The core pin moves to core master 11d75409, with core #270 and core #271. At a new level core now offers a Bard, a Sorcerer or a Warlock one spell and one cantrip to swap for others, and a Cleric or a Druid one cantrip (SRD 5.2.1); before, no swap could be made. The adapter answers that nothing is given back, as every level-up has been until now; offering the swap at the table is API-100's own change.
+- Core's Hex, its move to a new target, Eldritch Blast, Hellish Rebuke, Lightning Bolt and Counterspell have a `summary`.
+
 ## 1.0.0-dev.106, what a hunter knows of the quarry (CON-113, 2026-12-26)
 - New `Sheet.revealed` and struct `Revealed`: what a feature has shown the sheet's owner of another creature, its immunities, resistances and vulnerabilities. Absent when there is nothing. The owner's and the DM's (protocol §4.2, §5). Additive.
 - Behaviour: a Ranger with Hunter's Lore has an entry for the creature their Hunter's Mark is on. The engine knew it and told nobody.
