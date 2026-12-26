@@ -254,7 +254,11 @@ pub fn effect_spell(effect: &EffectId) -> String {
 }
 
 /// Id words that are a possessive.
-const POSSESSIVES: [(&str, &str); 2] = [("hunters", "hunter's"), ("paladins", "paladin's")];
+const POSSESSIVES: [(&str, &str); 3] = [
+    ("devils", "devil's"),
+    ("hunters", "hunter's"),
+    ("paladins", "paladin's"),
+];
 
 /// `second wind` becomes `Second Wind`, and `paladins smite` `Paladin's Smite`: an id drops the
 /// apostrophe.

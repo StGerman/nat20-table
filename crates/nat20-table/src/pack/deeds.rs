@@ -2,13 +2,15 @@
 //! §4.2 rule 9, AGT-104), read from pack data. A deed `d` is an outcome if, at some source that
 //! writes it, another outcome of that source writes at least one deed and does not write `d`;
 //! otherwise it is a marker. A card's outcomes are its choices and each check branch under them; a
-//! scene check's are its success and its failure; a fight's are its `on_end` rules. A death deed
+//! scene check's are its success and its failure; a fight's are its `on_end` rules; a text
+//! scene's written endings are the ways out of it. A death deed
 //! (`killed_<npc>`) is no alternative to them, so it is never a source here and stays a marker
 //! until something writes a counterpart.
 
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 
+use nat20_api_contract::SceneEnding;
 use serde_json::Value;
 
 use super::campaign::world_dir;
@@ -18,7 +20,8 @@ use super::read_json;
 /// One place that writes deeds, with the deeds each of its outcomes writes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeedSource {
-    /// `card <id>`, `check <scene>/<id>`, `fight <scene>/<id>` or `death <where>`.
+    /// `card <id>`, `check <scene>/<id>`, `fight <scene>/<id>`, `ending <scene>` or
+    /// `death <where>`.
     pub source: String,
     /// The deeds of each outcome.
     pub outcomes: Vec<BTreeSet<String>>,
@@ -168,6 +171,21 @@ fn remembered(consequences: Option<&Value>) -> BTreeSet<String> {
         .collect()
 }
 
+/// A scene's written endings (API-79) as one source, each a way out. None when no ending writes a
+/// deed.
+fn ending_source(scene: &str, endings: &[SceneEnding]) -> Option<DeedSource> {
+    endings
+        .iter()
+        .any(|e| e.remember.is_some())
+        .then(|| DeedSource {
+            source: format!("ending {scene}"),
+            outcomes: endings
+                .iter()
+                .map(|e| e.remember.iter().cloned().collect())
+                .collect(),
+        })
+}
+
 /// The sources of a pack's scenes: its checks, its fights and its loading.
 pub(crate) fn scene_sources(pack: &Path) -> Result<Vec<DeedSource>, String> {
     let mut out = Vec::new();
@@ -229,7 +247,8 @@ pub(crate) fn scene_sources(pack: &Path) -> Result<Vec<DeedSource>, String> {
             });
         }
     }
-    // A text scene's deeds are in its header (MAP-45): its fight's rules, and its people.
+    // A text scene's deeds are in its header (MAP-45): its fight's rules, its people and its
+    // written endings.
     for scene in read_text_scenes(pack)?.values() {
         for npc in &scene.header.here {
             out.push(death(
@@ -248,6 +267,7 @@ pub(crate) fn scene_sources(pack: &Path) -> Result<Vec<DeedSource>, String> {
                     .collect(),
             });
         }
+        out.extend(ending_source(&scene.id, &scene.header.endings));
     }
     Ok(out)
 }
@@ -351,6 +371,28 @@ mod tests {
         }]);
         assert_eq!(kinds.outcomes, BTreeSet::from(["paid_less".to_string()]));
         assert_eq!(kinds.markers, BTreeSet::from(["met_toll".to_string()]));
+    }
+
+    /// A scene that ends in talk writes its deeds as a fight does: each ending is a way out, so
+    /// two that remember different things are outcomes, and one alone is a marker (MAP-71).
+    #[test]
+    fn a_scenes_endings_are_its_ways_out() {
+        let ending = |id: &str, deed: Option<&str>| SceneEnding {
+            id: id.into(),
+            xp: 50,
+            remember: deed.map(String::from),
+        };
+        let signed = ending("signed", Some("signed_off"));
+        let left = ending("left", None);
+        let caged = ending("caged", Some("caged_the_keeper"));
+        let both = ending_source("hold", &[signed.clone(), caged, left.clone()]).expect("a source");
+        assert_eq!(both.source, "ending hold");
+        let kinds = deed_kinds(&[both]);
+        let deeds = ["caged_the_keeper", "signed_off"].map(String::from);
+        assert_eq!(kinds.outcomes, BTreeSet::from(deeds));
+        let alone = ending_source("hold", &[signed, left.clone()]).expect("a source");
+        assert!(deed_kinds(&[alone]).markers.contains("signed_off"));
+        assert_eq!(ending_source("hold", &[left]), None);
     }
 
     #[test]

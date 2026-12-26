@@ -2655,6 +2655,7 @@ mod tests {
         let fixtures = concat!(
             include_str!("../../../contract/fixtures/level_up.jsonl"),
             include_str!("../../../contract/fixtures/level_four.jsonl"),
+            include_str!("../../../contract/fixtures/gifts.jsonl"),
         );
         for line in fixtures.lines() {
             let line: serde_json::Value = serde_json::from_str(line).expect("a fixture line");
