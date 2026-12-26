@@ -10,6 +10,8 @@ Out of a fight an AI player who wants to speak costs two model calls: a hand wak
 
 The second call seldom changes anything. In four games of the Mill a hand already said what it was raised for. On the floor the player then said that line again almost word for word 57 times of 103, said it otherwise 29 times and dropped it 17 times.
 
+Most models write the finished line into the hand already, though the prompt asks only for a word and a reason. In the two Mills of 2026-12-26 every raised hand on Sol (28) and on Terra (19) held one, and this decision's reader takes all 47 apart without a miss. Kit on Astra did not: his eight hands said what he meant to say («Предложу торговке взять хлеб под моё поручительство»), or nothing.
+
 A replay of 32 rounds of the Mill of 2026-12-26, with no model, puts the round's idle time (seconds with nothing new to read) at 13.7 s in the median as played, 10.7 s with everyone on Sol low, and 6.4 s with the line in the hand on top of it.
 
 ## Options
@@ -43,7 +45,8 @@ This replaces decision 0049 for a hand that comes with its line. Every raised ha
 - The report counts these lines apart (`hand_lines`), beside `floor_wakes`.
 - Party talk's design, §4.2 and §4.3, says the same.
 - Tested with no model: `floor::tests` for how an answer is read, and `table_loop::talk::tests` for a line, a line with a deed, a player spoken to, and a hand that still gets the floor.
-- Checked with a model before the trial: the hand wakes of two recorded games asked again, in AGT-205.
+- A model that writes what it means to say, as Astra did, would have that read out as its line. The prompt now asks for the line word for word; Kit on Astra is not tried yet.
+- Before the trial a short game with no human checks it on Sol low (AGT-205).
 
 ## Revisit when
 

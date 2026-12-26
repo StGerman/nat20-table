@@ -913,9 +913,11 @@ mod tests {
     /// Whoever a line was spoken to answers it on the floor, and drops the one they had ready.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_companion_spoken_to_answers_that() {
-        let (heard, round) =
+        let (mut heard, round) =
             heard_after("SPEAK to ilsa: Writing again?", "SPEAK: It will rain.").await;
-        assert_eq!(heard, ["kit: Writing again?", "ilsa declare", "ilsa shown"]);
+        // Kit's line reaches the human's seat while Ilsa is already being woken.
+        heard.sort();
+        assert_eq!(heard, ["ilsa declare", "ilsa shown", "kit: Writing again?"]);
         assert_eq!((round.hand_lines, round.floor_wakes), (1, 1));
     }
 

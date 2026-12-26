@@ -135,7 +135,8 @@ fn spoken(rest: &str) -> (Option<HandLine>, String) {
     let (to, rest) = addressee(rest);
     let (row, after) = rest.split_once('\n').unwrap_or((rest, ""));
     let row = str::trim(row);
-    let (text, beside) = in_quotes(row).unwrap_or((row, ""));
+    let quoted = in_quotes(row);
+    let (text, beside) = quoted.unwrap_or((row, ""));
     let text = text.trim_end_matches('*');
     // The closing quote of an answer that stood in quotes whole, not of a word in the line.
     let unpaired =
@@ -145,7 +146,10 @@ fn spoken(rest: &str) -> (Option<HandLine>, String) {
     } else {
         text
     };
-    let line = Some(crate::text::one_space(str::trim(text)))
+    // Russian puts the full stop after the quotes («Колесо не убежит».): it comes back in.
+    let stop = quoted.is_some() && text.ends_with(char::is_alphanumeric);
+    let text = format!("{text}{}", if stop { "." } else { "" });
+    let line = Some(crate::text::one_space(str::trim(&text)))
         .filter(|t| t.contains(char::is_alphanumeric))
         .map(|text| HandLine { to, text });
     let after = crate::text::one_space(&format!("{beside} {after}"));
@@ -532,7 +536,7 @@ mod tests {
                 "Hold the light.",
             ),
             ("SPEAK: To the mill: now.", None, "To the mill: now."),
-            ("SPEAK: «Передохнуть бы».", None, "Передохнуть бы"),
+            ("SPEAK: «Передохнуть бы».", None, "Передохнуть бы."),
             (
                 "SPEAK: «Указание» тут не поможет.",
                 None,
