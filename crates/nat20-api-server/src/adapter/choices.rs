@@ -8,7 +8,7 @@ use nat20_api_contract::LevelUpOption;
 use nat20_core::{
     components::{
         ability::{Ability, AbilityScoreMap},
-        id::SpellId,
+        id::{FeatId, SpellId},
         level::CharacterLevels,
         level_up::{ChoiceItem, LevelUpPrompt},
         modifier::FlatModifiable,
@@ -21,6 +21,7 @@ use nat20_core::{
 
 use super::{names, sheet};
 
+mod feat_swaps;
 mod forms;
 mod gifts;
 mod swaps;
@@ -52,7 +53,7 @@ pub enum Item {
     Skill(Skill),
     /// A spell in a swap: one to give up, or the one to take for it.
     Spell(SpellId),
-    /// Every spell stays.
+    /// Every spell, or every feat, stays.
     Keep,
 }
 
@@ -68,6 +69,8 @@ pub struct Steps {
     giving: Option<SpellId>,
     /// How many kinds of a swap are settled, kept or traded.
     settled: usize,
+    /// The feat given up, while its replacement is asked.
+    feat: Option<FeatId>,
 }
 
 /// A prompt the player answers: its id, label, how many picks, and its options in wire order
@@ -121,7 +124,15 @@ pub fn automatic(
             Ok(Some(LevelUpDecision::ReplaceSpells { spells: Vec::new() }))
         }
         LevelUpPrompt::ReplaceSpells { .. } => Ok(None),
-        LevelUpPrompt::ReplaceFeat { choice, .. } => Ok(Some(keep_feat(choice))),
+        LevelUpPrompt::ReplaceFeat {
+            choice,
+            feats,
+            options,
+            ..
+        } => {
+            let nothing = feats.is_empty() || options.is_empty();
+            Ok(nothing.then(|| keep_feat(choice)))
+        }
         LevelUpPrompt::AbilityScores(..) => {
             Err("it asks for ability scores, which level_up cannot ask".into())
         }
@@ -136,20 +147,28 @@ pub fn keep_feat(choice: &str) -> LevelUpDecision {
     }
 }
 
-/// The prompt to answer now: what the level brings comes first, and the spell to swap for another
-/// last, whatever core lists first.
+/// The prompt to answer now: what the level brings comes first, and the spells and the feat to swap
+/// for another last, whatever core lists first.
 pub fn next(session: &LevelUpSession) -> Option<&LevelUpPrompt> {
     let prompts = session.pending_prompts();
     prompts
         .iter()
-        .find(|p| !matches!(p, LevelUpPrompt::ReplaceSpells { .. }))
+        .find(|p| !is_swap(p))
         .or_else(|| prompts.first())
+}
+
+/// Whether the prompt changes what an earlier level gave.
+fn is_swap(prompt: &LevelUpPrompt) -> bool {
+    matches!(
+        prompt,
+        LevelUpPrompt::ReplaceSpells { .. } | LevelUpPrompt::ReplaceFeat { .. }
+    )
 }
 
 /// How a prompt that [`automatic`] leaves to the player is offered. `steps` is what they have
 /// said of it so far, when it is asked in steps.
 pub fn offer(world: &World, entity: Entity, prompt: &LevelUpPrompt, steps: &Steps) -> Offer {
-    if let Some(offer) = swaps::offer(prompt, steps) {
+    if let Some(offer) = swaps::offer(prompt, steps).or_else(|| feat_swaps::offer(prompt, steps)) {
         return offer;
     }
     let points = steps.points.as_slice();
@@ -245,6 +264,9 @@ pub fn decision(
     if matches!(prompt, LevelUpPrompt::ReplaceSpells { .. }) {
         return swaps::decision(prompt, chosen, steps);
     }
+    if matches!(prompt, LevelUpPrompt::ReplaceFeat { .. }) {
+        return feat_swaps::decision(prompt, chosen, steps);
+    }
     let points = &mut steps.points;
     if let LevelUpPrompt::AbilityScoreImprovement { budget, .. } = prompt {
         points.extend(chosen.iter().filter_map(|c| match c {
@@ -283,11 +305,11 @@ pub fn decision(
     ))
 }
 
-/// The pick recommended where the hero's file names none (rules Lv1, T5): every spell kept where
-/// one may be swapped, the improvement among the feats of level 4, and for each of its points the
-/// hero's own ability, which is their highest score. The second point goes to Constitution where it
-/// raises those rolls and would not raise the hero's own; so does every point once the hero's own
-/// stands at 20.
+/// The pick recommended where the hero's file names none (rules Lv1, T5): everything kept where a
+/// spell or a feat may be swapped, the improvement among the feats of level 4, and for each of its
+/// points the hero's own ability, which is their highest score. The second point goes to
+/// Constitution where it raises those rolls and would not raise the hero's own; so does every point
+/// once the hero's own stands at 20.
 pub fn recommended(world: &World, entity: Entity, offer: &Offer, steps: &Steps) -> Option<String> {
     let points = steps.points.as_slice();
     let listed = |id: &str| offer.options.iter().any(|(o, _)| o.id == id);
@@ -310,9 +332,10 @@ pub fn recommended(world: &World, entity: Entity, offer: &Offer, steps: &Steps) 
     listed(&id).then_some(id)
 }
 
-/// The pick that swaps no spell, where the offer asks what to trade.
+/// The pick that swaps nothing, where the offer is the first step of a swap.
 pub fn keeps_all(offer: &Offer) -> Option<Vec<String>> {
-    swaps::asks_what_to_trade(&offer.id).then(|| vec![swaps::KEEP.to_owned()])
+    let first = swaps::asks_what_to_trade(&offer.id) || feat_swaps::asks_first(&offer.id);
+    first.then(|| vec![swaps::KEEP.to_owned()])
 }
 
 /// The hero's highest score; of two equal ones the ability their class puts first.

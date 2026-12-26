@@ -15,7 +15,7 @@ use nat20_seat_contract::{Choice, ChoiceAbout, ChoiceAct, ChoiceTarget, Decision
 use crate::go_menu::go_choice;
 use crate::hold_lines::{RESIST, resist_words};
 use crate::pack::place::AnchorKind;
-use crate::seat_lines::SeatNames;
+use crate::seat_lines::{SeatNames, feat_to_change};
 use crate::view::feet;
 use crate::words::Seat;
 
@@ -526,10 +526,13 @@ pub fn level_up_choices(
     }];
     let open = choice.options.iter().filter(|o| !picked.contains(&o.id));
     for (o, number) in open.zip(2..) {
-        // A line the dictionary lacks stays off a Russian seat rather than read in English.
+        // A line the dictionary lacks stays off a Russian seat rather than read in English. A feat
+        // that may be kept or changed is told by its own.
+        let kept = feat_to_change(&choice.label).filter(|_| o.id == "keep");
+        let told = kept.map_or_else(|| o.id.clone(), |(id, _)| id);
         let summary = talk
             .names
-            .level_up_line(&o.id, o.summary.as_deref())
+            .level_up_line(&told, o.summary.as_deref())
             .filter(|s| !s.is_empty());
         let named = name(&o.id).unwrap_or_default();
         // The name and the summary apart too, and the suggested picks marked, for the app's
@@ -986,6 +989,35 @@ mod tests {
         assert_eq!(about(1).recommended, Some(true));
         assert_eq!(choices[2].label, "Longstrider: Walk farther.");
         assert_eq!(about(2).recommended, None);
+    }
+
+    /// The feat a hero may change is told by what it does, in either language, so it can be weighed
+    /// against the others (ENG-97).
+    #[test]
+    fn a_feat_that_may_be_kept_says_what_it_does() {
+        let choice: LevelUpChoice = serde_json::from_value(json!({
+            "prompt_id": "l1", "actor": "hero", "level": 3, "picks": 1,
+            "label": "What to take instead of Defense",
+            "options": [
+                {"id": "keep", "name": "Keep Defense", "summary": "You are harder to hit."},
+                {"id": "archery", "name": "Archery", "summary": "Your arrows fly truer."}
+            ],
+            "recommended": ["keep"]
+        }))
+        .expect("a level-up choice");
+        let kept = |language| {
+            let names = names(language);
+            let talk = SeatTalk {
+                words: Seat(language),
+                names: &names,
+            };
+            level_up_choices(&choice, &[], talk)[1].label.clone()
+        };
+        assert_eq!(kept(Language::En), "Keep Defense: You are harder to hit.");
+        assert_eq!(
+            kept(Language::Ru),
+            "Ничего не менять: В доспехах по тебе труднее попасть: +1 к защите."
+        );
     }
 
     /// Misty Step opens a list of its own: away from the enemies first, then the nearest spaces,

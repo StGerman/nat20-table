@@ -611,7 +611,7 @@ impl SeatNames {
 
     /// What a level-up choice asks, by the engine's label; one with no Russian words is «выбор» at
     /// a Russian seat. A spell learned instead of another is asked by the name of the one given up
-    /// (API-100).
+    /// (API-100), and so is a feat taken instead of another (ENG-97).
     pub fn level_up_label(&self, label: &str) -> String {
         if !self.ru() {
             return label.into();
@@ -619,6 +619,9 @@ impl SeatNames {
         if let Some(spell) = label.strip_prefix("What to learn instead of ") {
             let id = spell.to_lowercase().replace(' ', "_");
             return format!("что выучить вместо заклинания «{}»", self.thing(&id, spell));
+        }
+        if let Some((id, feat)) = feat_to_change(label) {
+            return format!("на что сменить «{}»", self.thing(&id, feat));
         }
         self.thing(label, "выбор")
     }
@@ -674,6 +677,13 @@ impl SeatNames {
             summary.map(String::from)
         }
     }
+}
+
+/// The feat a level-up offers to change, by the choice's label: its option id and its name. The line
+/// that keeps it tells what it does (ENG-97).
+pub fn feat_to_change(label: &str) -> Option<(String, &str)> {
+    let feat = label.strip_prefix("What to take instead of ")?;
+    Some((feat.to_lowercase().replace(' ', "_"), feat))
 }
 
 /// An ability's point at a level-up in Russian, without what the ability is for: the engine's
@@ -2842,6 +2852,7 @@ mod tests {
             include_str!("../../../contract/fixtures/gifts.jsonl"),
             include_str!("../../../contract/fixtures/wilds.jsonl"),
             include_str!("../../../contract/fixtures/spell_swap.jsonl"),
+            include_str!("../../../contract/fixtures/feat_swap.jsonl"),
         );
         let names = SeatNames::new(Language::Ru, Vec::new(), PeopleBook::default());
         for line in fixtures.lines() {
@@ -2883,6 +2894,10 @@ mod tests {
             let label = format!("{feat}: a cantrip to trade for another");
             assert_ne!(names(Language::Ru).level_up_label(&label), "выбор");
         }
+        assert_eq!(
+            names(Language::Ru).level_up_label("What to take instead of Quickened Spell"),
+            "на что сменить «Быстрые чары»"
+        );
         assert_eq!(names(Language::Ru).level_up_label("Something new"), "выбор");
     }
 

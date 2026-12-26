@@ -15,7 +15,7 @@ use serde_json::json;
 
 use super::{TableLoop, ms_since};
 use crate::agents::{Seat, WakeError};
-use crate::suggest::{LIMIT, NoRows, Rows, Suggester, Suggestion, Written, seat_of, sent_of};
+use crate::suggest::{NoRows, Rows, Suggester, Suggestion, Written, seat_of, sent_of};
 use crate::tools::sheet_text;
 use crate::view::format_state;
 
@@ -127,7 +127,7 @@ impl TableLoop {
                     Some(rows) => rows,
                     None => {
                         seat.suggest(SuggestState::Waiting, None).await;
-                        let end = tokio::time::Instant::from_std(asked + LIMIT);
+                        let end = tokio::time::Instant::from_std(asked + suggester.limit());
                         let rows = tokio::time::timeout_at(end, moves.rows).await;
                         rows.unwrap_or(Err(NoRows::Timeout))
                     }

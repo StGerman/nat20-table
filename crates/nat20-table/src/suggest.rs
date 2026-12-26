@@ -47,8 +47,9 @@ pub const MAX_ROW: usize = 60;
 /// The whole answer of a suggester that offers nothing: chosen silence, told apart from an answer
 /// that went wrong.
 const SILENCE: [&str; 3] = ["-", "–", "—"];
-/// Rows that are not there this long after the question are not shown: nobody waits for a hint.
-pub const LIMIT: Duration = Duration::from_secs(5);
+/// Rows that are not there this long after the question are not shown. The question is open all the
+/// while, and a person reads it for longer than this.
+pub const LIMIT: Duration = Duration::from_secs(15);
 /// The run's record of what was suggested and what was sent.
 pub const LOG_FILE: &str = "suggestions.jsonl";
 
@@ -144,7 +145,7 @@ pub fn pack_alone(instructions: &str, hero: &str, model: &str, effort: &str) -> 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NoRows {
-    /// They were not there within [`LIMIT`] of the question.
+    /// They were not there in time ([`SuggesterConfig::limit`]).
     Timeout,
     /// The model call, or a read of the engine, failed.
     Error,
@@ -223,6 +224,8 @@ pub struct SuggesterConfig {
     pub wire: AgentWire,
     /// Where [`LOG_FILE`] is written; nowhere when absent.
     pub run_dir: Option<PathBuf>,
+    /// How long after the question its rows may still come: [`LIMIT`] at a real table.
+    pub limit: Duration,
 }
 
 /// Writes three moves for the human's character, one model call a question.
@@ -259,6 +262,11 @@ impl Suggester {
     pub fn pack_agent(&self) -> PackAgent {
         let c = &self.config;
         packed(&c.hero.0, &c.model, &c.effort)
+    }
+
+    /// How long after a question its rows may still come.
+    pub fn limit(&self) -> Duration {
+        self.config.limit
     }
 
     /// The human's character.
@@ -587,6 +595,7 @@ mod tests {
                 .expect("the prompt"),
             wire: AgentWire::new(),
             run_dir: None,
+            limit: LIMIT,
         })
         .expect("the instructions")
     }
