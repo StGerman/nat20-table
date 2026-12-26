@@ -125,7 +125,7 @@ fn valley() -> Tree {
         )
         .text(
             "scenarios/tale/scenes/yard.md",
-            "---\nplace: yard\ntitle: The yard\nhere: [reeve]\nlater: [sarge]\nstands:\n  bear: [yard_bear]\n  boar: [yard_boar]\n---\n\nAn `unused` ogre, in prose.\n\n**Who is here: bear**\n\nA bear.\n\n**Who is here: boar**\n\nA boar.\n",
+            "---\nplace: yard\ntitle: The yard\nhere: [reeve]\nlater: [sarge]\nfinds: [{ item: hat_of_disguise, at: kennel }]\nstands:\n  bear: [yard_bear]\n  boar: [yard_boar]\n---\n\nAn `unused` ogre, in prose.\n\n**Who is here: bear**\n\nA bear.\n\n**Who is here: boar**\n\nA boar.\n",
         )
         .json(
             "scenarios/tale/scenes/cellar.json",
@@ -166,7 +166,7 @@ fn placed_is_what_a_party_can_be_put_in_front_of() {
     );
     assert_eq!(
         ids(&placed, Kind::Item),
-        ["bag_of_holding", "wand_of_secrets"]
+        ["bag_of_holding", "hat_of_disguise", "wand_of_secrets"]
     );
     assert_eq!(ids(&placed, Kind::Spell), ["shield"]);
     assert_eq!(placed.classes, BTreeSet::from([WIZARD.to_string()]));

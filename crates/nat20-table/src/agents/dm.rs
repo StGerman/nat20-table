@@ -455,7 +455,7 @@ fn goods_tools() -> Vec<ToolDef> {
         ),
         tool(
             "place_item",
-            "Lay an item at one of the scene's anchors when it lies there (a rope coiled on a post), so the characters can pick it up. What the scene's text puts there comes first. That is advice, not a limit: a plain thing that belongs in the place may lie there too, and a magic one of your own only seldom, when the story has earned it.",
+            "Lay an item at one of the scene's anchors when it lies there (a rope coiled on a post), so the characters can pick it up. What the scene's text puts there comes first, and what its header lists under `finds` lies there for certain: lay each of those the moment somebody opens, lifts or uncovers what holds it, and never sooner, because everybody sees a thing once it is laid. The rest is advice, not a limit: a plain thing that belongs in the place may lie there too, and a magic one of your own only seldom, when the story has earned it.",
             Shape::new(vec![
                 ("item", string().describe("An item id, such as rope.")),
                 ("handle", string().describe("A new plain name for it in this scene, such as rope.")),

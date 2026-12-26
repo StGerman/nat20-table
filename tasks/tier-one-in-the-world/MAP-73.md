@@ -16,4 +16,4 @@ Lowest layer (decision 0080): a test with no model (`pack load`, `pack deeds`, t
 
 ## Status
 
-todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 9 (table #906). Waits on nothing since 2026-12-26: DAT-14 is done and Things closed with 58 of the 79 at the table's pin (table #1081). The other 21 come with Summons, Wings, Water and the long tail (MAP-75 to MAP-78). A record's `carries.items` exists today, so persons can start; a find has no data form (`milestone.md`, Status).
+todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 9 (table #906). Waits on nothing since 2026-12-26: DAT-14 is done and Things closed with 58 of the 79 at the table's pin (table #1081). The other 21 come with Summons, Wings, Water and the long tail (MAP-75 to MAP-78). A record's `carries.items` exists today, so persons can start. A find is a text scene's `finds` in its header since 2026-12-26 (`milestone.md`, Status).
