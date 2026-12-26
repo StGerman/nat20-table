@@ -532,8 +532,8 @@ fn party_tools(seated: Option<&str>) -> Vec<ToolDef> {
         tool(
             "short_rest",
             match seated {
-                Some(h) => format!("A Short Rest for these characters; each may spend Hit Point Dice. Never ask about the dice: if {h} is hurt, ask in the story whether they take a breather and bind their wounds; on a yes, spend the dice each hurt character needs, no more than they have."),
-                None => "A Short Rest for these characters; each may spend Hit Point Dice. Spend the dice each hurt character needs, no more than they have.".into(),
+                Some(h) => format!("A Short Rest for these characters; each may spend Hit Point Dice. It takes an hour and moves the clock itself: no pass_time for it. Never ask about the dice: if {h} is hurt, ask in the story whether they take a breather and bind their wounds; on a yes, spend the dice each hurt character needs, no more than they have."),
+                None => "A Short Rest for these characters; each may spend Hit Point Dice. It takes an hour and moves the clock itself: no pass_time for it. Spend the dice each hurt character needs, no more than they have.".into(),
             },
             Shape::new(vec![
                 ("participants", array(handle_prop())),

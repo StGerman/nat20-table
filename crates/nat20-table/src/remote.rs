@@ -8,16 +8,17 @@
 //! carries a model request, a model answer or a ChatGPT token).
 
 use std::{
-    io,
-    net::{Ipv4Addr, Ipv6Addr, SocketAddr},
+    fmt, io,
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     path::Path,
     sync::Arc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use axum::serve::Listener;
+use futures_util::StreamExt;
 use iroh::{
-    Endpoint, EndpointId, RelayConfig, RelayMap, RelayMode, RelayUrl, SecretKey,
+    Endpoint, EndpointId, RelayConfig, RelayMap, RelayMode, RelayUrl, SecretKey, TransportAddr,
     endpoint::{
         BindOpts, Connection, Incoming, QuicTransportConfig, RecvStream, SendStream, presets,
     },
@@ -31,6 +32,7 @@ use tokio_util::sync::CancellationToken;
 use crate::home;
 
 pub use nat20_runtime::ALPN;
+use nat20_runtime::{TableAddress, TableLine, Ways};
 
 /// Our relay on Fly (CON-103, `deploy/fly/relay/`).
 pub const RELAY: &str = "https://nat20-relay.fly.dev/";
@@ -56,9 +58,9 @@ pub struct RemoteConfig {
     pub pass: String,
 }
 
-impl std::fmt::Debug for RemoteConfig {
+impl fmt::Debug for RemoteConfig {
     /// Neither secret is ever printed.
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("RemoteConfig")
             .field("peer", &self.key.public())
             .field("relay", &self.relay)
@@ -189,7 +191,7 @@ pub fn listen(endpoint: Endpoint, stop: CancellationToken) -> Streams {
     let id = endpoint.id();
     tokio::spawn(async move {
         let room = Arc::new(Semaphore::new(CONNECTIONS));
-        loop {
+        for number in 1.. {
             let incoming = tokio::select! {
                 () = stop.cancelled() => break,
                 incoming = endpoint.accept() => incoming,
@@ -202,7 +204,7 @@ pub fn listen(endpoint: Endpoint, stop: CancellationToken) -> Streams {
             let to = to.clone();
             tokio::spawn(async move {
                 if let Some(connection) = shaken(incoming).await {
-                    streams_of(&connection, &to).await;
+                    tokio::join!(streams_of(&connection, &to), log_ways(&connection, number));
                 }
                 drop(place);
             });
@@ -229,9 +231,138 @@ async fn streams_of(connection: &Connection, to: &mpsc::Sender<(Stream, Endpoint
     }
 }
 
+/// How a table answered a check from outside.
+#[derive(Debug, Clone, Copy)]
+pub struct Reached {
+    /// From the dial to a line that is up.
+    pub connected: Duration,
+    /// From a request on that line to its answer.
+    pub answered: Duration,
+}
+
+/// Dials the table of `link` as a phone on another network does, through the relay and never
+/// straight, and asks it for a picture nobody was shown. It takes no seat and reads nothing of the
+/// game. The error says what a player should be told.
+pub async fn reach(link: &str) -> Result<Reached, String> {
+    let query = link.split_once('?').map_or("", |(_, query)| query);
+    let named = |name: &str| -> Option<String> {
+        let mut pairs = form_urlencoded::parse(query.as_bytes());
+        pairs.find(|(n, _)| n == name).map(|(_, v)| v.into_owned())
+    };
+    let (Some(peer), Some(via), Some(pass)) = (named("peer"), named("via"), named("pass")) else {
+        return Err("it is open on this network only.".to_owned());
+    };
+    let (host, table, token) = (named("host"), named("table"), named("token"));
+    let port = named("port").and_then(|port| port.parse::<u16>().ok());
+    let (Some(host), Some(table), Some(token), Some(port)) = (host, table, token, port) else {
+        return Err("its link is not whole.".to_owned());
+    };
+    let to = TableAddress::new(&peer, &via, &pass, &host, port)
+        .map_err(|_| "its link names no table server.".to_owned())?;
+    let start = Instant::now();
+    let line = TableLine::dial(&to, Ways::RelayOnly)
+        .await
+        .map_err(|_| "it does not answer through the relay.".to_owned())?;
+    let connected = start.elapsed();
+    let start = Instant::now();
+    let answer = line
+        .get(&format!("/table/{table}/art/none.jpg"), &token, None)
+        .await;
+    let answered = start.elapsed();
+    line.close().await;
+    match answer {
+        Ok(answer) if answer.status == 404 => Ok(Reached {
+            connected,
+            answered,
+        }),
+        Ok(answer) => Err(format!("it answers {} from outside.", answer.status)),
+        Err(_) => Err("it was reached through the relay but did not answer.".to_owned()),
+    }
+}
+
+/// How a phone's messages travel, for the log: never its address, which says where the player is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Way {
+    /// Straight, from an address of a private network: the phone is at home.
+    Home,
+    /// Straight, from any other address. Over IPv6 that can be a phone at home too.
+    Straight,
+    /// Through the relay.
+    Relayed,
+}
+
+impl Way {
+    fn of(address: &TransportAddr) -> Self {
+        let TransportAddr::Ip(address) = address else {
+            return Self::Relayed;
+        };
+        let private = match address.ip().to_canonical() {
+            IpAddr::V4(ip) => ip.is_private() || ip.is_link_local() || ip.is_loopback(),
+            IpAddr::V6(ip) => {
+                ip.is_unique_local() || ip.is_unicast_link_local() || ip.is_loopback()
+            }
+        };
+        if private { Self::Home } else { Self::Straight }
+    }
+}
+
+impl fmt::Display for Way {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Home => "straight, from this network",
+            Self::Straight => "straight, from another network or over IPv6",
+            Self::Relayed => "through the relay",
+        })
+    }
+}
+
+/// Says on stderr which way the phone's connection goes each time that changes, and when it ends,
+/// so a game played away from home can be told from one played on the sofa.
+async fn log_ways(connection: &Connection, number: u64) {
+    let start = Instant::now();
+    let say = |what: String| {
+        let now = jiff::Timestamp::now();
+        eprintln!("nat20: {now:.0} phone connection {number}: {what}");
+    };
+    let mut last = None;
+    let mut changes = connection.paths_stream();
+    while let Some(paths) = changes.next().await {
+        let Some(path) = paths.iter().find(|path| path.is_selected()) else {
+            continue;
+        };
+        let way = Way::of(path.remote_addr());
+        if last.replace(way) != Some(way) {
+            say(format!(
+                "{way}, {} ms there and back",
+                path.rtt().as_millis()
+            ));
+        }
+    }
+    say(format!("ended after {} s", start.elapsed().as_secs()));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_log_tells_a_phone_at_home_from_one_elsewhere() {
+        let from = |ip: &str| Way::of(&TransportAddr::Ip(SocketAddr::new(ip.parse().unwrap(), 9)));
+        for home in [
+            "192.168.1.7",
+            "::ffff:10.0.0.7",
+            "172.20.10.2",
+            "fe80::1",
+            "fd00::1",
+        ] {
+            assert_eq!(from(home), Way::Home, "{home}");
+        }
+        for elsewhere in ["203.0.113.9", "2001:db8::9"] {
+            assert_eq!(from(elsewhere), Way::Straight, "{elsewhere}");
+        }
+        let relay = TransportAddr::Relay(RELAY.parse().unwrap());
+        assert_eq!(Way::of(&relay), Way::Relayed);
+    }
 
     #[test]
     fn the_key_is_kept_and_a_broken_one_is_never_replaced() {
