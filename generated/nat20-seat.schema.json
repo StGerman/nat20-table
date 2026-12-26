@@ -2208,6 +2208,13 @@
               "description": "Its display name.",
               "type": "string"
             },
+            "narrated": {
+              "description": "What the option does that the engine records and does not resolve (a disguise, a sound,\na lock that opens), for whoever tells the story: the option's `summary`\n(protocol §4.4), or the chosen variant's own rule. Absent when the engine resolves all\nof it.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "option_id": {
               "description": "The option taken.",
               "$ref": "#/$defs/OptionId"

@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "2ffdc6f822d82e966852d0844732cbbb3bda64b24c3f97258bf2cd4d132e0bb1"
+    public static let hash = "389ad3c1ded9619e7babc9c108282e6127103c7fa0a0720b60942ed3318d2157"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -1880,14 +1880,20 @@ public enum Wire {
             public let actor: Handle
             /// Its display name.
             public let name: String
+            /// What the option does that the engine records and does not resolve (a disguise, a sound,
+            /// a lock that opens), for whoever tells the story: the option's `summary`
+            /// (protocol §4.4), or the chosen variant's own rule. Absent when the engine resolves all
+            /// of it.
+            public let narrated: String?
             /// The option taken.
             public let optionId: OptionId
             /// Its targets.
             public let targets: [Handle]
 
-            public init(actor: Handle, name: String, optionId: OptionId, targets: [Handle]) {
+            public init(actor: Handle, name: String, narrated: String? = nil, optionId: OptionId, targets: [Handle]) {
                 self.actor = actor
                 self.name = name
+                self.narrated = narrated
                 self.optionId = optionId
                 self.targets = targets
             }
@@ -1895,6 +1901,7 @@ public enum Wire {
             private enum CodingKeys: String, CodingKey {
                 case actor
                 case name
+                case narrated
                 case optionId = "option_id"
                 case targets
             }

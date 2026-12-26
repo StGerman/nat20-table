@@ -10,7 +10,7 @@ use nat20_core::{
         items::{equipment::slots::EquipmentSlot, inventory::ItemContainer},
         spells::{concentration::ConcentrationInstance, spell::SpellFlag},
     },
-    engine::engine_state::EngineState,
+    engine::{action_prompt::ActionData, engine_state::EngineState},
     registry::registry::{ActionsRegistry, ItemsRegistry, SpellsRegistry},
     systems,
 };
@@ -89,7 +89,8 @@ pub fn option_id_and_name(action_id: &ActionId, weapon: Option<&str>) -> (String
 
 /// The option id and display name of an action taken in `context`: a spell is
 /// `cast/<spell>/<slot level>` (a cantrip `cast/<spell>`) named after the spell, and after the
-/// weapon it is cast with, if any ("True Strike (Longsword)"); an item used
+/// weapon it is cast with, if any ("True Strike (Longsword)"), and its cast as a Ritual is
+/// `cast/<spell>/<level>/ritual` ("Unseen Servant (Ritual)"); an item used
 /// from the pack or worn (a potion, the Periapt of Health) is `use/<item>` named after the item; anything else is [`option_id_and_name`] with the weapon
 /// the context uses, and an action made with an attack that is more than the attack (Reckless
 /// Attack, an Opportunity Attack) is named after itself and what it attacks with, e.g.
@@ -113,6 +114,10 @@ pub fn option_for(
                 name = format!("{name} ({})", title(&weapon.replace('_', " ")));
             }
             match spell.level {
+                level if spell.ritual => (
+                    format!("cast/{word}/{level}/ritual"),
+                    format!("{name} (Ritual)"),
+                ),
                 0 => (format!("cast/{word}"), name),
                 level => (format!("cast/{word}/{level}"), name),
             }
@@ -172,7 +177,6 @@ pub fn option_item(
     })
 }
 
-/// The spell a context casts, for an option's `spell`.
 /// The rule's own short text for an option: the spell's for a cast, the action's otherwise (a
 /// potion's is its drinking action's). `None` when core has no summary; never the long
 /// `description`, which carries DCs and dice (Rule 3).
@@ -183,6 +187,26 @@ pub fn option_summary(action_id: &ActionId, context: &ActionContext) -> Option<S
     }
 }
 
+/// The words of what an action does that core only records and somebody tells, when a phase it
+/// runs is marked `narrated`: its variant's own text, else its short text, so that a caster who
+/// slams a door isn't told with every wonder of Thaumaturgy. `None` when core resolves all of it.
+pub fn narrated(action: &ActionData) -> Option<String> {
+    let act = match &action.context.spell {
+        Some(spell) => SpellsRegistry::get(&spell.id)?.action(),
+        None => ActionsRegistry::get(&action.action_id)?,
+    };
+    let variant = action.variant.as_ref();
+    let phases = act.kind.phases(variant);
+    if !phases.iter().any(|phase| phase.payload.is_narrated()) {
+        return None;
+    }
+    match variant.and_then(|v| act.kind.variant(v)) {
+        Some(variant) => Some(variant.description.clone()),
+        None => act.summary.clone(),
+    }
+}
+
+/// The spell a context casts, for an option's `spell`.
 pub fn option_spell(context: &ActionContext) -> Option<OptionSpell> {
     let spell = context.spell.as_ref()?;
     let id = spell.id.id();
@@ -191,6 +215,7 @@ pub fn option_spell(context: &ActionContext) -> Option<OptionSpell> {
         level: spell.level,
         concentration: SpellsRegistry::get(&spell.id)
             .is_some_and(|s| s.has_flag(SpellFlag::Concentration)),
+        ritual: spell.ritual,
     })
 }
 
@@ -285,6 +310,36 @@ mod tests {
         let name = |id: &str| spell_variant_name("Command", &id.parse().unwrap());
         assert_eq!(name("nat20_core::variant.command.flee"), "Command: Flee");
         assert_eq!(name("nat20_core::variant.command.halt"), "Command: Halt");
+    }
+
+    /// What a narrated act says is public (contract `action.narrated`): every one has words, and
+    /// none gives a DC (Rule 3).
+    #[test]
+    fn a_narrated_act_has_words_with_no_dc() {
+        use nat20_core::components::actions::action::ActionKind;
+
+        let spells = SpellsRegistry::values().map(|s| s.action());
+        let mut told = 0;
+        for act in spells.chain(ActionsRegistry::values()) {
+            let variants: Vec<Option<&ActionVariantId>> = match &act.kind {
+                ActionKind::Variant { variants, .. } => variants.iter().map(Some).collect(),
+                _ => vec![None],
+            };
+            for variant in variants {
+                let phases = act.kind.phases(variant);
+                if !phases.iter().any(|p| p.payload.is_narrated()) {
+                    continue;
+                }
+                let words = match variant.and_then(|v| act.kind.variant(v)) {
+                    Some(variant) => variant.description.clone(),
+                    None => act.summary.clone().unwrap_or_default(),
+                };
+                assert!(!words.is_empty(), "{:?} says nothing", act.id);
+                assert!(!words.contains("DC"), "{:?}: {words}", act.id);
+                told += 1;
+            }
+        }
+        assert!(told > 100, "{told}");
     }
 
     /// An amount of healing and a cure say what they do, not `One` or `Poisoned`.

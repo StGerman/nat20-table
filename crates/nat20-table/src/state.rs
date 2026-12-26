@@ -35,7 +35,8 @@ use crate::mentions::{RosterNames, named_in};
 use crate::responses::whole_sentences;
 use crate::seat_data::{event_names, text_only};
 use crate::seat_lines::{
-    CardOnSeat, SeatContext, SeatNames, SeatSite, event_line, roll_of, seat_line, your_line,
+    CardOnSeat, SeatContext, SeatNames, SeatSite, event_line, narrated_words, roll_of, seat_line,
+    your_line,
 };
 use crate::transcript::{
     DmWake, Entry, FallbackCause, RecordKind, Transcript, cited_rolls, now_iso,
@@ -451,6 +452,9 @@ pub struct TableState {
     dm_lines: Vec<Event>,
     dm_shown_to: i64,
     unnarrated: bool,
+    /// The words of what the engine did not resolve and no narration has told yet, for the seat
+    /// when the Narrator fails to (CON-112).
+    unspoken: Vec<(u64, String)>,
     screen_turn: Option<Handle>,
     untold: Vec<String>,
     shown_rolls: HashSet<String>,
@@ -546,6 +550,7 @@ impl GameState {
             dm_lines: Vec::new(),
             dm_shown_to: -1,
             unnarrated: false,
+            unspoken: Vec::new(),
             screen_turn: None,
             untold: Vec::new(),
             shown_rolls: HashSet::new(),
@@ -1240,6 +1245,9 @@ impl TableState {
             let line = Entry::new("engine", &channel, RecordKind::Engine, &event_line(&event));
             self.transcript.add(line);
             self.read_card(&event);
+            if let Some(words) = narrated_words(&event, &self.names) {
+                self.unspoken.push((event.seq, words));
+            }
             // The seat's line, in the run's language (AGT-98); the transcript keeps the engine's.
             let ctx = |site| SeatContext {
                 names: &self.names,
@@ -1292,6 +1300,19 @@ impl TableState {
         }
         if self.unnarrated {
             self.unnarrated = false;
+            for (seq, text) in std::mem::take(&mut self.unspoken) {
+                self.show(
+                    TableEvent::Engine {
+                        text,
+                        seq,
+                        roll: None,
+                        own: None,
+                        event: None,
+                        names: None,
+                    },
+                    false,
+                );
+            }
             // The seat shows the held lines as they are: no later narration tells their rolls.
             self.untold.clear();
             if self.seated {
@@ -1437,6 +1458,7 @@ impl TableState {
         // A narration the human's seat shows counts for the wake's record (AGT-97).
         if to_human {
             self.wake_narrated = true;
+            self.unspoken.clear();
             self.narrated_to_human = self.dm_shown_to;
         }
         if self.in_combat() {
@@ -1957,6 +1979,49 @@ mod tests {
             ],
             "the line itself takes their place, so nothing is taken back"
         );
+    }
+
+    /// CON-112: what the engine leaves to the Narrator reaches the seat in the rule's own words
+    /// when the Narrator's wake fails, once, and never after a narration told it.
+    #[tokio::test]
+    async fn an_untold_wonder_is_told_in_its_own_words() {
+        let words = |emits: &mut mpsc::UnboundedReceiver<Emit>| -> Vec<String> {
+            std::iter::from_fn(|| emits.try_recv().ok())
+                .filter_map(|emit| match emit {
+                    Emit::Show(TableEvent::Engine {
+                        text, event: None, ..
+                    }) => Some(text),
+                    Emit::Unnarrated => Some("unnarrated".into()),
+                    _ => None,
+                })
+                .collect()
+        };
+        let cast: Event = serde_json::from_value(serde_json::json!({
+            "seq": 5, "scene": "yard", "visibility": {"scope": "public"},
+            "text": "ilsa uses Disguise Self.", "kind": "action", "actor": "ilsa",
+            "option_id": "cast/disguise_self/1", "name": "Disguise Self", "targets": ["ilsa"],
+            "narrated": "For 1 hour you look different.",
+        }))
+        .expect("an event");
+        let (game, mut emits) = table();
+        let fails = || {
+            game.with(|s| s.log(RecordKind::Fallback, "skipped", "dm", About::default()));
+        };
+        game.with(|s| s.screen.push(cast.clone()));
+        game.flush().await.expect("flushed");
+        assert!(words(&mut emits).is_empty());
+        fails();
+        game.flush().await.expect("flushed");
+        let told = "The rule says: “For 1 hour you look different.”";
+        assert_eq!(words(&mut emits), [told, "unnarrated"]);
+        // Told by the Narrator, the next failure has nothing to say for it.
+        game.with(|s| s.screen.push(cast));
+        game.narrate("Ilsa's face is a stranger's.", None)
+            .await
+            .expect("narrated");
+        fails();
+        game.flush().await.expect("flushed");
+        assert_eq!(words(&mut emits), ["unnarrated"]);
     }
 
     /// A turn that timed out while the engine lines went out: its line never shows in the next wake.

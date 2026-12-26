@@ -586,6 +586,7 @@ impl LogWriter<'_> {
             option_id: OptionId(option_id),
             name,
             targets,
+            narrated: names::narrated(action),
         })];
         entries.extend(item_used.map(|kind| self.public(kind)));
         // An action that destroys its item (snapping a Bubble Wand), which core does as the
