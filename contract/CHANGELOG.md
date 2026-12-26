@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, a scripted creature minds its conditions (API-85, 2026-12-26)
+- No wire type changes and no fixture changes. Behaviour: a scripted creature turned by Turn Undead walks away from the Cleric; a charmed one goes for anyone but its charmer, where it did nothing or roared at the charmer; a Frightened one strikes whom it can from where it stands; a target Invisible to it comes last (protocol §4.4).
+
 ## Engine contract unchanged, the core pin with a turned Undead that flees (API-85, 2026-12-26)
 - No wire type changes and no fixture changes. The core pin moves to core #266's head, d8a6ee90. An Undead turned by Turn Undead keeps its turn while a walk takes it farther from the Cleric; core skipped that turn. So a turned creature the DM plays is asked to act: it may walk away or end its turn, and has no action. A scripted one ends its turn until the policy's own part (API-85) reads the walk.
 

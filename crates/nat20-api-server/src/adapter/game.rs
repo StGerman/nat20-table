@@ -89,6 +89,7 @@ mod loading;
 mod night;
 mod npcs;
 mod options;
+mod policy;
 mod roster;
 #[cfg(test)]
 mod things_file;
@@ -155,6 +156,8 @@ struct Candidate {
     handle: String,
     distance_m: f32,
     prone: bool,
+    /// Invisible to the attacker.
+    unseen: bool,
     /// A creature friendly to the attacker, conscious and not Incapacitated, is beside it.
     engaged: bool,
 }
@@ -3895,12 +3898,20 @@ impl Game {
     /// goes for a Prone target first, and a creature with Pack Tactics for one an ally is
     /// beside; a ranged attack avoids Prone targets. Ties go to the nearer target, then by
     /// handle, so a seed replays the same fight. End the turn when no attack is possible.
+    ///
+    /// Its conditions come before all of it (rule T4, API-85): turned, it only flees
+    /// (`follow_turning`); charmed, it goes for anyone but the charmer (`targets_of`);
+    /// Frightened, it walks to nobody closer to the source of its fear (`choose_attack`); a target
+    /// Invisible to it comes after one it sees. Core skips the turn of an Incapacitated one.
     fn scripted_action(&mut self, actor: Entity) {
         if self.follow_order(actor) {
             return;
         }
         if self.scene.allies.contains(&actor) {
             self.hold_action(actor);
+            return;
+        }
+        if self.follow_turning(actor) {
             return;
         }
         let round = self
@@ -3969,7 +3980,7 @@ impl Game {
             _ => 0,
         };
         let targets: Vec<Entity> = self
-            .hostiles_of(actor)
+            .targets_of(actor)
             .into_iter()
             .filter(|t| !self.yielded.contains(&t.entity))
             .map(|t| t.entity)
@@ -4052,7 +4063,7 @@ impl Game {
             _ => return false,
         };
         let hostiles: Vec<Entity> = self
-            .hostiles_of(actor)
+            .targets_of(actor)
             .into_iter()
             .map(|t| t.entity)
             .collect();
@@ -4154,7 +4165,7 @@ impl Game {
             _ => return false,
         };
         let hostiles: Vec<Entity> = self
-            .hostiles_of(actor)
+            .targets_of(actor)
             .into_iter()
             .map(|t| t.entity)
             .collect();
@@ -4369,6 +4380,7 @@ impl Game {
                 handle: c.handle.clone(),
                 distance_m: distance_m(engine, actor, c.entity).unwrap_or(f32::MAX),
                 prone: systems::effects::has_effect(engine, c.entity, &prone),
+                unseen: systems::vision::invisible_to(engine, actor, c.entity),
                 engaged: allies
                     .iter()
                     .any(|a| distance_m(engine, *a, c.entity).is_some_and(|d| d <= REACH_M)),
@@ -4383,19 +4395,19 @@ impl Game {
     }
 
     fn choose_attack(&mut self, actor: Entity) -> Option<(ActionId, usize, Entity)> {
-        let hostiles = self.hostiles_of(actor);
+        let hostiles = self.targets_of(actor);
         let pack_tactics = systems::effects::has_effect(
             &self.engine,
             actor,
             &EffectId::new("nat20_core", PACK_TACTICS),
         );
-        // Melee: Prone first, then (with Pack Tactics) one an ally is beside. The sort is
-        // stable, so nearest and then handle order break ties.
+        // Whoever it can't see goes last. Melee: Prone first, then (with Pack Tactics) one an ally
+        // is beside. The sort is stable, so nearest and then handle order break ties.
         let mut for_melee: Vec<&Candidate> = hostiles.iter().collect();
-        for_melee.sort_by_key(|t| (!t.prone, !(pack_tactics && t.engaged)));
+        for_melee.sort_by_key(|t| (t.unseen, !t.prone, !(pack_tactics && t.engaged)));
         // Ranged: a Prone target beyond 5 feet gives Disadvantage, so it goes last.
         let mut for_ranged: Vec<&Candidate> = hostiles.iter().collect();
-        for_ranged.sort_by_key(|t| t.prone);
+        for_ranged.sort_by_key(|t| (t.unseen, t.prone));
 
         let melee: ActionId = "nat20_core::action.melee_attack".parse().ok()?;
         let ranged: ActionId = "nat20_core::action.ranged_attack".parse().ok()?;
@@ -4431,7 +4443,16 @@ impl Game {
                         Ok(ActionBuilderState::Targets {
                             path_to_target: Some(TargetPathFindingResult::PathFound(path)),
                             ..
-                        }) => allow_move && path.path_result.reaches_goal(),
+                        }) => {
+                            // A Frightened creature is refused the walk closer to what it fears.
+                            allow_move
+                                && path.path_result.reaches_goal()
+                                && !systems::frightened::refuses_path(
+                                    engine,
+                                    actor,
+                                    &path.path_result.taken_path,
+                                )
+                        }
                         _ => false,
                     };
                     if usable {
