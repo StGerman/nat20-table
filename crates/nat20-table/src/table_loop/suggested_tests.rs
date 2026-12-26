@@ -20,7 +20,7 @@ use super::{LoopOptions, TableLoop};
 use crate::agent_wire::AgentWire;
 use crate::agents::Seat;
 use crate::engine::GameEngine;
-use crate::prompts::{PromptName, prompts_dir, read_prompt_file};
+use crate::prompts::{PromptName, Prompts, prompts_dir};
 use crate::scripted::TrailDm;
 use crate::seat::{OUTBOX, Outgoing, SeatConfig, SeatHandle};
 use crate::state::{GameState, TableOptions, write_out};
@@ -106,17 +106,23 @@ impl Bench {
             Some(shown.clone()),
         ));
         let mut lo = LoopOptions::new(game, Arc::new(TrailDm::default()), Vec::new(), Some(shown));
-        lo.suggester = Some(Suggester::new(SuggesterConfig {
+        let prompts = Prompts::from_files(&prompts_dir()).expect("the prompt files");
+        let wire = AgentWire::here(transport);
+        let suggester = Suggester::new(SuggesterConfig {
             hero: bren,
             card: "# Bren\n\nA farrier's son.\n\n## Voice in Russian\n\nКоротко.\n".into(),
             language: Language::En,
             names: Vec::new(),
             model: "m".into(),
             effort: "low".into(),
-            prompt: read_prompt_file(PromptName::Suggest, &prompts_dir()).expect("the prompt"),
-            wire: AgentWire::here(transport),
+            prompt: prompts.get(PromptName::Suggest).clone(),
+            wire: wire.clone(),
             run_dir: Some(dir.clone()),
-        }));
+        })
+        .expect("the suggester");
+        wire.carry(&prompts.pack(vec![suggester.pack_agent()]))
+            .expect("the pack");
+        lo.suggester = Some(suggester);
         let table = TableLoop::new(lo);
         let load = json!({"cmd": "load_scene", "scene_id": "s1_village_green"});
         let answer = table.observed("dm", load).await.expect("the green");

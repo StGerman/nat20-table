@@ -31,6 +31,8 @@ rig-agent = { version = "=0.47.2", default-features = false }
 rig-core = { version = "=0.47.2", default-features = false }
 serde = { workspace = true }
 serde_json = { workspace = true }
+# A pack's id is the hash of its bytes.
+sha2 = "0.10"
 tokio = { workspace = true }
 tokio-tungstenite = { workspace = true }
 tokio-util = { workspace = true }

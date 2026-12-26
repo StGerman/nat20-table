@@ -5,7 +5,7 @@ title: "Prompt packs the phone downloads"
 pri: P1
 dest: Ours
 size: M
-state: partial
+state: done
 area: "8. Agents, game loop, interface (all new)"
 ---
 
@@ -13,6 +13,6 @@ Done: `docs/design/agents-on-device-design.md` §6: the prompt files, briefing t
 
 ## Status
 
-partial, 2026-12-26: the briefing templates are data. A wake's lines are typed (`BriefingLine` in `nat20-seat-contract`), their sentences are in `prompts/briefing.md`, and `nat20-runtime` writes them; the table fills the same file while its agents run there. A test holds every kind of line against its template, variable by variable. Left: the Narrator's and the players' own prompts and seeds (`agents/dm.rs`, `agents/player.rs`) as templates, the tool definitions with their settlement rules, the four version axes, and `GET /table/{id}/pack/{version}`.
+done, 2026-12-26: the briefing templates came first (`BriefingLine`, `prompts/briefing.md`), then the pack. The Narrator's and the players' own prompts are pieces: the table picks the parts and their values (`agents/dm_prompt.rs`, `agents/player.rs`), and the runtime writes the text from `prompts/dm-rules.md`, `player-rules.md`, `language.md`, `dm.md` and `player.md`. `AgentPack` (`nat20-seat-contract::pack`) holds the files, each agent's pieces, model, effort, tools and the settlements its wakes end on, under four version axes, and `GET /table/{id}/pack/{pack}` serves it. The table's own runtime reads the same pack. What a call settles as stays the table's word in each result, so the pack has no settlement rule per tool.
 
 Written 2026-12-15 from `docs/design/agents-on-device-design.md` §9 step 3, decision 0140 (accepted by Stas, 2026-12-14). Builds on CON-96.

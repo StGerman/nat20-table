@@ -25,7 +25,7 @@ use tokio_util::sync::CancellationToken;
 use crate::agent_wire::AgentWire;
 use crate::agents::dm::{ModelDm, ModelDmConfig};
 use crate::agents::player::{Human, ModelPlayer, ModelPlayerConfig, Speech, card_name};
-use crate::agents::{DmAgent, PlayerAgent, Seat};
+use crate::agents::{PlayerAgent, Seat};
 use crate::engine::GameEngine;
 use crate::guards;
 use crate::pack::adventure::{Adventure, SeatKind};
@@ -741,15 +741,14 @@ pub async fn play(
         seat.clone(),
     ));
     follow_the_run(&agents, &engine, run_dir)?;
-    let players = player_agents(&cast, &options, &agents)?;
-    let dm = narrator(&cast, &options, &agents, asking.as_ref())?;
+    let at = seat_the_agents(&cast, &options, &agents, asking.as_ref(), (run_dir, &game))?;
     let mut lo = loop_options(
         &cast,
         &options,
-        LoopOptions::new(game.clone(), dm, players, seat),
+        LoopOptions::new(game.clone(), Arc::new(at.dm), at.players, seat),
     )?;
     lo.run_dir = Some(run_dir.to_path_buf());
-    lo.suggester = suggester(&cast, &options, &agents, run_dir, &game)?;
+    lo.suggester = at.suggester;
     if let Some(campaign) = &mut lo.campaign {
         // The party is saved after every night too, so a crash loses at most one day (API-45).
         campaign.on_night = party
@@ -759,12 +758,7 @@ pub async fn play(
     let table = TableLoop::new(lo);
     // The writer ends once the last handle on the game's state goes, when the table is dropped.
     drop(game);
-    // A campaign starts at its start place, with the party fresh in it.
-    let first = match (&cast.campaign, adventure.scenes.first()) {
-        (Some(campaign), _) => &campaign.start_scene,
-        (None, Some(scene)) => &scene.id,
-        (None, None) => return Err("the adventure has no scene".into()),
-    };
+    let first = first_scene(&cast)?;
     // Written once the table is set: an error before it leaves no record of a run that never began.
     record.write(run_dir)?;
     let watcher = Watcher::start(&table, &options, asking, agents, stop);
@@ -910,12 +904,53 @@ fn log_voice(
     })
 }
 
+/// The scene the game starts in: a campaign's start place, with the party fresh in it, or the
+/// adventure's first scene.
+fn first_scene(cast: &Cast) -> Result<&str, String> {
+    match (&cast.campaign, cast.pack.adventure.scenes.first()) {
+        (Some(campaign), _) => Ok(&campaign.start_scene),
+        (None, Some(scene)) => Ok(&scene.id),
+        (None, None) => Err("the adventure has no scene".into()),
+    }
+}
+
+/// The table's agents at their places.
+struct SeatedAgents {
+    dm: ModelDm,
+    players: Vec<Arc<dyn PlayerAgent>>,
+    suggester: Option<Suggester>,
+}
+
+/// The table's agents at their places, with the prompt pack they are written from on the wire.
+/// `run` is the run's folder and its game.
+fn seat_the_agents(
+    cast: &Cast,
+    options: &LiveOptions,
+    agents: &AgentWire,
+    seat: Option<&SeatHandle>,
+    run: (&Path, &GameState),
+) -> Result<SeatedAgents, String> {
+    let dm = narrator(cast, options, agents, seat)?;
+    let players = player_agents(cast, options, agents)?;
+    let suggester = suggester(cast, options, agents, run)?;
+    let packed = std::iter::once(dm.pack_agent())
+        .chain(players.iter().map(ModelPlayer::pack_agent))
+        .chain(suggester.as_ref().map(Suggester::pack_agent))
+        .collect();
+    agents.carry(&cast.prompts.pack(packed))?;
+    Ok(SeatedAgents {
+        dm,
+        players: players.into_iter().map(|p| Arc::new(p) as _).collect(),
+        suggester,
+    })
+}
+
 /// The AI players, in the cast's order.
 fn player_agents(
     cast: &Cast,
     options: &LiveOptions,
     agents: &AgentWire,
-) -> Result<Vec<Arc<dyn PlayerAgent>>, String> {
+) -> Result<Vec<ModelPlayer>, String> {
     let language = options.language;
     // The others' prompts name the human's character as the table calls it (CON-92: a made hero
     // in a companion's seat by the hero's name).
@@ -925,7 +960,7 @@ fn player_agents(
         .as_ref()
         .map(|h| names.get(&h.0).cloned().unwrap_or_else(|| h.0.clone()));
     let player_names = cast.player_names(language)?;
-    let mut players: Vec<Arc<dyn PlayerAgent>> = Vec::new();
+    let mut players = Vec::new();
     for (handle, card, class) in &cast.ai {
         let (model, effort) = options.player(&handle.0);
         let mut config = ModelPlayerConfig::new(&handle.0, card, class, model, effort);
@@ -937,7 +972,7 @@ fn player_agents(
             language,
             names: player_names.clone(),
         };
-        players.push(Arc::new(ModelPlayer::new(config, &cast.prompts)?));
+        players.push(ModelPlayer::new(config, &cast.prompts)?);
     }
     Ok(players)
 }
@@ -949,8 +984,7 @@ fn suggester(
     cast: &Cast,
     options: &LiveOptions,
     agents: &AgentWire,
-    run_dir: &Path,
-    game: &GameState,
+    (run_dir, game): (&Path, &GameState),
 ) -> Result<Option<Suggester>, String> {
     let (Some(hero), Some((model, effort))) = (&cast.human, &options.suggest) else {
         return Ok(None);
@@ -965,7 +999,7 @@ fn suggester(
         prompt: cast.prompts.get(PromptName::Suggest).clone(),
         wire: agents.clone(),
         run_dir: Some(run_dir.to_path_buf()),
-    });
+    })?;
     let seat = crate::suggest::seat_of(&hero.0);
     game.with(|s| s.record_input(&seat, suggester.prompt(), false));
     Ok(Some(suggester))
@@ -977,7 +1011,7 @@ fn narrator(
     options: &LiveOptions,
     agents: &AgentWire,
     seat: Option<&SeatHandle>,
-) -> Result<Arc<dyn DmAgent>, String> {
+) -> Result<ModelDm, String> {
     let ai_names: Vec<String> = cast.ai.iter().map(|(h, _, _)| h.0.clone()).collect();
     let mut config = ModelDmConfig::new(
         cast.human.as_ref().map(|h| h.0.as_str()),
@@ -990,7 +1024,7 @@ fn narrator(
     config.language = options.language;
     config.voice = seat.map(SeatHandle::voice);
     config.seat_ended = seat.map(SeatHandle::ended);
-    Ok(Arc::new(ModelDm::new(config, &cast.pack, &cast.prompts)?))
+    ModelDm::new(config, &cast.pack, &cast.prompts)
 }
 
 /// The loop's options from the pack and the run's own settings, on top of the table's agents.

@@ -1,15 +1,15 @@
 kind,id,name,needs_caster,waits_on
-monster,nat20_core::monster.allosaurus,Allosaurus,,MAP-71
+monster,nat20_core::monster.allosaurus,Allosaurus,,
 monster,nat20_core::monster.animated_armor,Animated Armor,,MAP-69
 monster,nat20_core::monster.animated_flying_sword,Animated Flying Sword,,MAP-75
 monster,nat20_core::monster.animated_rug_of_smothering,Animated Rug of Smothering,,MAP-69
 monster,nat20_core::monster.ankheg,Ankheg,,MAP-69
-monster,nat20_core::monster.ankylosaurus,Ankylosaurus,,MAP-71
+monster,nat20_core::monster.ankylosaurus,Ankylosaurus,,
 monster,nat20_core::monster.ape,Ape,,MAP-69
-monster,nat20_core::monster.archelon,Archelon,,MAP-71
+monster,nat20_core::monster.archelon,Archelon,,
 monster,nat20_core::monster.awakened_shrub,Awakened Shrub,,MAP-69
 monster,nat20_core::monster.awakened_tree,Awakened Tree,,MAP-69
-monster,nat20_core::monster.axe_beak,Axe Beak,,MAP-71
+monster,nat20_core::monster.axe_beak,Axe Beak,,
 monster,nat20_core::monster.azer_sentinel,Azer Sentinel,,MAP-75
 monster,nat20_core::monster.baboon,Baboon,,MAP-69
 monster,nat20_core::monster.badger,Badger,,MAP-69
@@ -19,7 +19,7 @@ monster,nat20_core::monster.basilisk,Basilisk,,MAP-69
 monster,nat20_core::monster.bat,Bat,,MAP-80
 monster,nat20_core::monster.bearded_devil,Bearded Devil,,MAP-70
 monster,nat20_core::monster.berserker,Berserker,,MAP-70
-monster,nat20_core::monster.black_bear,Black Bear,,MAP-71
+monster,nat20_core::monster.black_bear,Black Bear,,
 monster,nat20_core::monster.black_dragon_wyrmling,Black Dragon Wyrmling,,MAP-75
 monster,nat20_core::monster.black_pudding,Black Pudding,,MAP-79
 monster,nat20_core::monster.blink_dog,Blink Dog,,MAP-69
@@ -31,7 +31,7 @@ monster,nat20_core::monster.bronze_dragon_wyrmling,Bronze Dragon Wyrmling,,MAP-8
 monster,nat20_core::monster.brown_bear,Brown Bear,,MAP-69
 monster,nat20_core::monster.bugbear_stalker,Bugbear Stalker,,MAP-69
 monster,nat20_core::monster.bugbear_warrior,Bugbear Warrior,,MAP-69
-monster,nat20_core::monster.camel,Camel,,MAP-71
+monster,nat20_core::monster.camel,Camel,,
 monster,nat20_core::monster.cat,Cat,,MAP-69
 monster,nat20_core::monster.centaur_trooper,Centaur Trooper,,MAP-69
 monster,nat20_core::monster.chuul,Chuul,,MAP-69
@@ -55,7 +55,7 @@ monster,nat20_core::monster.druid,Druid,,MAP-82
 monster,nat20_core::monster.dryad,Dryad,,MAP-70
 monster,nat20_core::monster.dust_mephit,Dust Mephit,,MAP-75
 monster,nat20_core::monster.eagle,Eagle,,MAP-75
-monster,nat20_core::monster.elephant,Elephant,,MAP-71
+monster,nat20_core::monster.elephant,Elephant,,
 monster,nat20_core::monster.elk,Elk,,MAP-69
 monster,nat20_core::monster.ettercap,Ettercap,,MAP-69
 monster,nat20_core::monster.ettin,Ettin,,MAP-69
@@ -110,7 +110,7 @@ monster,nat20_core::monster.harpy,Harpy,,MAP-75
 monster,nat20_core::monster.hawk,Hawk,,MAP-75
 monster,nat20_core::monster.hell_hound,Hell Hound,,MAP-70
 monster,nat20_core::monster.hippogriff,Hippogriff,,MAP-75
-monster,nat20_core::monster.hippopotamus,Hippopotamus,,MAP-71
+monster,nat20_core::monster.hippopotamus,Hippopotamus,,
 monster,nat20_core::monster.hobgoblin_captain,Hobgoblin Captain,,MAP-75
 monster,nat20_core::monster.hobgoblin_warrior,Hobgoblin Warrior,,MAP-69
 monster,nat20_core::monster.homunculus,Homunculus,,MAP-82
@@ -125,7 +125,7 @@ monster,nat20_core::monster.knight,Knight,,MAP-72
 monster,nat20_core::monster.kobold_warrior,Kobold Warrior,,MAP-80
 monster,nat20_core::monster.lamia,Lamia,,MAP-84
 monster,nat20_core::monster.lemure,Lemure,,MAP-70
-monster,nat20_core::monster.lion,Lion,,MAP-71
+monster,nat20_core::monster.lion,Lion,,
 monster,nat20_core::monster.lizard,Lizard,,MAP-69
 monster,nat20_core::monster.magma_mephit,Magma Mephit,,MAP-75
 monster,nat20_core::monster.magmin,Magmin,,MAP-69
@@ -151,8 +151,8 @@ monster,nat20_core::monster.pegasus,Pegasus,,MAP-81
 monster,nat20_core::monster.phase_spider,Phase Spider,,MAP-82
 monster,nat20_core::monster.piranha,Piranha,,MAP-76
 monster,nat20_core::monster.pirate,Pirate,,MAP-80
-monster,nat20_core::monster.plesiosaurus,Plesiosaurus,,MAP-71
-monster,nat20_core::monster.polar_bear,Polar Bear,,MAP-71
+monster,nat20_core::monster.plesiosaurus,Plesiosaurus,,
+monster,nat20_core::monster.polar_bear,Polar Bear,,
 monster,nat20_core::monster.pony,Pony,,MAP-69
 monster,nat20_core::monster.priest,Priest,,MAP-70
 monster,nat20_core::monster.priest_acolyte,Priest Acolyte,,MAP-70
@@ -163,7 +163,7 @@ monster,nat20_core::monster.rat,Rat,,MAP-69
 monster,nat20_core::monster.raven,Raven,,MAP-83
 monster,nat20_core::monster.red_dragon_wyrmling,Red Dragon Wyrmling,,MAP-75
 monster,nat20_core::monster.reef_shark,Reef Shark,,MAP-79
-monster,nat20_core::monster.rhinoceros,Rhinoceros,,MAP-71
+monster,nat20_core::monster.rhinoceros,Rhinoceros,,
 monster,nat20_core::monster.riding_horse,Riding Horse,,MAP-69
 monster,nat20_core::monster.rust_monster,Rust Monster,,MAP-78
 monster,nat20_core::monster.saber_toothed_tiger,Saber-Toothed Tiger,,MAP-69
@@ -207,7 +207,7 @@ monster,nat20_core::monster.warrior_veteran,Warrior Veteran,,MAP-70
 monster,nat20_core::monster.weasel,Weasel,,MAP-69
 monster,nat20_core::monster.wereboar,Wereboar,,MAP-86
 monster,nat20_core::monster.wererat,Wererat,,MAP-86
-monster,nat20_core::monster.weretiger,Weretiger,,MAP-86
+monster,nat20_core::monster.weretiger,Weretiger,,
 monster,nat20_core::monster.werewolf,Werewolf,,MAP-86
 monster,nat20_core::monster.white_dragon_wyrmling,White Dragon Wyrmling,,MAP-75
 monster,nat20_core::monster.wight,Wight,,MAP-69

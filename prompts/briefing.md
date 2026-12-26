@@ -18,6 +18,59 @@ What just happened:
 
 The scene is over. Sum it up for yourself in a few sentences of fiction: what happened, who you met, what you promised or suspect.
 
+# story_so_far
+
+The story so far, as you summed it up:
+
+# scene_now
+
+The scene now:
+{{state}}
+
+# scene_unread
+
+The scene now:
+(call get_state)
+
+# stand_here
+
+Who this visit to the scene stands here, besides the people its header lists under here. Whoever of them the state above doesn't have was never placed, or has left:
+{{who}}
+
+# established
+
+What you established in fiction (your memory):
+
+# voice_chosen
+
+The player chose the {{name}} voice. From here on, tell every beat but a fight event in it: each opening, each choice beat and each answer should sound unmistakably {{name}}, not Plain with a touch of it. The rules of Plain still hold. Keep to it until you are told another; never mention the voice or the change to the table.
+
+{{section}}
+
+# voice_plain
+
+Tell everything from here on in Plain, the default voice. Keep to it until you are told another; never mention the voice or the change to the table.
+
+{{section}}
+
+# sheet
+
+Your character sheet (only you see it):
+{{sheet}}
+
+# sheet_unread
+
+Your character sheet (only you see it):
+(not available; call my_sheet)
+
+# notes
+
+Your notes:
+
+# newest_notes
+
+Your notes (the newest; older ones are in your summaries):
+
 # away
 
 Away from the company, out of sight and hearing: {{who}}.

@@ -2,7 +2,10 @@
 //! whose `{{variables}}` the code fills. Nothing else: a sentence that reads another way in another
 //! case is another part.
 
+use std::collections::BTreeMap;
+
 use indexmap::IndexMap;
+use nat20_seat_contract::{PieceJoin, PromptPiece};
 
 /// A heading line `# <part>`: the part's name. A line may end in `\r`.
 fn heading(line: &str) -> Option<&str> {
@@ -71,4 +74,92 @@ pub fn fill(body: &str, value: impl Fn(&str) -> Option<String>) -> Result<String
     }
     out.push_str(&body[last..]);
     Ok(out)
+}
+
+/// A pack's prompt files, split into their parts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PromptFiles {
+    files: BTreeMap<String, IndexMap<String, String>>,
+}
+
+impl PromptFiles {
+    /// The files by name.
+    pub fn parse(files: &BTreeMap<String, String>) -> Result<Self, String> {
+        let files = files
+            .iter()
+            .map(|(name, text)| Ok((name.clone(), prompt_parts(text)?)))
+            .collect::<Result<_, String>>()?;
+        Ok(Self { files })
+    }
+
+    /// The prompt these pieces make.
+    pub fn write(&self, pieces: &[PromptPiece]) -> Result<String, String> {
+        let mut out = String::new();
+        for piece in pieces {
+            let text = self.piece(piece)?;
+            if text.is_empty() {
+                continue;
+            }
+            if !out.is_empty() {
+                out.push_str(match piece.join {
+                    PieceJoin::Paragraph => "\n\n",
+                    PieceJoin::Line => "\n",
+                    PieceJoin::Space => " ",
+                });
+            }
+            out.push_str(&text);
+        }
+        Ok(out)
+    }
+
+    fn piece(&self, piece: &PromptPiece) -> Result<String, String> {
+        let PromptPiece { file, part, .. } = piece;
+        let body = self
+            .files
+            .get(file)
+            .ok_or_else(|| format!("the pack has no prompt file {file}"))?
+            .get(part)
+            .ok_or_else(|| format!("prompt {file} has no part \"# {part}\""))?;
+        fill(body, |key| piece.values.get(key).cloned())
+            .map_err(|key| format!("prompt {file}, part {part}: no value for {{{{{key}}}}}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn piece(part: &str, join: PieceJoin, values: &[(&str, &str)]) -> PromptPiece {
+        PromptPiece {
+            file: "dm".into(),
+            part: part.into(),
+            join,
+            values: values
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn a_prompt_is_its_pieces_joined() {
+        let text = "# hail\n\nYou play {{who}}.\n\n# none\n\n# rule\n\n- One.\n";
+        let files = BTreeMap::from([("dm".to_string(), text.to_string())]);
+        let files = PromptFiles::parse(&files).expect("the files");
+        let pieces = [
+            piece("hail", PieceJoin::Paragraph, &[("who", "{{Bren}}")]),
+            piece("none", PieceJoin::Paragraph, &[]),
+            piece("hail", PieceJoin::Space, &[("who", "Kit")]),
+            piece("rule", PieceJoin::Paragraph, &[]),
+            piece("rule", PieceJoin::Line, &[]),
+        ];
+        assert_eq!(
+            files.write(&pieces).expect("a prompt"),
+            "You play {{Bren}}. You play Kit.\n\n- One.\n- One."
+        );
+        let unfilled = files.write(&[piece("hail", PieceJoin::Line, &[])]);
+        assert!(unfilled.is_err_and(|e| e.contains("{{who}}")));
+        let missing = files.write(&[piece("fare", PieceJoin::Line, &[])]);
+        assert!(missing.is_err_and(|e| e.contains("# fare")));
+    }
 }
