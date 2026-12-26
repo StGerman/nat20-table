@@ -42,10 +42,11 @@ One row per piece of design §13. Its PR 5, the lock bumps, has no row: a conten
 - A wave per box (studio, PR 9): MAP-73 Things, MAP-74 New trades, MAP-75 Wings, MAP-76 Water, MAP-77 Summons, MAP-78 the long tail.
 - The map (studio): MAP-87, the nine places; MAP-88, their drawing.
 - The other quests (studio, PR 10): MAP-79 «Малая вода», MAP-80 «Пещеры дракона», MAP-81 «Ягнятопад», MAP-82 «Дамба», MAP-83 «Плясуны», MAP-84 «От заката», MAP-85 «Костры».
+- The arc across them: API-104 a `certain` scene between contracts (table), MAP-89 the father, the son and the first ask (studio).
 - The persons wave (studio, PR 12): MAP-86.
 - In another box: CHR-32, the playable fish-folk (`tasks/own-hero/`, after Water). Command follows decision 0157 in `tasks/the-godmother/` (ENG-65, CON-83).
 
-31 rows here: 9 done, 22 todo. Sizes are Yan's; the design gives none.
+33 rows here: 9 done, 24 todo. Sizes are Yan's; the design gives none.
 
 # Status
 
@@ -55,7 +56,7 @@ Open, found while filing:
 
 - Closed 2026-12-25: each quest opens at its own place (decision 0163; MAP-87).
 - Closed 2026-12-25: exit row 6 reads the ship's half-blind choice off MAP-71's run.
-- The arc across the nine quests waits on Stas's read of `docs/design/nine-quests-arc-design.md`; its two rows are filed after it.
+- Closed 2026-12-26: the arc across the nine quests is accepted (`docs/design/nine-quests-arc-design.md`); its rows are API-104 and MAP-89.
 - Closed 2026-12-26: v1 has no winter and no spring coast (decision 0164).
 - «От заката» as the night of the carters' key: waits on Stas.
 - A find as data: design §4.2 asks Things for it, and no Things row carries it. A stock can stand on a record's `carries.items`, which exists.
