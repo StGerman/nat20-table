@@ -21,7 +21,9 @@ static TOKIO: LazyLock<Runtime> = LazyLock::new(|| {
 /// The bridge. Its comments are plain ones because swift-bridge reads no others on a callback.
 #[swift_bridge::bridge]
 pub mod ffi {
-    // What a table's link says. An empty `agents` is a table that runs its own.
+    // What a table's link says. An empty `agents` is a table that runs its own. `keep` is the path of
+    // a folder of the app's own, with nothing else in it, where the table's agents are kept so they
+    // go on after the system took the app away.
     #[swift_bridge(swift_repr = "struct")]
     struct LinkParts {
         peer: String,
@@ -32,6 +34,7 @@ pub mod ffi {
         table: String,
         seat: String,
         agents: String,
+        keep: String,
     }
 
     extern "Swift" {
@@ -103,6 +106,7 @@ fn app_table(link: ffi::LinkParts, leaving: ffi::Ear) -> Option<AppTable> {
         table: link.table,
         seat: link.seat,
         agents: Some(link.agents).filter(|token| !token.is_empty()),
+        keep: link.keep.into(),
     };
     let _tokio = TOKIO.enter();
     let (table, left) = PhoneTable::new(link);

@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
@@ -23,7 +24,7 @@ use rig_agent::run::{
 };
 use rig_core::completion::{
     CompletionRequest, CompletionResponse, Effort, Message, ProviderCapabilities, Reasoning,
-    ToolDefinition,
+    ToolDefinition, Usage,
 };
 use rig_core::message::{AssistantContent, ToolName};
 use rig_core::tool::{ToolOutput, ToolResult as RigToolResult};
@@ -71,6 +72,37 @@ pub trait ToolSet: Send + Sync {
     }
 }
 
+/// A turn between two of its steps: all it takes to go on from there in another process.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Checkpoint {
+    /// The session's id in every request, so the model still finds it in its cache.
+    cache_key: String,
+    /// The turn's number in its session.
+    number: u64,
+    purpose: String,
+    message: String,
+    texts: Vec<String>,
+    /// The tools it called.
+    tools: Vec<String>,
+    settled: bool,
+    stopped: bool,
+    run: AgentRun,
+}
+
+impl Checkpoint {
+    /// The session's history when the turn goes no further: its calls with no answer get one.
+    fn history(&self) -> Vec<Arc<Message>> {
+        let mut run = self.run.clone();
+        if let Ok(AgentRunStep::CallTools { calls }) = run.next_step() {
+            let _ = run.answer_all(calls.into_iter().filter_map(not_run));
+        }
+        run.full_history().into_iter().map(Arc::new).collect()
+    }
+}
+
+/// Told of each checkpoint, before the turn takes its next step.
+pub type Keeper = Arc<dyn Fn(Checkpoint) + Send + Sync>;
+
 /// Where usage records go.
 pub type UsageSink = Arc<dyn Fn(UsageRecord) + Send + Sync>;
 
@@ -100,6 +132,8 @@ pub struct SessionConfig {
     pub held: Option<watch::Receiver<bool>>,
     /// Where turns are traced.
     pub tracer: Option<TurnTraces>,
+    /// Where turns are kept as they go.
+    pub keeper: Option<Keeper>,
     /// Waits before each try again; a test sets them to 0.
     pub retry_delays_ms: [u64; 3],
 }
@@ -119,6 +153,7 @@ impl SessionConfig {
             usage: None,
             held: None,
             tracer: None,
+            keeper: None,
             retry_delays_ms: RETRY_DELAYS_MS,
         }
     }
@@ -199,14 +234,22 @@ impl Cut {
 }
 
 struct Turn {
-    number: u64,
-    message: String,
-    purpose: String,
+    asked: Asked,
     cut: Cut,
     answer: oneshot::Sender<Result<TurnResult, TurnError>>,
     clock: CancellationToken,
     sent_at: Instant,
     sent_epoch: f64,
+}
+
+/// What a turn begins with.
+enum Asked {
+    New {
+        number: u64,
+        message: String,
+        purpose: String,
+    },
+    Again(Box<Checkpoint>),
 }
 
 /// An agent's session: turns go to its task in order.
@@ -228,9 +271,23 @@ impl SessionHandle {
         transport: SharedTransport,
         tools: Arc<dyn ToolSet>,
     ) -> Self {
+        SessionHandle::open_after(config, transport, tools, None)
+    }
+
+    /// Opens a session that goes on after the turn `before`, kept by an earlier process.
+    pub fn open_after(
+        config: SessionConfig,
+        transport: SharedTransport,
+        tools: Arc<dyn ToolSet>,
+        before: Option<&Checkpoint>,
+    ) -> Self {
         let (tx, rx) = mpsc::unbounded_channel();
         let held = config.held.clone().or_else(|| transport.held());
-        let worker = Worker::new(config.clone(), transport, tools);
+        let mut worker = Worker::new(config.clone(), transport, tools);
+        if let Some(before) = before {
+            worker.history = before.history();
+            worker.wire.session.clone_from(&before.cache_key);
+        }
         let task = tokio::spawn(worker.run(rx));
         SessionHandle {
             agent: config.agent.clone(),
@@ -239,7 +296,7 @@ impl SessionHandle {
             tx: Mutex::new(Some(tx)),
             task: Mutex::new(Some(task)),
             latest: Mutex::new(None),
-            turns: AtomicU64::new(0),
+            turns: AtomicU64::new(before.map_or(0, |turn| turn.number)),
             closed: AtomicBool::new(false),
         }
     }
@@ -279,11 +336,35 @@ impl SessionHandle {
         limit: Option<Duration>,
         cut: Cut,
     ) -> impl Future<Output = Result<TurnResult, TurnError>> + Send + 'static {
+        let asked = Asked::New {
+            number: self.turns.fetch_add(1, Ordering::SeqCst) + 1,
+            message: message.into(),
+            purpose: purpose.into(),
+        };
+        self.ask(asked, limit, cut)
+    }
+
+    /// Goes on with a turn from its checkpoint, in the session opened after it. Its time starts
+    /// over.
+    pub fn go_on(
+        &self,
+        from: Checkpoint,
+        limit: Option<Duration>,
+        cut: Cut,
+    ) -> impl Future<Output = Result<TurnResult, TurnError>> + Send + 'static {
+        self.ask(Asked::Again(Box::new(from)), limit, cut)
+    }
+
+    fn ask(
+        &self,
+        asked: Asked,
+        limit: Option<Duration>,
+        cut: Cut,
+    ) -> impl Future<Output = Result<TurnResult, TurnError>> + Send + 'static {
         let closed = TurnError::Failed(format!("{}: the session is closed", self.agent));
         let sender = self.tx.lock().ok().and_then(|tx| tx.clone());
         let (answer, answered) = oneshot::channel();
         if let Some(sender) = sender.filter(|_| !self.closed.load(Ordering::SeqCst)) {
-            let number = self.turns.fetch_add(1, Ordering::SeqCst) + 1;
             if let Ok(mut latest) = self.latest.lock() {
                 *latest = Some(cut.clone());
             }
@@ -299,9 +380,7 @@ impl SessionHandle {
             }
             // A send that fails drops the answer, which reads as a closed session.
             let _ = sender.send(Turn {
-                number,
-                message: message.into(),
-                purpose: purpose.into(),
+                asked,
                 cut,
                 answer,
                 clock,
@@ -506,9 +585,7 @@ impl Worker {
     /// One turn, from the queue to its usage record.
     async fn take(&mut self, turn: Turn) {
         let Turn {
-            number,
-            message,
-            purpose,
+            asked,
             cut,
             answer,
             clock,
@@ -516,9 +593,9 @@ impl Worker {
             sent_epoch,
         } = turn;
         let mut run = TurnRun {
-            number,
-            purpose,
-            message,
+            number: 0,
+            purpose: String::new(),
+            message: String::new(),
             sent_at,
             sent_epoch,
             texts: Vec::new(),
@@ -526,9 +603,10 @@ impl Worker {
             tool_calls: Vec::new(),
             model: self.config.model.clone(),
             settled_at: None,
+            stopped: false,
             calls: Vec::new(),
         };
-        let looped = self.turn_loop(&mut run, &cut).await;
+        let looped = self.turn_loop(asked, &mut run, &cut).await;
         // The agent's move counts once it settled, whatever cut the drain after it.
         let settled = run.settled_at.is_some();
         let error = cut.why().or(looped.err());
@@ -548,17 +626,39 @@ impl Worker {
     /// The loop of one turn on its own [`AgentRun`]: call, run the tools it asked for, call again,
     /// until the model stops. However it ends, the run's history, every call answered, is the
     /// session's history for the next turn.
-    async fn turn_loop(&mut self, run: &mut TurnRun, cut: &Cut) -> Result<(), TurnError> {
+    async fn turn_loop(
+        &mut self,
+        asked: Asked,
+        run: &mut TurnRun,
+        cut: &Cut,
+    ) -> Result<(), TurnError> {
+        let begun = run.begin(asked);
         // A turn cut while it waited behind a drain never starts.
         if cut.token.is_cancelled() {
             return Err(cut.reason(&self.config.agent));
         }
-        let mut agent = AgentRun::new(Message::user(run.message.clone()))
-            .with_history(self.history.clone())
-            .max_turns(usize::MAX);
+        let mut agent = begun.unwrap_or_else(|| {
+            AgentRun::new(Message::user(run.message.clone()))
+                .with_history(self.history.clone())
+                .max_turns(usize::MAX)
+        });
+        self.keep(&agent, run, cut);
         let looped = self.drive(&mut agent, run, cut).await;
+        if looped.is_ok() {
+            self.keep(&agent, run, cut);
+        }
         self.history = agent.full_history().into_iter().map(Arc::new).collect();
         looped
+    }
+
+    /// Keeps the turn as it stands. Not once it is cut: a call the cut left without an answer may
+    /// have run at the table, and only the checkpoint before it asks again.
+    fn keep(&self, agent: &AgentRun, run: &TurnRun, cut: &Cut) {
+        if let Some(keeper) = &self.config.keeper
+            && !cut.token.is_cancelled()
+        {
+            keeper(run.checkpoint(self.wire.session.clone(), agent.clone()));
+        }
     }
 
     /// Steps the run until it is done, the model stops, or a settling call also stops it.
@@ -571,6 +671,7 @@ impl Worker {
         let name = &self.config.agent;
         loop {
             match agent.next_step().map_err(|e| broken(name, &e))? {
+                AgentRunStep::CallModel { .. } if run.stopped => return Ok(()),
                 AgentRunStep::CallModel {
                     prompt, history, ..
                 } => {
@@ -615,9 +716,7 @@ impl Worker {
                     }
                 }
                 AgentRunStep::CallTools { calls } => {
-                    if self.run_calls(agent, run, calls, cut).await? {
-                        return Ok(());
-                    }
+                    self.run_calls(agent, run, calls, cut).await?;
                 }
                 AgentRunStep::Done(_) => return Ok(()),
             }
@@ -632,17 +731,17 @@ impl Worker {
             .then(|| (input, text.to_string(), true))
     }
 
-    /// Runs the response's function calls in order and answers each; true when a settling call
-    /// also ends the loop (`stop_on`). The rest of that response's calls still run first.
+    /// Runs the response's function calls in order and answers each. A settling call may also end
+    /// the loop (`stop_on`), once the rest of that response's calls have run.
     async fn run_calls(
         &self,
         agent: &mut AgentRun,
         run: &mut TurnRun,
         calls: Vec<PendingToolCall>,
         cut: &Cut,
-    ) -> Result<bool, TurnError> {
+    ) -> Result<(), TurnError> {
         let agent_name = &self.config.agent;
-        let mut stop = false;
+        self.keep(agent, run, cut);
         let mut calls = calls.into_iter();
         while let Some(call) = calls.next() {
             // A turn cut by its limit or a cancel runs none of its remaining tools. Each still gets
@@ -695,17 +794,17 @@ impl Worker {
                 .is_some()
                 .then(|| (input, result.text.clone(), result.is_error));
             run.add_tool(&name, started, traced);
-            if result.is_error {
-                continue;
+            if !result.is_error {
+                let settles = result.settles_as.is_some();
+                let counts_as = result.settles_as.unwrap_or(name);
+                run.stopped |= self.config.stops(&run.purpose, &counts_as);
+                if settles && run.settled_at.is_none() {
+                    run.settled_at = cut.unless_cut(Instant::now);
+                }
             }
-            let settles = result.settles_as.is_some();
-            let counts_as = result.settles_as.unwrap_or(name);
-            stop |= self.config.stops(&run.purpose, &counts_as);
-            if settles && run.settled_at.is_none() {
-                run.settled_at = cut.unless_cut(Instant::now);
-            }
+            self.keep(agent, run, cut);
         }
-        Ok(stop)
+        Ok(())
     }
 
     /// One call, tried again after a server error or no answer; a refused one fails the turn.
@@ -738,7 +837,8 @@ impl Worker {
             };
             let end = match replied {
                 Ok(response) => {
-                    run.add_call(started, first_at, &response, self.config.tracer.is_some());
+                    let tracing = self.config.tracer.is_some();
+                    run.add_call(started, first_at, response.usage, &response.raw, tracing);
                     return Ok(response);
                 }
                 Err(end) => end,
@@ -829,10 +929,53 @@ struct TurnRun {
     tool_calls: Vec<TracedTool>,
     model: String,
     settled_at: Option<Instant>,
+    /// Whether a call ended the loop.
+    stopped: bool,
     calls: Vec<CallRun>,
 }
 
 impl TurnRun {
+    /// Takes in what the turn begins with; gives the run of one that goes on.
+    fn begin(&mut self, asked: Asked) -> Option<AgentRun> {
+        match asked {
+            Asked::New {
+                number,
+                message,
+                purpose,
+            } => {
+                (self.number, self.message, self.purpose) = (number, message, purpose);
+                None
+            }
+            Asked::Again(from) => {
+                (self.number, self.message, self.purpose) =
+                    (from.number, from.message, from.purpose);
+                self.texts = from.texts;
+                self.tools = from.tools;
+                // What the calls before cost is this turn's too; how long they took is lost.
+                for call in from.run.completion_calls() {
+                    self.add_call(self.sent_at, None, call.usage, &call.raw, false);
+                }
+                self.settled_at = from.settled.then_some(self.sent_at);
+                self.stopped = from.stopped;
+                Some(from.run)
+            }
+        }
+    }
+
+    fn checkpoint(&self, cache_key: String, run: AgentRun) -> Checkpoint {
+        Checkpoint {
+            cache_key,
+            number: self.number,
+            purpose: self.purpose.clone(),
+            message: self.message.clone(),
+            texts: self.texts.clone(),
+            tools: self.tools.clone(),
+            settled: self.settled_at.is_some(),
+            stopped: self.stopped,
+            run,
+        }
+    }
+
     fn ms(&self, t: Instant) -> f64 {
         t.saturating_duration_since(self.sent_at).as_secs_f64() * 1000.0
     }
@@ -857,16 +1000,15 @@ impl TurnRun {
         &mut self,
         started: Instant,
         first_at: Option<Instant>,
-        response: &CompletionResponse,
+        usage: Usage,
+        raw: &Value,
         tracing: bool,
     ) {
-        let usage = response.usage;
         let cached = usage.cached_input_tokens.unwrap_or(0);
-        if let Some(model) = response.raw.get("model").and_then(Value::as_str) {
+        if let Some(model) = raw.get("model").and_then(Value::as_str) {
             self.model = model.to_string();
         }
-        let content = response
-            .raw
+        let content = raw
             .get("output")
             .and_then(Value::as_array)
             .filter(|_| tracing)
@@ -1446,5 +1588,139 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(20)).await;
         assert!(matches!(turn.await.unwrap(), Err(TurnError::Timeout(_))));
         session.close().await;
+    }
+
+    /// A model that goes by how far the turn is: two calls, a line and a call, then `Done.`
+    fn steps() -> Arc<FakeTransport> {
+        Arc::new(FakeTransport::new(|body, _| {
+            let input = body["input"].as_array().expect("an input");
+            let turn = input.iter().rposition(|i| i["role"] == "user");
+            let answers = input[turn.expect("a message")..]
+                .iter()
+                .filter(|i| i["type"] == "function_call_output")
+                .count();
+            let call = |n: usize| {
+                json!({"type": "function_call", "call_id": format!("c{n}"), "name": "say",
+                    "arguments": "{}"})
+            };
+            let line = |t: &str| {
+                json!({"type": "message", "id": "msg_1", "role": "assistant", "status": "completed",
+                    "content": [{"type": "output_text", "text": t, "annotations": []}]})
+            };
+            let reasoning = json!({"type": "reasoning", "id": "rs_1", "encrypted_content": "E",
+                "status": "completed", "summary": []});
+            let output = match answers {
+                0 => json!([reasoning, call(1), call(2)]),
+                2 => json!([line("I look."), call(3)]),
+                _ => json!([line("Done.")]),
+            };
+            let usage = json!({"input_tokens": 100 + answers, "output_tokens": 7,
+                "total_tokens": 107 + answers, "input_tokens_details": {"cached_tokens": 40},
+                "output_tokens_details": {"reasoning_tokens": 0}});
+            let done = json!({"type": "response.completed",
+                "response": {"model": "m-2026", "output": output, "usage": usage}});
+            ScriptedAnswer {
+                events: vec![CallItem::Data(done.to_string())],
+                end: None,
+            }
+        }))
+    }
+
+    /// The config of a session whose `declare` ends on `say`, and where its checkpoints go, each
+    /// as a file would hold it.
+    fn keeping() -> (SessionConfig, Arc<Mutex<Vec<String>>>) {
+        let mut config = SessionConfig::new("dm", "m", "medium", "You are the Narrator.");
+        let ends = ("declare".to_string(), vec!["say".to_string()]);
+        config.stop_on = HashMap::from([ends]);
+        let kept = Arc::new(Mutex::new(Vec::new()));
+        let shelf = kept.clone();
+        config.keeper = Some(Arc::new(move |turn| {
+            let text = serde_json::to_string(&turn).expect("a checkpoint is JSON");
+            shelf.lock().expect("a lock").push(text);
+        }));
+        (config, kept)
+    }
+
+    /// What a turn's record says of it, its times apart.
+    fn cost(usage: &UsageRecord) -> impl PartialEq + std::fmt::Debug + use<> {
+        let UsageRecord {
+            input_tokens,
+            cache_read_tokens,
+            output_tokens,
+            api_calls,
+            ..
+        } = *usage;
+        let tokens = [input_tokens, cache_read_tokens, output_tokens, api_calls];
+        let (model, tools) = (usage.model.clone(), usage.tools.clone());
+        (usage.session_turn, model, tokens, tools)
+    }
+
+    /// A turn taken up from any of its checkpoints, in a session opened anew, asks the model for
+    /// nothing it was answered, ends as it would have at the same cost, and leaves the same history
+    /// (CON-98).
+    #[tokio::test]
+    async fn a_turn_goes_on_from_any_of_its_checkpoints() {
+        for (purpose, end, steps_kept) in [("summary", "Done.", 7), ("declare", "", 4)] {
+            let (config, kept) = keeping();
+            let whole = steps();
+            let session = SessionHandle::open(config.clone(), whole.clone(), Arc::new(Say));
+            let first = session.turn("Look.", purpose).await.unwrap();
+            assert_eq!(first.final_text, end);
+            let calls = whole.bodies().len();
+            session.turn("And now?", "summary").await.unwrap();
+            session.close().await;
+            let next = &whole.bodies()[calls];
+
+            let kept: Vec<String> = kept.lock().unwrap()[..steps_kept].to_vec();
+            let mut asked = Vec::new();
+            for text in &kept {
+                let turn: Checkpoint = serde_json::from_str(text).unwrap();
+                let again = steps();
+                let session = SessionHandle::open_after(
+                    config.clone(),
+                    again.clone(),
+                    Arc::new(Say),
+                    Some(&turn),
+                );
+                let ended = session.go_on(turn, None, Cut::default()).await.unwrap();
+                assert_eq!(
+                    (ended.text, ended.final_text),
+                    (first.text.clone(), end.into())
+                );
+                assert_eq!(cost(&ended.usage), cost(&first.usage));
+                asked.push(again.bodies().len());
+                session.turn("And now?", "summary").await.unwrap();
+                session.close().await;
+                assert_eq!(&again.bodies()[*asked.last().unwrap()], next);
+            }
+            let expected: &[usize] = match purpose {
+                "summary" => &[3, 2, 2, 2, 1, 1, 0],
+                _ => &[1, 0, 0, 0],
+            };
+            assert_eq!(asked, expected, "{purpose}");
+        }
+    }
+
+    /// A turn that is not taken up leaves its history to the next one, each of its calls answered.
+    #[tokio::test]
+    async fn a_dropped_turn_leaves_its_history() {
+        let (config, kept) = keeping();
+        let session = SessionHandle::open(config.clone(), steps(), Arc::new(Say));
+        session.turn("Look.", "summary").await.unwrap();
+        session.close().await;
+        // The first call was answered, the second was not.
+        let turn = serde_json::from_str(&kept.lock().unwrap()[2]).unwrap();
+        let fake = steps();
+        let session = SessionHandle::open_after(config, fake.clone(), Arc::new(Say), Some(&turn));
+        let next = session.turn("And now?", "summary").await.unwrap();
+        session.close().await;
+        assert_eq!(next.usage.session_turn, 2);
+        let input = fake.bodies()[0]["input"].as_array().unwrap().clone();
+        let answers: Vec<_> = input
+            .iter()
+            .filter(|i| i["type"] == "function_call_output")
+            .map(|i| i["output"].clone())
+            .collect();
+        assert_eq!(answers, [json!("said"), json!(NOT_RUN)]);
     }
 }
