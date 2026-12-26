@@ -31,7 +31,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::heard_turns::{self, HeardTurn};
 use crate::referee::{
-    DEADLINE_GRACE, MAX_ARGUMENTS, Referee, TakenOver, TurnEnd, WakeSpec, epoch_of, wake_number,
+    DEADLINE_GRACE, MAX_ARGUMENTS, Referee, TakenOver, TurnEnd, WakeSpec, epoch_of,
 };
 
 /// The largest frame a runtime may send: a batch of calls, each up to [`MAX_ARGUMENTS`] characters.
@@ -102,6 +102,8 @@ struct State {
     next_session: u64,
     wakes: HashMap<String, OpenWake>,
     usage: Option<UsageSink>,
+    /// What each agent's last run cost, until the runtime says that run's end.
+    spent: HashMap<String, UsageRecord>,
     /// The table is stopping: nobody waits for a runtime any more.
     stopping: bool,
 }
@@ -124,8 +126,7 @@ struct Session {
 
 /// Where a wake's own task hears of it.
 struct OpenWake {
-    agent: String,
-    /// What the runtime said the turn cost, just before it said the turn's end.
+    /// What the turn cost, once the runtime said its end.
     usage: Option<UsageRecord>,
     inbox: mpsc::Sender<RuntimeMessage>,
     ended: Option<oneshot::Sender<TurnEnd>>,
@@ -420,11 +421,25 @@ impl Inner {
                 }
                 return self.tell_held(state);
             }
-            RuntimeMessage::Usage { record, .. } => return spent(state, record),
+            RuntimeMessage::Usage { record, .. } => {
+                if let Some(usage) = &state.usage {
+                    usage((**record).clone());
+                }
+                state.spent.insert(record.agent.clone(), (**record).clone());
+                return;
+            }
             RuntimeMessage::Hello { .. } => return,
         };
         if stale {
             return self.send(state, &RefereeMessage::Stale { epoch });
+        }
+        if matches!(
+            message,
+            RuntimeMessage::TurnDone { .. }
+                | RuntimeMessage::TurnFailed { .. }
+                | RuntimeMessage::Cancelled { .. }
+        ) {
+            self.settle_usage(state, &wake);
         }
         let Some(open) = state.wakes.get(&wake) else {
             // Its wake is over: a call hears so, and nothing else needs an answer.
@@ -438,6 +453,17 @@ impl Inner {
             && !matches!(full.into_inner(), RuntimeMessage::Writing { .. })
         {
             self.refuse_device(state, "too many messages");
+        }
+    }
+
+    /// The runtime says `wake`'s end. It says what a run cost just before that run's end, and an
+    /// agent's runs come one at a time, so the usage it said last of this agent is this wake's; it
+    /// goes with a wake that is over here already, never to the agent's next one.
+    fn settle_usage(&self, state: &mut State, wake: &str) {
+        let agent = self.referee.agent_of(wake);
+        let usage = agent.and_then(|agent| state.spent.remove(&agent));
+        if let Some(open) = state.wakes.get_mut(wake) {
+            open.usage = usage;
         }
     }
 
@@ -519,19 +545,6 @@ impl Inner {
             *held = !ready;
             changed
         });
-    }
-}
-
-/// The runtime says what a turn cost. It thinks an agent's wakes one at a time in their order, so
-/// it is that of the agent's oldest wake with none yet.
-fn spent(state: &mut State, record: &UsageRecord) {
-    if let Some(usage) = &state.usage {
-        usage(record.clone());
-    }
-    let mine = |open: &&mut OpenWake| open.agent == record.agent && open.usage.is_none();
-    let open = state.wakes.iter_mut().filter(|(_, open)| mine(open));
-    if let Some((_, open)) = open.min_by_key(|(wake, _)| wake_number(wake)) {
-        open.usage = Some(record.clone());
     }
 }
 
@@ -801,9 +814,17 @@ impl WakeRun {
 
     /// Nobody hears of the wake any more, and its `turn` is traced.
     fn close(&self, wake: &str, turn: Option<Arc<HeardTurn>>, end: TurnEnd) {
-        let over = lock(&self.wire.state).wakes.remove(wake);
+        let usage = {
+            let mut state = lock(&self.wire.state);
+            let said = state.wakes.remove(wake).and_then(|open| open.usage);
+            // Its device went away, maybe after it said the cost and before it said the end.
+            let unsettled = (end == TurnEnd::Interrupted)
+                .then(|| state.spent.remove(&self.spec.agent))
+                .flatten();
+            said.or(unsettled)
+        };
         if let (Some(turn), Some(traces)) = (turn, &self.wire.traces) {
-            traces(turn.over(end, over.and_then(|open| open.usage)));
+            traces(turn.over(end, usage));
         }
     }
 
@@ -843,7 +864,6 @@ impl WakeRun {
         let (to_wake, inbox) = mpsc::channel(WAKE_INBOX);
         let (end, ended) = oneshot::channel();
         let open = OpenWake {
-            agent: self.spec.agent.clone(),
             usage: None,
             inbox: to_wake,
             ended: Some(end),
@@ -1230,10 +1250,7 @@ mod tests {
     /// and one the phone went away in the middle of, once another phone takes the table.
     #[tokio::test]
     async fn a_phones_turns_are_traced_by_the_table() {
-        let (told, mut traced) = mpsc::unbounded_channel();
-        let table = seated(AgentWire::traced(Some(Arc::new(move |turn| {
-            let _ = told.send(turn);
-        }))));
+        let (table, mut traced) = tracing();
         let silent = Arc::new(Silent::default());
         let struck = model(&["strike"], "I hit it.");
         let first = connect(&table, 1, &phone(&table, struck)).await;
@@ -1372,6 +1389,96 @@ mod tests {
             Some(Outgoing::Close(code, why)) => panic!("closed with {code}: {why}"),
             _ => panic!("the wire let go"),
         }
+    }
+
+    /// A table that tells the turns it traces.
+    fn tracing() -> (
+        AgentWire,
+        mpsc::UnboundedReceiver<nat20_runtime::TracedTurn>,
+    ) {
+        let (told, traced) = mpsc::unbounded_channel();
+        let traces: TurnTraces = Arc::new(move |turn| {
+            let _ = told.send(turn);
+        });
+        (seated(AgentWire::traced(Some(traces))), traced)
+    }
+
+    /// The usage of maren's run `n`, which read `n` tokens.
+    fn usage(epoch: u64, n: u32) -> String {
+        json!({"type": "usage", "epoch": epoch, "record": {
+            "agent": "maren", "model": "m", "effort": "low", "purpose": "declare",
+            "session_turn": n, "outcome": "ok", "input_tokens": n, "cache_read_tokens": 0,
+            "cache_write_tokens": 0, "output_tokens": 1, "api_calls": 1, "wall_ms": 5,
+            "ttft_ms": null, "api_equivalent_usd": 0.0, "tools": [], "at": "2026-12-26T13:00:00Z"}})
+        .to_string()
+    }
+
+    /// A wake is stopped while its phone is away, and the phone says what it cost only once the
+    /// agent's next wake is open: the next one is traced with its own cost.
+    #[tokio::test]
+    async fn a_late_usage_is_not_the_next_wakes() {
+        let (table, mut traced) = tracing();
+        let session = open(&table);
+        let mut before = socket(&table, 1).await;
+        table.frame(1, hello(&json!([]), &json!([]))).await;
+        assert_eq!(heard(&mut before).await["type"], "welcome");
+        let waking = wake(&session, Arc::default());
+        let first = heard(&mut before).await;
+        table.gone(1).await;
+        session.cancel();
+        assert!(soon(waking).await.unwrap().is_err());
+        let turn = soon(traced.recv()).await.unwrap();
+        assert_eq!(turn.usage.outcome, nat20_runtime::Outcome::Cancelled);
+        assert!(turn.calls.is_empty());
+
+        let mut now = socket(&table, 2).await;
+        let held = json!([{"agent": "maren", "session": first["session"]}]);
+        table.frame(2, hello(&held, &json!([first["wake"]]))).await;
+        assert_eq!(heard(&mut now).await["type"], "welcome");
+        let waking = wake(&session, Arc::default());
+        let second = heard(&mut now).await;
+        let end = |kind: &str, wake: &Value| {
+            let mut end = json!({"type": kind, "epoch": 2, "wake": wake});
+            if kind == "turn_done" {
+                end["text"] = "Done.".into();
+            }
+            end.to_string()
+        };
+        table.frame(2, usage(2, 1)).await;
+        table.frame(2, end("cancelled", &first["wake"])).await;
+        // The second's own cost never comes, and the first's is not put in its place.
+        table.frame(2, end("turn_done", &second["wake"])).await;
+        assert_eq!(soon(waking).await.unwrap(), Ok("Done.".into()));
+        let turn = soon(traced.recv()).await.unwrap();
+        assert_eq!(turn.final_text, "Done.");
+        assert!(turn.calls.is_empty(), "{:?}", turn.usage);
+
+        let waking = wake(&session, Arc::default());
+        let third = heard(&mut now).await;
+        table.frame(2, usage(2, 3)).await;
+        table.frame(2, end("turn_done", &third["wake"])).await;
+        soon(waking).await.unwrap().unwrap();
+        assert_eq!(soon(traced.recv()).await.unwrap().usage.input_tokens, 3);
+    }
+
+    /// The phone says what a turn cost and goes away before it says the turn's end: the trace keeps
+    /// the tokens, and says the turn was cut.
+    #[tokio::test]
+    async fn a_turn_lost_after_its_usage_is_cancelled_with_its_tokens() {
+        let (table, mut traced) = tracing();
+        let session = open(&table);
+        let mut before = socket(&table, 1).await;
+        table.frame(1, hello(&json!([]), &json!([]))).await;
+        assert_eq!(heard(&mut before).await["type"], "welcome");
+        let waking = wake(&session, Arc::default());
+        assert_eq!(heard(&mut before).await["type"], "wake");
+        table.frame(1, usage(1, 7)).await;
+        let _now = socket(&table, 2).await;
+        table.frame(2, hello(&json!([]), &json!([]))).await;
+        assert!(soon(waking).await.unwrap().is_err());
+        let turn = soon(traced.recv()).await.unwrap();
+        assert_eq!(turn.usage.outcome, nat20_runtime::Outcome::Cancelled);
+        assert_eq!((turn.usage.input_tokens, turn.calls.len()), (7, 1));
     }
 
     /// A second device takes the table before the first one was welcomed: the first one's answer,

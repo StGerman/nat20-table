@@ -62,7 +62,8 @@ impl HeardTurn {
     }
 
     /// The whole turn, once it is over: how it ended, and its usage when the runtime said it. A
-    /// device that went away said none, and its turn is still traced.
+    /// turn with none, as when its device went away, is still traced. One the table ended is
+    /// cancelled even if its runtime had finished it; one that had made its move stays drained.
     pub fn over(&self, end: TurnEnd, usage: Option<UsageRecord>) -> TracedTurn {
         let mut turn = self.sent.clone();
         turn.ended = now();
@@ -78,7 +79,10 @@ impl HeardTurn {
         };
         turn.final_text = text;
         match usage {
-            Some(usage) => {
+            Some(mut usage) => {
+                if outcome == Outcome::Cancelled && usage.outcome == Outcome::Ok {
+                    usage.outcome = outcome;
+                }
                 turn.calls = vec![model_part(&turn, &usage)];
                 turn.usage = usage;
             }

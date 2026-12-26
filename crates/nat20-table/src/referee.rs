@@ -213,6 +213,11 @@ impl Referee {
         })
     }
 
+    /// Whose wake `wake` is, over or not.
+    pub fn agent_of(&self, wake: &str) -> Option<String> {
+        self.desk(|d| d.wakes.get(wake).map(|cap| cap.agent.clone()))
+    }
+
     /// Starts every open wake's time over: the device can think again after it could not, and time
     /// it had no part in is never counted.
     pub fn restart_clocks(&self) {
@@ -562,8 +567,7 @@ fn parse(arguments: &str) -> Option<Value> {
         .filter(Value::is_object)
 }
 
-/// A wake's place in the order the table opened them: `w7` is 7.
-pub fn wake_number(wake: &str) -> u64 {
+fn wake_number(wake: &str) -> u64 {
     wake.trim_start_matches('w').parse().unwrap_or(u64::MAX)
 }
 
