@@ -10,15 +10,13 @@ use nat20_seat_contract::{HumanPrompt, PlayerIntent};
 
 use super::{TableLoop, TalkRound, Woke, hand_kind, ms_since, waiting_line};
 use crate::agents::{PlayerWake, WakeError};
+use crate::briefing::BriefingLine;
 use crate::floor::{
     Address, Hand, HandedOff, NamingLine, closing_question, hand_answer, hand_off, named_in,
     speaking_order,
 };
 use crate::state::{About, StopKind};
 use crate::transcript::{DmWake, FallbackCause, RecordKind};
-
-const TABLE_TURN: &str = "The table has spoken (above). Resolve it: call checks and moves, grant AI players their own options, answer in fiction, or ask the human a question. Then narrate.";
-const AI_TABLE_TURN: &str = "The table has spoken (above). Resolve it: call checks and moves, grant AI players their own options, or answer in fiction. Then narrate.";
 
 impl TableLoop {
     /// One round out of combat (spec §3.3): the human, the AI players' declarations, the DM.
@@ -53,16 +51,16 @@ impl TableLoop {
     /// A round out of combat at a table with no human (AGT-40).
     async fn ai_round(self: &Arc<Self>) -> Result<(), WakeError> {
         self.game.flush().await?;
-        self.table_turn("", AI_TABLE_TURN).await
+        self.table_turn("", BriefingLine::TableTurnNoHuman).await
     }
 
     /// The rest of a round out of combat after `line`: the talk round, the DM's `ask` and the
     /// actions it granted.
-    async fn table_turn(self: &Arc<Self>, line: &str, ask: &str) -> Result<(), WakeError> {
+    async fn table_turn(self: &Arc<Self>, line: &str, ask: BriefingLine) -> Result<(), WakeError> {
         self.talk_round(line).await?;
-        let mut lines = vec![ask.to_string()];
+        let mut lines = vec![ask];
         lines.extend(self.st(|st| waiting_line(&st.carried)));
-        self.wake_dm(DmWake::TableTurn, None, &lines).await?;
+        self.wake_dm(DmWake::TableTurn, None, lines).await?;
         self.granted_actions().await?;
         self.settle().await
     }
@@ -156,7 +154,7 @@ impl TableLoop {
                 }
             }
         }
-        self.table_turn(&line, TABLE_TURN).await
+        self.table_turn(&line, BriefingLine::TableTurn).await
     }
 
     /// The companions the Narrator's last line asks by name in its closing question answer before
@@ -198,8 +196,7 @@ impl TableLoop {
                 break;
             }
             self.table(|s| s.reset_retries(&handle.0));
-            let ask = "The DM asked you by name (above), and the table waits for your answer. Say your line with say if you have one, and answer with what you set out to do in one sentence, or PASS.";
-            self.take_floor(&handle, ask).await?;
+            self.take_floor(&handle, BriefingLine::FloorAsked).await?;
         }
         Ok(())
     }
@@ -316,7 +313,7 @@ impl TableLoop {
         let mut asks = Vec::new();
         for handle in raising {
             asks.push(
-                self.player_briefing(handle, &["Do you raise your hand? Answer SPEAK, BOTH, ACT: and what you do without a word, or PASS. Call no tool."])
+                self.player_briefing(handle, [BriefingLine::RaiseHand])
                     .await?,
             );
         }
@@ -391,15 +388,12 @@ impl TableLoop {
                 break;
             }
             wakes += 1;
-            let why = if by_name.contains(handle) {
-                "you were named"
+            let ask = if by_name.contains(handle) {
+                BriefingLine::FloorNamed
             } else {
-                "a companion spoke to you, and you haven't answered yet"
+                BriefingLine::FloorUnanswered
             };
-            let ask = format!(
-                "You have the floor first: {why}. Answer: say your line with say if you have one, and answer with what you set out to do in one sentence, or PASS."
-            );
-            self.take_floor(handle, &ask).await?;
+            self.take_floor(handle, ask).await?;
             let taken = self.table(|s| s.take_addresses());
             addresses.extend(taken.into_iter().filter(|a| heard_by_now(named, i, &a.to)));
         }
@@ -445,27 +439,17 @@ impl TableLoop {
         handle: &Handle,
         handed: Option<HandedOff>,
     ) -> Result<(), WakeError> {
-        let why = match &handed {
-            None => "you raised your hand".to_string(),
-            Some(h) => format!(
-                "{} spoke to you{}",
-                h.from.0,
-                if h.raised {
-                    ", and you raised your hand"
-                } else {
-                    ""
-                }
-            ),
+        let ask = match handed {
+            None => BriefingLine::FloorRaised,
+            Some(h) if h.raised => BriefingLine::FloorSpokenToAndRaised { by: h.from.0 },
+            Some(h) => BriefingLine::FloorSpokenTo { by: h.from.0 },
         };
-        let ask = format!(
-            "You have the floor: {why}. Say your line with say if it still needs saying, and answer with what you set out to do in one sentence, or PASS."
-        );
-        self.take_floor(handle, &ask).await
+        self.take_floor(handle, ask).await
     }
 
     /// An AI player has the floor: one declare wake, its line heard at once, its intent declared.
-    async fn take_floor(&self, handle: &Handle, ask: &str) -> Result<(), WakeError> {
-        let briefing = self.player_briefing(handle, &[ask]).await?;
+    async fn take_floor(&self, handle: &Handle, ask: BriefingLine) -> Result<(), WakeError> {
+        let briefing = self.player_briefing(handle, [ask]).await?;
         let agent = self.agent(handle).expect("a seat");
         let declared = self
             .wake_player(agent, PlayerWake::Declare, &briefing, None)
@@ -496,10 +480,9 @@ impl TableLoop {
             let briefing = self
                 .player_briefing(
                     handle,
-                    &[
-                        &format!("Your declaration: {}", outcome.text),
-                        "Declare again in one sentence, or PASS.",
-                    ],
+                    [BriefingLine::DeclareAgain {
+                        refusal: outcome.text,
+                    }],
                 )
                 .await?;
             let agent = self.agent(handle).expect("a seat");
@@ -532,11 +515,9 @@ impl TableLoop {
             let briefing = self
                 .player_briefing(
                     &handle,
-                    &[
-                        "The DM lets you act now. Your options:",
-                        &options.text,
-                        "Take one with submit_decision.",
-                    ],
+                    [BriefingLine::Granted {
+                        options: options.text,
+                    }],
                 )
                 .await?;
             self.wake_player(agent.clone(), PlayerWake::Granted, &briefing, None)
@@ -548,9 +529,8 @@ impl TableLoop {
             acted |= self.table(|s| s.acted) > before;
         }
         if acted {
-            let lines =
-                ["Narrate what the players just did, in one to three sentences.".to_string()];
-            self.wake_dm(DmWake::Narrate, None, &lines).await?;
+            self.wake_dm(DmWake::Narrate, None, vec![BriefingLine::NarrateActions])
+                .await?;
         }
         Ok(())
     }
