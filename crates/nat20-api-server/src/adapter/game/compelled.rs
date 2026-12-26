@@ -279,7 +279,34 @@ impl Game {
         self.listed = None;
         self.drain();
         self.log_unseen_changes();
+        // With every foe down the hold was all that kept the fight going (rule C5).
+        if self.running_encounter().is_some() {
+            self.advance();
+        }
         Ok(())
+    }
+
+    /// Out of a fight no option lays a hold on the party (protocol §4.22), whoever asks for it:
+    /// such a target is missing from the option's list, and refused here if it is sent anyway.
+    pub(super) fn spare_the_party(
+        &self,
+        option: &OptionEntry,
+        targets: &[Entity],
+    ) -> Result<(), ApiError> {
+        if !option.compels {
+            return Ok(());
+        }
+        let ours = |&&t: &&Entity| self.side_of(t) == Some(Side::Party);
+        targets.iter().find(ours).map_or(Ok(()), |&t| {
+            Err(rejected(
+                RejectReason::InvalidTarget,
+                format!(
+                    "{} cannot be laid on {} out of a fight; see its targets in legal_actions.",
+                    option.option.option_id.0,
+                    self.handle_of(t)
+                ),
+            ))
+        })
     }
 
     /// Whether an effect holds `entity` from turn to turn (Command's one turn is not such a hold).
@@ -661,9 +688,12 @@ mod tests {
             struck_down(&mut game, &["maren", "ilsa"], foe);
         }
         assert_eq!(game.winner, None, "Bren is not his own yet");
+        game.take_entries();
         game.release("bren", ReleaseWhy::Completed).unwrap();
-        assert!(game.check_combat_over());
         assert_eq!(game.winner, Some(Some(Side::Party)));
+        let entries = game.take_entries();
+        let over = |e: &Pending| matches!(e.kind, EventKind::CombatOver { .. });
+        assert_eq!(entries.iter().filter(|e| over(e)).count(), 1, "{entries:?}");
     }
 
     /// Rule C8: a hold is over before the fight is.
@@ -767,6 +797,20 @@ mod tests {
             !peace.iter().any(|t| party.contains(&t.as_str())),
             "{peace:?}"
         );
+        // Nor may it be sent there past the list.
+        let with = With {
+            words: Some("Leave the goblin alone."),
+            ..With::default()
+        };
+        let refused = game
+            .explore_submit(
+                "ilsa",
+                "use/spell_scroll_suggestion",
+                &["bren".into()],
+                with,
+            )
+            .unwrap_err();
+        assert_eq!(refused.reason, Some(RejectReason::InvalidTarget));
         game.start_combat("yard").unwrap();
         until(&mut game, "ilsa");
         let fight = at(game.legal_actions("ilsa").unwrap().0);
