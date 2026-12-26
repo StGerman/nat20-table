@@ -5,6 +5,15 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 
 ## Seat contract 1, the table suggests three moves (AGT-181, 2026-12-26; no type changed)
 - Behaviour (protocol §10, "Suggested moves"): at a table with a human, an `explore` ask out of a fight now gets `suggest`: `waiting`, then three rows of at most 60 characters or `none`; or the rows at once, with no `waiting`, when they are there already: written while the Narrator's turn went on after his line, or sent before at the same moment. No type and no hash changes. An all-AI table sends none.
+- The suggester, `suggest:<handle>`, is one more agent on the agent wire: a `wake` of kind `suggest` with one `text` line, no tools, and a new session at each question. `turn_done` brings its three rows.
+
+## Agent wire 3, the table wakes its agents over it (CON-96, 2026-12-26; engine contract unchanged)
+- New route `GET /table/{id}/agents?relay=…`, over TCP and over iroh (protocol §10): a device says `hello` and the table's agents think there. Close codes 4001 (another device took over) and 4400 (no good `hello`, or a message the wire has no word for).
+- `wake` gains `session`, required: an agent's history lives on the device, within one numbered session. `hello` gains `sessions`, the ones the device holds.
+- New runtime messages: `writing` (a narration as it is written), `held` (the device can't call the model now, so no wake's time runs) and `usage` (one run's tokens and times: `UsageRecord`, as `usage.jsonl` always had it). `turn_failed` gains `detail`, and `TurnFailure` gains `plan_not_eligible`.
+- `deadline_ms` is the time the run may take with the calls held not counted; the table waits 2 s more before it cancels.
+- Behaviour at the table: none meant. Until a device takes them, the agents think in the table's process and speak this wire there, over the relay or the server's sign-in as before. The relay, the seat wire, their hashes and the generated Swift are unchanged.
+- Fixture `contract/seat/agent/turn.jsonl`: every message above.
 
 ## Engine contract unchanged, the core pin with a spell's casts in order (CON-113, CON-114, 2026-12-26)
 - No wire type changes and no fixture changes. The core pin moves to core #269's head, d2232c01, with core #267 and core #268.

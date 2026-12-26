@@ -11,7 +11,6 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 
-use super::player::OpenSession;
 use nat20_api_contract::Ability;
 use nat20_api_server::template::{self, Picks};
 
@@ -23,6 +22,9 @@ use crate::prompts::{PromptName, Prompts};
 use crate::responses::{
     FunctionTool, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture,
 };
+
+/// What opens the clerk's session: a [`SessionHandle`] over the visit's transport.
+pub type OpenSession = Arc<dyn Fn(SessionConfig, Arc<dyn ToolSet>) -> SessionHandle + Send + Sync>;
 
 /// A clerk's turn runs no longer than this; then the turn falls back to the book.
 pub const CLERK_TURN_TIMEOUT_MS: u64 = 60_000;

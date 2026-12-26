@@ -12,6 +12,7 @@ use nat20_devkit::{audit, digest};
 use nat20_runtime::{CallItem, FakeTransport, Outcome, ScriptedAnswer, UsageRecord};
 use nat20_seat_contract::Language;
 use nat20_table::{
+    agent_wire::AgentWire,
     live::{LiveOptions, cast, play},
     seat::{OUTBOX, Outgoing, SeatConfig, SeatHandle},
     suggest::Suggestion,
@@ -73,9 +74,10 @@ async fn played_and_checked(adventure: &str) {
         ..LiveOptions::for_seat(false)
     };
     let cast = cast(&repo(), adventure, false).expect("the cast");
+    let agents = AgentWire::here(fake);
     tokio::time::timeout(
         Duration::from_secs(120),
-        play(cast, options, &dir, fake, None, CancellationToken::new()),
+        play(cast, options, &dir, agents, None, CancellationToken::new()),
     )
     .await
     .expect("the run ends")
@@ -174,7 +176,7 @@ async fn a_human_s_mill_run_suggests_moves_and_passes_the_audit() {
         cast,
         options,
         &dir,
-        fake,
+        AgentWire::here(fake),
         Some(seat),
         CancellationToken::new(),
     );

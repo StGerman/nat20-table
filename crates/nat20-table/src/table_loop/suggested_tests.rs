@@ -9,8 +9,7 @@ use std::time::Duration;
 use futures_util::FutureExt;
 use nat20_api_contract::Handle;
 use nat20_runtime::{
-    CallEnd, CallItem, FakeTransport, ResponsesCall, ScriptedAnswer, SessionConfig, SessionHandle,
-    SharedTransport, Transport,
+    CallEnd, CallItem, FakeTransport, ResponsesCall, ScriptedAnswer, SharedTransport, Transport,
 };
 use nat20_seat_contract::{HumanPrompt, Language, PlayerIntent};
 use serde_json::{Value, json};
@@ -18,6 +17,7 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use super::{LoopOptions, TableLoop};
+use crate::agent_wire::AgentWire;
 use crate::agents::Seat;
 use crate::engine::GameEngine;
 use crate::prompts::{PromptName, prompts_dir, read_prompt_file};
@@ -114,10 +114,7 @@ impl Bench {
             model: "m".into(),
             effort: "low".into(),
             prompt: read_prompt_file(PromptName::Suggest, &prompts_dir()).expect("the prompt"),
-            open: Arc::new(move |mut config: SessionConfig, tools| {
-                config.retry_delays_ms = [0, 0, 0];
-                SessionHandle::open(config, transport.clone(), tools)
-            }),
+            wire: AgentWire::here(transport),
             run_dir: Some(dir.clone()),
         }));
         let table = TableLoop::new(lo);
