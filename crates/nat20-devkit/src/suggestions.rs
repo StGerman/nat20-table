@@ -27,9 +27,6 @@ use serde::Deserialize;
 
 use crate::Outcome;
 
-/// The three rows' places, as the prompt orders them.
-const PLACES: [&str; 3] = ["to do", "to say", "another way"];
-
 /// A replayed call that takes longer is given up, so one that hangs doesn't hold the report back.
 /// The table waits less (`nat20_table::suggest::LIMIT`): here a slow answer is still worth reading.
 const REPLAY_LIMIT: Duration = Duration::from_secs(30);
@@ -188,6 +185,7 @@ fn none_counts(records: &[&Suggestion]) -> String {
         (NoRows::Error, "error"),
         (NoRows::Unusable, "unusable"),
         (NoRows::Late, "answered first"),
+        (NoRows::Quiet, "chosen silence"),
     ];
     let counts: Vec<String> = why
         .iter()
@@ -208,9 +206,10 @@ fn use_counts(records: &[&Suggestion]) -> Vec<String> {
         let used = row_of(sent(r));
         r.tapped.iter().flatten().any(|n| Some(*n) != used)
     });
-    let places: Vec<String> = (1..)
-        .zip(PLACES)
-        .map(|(n, place)| {
+    let places: Vec<String> = ["first", "second", "third"]
+        .into_iter()
+        .zip(1..)
+        .map(|(place, n)| {
             let taken = count(&seen, |r| row_of(sent(r)) == Some(n));
             format!("{place} {taken}")
         })
@@ -311,6 +310,7 @@ fn why_none(why: Option<NoRows>) -> &'static str {
         Some(NoRows::Error) => "the call failed",
         Some(NoRows::Unusable) => "not three rows the table could show",
         Some(NoRows::Late) => "the player answered first",
+        Some(NoRows::Quiet) => "the suggester chose silence",
         None => "the record doesn't say why",
     }
 }
@@ -319,9 +319,8 @@ fn row_lines(rows: &[String], tapped: &[u32]) -> Vec<String> {
     (1..)
         .zip(rows)
         .map(|(n, row)| {
-            let place = usize::try_from(n - 1).ok().and_then(|i| PLACES.get(i));
             let mark = if tapped.contains(&n) { " (tapped)" } else { "" };
-            format!("    {n} {:<11} {row}{mark}", place.unwrap_or(&""))
+            format!("    {n} {row}{mark}")
         })
         .collect()
 }
@@ -496,11 +495,11 @@ mod tests {
             lines[..10],
             [
                 "Prompt 0123456789abcdef, m low: 6 questions",
-                "  no rows: timeout 0, error 0, unusable 0, answered first 1",
+                "  no rows: timeout 0, error 0, unusable 0, answered first 1, chosen silence 0",
                 "  rows seen: 4 (not seen 1, the window didn't say 0)",
                 "  sent where they were seen: as offered 1, changed 1, own words 1, not words 1",
                 "  tapped, then another row or none: 2",
-                "  taken by place: to do 1, to say 1, another way 0",
+                "  taken by place: first 1, second 1, third 0",
                 "  asked for ahead of the question: p50 4.2 s, p95 4.2 s",
                 "  rows after: p50 3.1 s, p95 3.1 s",
                 "  answered after: p50 21.4 s, p95 21.4 s",
@@ -545,14 +544,14 @@ mod tests {
                 "a1 · s1 · answered after 21.4 s",
                 "  … dm: The wheel has stopped.",
                 "  rows after 3.1 s, asked for 4.2 s ahead, seen:",
-                "    1 to do       Look over the wheel",
-                "    2 to say      Ask the reeve who saw it (tapped)",
-                "    3 another way Walk on",
+                "    1 Look over the wheel",
+                "    2 Ask the reeve who saw it (tapped)",
+                "    3 Walk on",
                 "  sent, row 2 changed: Ask the reeve his name",
             ]
         );
         assert!(lines[7].starts_with("  again with its own prompt, after "));
-        assert_eq!(lines[8], "    1 to do       Look");
+        assert_eq!(lines[8], "    1 Look");
         let refused = "  again with the new prompt, no rows: not three rows the table could show";
         assert_eq!(lines[11], refused);
         // The rows of `a2` came with no saved message: it is not asked again.
