@@ -10,10 +10,10 @@ state: todo
 
 Twelve exotic beasts in core have no home.
 
-Done: the hold as first scene, reached by boat as a scene change with no Water rule; its twelve caged beasts two a visit by `stands`, over at least two scenes, since one scene names at most six kinds (rule V1); the keeper's child; three pack tests read by Zoya. The wyrmling eggs and the Mouther come with MAP-75, the clerk's Eyes of Charming with MAP-73, Lora with MAP-86. Each studio PR quotes Zoya's board check and Vera's read of its first player text, writes at least two deeds a piece with their readers, and does not raise the count "owed a reader". It closes when table main's `content.lock` holds it and its `waits_on` cells are cleared (design §13 PR 5).
+Done: the hold as first scene, reached by boat as a scene change with no Water rule; its twelve caged beasts two a visit by `stands`, over at least two scenes, since one scene names at most six kinds (rule V1); the keeper's child; three pack tests read by Zoya off one all-AI run, start to end (exit row 6). The wyrmling eggs and the Mouther come with MAP-75, the clerk's Eyes of Charming with MAP-73, Lora with MAP-86. Each studio PR quotes Zoya's board check and Vera's read of its first player text, writes at least two deeds a piece with their readers, and does not raise the count "owed a reader". It closes when table main's `content.lock` holds it and its `waits_on` cells are cleared (design §13 PR 5).
 
-Lowest layer (decision 0080): a test with no model (`pack load`, `pack deeds`, the coverage check) and a person (Zoya, Vera); exit rows 1 to 4.
+Lowest layer (decision 0080): a test with no model (`pack load`, `pack deeds`, the coverage check) and a person (Zoya, Vera); exit rows 1 to 4; a live run, all AI, no Stas half (row 6).
 
 ## Status
 
-todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 4 and 10 (table #906). Waits on: DAT-14, API-98. Where the quest opens on the map is open (`milestone.md`, Status).
+todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 4 and 10 (table #906). Waits on: DAT-14, API-98. Waits on MAP-87 too: the quest opens at `quarantine_yard` (decision 0163). It writes the deed the father and son read (scope, round 6; the arc's design).
