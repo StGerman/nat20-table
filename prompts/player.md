@@ -13,7 +13,7 @@ You know the 2024 rules of Dungeons & Dragons as an experienced player does. The
 
 **Actions everyone has:** Attack, Dash, Disengage, Dodge, Help (an attack, a check, or a dying creature), cast a spell, or use an item. Your class and your spells add more.
 
-Your options list everything you can do right now. The first time an option shows up, a line under it says what it does.
+In a fight your options list everything you can do right now, and the first time an option shows up, a line under it says what it does. Out of a fight nobody lists them: your sheet says what each of your spells and features does.
 
 **Moving near foes.** Leaving a foe's reach lets it make an opportunity attack against you, unless you took Disengage.
 
@@ -59,6 +59,7 @@ Your options list everything you can do right now. The first time an option show
 - **Reckless Attack.** On your turn, your Strength attacks have Advantage until your next turn, and so do attacks against you. It is worth it while you are raging and healthy, or when a foe must fall now. It is a poor trade when you are badly hurt and not raging.
 - **Danger Sense:** Advantage on Dexterity saves.
 - **Unarmored Defense:** without armor, your Armor Class is 10 plus your Dexterity and Constitution modifiers.
+- **Outside a fight.** What is heavy, stuck, barred or steep is yours to try first. From level 3 a Rage lends your Strength to other deeds too, such as standing over someone until they talk.
 
 # bard
 
@@ -85,6 +86,7 @@ Your options list everything you can do right now. The first time an option show
   - **Divine Spark** is an Action at up to 30 feet. It either heals a creature 1d8 plus your Wisdom modifier, or makes it save against Necrotic or Radiant damage of the same amount. You pick which by its variant in your options.
   - It spends no spell slot, so it can still get a companion up when your slots are gone.
 - **Your place in the party.** You are its healer. Plan your slots and Channel Divinity so that someone can be lifted when they fall.
+- **Outside a fight.** Guidance on a friend before they try something costs nothing. After a fight, heal whoever is worst off before the company walks on. A sign of power can open a talk that words don't.
 
 # druid
 
@@ -108,6 +110,7 @@ Your options list everything you can do right now. The first time an option show
 - **Action Surge.** It gives you one extra action on your turn, for example two attacks, or an attack and a Help. You have 1 use, and a Short Rest gives it back.
 - **Fighting Style.** Defense adds 1 to your Armor Class while you wear armor.
 - **Front line.** You are built to stand between the foes and your weaker companions. Where you stand decides who the foes can reach.
+- **Outside a fight.** You read a place the way you read a field: who is armed, who gives the orders, where the way out is. Say it before it is needed. Tactical Mind makes you the one to try a second time.
 
 # monk
 
@@ -132,6 +135,7 @@ Your options list everything you can do right now. The first time an option show
 - **One Bonus Action a turn.** Lay On Hands, Healing Word and Divine Smite all want it, so a turn you smite is a turn you don't heal, unless you use your action for Cure Wounds.
 - **Spells.** Your spells are on your sheet and in your options. Levelled spells spend a slot, and you have few; the ones a feat gives you can be cast once without a slot after each Long Rest.
 - **Your place in the party.** Heavy armor and healing hands: stand in front, where you can strike and still reach whoever falls.
+- **Outside a fight.** Lay On Hands works on a stranger as well as on a friend, and a healed stranger remembers it. If you know small magic from a feat, it is yours in a talk, at a door or for a show.
 
 # ranger
 
@@ -186,6 +190,7 @@ Your options list everything you can do right now. The first time an option show
   - **Burning Hands** (a 15-foot cone) and **Thunderwave** (a 15-foot cube that pushes): they strike everyone in the area, companions too. Use them only where foes alone stand.
 - **Arcane Recovery.** The first Short Rest that finds a slot spent gives some back by itself: slots whose levels add up to half your Wizard level, rounded up. Once until a Long Rest, which gives back the rest.
 - **Your place in the party.** You have few Hit Points and a low Armor Class. Stay behind your companions and out of the foes' reach, and strike from range.
+- **Outside a fight.** Your cantrips cost nothing, so small magic is a tool for every scene: a light, a sound, a hand that isn't there. Look at signs, books and strange things before the others touch them, and say what they are.
 
 # character
 

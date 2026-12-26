@@ -579,6 +579,10 @@ pub struct SpellLine {
     pub prepared: bool,
     /// Whether casting it starts Concentration.
     pub concentration: bool,
+    /// What the spell does, in one to three plain sentences: the text its option carries. It never
+    /// carries a DC, odds or a computed number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
 }
 
 /// A limited-use feature.
@@ -640,6 +644,10 @@ pub struct ItemLine {
     /// Its charges. Left out for an item without any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub charges: Option<ItemCharges>,
+    /// The weapon's mastery property, e.g. `sap`, with what it does (SRD 5.2.1, Weapon Mastery).
+    /// Left out when the creature can't use it: not a weapon, or not a kind it has mastered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mastery: Option<FeatureLine>,
 }
 
 /// Where a creature stands with an item that requires attunement (SRD 5.2.1, Attunement;
@@ -681,6 +689,10 @@ pub struct FeatureLine {
     pub id: String,
     /// Display name.
     pub name: String,
+    /// What the feature does, in one to three plain sentences. It never carries a DC, odds or a
+    /// computed number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
 }
 
 /// One option the actor can take at the pending prompt.

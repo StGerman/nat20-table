@@ -6,6 +6,7 @@ pub mod events;
 pub mod game;
 pub mod monster;
 pub mod names;
+mod powers;
 pub mod pregen;
 mod revealed;
 pub mod sheet;
