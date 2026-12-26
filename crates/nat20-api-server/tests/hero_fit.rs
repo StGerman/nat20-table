@@ -5,7 +5,7 @@
 //! why; no pick takes a skill or spell another part of the hero already gives.
 
 use nat20_api_contract::{Ability, Skill};
-use nat20_api_server::template::{self, HeroTemplate, Picks, STANDARD_ARRAY, TRADES};
+use nat20_api_server::template::{self, HeroTemplate, Picks, STANDARD_ARRAY};
 
 const ABILITIES: [Ability; 6] = [
     Ability::Strength,
@@ -20,7 +20,7 @@ const ABILITIES: [Ability; 6] = [
 fn templates() -> Vec<HeroTemplate> {
     let backgrounds = template::read_backgrounds().unwrap();
     let mut all = Vec::new();
-    for t in TRADES {
+    for t in template::present() {
         let t = template::read(t).unwrap_or_else(|e| panic!("{e}"));
         for b in &backgrounds.backgrounds {
             all.push(

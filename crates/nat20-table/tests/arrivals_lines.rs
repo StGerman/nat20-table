@@ -103,7 +103,7 @@ fn an_empty_or_missing_text_is_refused() {
 }
 
 /// Every written answer the screen offers has his written line: species, trades, origins, the
-/// thirteen and the rest, and the answers to his own two questions (design exit row 4).
+/// thirteen and the rest, and the answers to his own questions (design exit row 4).
 #[test]
 fn every_written_answer_has_his_line() {
     let b = book();
@@ -142,7 +142,15 @@ fn the_book_has_every_species_trade_origin_and_the_thirteen() {
             .collect()
     };
     assert_eq!(ids("species").len(), 13);
-    assert_eq!(ids("trades"), ["fighter", "cleric", "wizard", "barbarian"]);
+    let trades = b["trades"].as_array().unwrap();
+    let first = |t: &&Value| t["offered_first"] == Value::Bool(true);
+    let first: Vec<&str> = trades
+        .iter()
+        .filter(first)
+        .map(|t| t["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(first, ["fighter", "cleric", "wizard", "barbarian"]);
+    assert_eq!(trades.len(), 12);
     assert_eq!(ids("origins").len(), 12);
     let thirteen = b["answers"]
         .as_array()

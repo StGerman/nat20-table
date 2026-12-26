@@ -19,8 +19,22 @@ use serde::{Deserialize, Serialize};
 
 use crate::adapter::choices::SKILLS_PROMPT;
 
-/// The four trades a made hero can follow, in the arrivals book's order.
-pub const TRADES: [&str; 4] = ["fighter", "barbarian", "cleric", "wizard"];
+/// The trades a made hero can follow: the SRD's twelve classes. One is offered once it has its
+/// template ([`present`]).
+pub const TRADES: [&str; 12] = [
+    "fighter",
+    "barbarian",
+    "cleric",
+    "wizard",
+    "bard",
+    "druid",
+    "monk",
+    "paladin",
+    "ranger",
+    "rogue",
+    "sorcerer",
+    "warlock",
+];
 
 /// One trade's template.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -395,6 +409,15 @@ pub struct SpeciesFile {
 /// `characters/templates/`, in the shipped characters' directory (no build there, so no character).
 pub fn dir() -> PathBuf {
     crate::paths::pregens_dir().join("templates")
+}
+
+/// The trades whose template is in the writers' content: a made hero can follow these.
+pub fn present() -> Vec<&'static str> {
+    let dir = dir();
+    TRADES
+        .into_iter()
+        .filter(|trade| dir.join(format!("{trade}.json")).is_file())
+        .collect()
 }
 
 /// Reads `characters/templates/<trade>.json`.
