@@ -30,6 +30,8 @@ pub struct SeatTalk<'a> {
 
 /// What `legal_actions` answers, as the choices read it.
 pub struct Listing<'a> {
+    /// Whose options they are.
+    pub actor: &'a Handle,
     /// The options open now.
     pub options: &'a [ActionOption],
     /// Whether the turn may end now.
@@ -70,7 +72,7 @@ pub fn build_choices(
         })
         .flat_map(|option| {
             let own = about_of(option, talk.names);
-            option_items(option, talk, !combat && rested)
+            option_items(result.actor, option, talk, !combat && rested)
                 .into_iter()
                 .map(move |item| tagged(item, &own))
         })
@@ -604,20 +606,16 @@ fn by_distance(targets: &[TargetCandidate]) -> Vec<&TargetCandidate> {
 }
 
 /// Whether the option is a spell for friends, one its caster may take too (API-82): the engine
-/// lists the caster among the targets, and nobody else stands 0 feet away.
-fn helps(option: &ActionOption) -> bool {
-    option.spell.is_some()
-        && option
-            .targets
-            .iter()
-            .any(|t| t.side == Side::Party && t.distance_ft == 0.0)
+/// lists the caster among the targets of no other spell.
+fn helps(actor: &Handle, option: &ActionOption) -> bool {
+    option.spell.is_some() && option.targets.iter().any(|t| t.handle == *actor)
 }
 
 /// The targets of a spell for friends: the caster, then whoever is no foe, then the rest, each
 /// nearest first.
-fn friends_first(targets: &[TargetCandidate]) -> Vec<&TargetCandidate> {
+fn friends_first<'a>(actor: &Handle, targets: &'a [TargetCandidate]) -> Vec<&'a TargetCandidate> {
     let mut sorted = by_distance(targets);
-    sorted.sort_by_key(|t| t.side == Side::Hostile);
+    sorted.sort_by_key(|t| (t.side == Side::Hostile, t.handle != *actor));
     sorted
 }
 
@@ -652,7 +650,12 @@ fn target_items(
         .collect()
 }
 
-fn option_items(option: &ActionOption, talk: SeatTalk<'_>, rested: bool) -> Vec<Item> {
+fn option_items(
+    actor: &Handle,
+    option: &ActionOption,
+    talk: SeatTalk<'_>,
+    rested: bool,
+) -> Vec<Item> {
     let mut name = talk.names.option(&option.option_id.0, &option.name);
     // "(Ritual)" alone doesn't say why the spell is listed twice (Vera on CON-112).
     if option.spell.as_ref().is_some_and(|s| s.ritual) {
@@ -666,8 +669,8 @@ fn option_items(option: &ActionOption, talk: SeatTalk<'_>, rested: bool) -> Vec<
             ..blank()
         }],
         Targeting::None | Targeting::OnSelf => variant_items(option, talk, &name, &[]),
-        Targeting::Single => single_items(option, talk, &name, rested),
-        Targeting::Multiple => spread_items(option, talk, &name),
+        Targeting::Single => single_items(actor, option, talk, &name, rested),
+        Targeting::Multiple => spread_items(actor, option, talk, &name),
         Targeting::Area => area_items(option, talk, &name),
         Targeting::Point => spot_items(option, talk, &name),
     }
@@ -720,9 +723,15 @@ fn ground_items(option: &ActionOption, talk: SeatTalk<'_>, name: &str) -> Vec<It
 }
 
 /// The lines of an option aimed at one creature.
-fn single_items(option: &ActionOption, talk: SeatTalk<'_>, name: &str, rested: bool) -> Vec<Item> {
-    let targets = if helps(option) {
-        friends_first(&option.targets)
+fn single_items(
+    actor: &Handle,
+    option: &ActionOption,
+    talk: SeatTalk<'_>,
+    name: &str,
+    rested: bool,
+) -> Vec<Item> {
+    let targets = if helps(actor, option) {
+        friends_first(actor, &option.targets)
     } else {
         by_distance(&option.targets)
     };
@@ -757,7 +766,7 @@ fn single_items(option: &ActionOption, talk: SeatTalk<'_>, name: &str, rested: b
     }
     // A spell for friends is one line that opens its targets, the caster first: the nearest foe in
     // reach is not whom it is for.
-    if helps(option) {
+    if helps(actor, option) {
         let lines = target_items(option, &targets, talk, None, name);
         return vec![opens(format!("{name}…"), lines)];
     }
@@ -820,10 +829,15 @@ fn target_lines(
 }
 
 /// The lines of an option aimed at several creatures: at all in reach, then at one.
-fn spread_items(option: &ActionOption, talk: SeatTalk<'_>, name: &str) -> Vec<Item> {
-    let for_friends = helps(option);
+fn spread_items(
+    actor: &Handle,
+    option: &ActionOption,
+    talk: SeatTalk<'_>,
+    name: &str,
+) -> Vec<Item> {
+    let for_friends = helps(actor, option);
     let targets = if for_friends {
-        friends_first(&option.targets)
+        friends_first(actor, &option.targets)
     } else {
         by_distance(&option.targets)
     };
@@ -1118,7 +1132,7 @@ mod tests {
                 words: Seat(language),
                 names: &names,
             };
-            let items = option_items(&option, talk, false);
+            let items = option_items(&Handle("maren".into()), &option, talk, false);
             assert_eq!(items.len(), 1);
             items[0].next.clone().expect("a list of its own")
         };
@@ -1169,7 +1183,7 @@ mod tests {
                 .iter()
                 .find(|o| o.option_id.0 == id)
                 .expect("an option");
-            let items = option_items(option, talk, false);
+            let items = option_items(&Handle("maren".into()), option, talk, false);
             assert_eq!(items.len(), 1, "{id}");
             let next = items[0].next.clone().expect("a list of its own");
             next.into_iter().map(|c| c.label).collect()
@@ -1193,6 +1207,41 @@ mod tests {
                 "Bless → goblin",
             ]
         );
+    }
+
+    /// Two heroes can stand in one place (`contract/fixtures/scene_deeds.jsonl`): the caster comes
+    /// first by name, not by the feet, and an attack spell with a friend 0 feet away is no spell
+    /// for friends.
+    #[test]
+    fn a_friend_in_the_same_place_is_not_the_caster() {
+        let recorded = include_str!("../../../contract/fixtures/scene_deeds.jsonl")
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("a fixture line"))
+            .find(|line| {
+                line["request"]["cmd"] == "legal_actions" && line["request"]["actor"] == "maren"
+            })
+            .expect("the Cleric's options");
+        let options: Vec<ActionOption> =
+            serde_json::from_value(recorded["response"]["result"]["options"].clone())
+                .expect("options");
+        let find = |id: &str| {
+            options
+                .iter()
+                .find(|o| o.option_id.0 == id)
+                .expect("an option")
+        };
+        let (maren, bren) = (Handle("maren".into()), Handle("bren".into()));
+        let cure = find("cast/cure_wounds/1");
+        let first = |actor: &Handle| friends_first(actor, &cure.targets)[0].handle.clone();
+        assert_eq!((first(&maren), first(&bren)), (maren.clone(), bren.clone()));
+        assert!(helps(&maren, cure));
+        let mut bolt = cure.clone();
+        bolt.targets.retain(|t| t.handle == bren);
+        assert_eq!(bolt.targets[0].distance_ft, 0.0);
+        assert!(!helps(&maren, &bolt));
+        let listed = crate::view::format_options(&maren, &options, None, false, None);
+        assert!(listed.contains("maren (self)"), "{listed}");
+        assert!(listed.contains("bren 0 ft"), "{listed}");
     }
 
     /// The Escape option as `legal_actions` lists it (`contract/fixtures/grapple.jsonl`).
@@ -1245,7 +1294,9 @@ mod tests {
             names: &names,
         };
         let options = [escape()];
+        let actor = Handle("bren".into());
         let listing = Listing {
+            actor: &actor,
             options: &options,
             can_end_turn: false,
             budget: None,
@@ -1283,7 +1334,7 @@ mod tests {
                 words: Seat(language),
                 names: &names,
             };
-            let items = option_items(&pick_up, talk, false);
+            let items = option_items(&Handle("bren".into()), &pick_up, talk, false);
             assert_eq!(items.len(), 1);
             assert_eq!(items[0].label, label);
             let Some(ChoiceAct::Submit { decision }) = &items[0].act else {

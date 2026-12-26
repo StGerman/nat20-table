@@ -465,6 +465,7 @@ mod tests {
             }))
             .expect("a budget");
             let listing = Listing {
+                actor: &nat20_api_contract::Handle("kit".into()),
                 options: &self.options,
                 can_end_turn: true,
                 budget: Some(&budget),
