@@ -12,10 +12,10 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{BriefingLine, UsageRecord};
+use crate::{BriefingLine, PackVersions, UsageRecord};
 
 /// The agent wire's version: bumped on any change to a message, with the hash.
-pub const AGENT_VERSION: u32 = 3;
+pub const AGENT_VERSION: u32 = 4;
 
 /// A runtime closed because another device runs the table's agents now.
 pub const CLOSE_AGENTS_REPLACED: u16 = 4001;
@@ -23,6 +23,10 @@ pub const CLOSE_AGENTS_REPLACED: u16 = 4001;
 /// A runtime that did not open with a good `hello` in time, sent what the wire has no word for, or
 /// left what the table sent it unread.
 pub const CLOSE_AGENTS_REFUSED: u16 = 4400;
+
+/// A runtime built against another version of the wire, or too old for the table's prompt pack: the
+/// app needs an update before it can run this table's agents.
+pub const CLOSE_AGENTS_OUTDATED: u16 = 4426;
 
 /// What the device's agent runtime sends. Every message after `hello` carries the epoch the
 /// table's `welcome` gave it; one with an older epoch is answered `stale` and changes nothing.
@@ -36,6 +40,8 @@ pub enum RuntimeMessage {
         wire: u32,
         /// The wire's hash: 64 lowercase hex digits.
         hash: String,
+        /// The newest prompt pack it can use.
+        pack: PackVersions,
         /// The agents' sessions this device holds. An agent whose session now is not among them
         /// begins a new one with its next wake.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -103,8 +109,8 @@ pub enum RuntimeMessage {
         /// The wake.
         wake: String,
     },
-    /// Whether the device can make model calls now: `held` while it is signed out or offline. The
-    /// agents' calls wait on the device meanwhile, and no wake's time runs. Not held until said.
+    /// Whether the agents wait on the device now: `held` while it is signed out, offline or still
+    /// getting the prompt pack. No wake's time runs meanwhile. Not held until said.
     Held {
         /// The epoch.
         epoch: u64,
@@ -171,6 +177,9 @@ pub enum RefereeMessage {
     Welcome {
         /// The epoch every later message of this device carries.
         epoch: u64,
+        /// The table's prompt pack: the sha256 of what `GET /table/{id}/pack/{pack}` answers, 64
+        /// lowercase hex digits. The same for the game's whole life.
+        pack: String,
     },
     /// Wake an agent: run it until its tools are done.
     Wake {
