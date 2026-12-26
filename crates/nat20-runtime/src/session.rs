@@ -24,7 +24,7 @@ use rig_agent::run::{
 };
 use rig_core::completion::{
     CompletionRequest, CompletionResponse, Effort, Message, ProviderCapabilities, Reasoning,
-    ToolDefinition,
+    ToolDefinition, Usage,
 };
 use rig_core::message::{AssistantContent, ToolName};
 use rig_core::tool::{ToolOutput, ToolResult as RigToolResult};
@@ -82,6 +82,8 @@ pub struct Checkpoint {
     purpose: String,
     message: String,
     texts: Vec<String>,
+    /// The tools it called.
+    tools: Vec<String>,
     settled: bool,
     stopped: bool,
     run: AgentRun,
@@ -835,7 +837,8 @@ impl Worker {
             };
             let end = match replied {
                 Ok(response) => {
-                    run.add_call(started, first_at, &response, self.config.tracer.is_some());
+                    let tracing = self.config.tracer.is_some();
+                    run.add_call(started, first_at, response.usage, &response.raw, tracing);
                     return Ok(response);
                 }
                 Err(end) => end,
@@ -947,6 +950,11 @@ impl TurnRun {
                 (self.number, self.message, self.purpose) =
                     (from.number, from.message, from.purpose);
                 self.texts = from.texts;
+                self.tools = from.tools;
+                // What the calls before cost is this turn's too; how long they took is lost.
+                for call in from.run.completion_calls() {
+                    self.add_call(self.sent_at, None, call.usage, &call.raw, false);
+                }
                 self.settled_at = from.settled.then_some(self.sent_at);
                 self.stopped = from.stopped;
                 Some(from.run)
@@ -961,6 +969,7 @@ impl TurnRun {
             purpose: self.purpose.clone(),
             message: self.message.clone(),
             texts: self.texts.clone(),
+            tools: self.tools.clone(),
             settled: self.settled_at.is_some(),
             stopped: self.stopped,
             run,
@@ -991,16 +1000,15 @@ impl TurnRun {
         &mut self,
         started: Instant,
         first_at: Option<Instant>,
-        response: &CompletionResponse,
+        usage: Usage,
+        raw: &Value,
         tracing: bool,
     ) {
-        let usage = response.usage;
         let cached = usage.cached_input_tokens.unwrap_or(0);
-        if let Some(model) = response.raw.get("model").and_then(Value::as_str) {
+        if let Some(model) = raw.get("model").and_then(Value::as_str) {
             self.model = model.to_string();
         }
-        let content = response
-            .raw
+        let content = raw
             .get("output")
             .and_then(Value::as_array)
             .filter(|_| tracing)
@@ -1606,7 +1614,11 @@ mod tests {
                 2 => json!([line("I look."), call(3)]),
                 _ => json!([line("Done.")]),
             };
-            let done = json!({"type": "response.completed", "response": {"output": output}});
+            let usage = json!({"input_tokens": 100 + answers, "output_tokens": 7,
+                "total_tokens": 107 + answers, "input_tokens_details": {"cached_tokens": 40},
+                "output_tokens_details": {"reasoning_tokens": 0}});
+            let done = json!({"type": "response.completed",
+                "response": {"model": "m-2026", "output": output, "usage": usage}});
             ScriptedAnswer {
                 events: vec![CallItem::Data(done.to_string())],
                 end: None,
@@ -1629,8 +1641,23 @@ mod tests {
         (config, kept)
     }
 
+    /// What a turn's record says of it, its times apart.
+    fn cost(usage: &UsageRecord) -> impl PartialEq + std::fmt::Debug + use<> {
+        let UsageRecord {
+            input_tokens,
+            cache_read_tokens,
+            output_tokens,
+            api_calls,
+            ..
+        } = *usage;
+        let tokens = [input_tokens, cache_read_tokens, output_tokens, api_calls];
+        let (model, tools) = (usage.model.clone(), usage.tools.clone());
+        (usage.session_turn, model, tokens, tools)
+    }
+
     /// A turn taken up from any of its checkpoints, in a session opened anew, asks the model for
-    /// nothing it was answered, ends as it would have, and leaves the same history (CON-98).
+    /// nothing it was answered, ends as it would have at the same cost, and leaves the same history
+    /// (CON-98).
     #[tokio::test]
     async fn a_turn_goes_on_from_any_of_its_checkpoints() {
         for (purpose, end, steps_kept) in [("summary", "Done.", 7), ("declare", "", 4)] {
@@ -1660,7 +1687,7 @@ mod tests {
                     (ended.text, ended.final_text),
                     (first.text.clone(), end.into())
                 );
-                assert_eq!(ended.usage.session_turn, 1);
+                assert_eq!(cost(&ended.usage), cost(&first.usage));
                 asked.push(again.bodies().len());
                 session.turn("And now?", "summary").await.unwrap();
                 session.close().await;
