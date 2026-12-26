@@ -491,6 +491,12 @@ pub fn killed_deed(npc: &str) -> String {
     format!("killed_{npc}")
 }
 
+/// The deed a fight writes when it ends in front of somebody who saw a hero driven by a hold of
+/// this kind, in the name of whoever drove them (decision 0157).
+pub fn compelled_deed(kind: &str) -> String {
+    format!("compelled_{kind}")
+}
+
 /// Why a deck is unusable.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeckError(pub String);

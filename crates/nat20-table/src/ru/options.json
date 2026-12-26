@@ -1,9 +1,9 @@
 {
   "_comment": "What a Russian seat calls the engine's options, their variants, spells, features, resources, effects and creature kinds (AGT-98, design §4), keyed by the engine's id. `summaries` are the options' rule summaries for the action card; `level_up` is the line under each level-up choice (AGT-146), by the choice's id. Our own words (CC-BY-4.0); a missing id falls back to the engine's English name. Its coverage test left with the TS table, and the file goes with the Russian seat words in CON-56's third PR (F08).",
   "options": {
-    "compelled/resist": "Сопротивляться",
-    "compelled/drop": "Бросить всё из рук",
-    "compelled/grovel": "Упасть ниц",
+    "resist": "Сопротивляться",
+    "drop": "Бросить всё из рук",
+    "grovel": "Упасть ниц",
     "dash": "Рывок",
     "disengage": "Отступить без удара в спину",
     "dodge": "Уклоняться",
@@ -133,9 +133,9 @@
     "thaumaturgy/tremors": "дрожь земли"
   },
   "summaries": {
-    "compelled/resist": "Попробовать вырваться. Получится — этот ход твой.",
-    "compelled/drop": "Тебе велено бросить всё, что держишь. Щит останется на руке.",
-    "compelled/grovel": "Тебе велено пасть ниц. Больше в этот ход ничего не выйдет.",
+    "resist": "Попробовать вырваться. Получится — этот ход твой.",
+    "drop": "Тебе велено бросить всё, что держишь. Щит останется на руке.",
+    "grovel": "Тебе велено пасть ниц. Больше в этот ход ничего не выйдет.",
     "dash": "Ещё столько же шагов, сколько ты проходишь за ход; второй рывок за ход добавляет ещё раз.",
     "disengage": "До конца хода твои шаги не дают врагам ударить тебе вслед.",
     "dodge": "До твоего следующего хода по тебе труднее попасть, и от ловушек и брызг ты увёртываешься легче. Не действует, если ты без сил или не можешь двигаться.",

@@ -163,6 +163,18 @@ pub enum Skill {
     Survival,
 }
 
+/// What kind of hold compels a creature (decision 0157; protocol §4.22).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CompelledKind {
+    /// Something else is in the body (a ghost's Possession).
+    Possession,
+    /// A curse moves the body (a lycanthrope's bite, once it has stood its victim up).
+    Curse,
+    /// A word it was told holds it (Command, Suggestion, Dominate Person).
+    Word,
+}
+
 /// The SRD 5.2.1 conditions (Exhaustion is a level on the sheet, not listed here).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]

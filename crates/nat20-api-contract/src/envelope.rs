@@ -7,7 +7,7 @@ use crate::{
     Ability, ApiError, Awaiting, Carries, Coins, EndRule, Event, Handle, LegView, LevelUpChoice,
     Lodging, NightView, OptionId, Pace, Placement, PointFt, PromptId, RollId, Roster, Sheet, Side,
     Site, Skill, State, SurrenderCondition, TimeSpan, V1, Viewer,
-    state::{ActionOption, TurnBudget, UnavailableOption},
+    state::{ActionOption, Driven, TurnBudget, UnavailableOption},
 };
 
 /// One request line sent to the engine.
@@ -115,6 +115,11 @@ pub enum Command {
         /// One of the option's `variants`, when it has any (e.g. a spell's casting level).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         variant: Option<String>,
+        /// The course a Suggestion tells its target to follow, for an option with `takes_words`:
+        /// at most 25 words (`bad_request` over that, or for an option that takes none). Shown to
+        /// everyone in the effect's `compelled.words`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        words: Option<String>,
     },
     /// Answers the pending reaction prompt.
     React {
@@ -132,6 +137,14 @@ pub enum Command {
         actor: Handle,
         /// The pending prompt's id.
         prompt_id: PromptId,
+    },
+    /// Lets go of a creature an effect holds from turn to turn, for an ending the engine can't see
+    /// (protocol §4.22). The DM's command.
+    Release {
+        /// The compelled creature.
+        actor: Handle,
+        /// Why it is let go.
+        why: ReleaseWhy,
     },
     /// Moves a creature along a route on the map. In explore mode the walk costs no movement
     /// and provokes nobody. In combat it is a decision at the actor's action prompt: the whole
@@ -539,6 +552,16 @@ pub enum Goods {
     },
 }
 
+/// Why `release` lets go of a compelled creature.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ReleaseWhy {
+    /// It has done what it was told to: a Suggestion ends when the course has been run.
+    Completed,
+    /// Whoever compelled it left it.
+    Released,
+}
+
 /// Where a `move` goes.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -742,12 +765,17 @@ pub enum CommandResult {
         options: Vec<ActionOption>,
         /// Options the actor has but cannot take now, with the reason.
         unavailable: Vec<UnavailableOption>,
-        /// Whether `end_turn` is accepted now; always false in explore mode.
+        /// Whether `end_turn` is accepted now; always false in explore mode, for a creature that
+        /// has still to `resist`, and for the owner of one that is `driven`.
         can_end_turn: bool,
         /// What the actor has left of its turn, in combat mode. Absent in explore mode, where
         /// there is no turn.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         budget: Option<TurnBudget>,
+        /// Present on a turn that is not the actor's own (protocol §4.22): the DM is given what
+        /// the body can do, its owner no options and no budget.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        driven: Option<Driven>,
     },
     /// The option was taken; its rolls and effects are in `events`.
     Submit {},
@@ -755,6 +783,8 @@ pub enum CommandResult {
     React {},
     /// The turn ended; the next prompt is in `awaiting`.
     EndTurn {},
+    /// The creature was let go; `effect_ended` is in `events`.
+    Release {},
     /// The move happened.
     Move {
         /// Distance moved by the time of the response, in feet; less than the route while an

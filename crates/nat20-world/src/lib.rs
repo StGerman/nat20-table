@@ -34,7 +34,7 @@ pub use deck::{
     Card, CardError, Choice, DC_LADDER, DRAW_DIE, Decided, Deck, DeckError, DeckFile, DeckState,
     Deed, DeedBook, Deeds, Drawn, Effect, MAX_OFFERED, Monster, OWN_MOVE, OWNER_CAST, Once,
     OnceScope, OwnMove, OwnMoveRun, PendingCard, PickError, Resolution, SCOUTED, ScoutSkill, Table,
-    Target, When, Who, killed_deed, own_move_deed,
+    Target, When, Who, compelled_deed, killed_deed, own_move_deed,
 };
 pub use dice::{ListDice, WorldDice};
 pub use escort::{EscortState, EscortTerms, SKILLED_WAGE_CP, Wage};
