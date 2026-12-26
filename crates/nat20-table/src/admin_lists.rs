@@ -107,9 +107,9 @@ fn face_file(id: &str, roots: &ArtRoots, made: &Path) -> Option<PathBuf> {
     art::file_of(&format!("portraits/{id}.jpg"), roots).filter(|f| f.is_file())
 }
 
-/// A character's doodle for the middle of a table's code: the head and shoulders of the pencil
-/// figure the arrivals book drew the hero as (`portraits/heroes/head/`), the character's own by id
-/// first. None where the studio has no such head, and for an id that is not a plain folder name.
+/// A character's doodle for the middle of a table's code: the pencil figure the arrivals book drew
+/// the hero as (`portraits/heroes/light/`, since a code is dark on light), the character's own by id
+/// first. None where the studio has no such figure, and for an id that is not a plain folder name.
 pub fn doodle(id: &str, roots: &ArtRoots) -> Option<PathBuf> {
     doodle_file(
         id,
@@ -123,13 +123,13 @@ fn doodle_file(id: &str, roots: &ArtRoots, folders: &[PathBuf]) -> Option<PathBu
     if !plain_id(id) {
         return None;
     }
-    let head = |stem: &str| {
-        let file = roots.portraits.join(format!("heroes/head/{stem}.webp"));
+    let figure = |stem: &str| {
+        let file = roots.portraits.join(format!("heroes/light/{stem}.webp"));
         file.is_file().then_some(file)
     };
-    head(id).or_else(|| {
+    figure(id).or_else(|| {
         let folder = folders.iter().find(|f| f.join(id).is_dir())?;
-        head(&figure_of(folder, id)?)
+        figure(&figure_of(folder, id)?)
     })
 }
 
@@ -249,28 +249,28 @@ mod tests {
     }
 
     #[test]
-    fn a_doodle_is_the_characters_own_head_else_their_figures() {
+    fn a_doodle_is_the_characters_own_figure_else_the_books() {
         let dir = std::env::temp_dir().join(format!("admin-doodles-{}", std::process::id()));
         let (party, made) = (dir.join("characters"), dir.join("made"));
-        let heads = dir.join("portraits/heroes/head");
-        std::fs::create_dir_all(&heads).unwrap();
+        let figures = dir.join("portraits/heroes/light");
+        std::fs::create_dir_all(&figures).unwrap();
         hero(&party, "kit", "Kit", "paladin");
         hero(&party, "bren", "Bren", "fighter");
         hero(&made, "korney", "Korney", "ranger");
         hero(&made, "ansa", "Ansa", "wizard");
         for stem in ["bren", "hill_dwarf-he-fighter", "hill_dwarf-he-leather"] {
-            std::fs::write(heads.join(format!("{stem}.webp")), b"webp").unwrap();
+            std::fs::write(figures.join(format!("{stem}.webp")), b"webp").unwrap();
         }
         let (roots, folders) = (roots(&dir), [party, made]);
         let doodle = |id| doodle_file(id, &roots, &folders);
-        assert_eq!(doodle("bren"), Some(heads.join("bren.webp")));
+        assert_eq!(doodle("bren"), Some(figures.join("bren.webp")));
         assert_eq!(
             doodle("kit"),
-            Some(heads.join("hill_dwarf-he-fighter.webp"))
+            Some(figures.join("hill_dwarf-he-fighter.webp"))
         );
         assert_eq!(
             doodle("korney"),
-            Some(heads.join("hill_dwarf-he-leather.webp"))
+            Some(figures.join("hill_dwarf-he-leather.webp"))
         );
         for none in ["ansa", "nobody", "../bren", "Bren", ""] {
             assert_eq!(doodle(none), None, "{none}");

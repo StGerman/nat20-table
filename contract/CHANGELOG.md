@@ -7,6 +7,10 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - Behaviour (protocol §10, "Suggested moves"): at a table with a human, an `explore` ask out of a fight now gets `suggest`: `waiting`, then three rows of at most 60 characters or `none`; or the rows at once, with no `waiting`, when they are there already: written while the Narrator's turn went on after his line, or sent before at the same moment. No type and no hash changes. An all-AI table sends none.
 - The suggester, `suggest:<handle>`, is one more agent on the agent wire: in the prompt pack with its file `suggest`, woken with a `wake` of kind `suggest` and one `text` line, no tools, a new session at each question. `turn_done` brings its three rows.
 
+## Admin, a hero's whole figure (2026-12-26; engine contract unchanged)
+- Changed, admin only (protocol §10): `GET /admin/heroes/{id}/doodle` answers the whole pencil figure, the light page's `heroes/light/<figure>.webp`, instead of a square of the head and shoulders, because a bust does not show the trade (Stas). A launcher from before this draws the figure squeezed into its circle, so the Mac's menu is updated with the table.
+- No type changes; the seat, relay and agent wires and their hashes are unchanged.
+
 ## Admin, a hero's drawn head (2026-12-26; engine contract unchanged)
 - Additive, admin only (protocol §10): `GET /admin/heroes/{id}/doodle` answers a character's head and shoulders as `image/webp`, or 404 `not_found`. The Mac's launcher draws it in the middle of the table's round code, and draws an F on a 404, so an older server is no refusal.
 - No type changes; the seat, relay and agent wires and their hashes are unchanged.
