@@ -103,13 +103,22 @@ A side agent is data plus one function:
 - a view: what it reads, built from the seat-visible view only (N05);
 - an output: the seat event it sends, and a deadline after which its answer is dropped.
 
-Each run is one short `AgentRun` on the same transport, in its own task; it never holds the game lock across `await` and never blocks a turn. A stale answer (the event it answered is no longer the latest) is dropped. Side agents spend the human's ChatGPT plan, so each is off by default and switched on per table (`nat20 new … --with suggest`). F31's preview is not one of them: it is read off the Narrator's own call (decision 0161, CON-125).
+Each run is one short `AgentRun` on the same transport, in its own task; it never holds the game lock across `await` and never blocks a turn. A stale answer (the event it answered is no longer the latest) is dropped. Side agents spend the human's ChatGPT plan, so each is off by default and switched on per table; the suggestions are the one exception, below. F31's preview is not one of them: it is read off the Narrator's own call (decision 0161, CON-125).
+
+**The suggestions are on at a table with a human** (AGT-181; accepted by Stas on 2026-12-26 with nat20-app's `docs/picture-book-design.md` §7.1 and `docs/dock-field-state-design.md` §6). An all-AI table has none.
+- **Why on:** they are for the player who doesn't know yet what may be said at such a table, and that player would never find a switch. The dock is drawn with their three rows in it.
+- **What they cost:** one small call (`gpt-6.1-terra`, low) at each open question out of a fight. A person sends about 32 to 35 lines in a game of the Mill, against about 600 calls for the whole game. When the player comes back from the sheet to the same moment, the same rows are sent again with no call; when the story goes on after the Narrator's line, one call is lost. Each reads about 2,500 tokens and none from the cache: OpenAI caches up to the end of a call's last message, and every question's message ends differently. `usage.jsonl` counts them apart, as `suggest:<handle>`.
+- **Trigger:** the Narrator's line to the player, out of a fight. His turn goes on after it, with a call that adds nothing: 3.4 to 11.4 s at 12 of the 13 questions of the live scene below, and no tool was called in it. When the question opens, the rows are there or nearly so; if the story went on meanwhile, they are dropped and written again.
+- **View:** what an AI player in the human's seat would read: the character's card and sheet, what the character sees, the last story lines the player was shown, and the rows of the last three questions, so the same move isn't offered again (Vera, 2026-12-26: "the third time I prop up the miller, who never asked"). No tools. It stands in the prompt pack beside the others and is woken over the agent wire like them (`wake` of kind `suggest`, a session of its own for each question), so it thinks where they think: at the table, or on the player's device. The leak scan reads its input as that player's.
+- **Output:** `suggest` on the seat wire: exactly three rows of at most 60 characters, or none. Rows that are not there 5 seconds after the question are cut, and so are those the player answers before. The question never waits for it.
+- **Record:** `suggestions.jsonl` in the run folder, one line a question: what was offered, or why nothing was, and what the player sent. No agent reads it, and no agent but the suggester is told that a line was suggested (decision 0156).
+- **Measured** (one scene of the Mill on `gpt-6.1-terra`, a scripted player at Bren's seat, 2026-12-26, the call still starting at the question): rows at 6 of 13 questions, 3.0 to 4.5 s after it; the other 7 were cut at 5 s. That is why the trigger moved to the Narrator's line. Not measured since.
 
 ### 3.4 Rules that become prompts (H7)
 F33, F34 and F36 leave table code. Their rule moves into the Narrator's or players' prompt files; what stays in code is only what the engine must check. This changes behaviour against TS, so it lands after CON-55.
 
 ## 4. Scale and limits
-- Per game: 1 Narrator, 2 to 3 players, 0 to 4 side agents. A full all-AI Mill was 603 calls (CON-46). The real ceiling is the ChatGPT plan's 5-hour window (a full all-AI Mill is about 15 to 25% of it); side agents add calls, which is why they default to off.
+- Per game: 1 Narrator, 2 to 3 players, 0 to 4 side agents. A full all-AI Mill was 603 calls (CON-46). The real ceiling is the ChatGPT plan's 5-hour window (a full all-AI Mill is about 15 to 25% of it); side agents add calls, which is why they default to off, the suggestions at a human's table apart (§3.3).
 - Cache: the baseline hit 87%. Bodies change shape once at the switch; the cache rebuilds within a run.
 
 ## 5. Order and gates
@@ -118,7 +127,7 @@ Each step names its lowest test layer (decision 0080).
 | Step | When | What | Exit |
 |---|---|---|---|
 | R0 | now | this design and 0123 | Stas accepts |
-| R1 | after CON-55 | rig behind our transport; one side agent, F29 suggestions | test without a model: a recorded call replays through the rig path; small live run: one scene with suggestions on, cache ≥ 80%, suggestion p95 ≤ 6 s |
+| R1 | after CON-55 | rig behind our transport; one side agent, F29 suggestions | test without a model: a recorded call replays through the rig path; small live run: one scene with suggestions on, rows at 9 questions of 10 or more, none later than 5 s after the question |
 | R2 | with CON-56 | the Narrator and players on `AgentRun`; `session.rs` loop, `body.rs`, `stream.rs` go | scripted and replay tests; full all-AI Mill run PASS with AI turn p95 ≤ 10 s and narration p95 ≤ 6 s |
 | R3 | after R2 | tracing through rig's telemetry and an OTLP exporter | one run's Langfuse trace shows the same spans and usage as today's |
 | R4 | after R1 | F30, F35 as side agents (F31 was built without one, decision 0161); F33, F34, F36 as prompt text | small live run per feature |

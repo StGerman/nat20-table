@@ -20,6 +20,9 @@ mod place;
 #[cfg(test)]
 mod revealed_tests;
 mod road;
+mod suggested;
+#[cfg(test)]
+mod suggested_tests;
 mod talk;
 
 pub use lost_turns::{DrivenSeat, DrivenTurns};
@@ -44,6 +47,7 @@ use crate::reactions::TriggerKind;
 use crate::seat::Waits;
 use crate::seat_lines::{event_line, told_line};
 use crate::state::{About, GameState, StopKind};
+use crate::suggest::Suggester;
 use crate::tools::{DmTools, PlayerTools, ScenePasses, TextSceneTerms};
 use crate::transcript::{DmWake, Entry, FallbackCause, RecordKind};
 use crate::view::tellable;
@@ -117,6 +121,8 @@ pub struct LoopOptions {
     pub chapter: Option<crate::pack::chapter::ChapterBook>,
     /// Seats a made hero takes (CON-92), sent with every scene load that does not carry them.
     pub cast: Vec<nat20_api_contract::CastSeat>,
+    /// Who suggests three moves to the human at an open question (AGT-181); nobody by default.
+    pub suggester: Option<Suggester>,
 }
 
 /// What runs after each night (TS `onNight`): a save, a progress line.
@@ -167,6 +173,7 @@ impl LoopOptions {
             map: None,
             chapter: None,
             cast: Vec::new(),
+            suggester: None,
         }
     }
 }
@@ -503,6 +510,7 @@ pub struct TableLoop {
     pictures: indexmap::IndexMap<String, crate::pack::pick::ScenePictures>,
     map: Option<crate::seat_map::MapSource>,
     chapter: Option<crate::pack::chapter::ChapterBook>,
+    suggester: Option<Suggester>,
     book: Arc<Mutex<Book>>,
     st: Mutex<LoopState>,
     barks: Mutex<HashMap<Handle, Bark>>,
@@ -776,6 +784,7 @@ impl TableLoop {
             pictures: options.pictures,
             map: options.map,
             chapter: options.chapter,
+            suggester: options.suggester,
             book,
             st: Mutex::new(LoopState::default()),
             barks: Mutex::new(HashMap::new()),
@@ -952,7 +961,7 @@ impl TableLoop {
             }
             Ok(())
         };
-        if let Err(error) = played.await {
+        if let Err(error) = self.with_moves_ahead(played).await {
             if stops_the_run(&error) {
                 self.end(error.message(), Some(stop_of(&error)));
             } else {
@@ -1354,7 +1363,8 @@ impl TableLoop {
         lines.push(BriefingLine::OpenScene {
             scene: scene_id.into(),
         });
-        let who = self.st(|st| st.who_stands.take());
+        let variant = self.st(|st| st.who_stands.take());
+        let who = self.dm_tools.who_opens(variant).await?;
         self.dm_tools.opens_with(scene_id, who.as_deref());
         self.st(|st| st.who_untold = who);
         if let Some(shows) = shows {
@@ -2371,6 +2381,7 @@ mod variant_tests {
         lo.text_scenes = HashMap::from([(
             "den_variants".to_string(),
             TextSceneTerms {
+                here: vec!["hild".into(), "odo".into()],
                 stands: stands.into(),
                 ..TextSceneTerms::default()
             },
@@ -2405,6 +2416,8 @@ mod variant_tests {
                 "{opening}"
             );
             assert_eq!(opening.matches("The part of ").count(), 1, "{opening}");
+            // The people whose absence would have the opening refused are named before it is tried.
+            assert!(opening.contains("- Persons: hild, odo\n"), "{opening}");
             met.insert(variant);
         }
         assert_eq!(met.len(), 3, "{met:?}");
@@ -2424,6 +2437,7 @@ mod variant_tests {
         }
         let heard: Vec<bool> = told.briefings().iter().map(|b| b.contains(&part)).collect();
         assert_eq!(heard, [true, true, false]);
-        assert_eq!(table.dm_tools.who_here(), Some(part));
+        let who = format!("- Persons: hild, odo\n{part}");
+        assert_eq!(table.dm_tools.who_here(), Some(who));
     }
 }

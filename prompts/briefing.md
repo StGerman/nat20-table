@@ -34,7 +34,7 @@ The scene now:
 
 # stand_here
 
-Who this visit to the scene stands here, besides the people its header lists under here. Whoever of them the state above doesn't have was never placed, or has left:
+Who this visit to the scene stands here. Whoever of them the state above doesn't have was never placed, or has left:
 {{who}}
 
 # established
@@ -101,7 +101,7 @@ Shoved out of their place by a blow or a spell, not by a step of their own: {{sh
 
 # who_is_here
 
-Who is here this time, besides the people the scene's header lists under here. Place them before you narrate:
+Who is here this time. First place every one of them the scene doesn't have yet, all in one response, the persons with person; then narrate. Move nobody and look nothing up in between:
 {{who}}
 
 # scene_held
