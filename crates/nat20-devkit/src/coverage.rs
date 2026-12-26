@@ -364,10 +364,10 @@ fn read_world(root: &Path, world: &Path, out: &mut Placed) -> Result<(), String>
     Ok(())
 }
 
-/// Reads one scene the skeleton lists: a text scene's `here` and `later`, or the creatures and
-/// spawns of a scene file written by hand. Returns the names a text scene stands. The skeleton
-/// says which it is, as it does for the game: a text scene's entry is its id alone, and a text
-/// beside a longer entry is not played.
+/// Reads one scene the skeleton lists: a text scene's `here`, `later` and every variant in its
+/// `stands`, or the creatures and spawns of a scene file written by hand. Returns the names a
+/// text scene stands. The skeleton says which it is, as it does for the game: a text scene's
+/// entry is its id alone, and a text beside a longer entry is not played.
 fn read_scene(pack: &Path, entry: &Value, out: &mut Placed) -> Result<Vec<String>, String> {
     let id = entry["id"].as_str().unwrap_or_default();
     let fields = entry.as_object().into_iter().flat_map(|e| e.keys());
@@ -378,7 +378,13 @@ fn read_scene(pack: &Path, entry: &Value, out: &mut Placed) -> Result<Vec<String
         let header = text_scene::parse(id, &text)
             .map_err(|faults| format!("{}: {}", pack.display(), faults.join("; ")))?
             .header;
-        return Ok(header.here.into_iter().chain(header.later).collect());
+        let variants = header.stands.into_values().flatten();
+        return Ok(header
+            .here
+            .into_iter()
+            .chain(header.later)
+            .chain(variants)
+            .collect());
     }
     let scene = json(&pack.join(format!("scenes/{id}.json")))?;
     list(&scene["creatures"])

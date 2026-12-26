@@ -116,6 +116,8 @@ fn valley() -> Tree {
                 "stat_blocks": [
                     {"id": "yard_boss", "monster": "goblin_boss",
                      "carries": {"items": [{"item": "wand_of_secrets", "quantity": 1}]}},
+                    {"id": "yard_bear", "monster": "brown_bear"},
+                    {"id": "yard_boar", "monster": "boar"},
                     {"id": "unused", "monster": "ogre"},
                 ],
                 "world": {"map": "vale", "caravan": {"wagons": [{"team": [{"animal": "mule"}]}]}},
@@ -123,7 +125,7 @@ fn valley() -> Tree {
         )
         .text(
             "scenarios/tale/scenes/yard.md",
-            "---\nplace: yard\ntitle: The yard\nhere: [reeve]\nlater: [sarge]\n---\n\nAn `unused` ogre, in prose.\n",
+            "---\nplace: yard\ntitle: The yard\nhere: [reeve]\nlater: [sarge]\nstands:\n  bear: [yard_bear]\n  boar: [yard_boar]\n---\n\nAn `unused` ogre, in prose.\n\n**Who is here: bear**\n\nA bear.\n\n**Who is here: boar**\n\nA boar.\n",
         )
         .json(
             "scenarios/tale/scenes/cellar.json",
@@ -148,6 +150,8 @@ fn placed_is_what_a_party_can_be_put_in_front_of() {
         ids(&placed, Kind::Monster),
         [
             "bandit",
+            "boar",
+            "brown_bear",
             "commoner",
             "giant_rat",
             "goblin_boss",
