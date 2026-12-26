@@ -160,6 +160,7 @@ fn picked_what_the_template_recommends(api: &mut Api, t: &HeroTemplate, what: &s
         .contains(&prompt)
             || prompt.starts_with("choice.spell_swap")
             || prompt.starts_with("choice.cantrip_swap")
+            || prompt.ends_with("_swap")
         {
             continue;
         }

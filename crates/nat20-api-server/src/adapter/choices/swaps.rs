@@ -191,7 +191,7 @@ fn of_a_kind(old: &SpellId, new: &SpellId) -> bool {
 }
 
 /// The option that swaps nothing, by what it keeps.
-fn keep(what: &str) -> LevelUpOption {
+pub fn keep(what: &str) -> LevelUpOption {
     LevelUpOption {
         id: KEEP.to_owned(),
         name: format!("Keep {what}"),
