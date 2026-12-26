@@ -165,6 +165,7 @@ pub fn deed_index(world_dir: &Path, packs: &[PathBuf]) -> Result<DeedIndex, Stri
             index.writers.entry(flag).or_default().extend(by);
         }
     }
+    residents(world_dir, &mut index)?;
     // A scouting check holds `scouted` for one draw only (API-54).
     add(
         &mut index.writers,
@@ -238,6 +239,29 @@ fn company(world_dir: &Path, index: &mut DeedIndex) -> Result<(), String> {
         }
         for d in list(&e["if"]).into_iter().chain(list(&e["unless"])) {
             add(&mut index.readers, d, format!("company {id}"));
+        }
+    }
+    Ok(())
+}
+
+/// The death of a person who lives in a place, which the engine writes as `killed_<id>`
+/// (API-107). Listed only where something here reads it, as a session flag is: every resident
+/// can die, and most deaths have no reader yet.
+fn residents(world_dir: &Path, index: &mut DeedIndex) -> Result<(), String> {
+    let file = world_dir.join("npcs.json");
+    if !file.exists() {
+        return Ok(());
+    }
+    let people: Value = read_json(&file)?;
+    for person in people["npcs"].as_array().into_iter().flatten() {
+        let id = person["id"].as_str().unwrap_or_default();
+        let deed = format!("killed_{id}");
+        if person["place"].is_string() && index.readers.contains_key(&deed) {
+            add(
+                &mut index.writers,
+                &deed,
+                format!("engine, person {id}'s death"),
+            );
         }
     }
     Ok(())
@@ -340,6 +364,28 @@ mod tests {
         let id = world.file_name().unwrap().to_string_lossy().into_owned();
         let packs = packs_on_world(&crate::pack::studio().join("scenarios"), &id).expect("packs");
         deed_index(world, &packs).expect("index")
+    }
+
+    /// The engine writes the death of a person who lives in a place, never of one a card brings,
+    /// and the index lists it only where something reads it (API-107).
+    #[test]
+    fn a_resident_s_death_is_written_by_the_engine() {
+        let world = std::env::temp_dir().join(format!("nat20-residents-{}", std::process::id()));
+        std::fs::create_dir_all(&world).expect("a folder");
+        let people = serde_json::json!({ "npcs": [
+            { "id": "sela", "place": "the_ford" },
+            { "id": "bram", "place": "the_ford" },
+            { "id": "drover", "cast": true },
+        ] });
+        std::fs::write(world.join("npcs.json"), people.to_string()).expect("the people");
+        let mut index = DeedIndex::default();
+        for deed in ["killed_sela", "killed_drover"] {
+            add(&mut index.readers, deed, "person bram".to_owned());
+        }
+        residents(&world, &mut index).expect("index");
+        std::fs::remove_dir_all(&world).expect("cleaned up");
+        let written: Vec<&String> = index.writers.keys().collect();
+        assert_eq!(written, ["killed_sela"]);
     }
 
     /// Nothing waits on a deed nothing writes: such a card, line, picture or note never shows.

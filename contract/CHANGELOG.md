@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.112, people remember a neighbour's death and what they were told (API-107, 2026-12-26)
+- No type changes. A roster person placed on arrival or by a mention (protocol §4.16) who dies in the scene writes `killed_<id>`, by whoever dealt the last blow, with its `deed_remembered`; until now only a card fight's named NPC and a scene creature with `npc` did. A `remembers` line can read it.
+- New fixture `resident_death.jsonl`: the innkeeper of the Crossing Inn dies in a fight, the deed is remembered, and she is not there at the next visit. `allies.jsonl` and `merchant_death.jsonl` are recorded again: the merchant is a roster person, so his death writes `killed_old_tobin` before `old_tobin_dead`.
+- A `remembers` line of `npcs.json` may be marked `told`: the person was not there, and the deed's `saw` takes them in the next time they and the party meet (protocol §4.16). A file without it reads as before.
+
 ## 1.0.0-dev.110, a roster keeps what an item cast today (API-106, 2026-12-26)
 - Additive: `RosterCharacter.cast_today`, a list of `CastToday {item, spells}`: the spells cast since the last dawn from an item that casts each of its own once a day (the Helm of Telepathy, core #279). Left out when empty. `new_session` puts them back with the session's first scene, as it does `charges_spent`; dawn clears both (protocol §4.15, §4.21).
 - A roster without the field loads as before. A server older than this version refuses one that has it, as it does any field it does not know.
