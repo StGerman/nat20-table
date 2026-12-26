@@ -627,7 +627,12 @@ fn target_items(
 }
 
 fn option_items(option: &ActionOption, talk: SeatTalk<'_>, rested: bool) -> Vec<Item> {
-    let name = talk.names.option(&option.option_id.0, &option.name);
+    let mut name = talk.names.option(&option.option_id.0, &option.name);
+    // "(Ritual)" alone doesn't say why the spell is listed twice (Vera on CON-112).
+    if option.spell.as_ref().is_some_and(|s| s.ritual) {
+        let spell = name.split(" (").next().unwrap_or(&name);
+        name = format!("{spell} ({})", talk.words.ritual());
+    }
     match option.targeting {
         Targeting::None | Targeting::OnSelf if option.variants.is_empty() => vec![Item {
             label: name,

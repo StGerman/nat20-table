@@ -3,6 +3,12 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.101, the words of what the engine leaves to the Narrator (CON-112, ENG-83, 2026-12-26)
+- New optional `action.narrated`, public: the option's `summary`, or the chosen variant's own rule, on an act whose effect the engine records and does not resolve (Thaumaturgy, Disguise Self, a whistle that calls birds). Absent on every other act. Additive.
+- New optional `OptionSpell.ritual`: true on a spell offered as a Ritual, which spends no slot and no use. Additive.
+- Behaviour: a Ritual has its own option id and name, `cast/unseen_servant/1/ritual`, "Unseen Servant (Ritual)". It was one more `cast/unseen_servant/1`, told from the others by nothing but its cost, and the ids of the casts beside it moved with it.
+- Fixture `narrated_cast.jsonl`: Kit calls an Unseen Servant as a Ritual, which stays on him as an effect, and slams a door with Thaumaturgy; a companion's view has the words and not the effect; a Cure Wounds has none; in a fight the Ritual is not offered. In `item_charges.jsonl` the broken whistle has its words.
+
 ## 1.0.0-dev.100, the pool an option spends from (CON-112, API-88, 2026-12-26)
 - New optional `ActionCost.pool`: `PoolCost{id, amount}`, the uses of a limited feature an option spends, by the id of the sheet's `resources` line. On options and on reaction offers. Additive.
 - Behaviour: a reaction that spends only a pool, such as Tactical Mind or a Monk's redirect, now carries `cost`.

@@ -132,6 +132,12 @@ pub enum EventKind {
         name: String,
         /// Its targets.
         targets: Vec<Handle>,
+        /// What the option does that the engine records and does not resolve (a disguise, a sound,
+        /// a lock that opens), for whoever tells the story: the option's `summary`
+        /// (protocol §4.4), or the chosen variant's own rule. Absent when the engine resolves all
+        /// of it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        narrated: Option<String>,
     },
     /// A creature walked to reach the target of the option it submitted (one whose target was out
     /// of reach or sight, protocol §4.4) and did not get to take it: an Opportunity Attack the walk

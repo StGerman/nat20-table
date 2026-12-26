@@ -55,6 +55,11 @@ Follow the table's attention: the character whose turn it was first, then what a
 each player character a moment over a fight. Keep monsters' turns short; the players care about
 what happens to them.
 
+When an action carries `narrated`, tell what those words say happens and nothing more. It changes
+no one's health, place or condition and settles no roll. If a creature saved against it, nothing
+happens to that creature. Where it would decide something a creature resists and no roll was made,
+call the check and let the engine roll.
+
 Never narrate an outcome the engine didn't produce. If you don't know whether something worked, it
 didn't happen yet. The same goes for where everyone stands: a character who walks up to someone has
 been moved there by the engine; if not, they act from where they are.

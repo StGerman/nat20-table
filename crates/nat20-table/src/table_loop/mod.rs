@@ -39,7 +39,7 @@ use crate::agents::{DmAgent, PlayerAgent, PlayerWake, Seat, WakeError, dm_wake_l
 use crate::floor::Hand;
 use crate::reactions::TriggerKind;
 use crate::seat::Waits;
-use crate::seat_lines::event_line;
+use crate::seat_lines::{event_line, told_line};
 use crate::state::{About, GameState, StopKind};
 use crate::tools::{DmTools, PlayerTools, ScenePasses, TextSceneTerms};
 use crate::transcript::{DmWake, Entry, FallbackCause, RecordKind};
@@ -1608,7 +1608,7 @@ impl TableLoop {
         }
         if !told.is_empty() {
             briefing.push("What happened:".into());
-            briefing.extend(told.iter().map(event_line));
+            briefing.extend(told.iter().map(told_line));
         }
         briefing.extend(self.table(|s| s.away_line()));
         briefing.extend(lines.iter().cloned());

@@ -54,6 +54,24 @@ pub fn ru_dictionary() -> &'static RuDictionary {
     })
 }
 
+/// The Russian words of an act the engine does not resolve, by the English ones it sends
+/// (`ru/narrated.json`, CON-112). A spell's are in the dictionary, by its id.
+fn narrated_ru(english: &str) -> Option<&'static str> {
+    #[derive(Deserialize)]
+    struct File {
+        words: HashMap<String, String>,
+    }
+    static WORDS: OnceLock<HashMap<String, String>> = OnceLock::new();
+    WORDS
+        .get_or_init(|| {
+            serde_json::from_str::<File>(include_str!("ru/narrated.json"))
+                .expect("ru/narrated.json maps English words to Russian")
+                .words
+        })
+        .get(english)
+        .map(String::as_str)
+}
+
 /// An option's entry by its id. A listing tells a second option of one id apart with a number at
 /// the end (`cast/healing_word/1/1`, the one that spends a slot): it is called the same.
 fn by_option<'a, T>(map: &'a HashMap<String, T>, id: &str) -> Option<&'a T> {
@@ -455,6 +473,7 @@ impl SeatNames {
                     let spell = ru_dictionary().things.get(spell_of(id)?)?;
                     let weapon = name.strip_suffix(')').and_then(|n| n.split_once(" ("));
                     Some(match weapon {
+                        Some((_, "Ritual")) => format!("{spell} (ритуал)"),
                         Some((_, weapon)) => format!("{spell} ({})", self.weapon(weapon)),
                         None => spell.clone(),
                     })
@@ -496,6 +515,9 @@ impl SeatNames {
     /// level-up line.
     pub fn summary(&self, id: &str, summary: Option<&str>) -> Option<String> {
         if self.ru() {
+            if let Some(words) = summary.and_then(narrated_ru) {
+                return Some(words.into());
+            }
             by_option(&ru_dictionary().summaries, id)
                 .or_else(|| ru_dictionary().level_up.get(spell_of(id)?))
                 .cloned()
@@ -554,6 +576,53 @@ pub fn event_line(event: &Event) -> String {
         Some(id) => format!("[{id}] {}", event.text),
         None => event.text.clone(),
     }
+}
+
+/// The engine's line as the Narrator reads it: under an action whose effect the engine does not
+/// resolve, what those words say happens (contract `action.narrated`).
+pub fn told_line(event: &Event) -> String {
+    let line = event_line(event);
+    match &event.kind {
+        EventKind::Action {
+            narrated: Some(words),
+            ..
+        } => format!("{line}\n  narrated: {words}"),
+        _ => line,
+    }
+}
+
+/// The words of an action the engine does not resolve, for a seat whose Narrator did not tell it:
+/// the rule's own, quoted, since they speak to whoever acts. `None` for any other event, and at a
+/// Russian seat whose dictionary lacks them.
+pub fn narrated_words(event: &Event, names: &SeatNames) -> Option<String> {
+    let EventKind::Action {
+        option_id,
+        name,
+        narrated: Some(words),
+        ..
+    } = &event.kind
+    else {
+        return None;
+    };
+    if !names.ru() {
+        return Some(format!("The rule says: \u{201c}{words}\u{201d}"));
+    }
+    let words = narrated_ru(words)
+        .map(String::from)
+        .or_else(|| {
+            let id = variant_told(&option_id.0, name)?;
+            ru_dictionary().summaries.get(&id).cloned()
+        })
+        .or_else(|| names.summary(&option_id.0, None))?;
+    Some(format!("Правило говорит: «{words}»"))
+}
+
+/// The variant a cast's name carries ("Thaumaturgy: Tremors"), by its wire id
+/// (`thaumaturgy/tremors`).
+fn variant_told(option_id: &str, name: &str) -> Option<String> {
+    let (_, variant) = name.split_once(": ")?;
+    let variant = variant.to_lowercase().replace(' ', "_");
+    Some(format!("{}/{variant}", spell_of(option_id)?))
 }
 
 /// What a roll shows the seat, from either view.
@@ -1245,6 +1314,7 @@ fn fight_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
             option_id,
             name,
             targets,
+            ..
         } => {
             let at_self = targets.len() == 1 && targets[0] == *actor;
             let target = if !targets.is_empty() && !at_self {
@@ -1252,8 +1322,12 @@ fn fight_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
             } else {
                 String::new()
             };
+            // Which word of Command, which wonder of Thaumaturgy.
+            let variant = variant_told(&option_id.0, name)
+                .and_then(|id| ru_dictionary().variants.get(&id))
+                .map_or_else(String::new, |word| format!(", {}", lower(word)));
             format!(
-                "{}: {}{target}.",
+                "{}: {}{variant}{target}.",
                 who(actor),
                 lower(&n.option(&option_id.0, name))
             )
@@ -2088,6 +2162,77 @@ fn in_hand(item: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Kit's Thaumaturgy as the engine logs it, with the words it leaves to the Narrator.
+    fn thaumaturgy(narrated: Option<&str>) -> Event {
+        serde_json::from_value(serde_json::json!({
+            "seq": 5, "scene": "yard", "visibility": {"scope": "public"},
+            "text": "kit uses Thaumaturgy: Invisible Hand.", "kind": "action", "actor": "kit",
+            "option_id": "cast/thaumaturgy", "name": "Thaumaturgy: Invisible Hand",
+            "targets": ["kit"], "narrated": narrated,
+        }))
+        .expect("an event")
+    }
+
+    /// CON-112: the Narrator reads what a cast does under its line, and a seat whose Narrator
+    /// failed prints the same words, in its own language.
+    #[test]
+    fn what_the_engine_leaves_to_the_narrator_is_told_in_its_words() {
+        let words = "A minor wonder within 30 feet.";
+        let names = |language| SeatNames::new(language, Vec::new(), PeopleBook::default());
+        let cast = thaumaturgy(Some(words));
+        assert_eq!(
+            told_line(&cast),
+            "kit uses Thaumaturgy: Invisible Hand.\n  narrated: A minor wonder within 30 feet."
+        );
+        assert_eq!(
+            narrated_words(&cast, &names(Language::En)).as_deref(),
+            Some("The rule says: “A minor wonder within 30 feet.”")
+        );
+        let ru = narrated_words(&cast, &names(Language::Ru)).expect("Russian words");
+        let named = ru.starts_with("Правило говорит: «") && ru.ends_with('»');
+        assert!(named, "{ru}");
+        assert!(!ru.contains(|c: char| c.is_ascii_alphabetic()), "{ru}");
+        let names_ru = names(Language::Ru);
+        let ctx = SeatContext {
+            names: &names_ru,
+            human: None,
+            site: SeatSite::Seat,
+            party: None,
+            card: None,
+        };
+        let line = seat_line(&cast, &ctx).unwrap_or_default();
+        assert!(
+            line.ends_with(": чудотворство, хлопнувшая дверь."),
+            "{line}"
+        );
+        // Two acts of one item share an option id: the English words say which it was (CON-112).
+        let whistle = "Break the whistle: a large flock of birds comes to surround you.";
+        let mut broken = thaumaturgy(Some(whistle));
+        if let EventKind::Action {
+            option_id, name, ..
+        } = &mut broken.kind
+        {
+            option_id.0 = "use/birdsong_whistle".into();
+            *name = "Birdsong Whistle".into();
+        }
+        let ru = narrated_words(&broken, &names_ru).expect("Russian words");
+        assert!(ru.contains("Сломать свисток"), "{ru}");
+        let card = names_ru.summary("use/birdsong_whistle/0", Some(whistle));
+        assert!(card.is_some_and(|c| c.starts_with("Сломать свисток")));
+        let resolved = thaumaturgy(None);
+        assert_eq!(told_line(&resolved), event_line(&resolved));
+        assert_eq!(narrated_words(&resolved, &names(Language::En)), None);
+    }
+
+    /// A Ritual is named apart from the same spell cast from a slot (ENG-83).
+    #[test]
+    fn a_ritual_says_so_in_russian() {
+        let names = SeatNames::new(Language::Ru, Vec::new(), PeopleBook::default());
+        let slot = names.option("cast/unseen_servant/1", "Unseen Servant");
+        let ritual = names.option("cast/unseen_servant/1/ritual", "Unseen Servant (Ritual)");
+        assert_eq!(ritual, format!("{slot} (ритуал)"));
+    }
 
     /// A thing used up is told by what it is for: a flask is thrown, a scroll read, a potion drunk
     /// or held out to someone (CON-117). Before, all but a light were drunk.

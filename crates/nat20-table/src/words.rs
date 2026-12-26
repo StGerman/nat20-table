@@ -309,6 +309,13 @@ impl Seat {
     pub fn walk(self) -> &'static str {
         self.pick(" (walk)", " (подойти)")
     }
+    /// Why a spell stands in the list again as a Ritual: what it costs instead.
+    pub fn ritual(self) -> &'static str {
+        self.pick(
+            "a ritual: ten more minutes to cast, spends nothing",
+            "ритуал: колдовать на десять минут дольше, зато без затрат",
+        )
+    }
     /// The way out of a grapple the hero is better at, on its Escape line (CON-72).
     pub fn strong_side(self) -> &'static str {
         self.pick(" (you do this better)", " (тебе это лучше удаётся)")

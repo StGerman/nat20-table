@@ -804,6 +804,10 @@ pub struct OptionSpell {
     pub level: u8,
     /// Whether casting it starts Concentration, ending any Concentration the caster holds.
     pub concentration: bool,
+    /// Cast as a Ritual: ten minutes longer, with no slot and no use spent. Offered only out of a
+    /// fight; absent when it is not one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ritual: bool,
 }
 
 /// The item an option uses up.

@@ -1,4 +1,4 @@
-{"message":{"handle":"bren","hash":"4f2f2a449bdb27f7448939547d2acab976d709ede913b0e2838fbcfb4e0da3fb","language":"ru","names":{"bren":"Bren"},"run":"night-wolves-ru","title":"","type":"hello","wire":1}}
+{"message":{"handle":"bren","hash":"4c11c14f8bfc8fab30dda044661e4804f1eb9388532b26d49b1d4d24d417e595","language":"ru","names":{"bren":"Bren"},"run":"night-wolves-ru","title":"","type":"hello","wire":1}}
 {"message":{"on":"Стол готовится","type":"busy"},"seat":"bren"}
 {"message":{"type":"busy"},"seat":"bren"}
 {"message":{"on":"Рассказчик думает","type":"busy"},"seat":"bren"}

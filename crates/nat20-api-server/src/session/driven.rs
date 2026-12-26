@@ -220,6 +220,7 @@ mod tests {
                 option_id: OptionId("melee_attack/longsword".to_owned()),
                 name: "Longsword attack".to_owned(),
                 targets: vec![Handle("ilsa".to_owned())],
+                narrated: None,
             };
             session.follow_driven(&drives("bren", "fanatic"));
             session.follow_blows(&blow);

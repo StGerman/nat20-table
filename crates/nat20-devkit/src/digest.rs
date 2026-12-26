@@ -383,8 +383,11 @@ impl Replay {
                 _ => {}
             }
             self.fight.follow(event);
+            let told = event["narrated"]
+                .as_str()
+                .map_or_else(String::new, |words| format!(" (narrated: {words})"));
             engine_lines.push(format!(
-                "{}: {}",
+                "{}: {}{told}",
                 event["seq"],
                 event["text"].as_str().unwrap_or_default()
             ));

@@ -21,7 +21,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::choices::takes_move;
 use crate::pack::adventure::StatBlock;
-use crate::seat_lines::SeatNames;
+use crate::seat_lines::{SeatNames, told_line};
 use crate::state::{About, GameState, RoadStep, Surrender, ToolOutcome, spent};
 use crate::things::things_of;
 use crate::transcript::{DmWake, RecordKind};
@@ -249,6 +249,28 @@ pub async fn send(
         send_now(game, viewer, command, ok_text, asked).await
     })
     .await
+}
+
+/// What the DM reads once an option it took for the human is done, with the words of an effect the
+/// engine leaves it to tell.
+fn accepted(response: &Response) -> String {
+    let mut lines = vec!["accepted".to_string()];
+    lines.extend(
+        response
+            .events
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e.kind,
+                    EventKind::Action {
+                        narrated: Some(_),
+                        ..
+                    }
+                )
+            })
+            .map(told_line),
+    );
+    lines.join("\n")
 }
 
 async fn send_now(
@@ -2650,10 +2672,10 @@ impl DmTools {
                 json!({"cmd": "submit", "actor": human, "prompt_id": prompt}),
                 input,
             );
-            return self.send(cmd, |_| "accepted".into()).await;
+            return self.send(cmd, accepted).await;
         }
         let cmd = with_decision(json!({"cmd": "submit", "actor": human}), input);
-        self.send(cmd, |_| "accepted".into()).await
+        self.send(cmd, accepted).await
     }
 
     /// Ends the human's character's fight turn.
