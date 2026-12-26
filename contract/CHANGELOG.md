@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, the core pin with a spell's casts in order (CON-113, CON-114, 2026-12-26)
+- No wire type changes and no fixture changes. The core pin moves to core #268's head, 6a25ff19, with core #267.
+- A spell a caster has twice, such as a Ranger's Hunter's Mark, lists its free cast before the slot's, every time: `cast/hunters_mark/1` is the free one and `cast/hunters_mark/1/1` spends a slot. The order was random at each asking, so either id could spend either.
+- A Druid in a Beast's form keeps her coins at hand, what she is given there, and her attunements over a rest.
+
 ## Engine contract unchanged, a table reached from any network (CON-101, 2026-12-26)
 - No wire type changes and no wire's hash moves. A server started with `nat20 serve --remote` also answers the seat and the art over iroh, one HTTP/1.1 connection to a stream (protocol, the seat server). The relay wire and `/admin` do not answer there.
 - A table's link gains `peer`, `via` and `pass` on such a server. Additive: an app that does not know them sits down over `host` and `port` as before.
