@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::langfuse::{LangfuseKeys, half_set_in_shell, langfuse_env, process_env};
-use nat20_runtime::{Outcome, PromptLink, TracedCall, TracedTool, TracedTurn, TurnTraces, iso};
+use nat20_runtime::{Outcome, TracedCall, TracedTool, TracedTurn, iso};
 
 /// The scope and version the TS exporter names its spans with.
 const SCOPE: (&str, &str) = ("langfuse-sdk", "6.2.0");
@@ -310,7 +310,7 @@ pub fn export_body(spans: Vec<Value>) -> Value {
 }
 
 enum Job {
-    Turn(Box<TracedTurn>, Option<PromptLink>),
+    Turn(Box<TracedTurn>, Option<(String, u64)>),
     Flush(oneshot::Sender<()>),
 }
 
@@ -351,6 +351,12 @@ impl Tracer {
         Self { jobs, failed }
     }
 
+    /// Hands over one finished turn, with its role's prompt and version, which every model call of
+    /// the turn links (AGT-152). A session's `tracer` calls it.
+    pub fn turn(&self, turn: TracedTurn, link: Option<(String, u64)>) {
+        let _ = self.jobs.send(Job::Turn(Box::new(turn), link));
+    }
+
     /// How many turns Langfuse did not take so far.
     pub fn failed(&self) -> usize {
         self.failed.load(Ordering::Relaxed)
@@ -371,12 +377,6 @@ impl Tracer {
             );
         }
         in_time
-    }
-}
-
-impl TurnTraces for Tracer {
-    fn turn(&self, turn: TracedTurn, link: Option<PromptLink>) {
-        let _ = self.jobs.send(Job::Turn(Box::new(turn), link));
     }
 }
 

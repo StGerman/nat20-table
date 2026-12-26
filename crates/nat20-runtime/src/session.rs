@@ -30,7 +30,7 @@ use rig_core::tool::{ToolOutput, ToolResult as RigToolResult};
 
 use crate::body::{FunctionTool, RETRY_DELAYS_MS, TurnError, error_of, retryable};
 use crate::clock::{now_iso, now_ms};
-use crate::traced::{PromptLink, TracedCall, TracedTool, TracedTurn, TurnTraces};
+use crate::traced::{TracedCall, TracedTool, TracedTurn, TurnTraces};
 use crate::transport::SharedTransport;
 use crate::usage::{ApiCallTiming, Outcome, UsageLog, UsageRecord, api_equivalent_usd};
 use crate::wire::{ModelWire, read_payloads};
@@ -94,8 +94,8 @@ pub struct SessionConfig {
     pub stop_on: HashMap<String, Vec<String>>,
     /// Where usage records go.
     pub usage: Option<Arc<Mutex<UsageLog>>>,
-    /// Where turns are traced, with the role's prompt link.
-    pub tracer: Option<(Arc<dyn TurnTraces>, Option<PromptLink>)>,
+    /// Where turns are traced.
+    pub tracer: Option<TurnTraces>,
     /// Waits before each try again; a test sets them to 0.
     pub retry_delays_ms: [u64; 3],
 }
@@ -817,8 +817,8 @@ impl Worker {
                 eprintln!("usage: {e}");
             }
         }
-        if let Some((tracer, link)) = &self.config.tracer {
-            tracer.turn(run.trace(&self.config, &result), link.clone());
+        if let Some(tracer) = &self.config.tracer {
+            tracer(run.trace(&self.config, &result));
         }
         result
     }
