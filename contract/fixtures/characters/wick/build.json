@@ -1,0 +1,101 @@
+{
+  "_comment": "Wick, a Warlock for gifts.jsonl (API-102): a Human Acolyte at level 1 with Eldritch Blast, who picks two Eldritch Invocations at level 2. Wick is in no adventure.",
+  "id": "warlock_l1",
+  "name": "Wick",
+  "species": "nat20_core::species.human",
+  "background": "nat20_core::background.acolyte",
+  "class": "nat20_core::class.warlock",
+  "level": 1,
+  "ability_scores": {
+    "strength": 8,
+    "dexterity": 14,
+    "constitution": 13,
+    "intelligence": 10,
+    "wisdom": 12,
+    "charisma": 15,
+    "plus_2": "charisma",
+    "plus_1": "wisdom"
+  },
+  "choices": [
+    {
+      "prompt_id": "choice.human.versatile",
+      "picks": [
+        "nat20_core::feat.savage_attacker"
+      ]
+    },
+    {
+      "prompt_id": "choice.cantrips",
+      "picks": [
+        "nat20_core::spell.eldritch_blast",
+        "nat20_core::spell.minor_illusion"
+      ]
+    },
+    {
+      "_comment": "Level 1 knows two.",
+      "prompt_id": "choice.spells",
+      "picks": [
+        "nat20_core::spell.hex",
+        "nat20_core::spell.hellish_rebuke"
+      ]
+    },
+    {
+      "_comment": "Eldritch Mind keeps Hex up when a blow lands.",
+      "prompt_id": "choice.warlock.eldritch_invocations",
+      "picks": [
+        "nat20_core::feat.warlock.invocation.eldritch_mind"
+      ]
+    },
+    {
+      "_comment": "The Acolyte's Magic Initiate (Cleric), Wisdom: Healing Word gets a fallen friend up once a day.",
+      "prompt_id": "choice.magic_initiate.cleric.cantrips",
+      "picks": [
+        "nat20_core::spell.thaumaturgy",
+        "nat20_core::spell.mending"
+      ]
+    },
+    {
+      "prompt_id": "choice.magic_initiate.cleric.spell",
+      "picks": [
+        "nat20_core::spell.healing_word"
+      ]
+    }
+  ],
+  "skills": [
+    "arcana",
+    "deception"
+  ],
+  "recommended": [],
+  "equipment": [
+    {
+      "item": "nat20_core::item.leather_armor",
+      "quantity": 1,
+      "equip": "armor"
+    },
+    {
+      "item": "nat20_core::item.dagger",
+      "quantity": 1,
+      "equip": "melee_main_hand"
+    },
+    {
+      "item": "nat20_core::item.dagger",
+      "quantity": 1
+    },
+    {
+      "item": "nat20_core::item.arcane_focus_orb",
+      "quantity": 1
+    },
+    {
+      "item": "nat20_core::item.robe",
+      "quantity": 1
+    }
+  ],
+  "money": "10 GP",
+  "skill_choices": [
+    {
+      "source": "nat20_core::species.human",
+      "skills": [
+        "survival"
+      ]
+    }
+  ]
+}
