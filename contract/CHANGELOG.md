@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, level 4 (API-84, ENG-50, 2026-12-26)
+- No wire type changes. Behaviour: `level_up` reaches level 4. The Ability Score Improvement, which answered `not_implemented`, is asked as two `LevelUpChoice`s of one pick each over the six abilities, and is recommended among the feats. A feat option now has a `summary`, as a spell has.
+- Behaviour: a class that may swap a known spell at a new level is not asked, and keeps its spells. It answered `not_implemented`.
+- Fixture `level_four.jsonl`: Maren reaches level 4 on every recommended pick, Torva by hand with one point in each of two abilities; two picks for one point are refused; a saved party loads with the same scores.
+
 ## 1.0.0-dev.103, what did not take (CON-112, ENG-94, 2026-12-26)
 - New event `condition_immune{target, condition, source}`, DM only: a condition `source` tried to lay on `target` did not take, because `target` is immune to it. The Narrator had a failed save and no Prone, and no word that they belong together. Additive.
 - Behaviour: a `mirror_image` roll is logged with `failure` too, when no die turns the hit aside. The engine rolled those dice and the log had none of them.
