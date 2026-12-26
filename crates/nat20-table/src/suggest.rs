@@ -16,6 +16,7 @@
 //! A [`Suggestion`] is a line of `suggestions.jsonl`: what was offered at each question and what the
 //! human sent. No agent reads it, and none is told that a line was suggested (decision 0156).
 
+use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -24,19 +25,18 @@ use std::time::{Duration, Instant};
 
 use futures_util::future::{BoxFuture, FutureExt, Shared};
 use nat20_api_contract::Handle;
-use nat20_runtime::{
-    AgentSetup, FunctionTool, SessionConfig, ToolResult, ToolSet, ToolsFuture, TurnError,
-};
-use nat20_seat_contract::{Language, PlayerIntent, WakeKind};
+use nat20_runtime::template::prompt_parts;
+use nat20_runtime::{FunctionTool, ToolResult, ToolSet, ToolsFuture, TurnError};
+use nat20_seat_contract::{AgentPack, Language, PACK_VERSIONS, PackAgent, PlayerIntent, WakeKind};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio_util::task::AbortOnDropHandle;
 
-use crate::agent_wire::{AgentSession, AgentWire};
-use crate::agents::language::names_line;
+use crate::agent_wire::{AgentSession, AgentWire, WakeRules};
 use crate::agents::player::{card_name, prompt_card};
+use crate::agents::prompt::paragraph;
 use crate::briefing::data;
-use crate::prompts::Prompt;
+use crate::prompts::{Prompt, PromptName};
 
 /// How many rows a question gets.
 pub const ROWS: usize = 3;
@@ -64,6 +64,44 @@ pub fn seat_of(hero: &str) -> String {
 pub fn last_heard(message: &str) -> Option<&str> {
     let story = message.strip_suffix(CLOSING)?;
     story.lines().rev().find(|line| !line.trim().is_empty())
+}
+
+/// The part of the prompt file `suggest` that is its instructions.
+const PART: &str = "suggest";
+
+/// The instructions in the text of `prompts/suggest.md`.
+pub fn instructions(text: &str) -> Result<String, String> {
+    prompt_parts(text)?
+        .swap_remove(PART)
+        .ok_or_else(|| format!("prompts/suggest.md has no part \"# {PART}\""))
+}
+
+/// The suggester for `hero` in the prompt pack.
+fn packed(hero: &str, model: &str, effort: &str) -> PackAgent {
+    PackAgent {
+        agent: seat_of(hero),
+        role: PromptName::Suggest.as_str().into(),
+        model: model.into(),
+        effort: effort.into(),
+        prompt: vec![paragraph(PromptName::Suggest.as_str(), PART, &[])],
+        tools: Vec::new(),
+        ends_on: BTreeMap::new(),
+    }
+}
+
+/// A pack with nobody but the suggester for `hero` in it, on these `instructions`: a saved question
+/// is asked again with it.
+pub fn pack_alone(instructions: &str, hero: &str, model: &str, effort: &str) -> AgentPack {
+    let text = format!("# {PART}\n\n{instructions}\n");
+    let briefing = include_str!("../../../prompts/briefing.md");
+    AgentPack {
+        versions: PACK_VERSIONS,
+        files: BTreeMap::from([
+            (PromptName::Suggest.as_str().into(), text),
+            ("briefing".into(), briefing.into()),
+        ]),
+        agents: vec![packed(hero, model, effort)],
+    }
 }
 
 /// Why a question had no rows.
@@ -152,6 +190,8 @@ pub struct SuggesterConfig {
 /// Writes three moves for the human's character, one model call a question.
 pub struct Suggester {
     config: SuggesterConfig,
+    /// Its instructions, as its runtime reads them.
+    instructions: String,
     /// What every message begins with: the language, who the character is and the card.
     head: String,
     /// The rows for the story as it stands, asked for last. Its lock is held while they are asked
@@ -165,15 +205,22 @@ pub struct Suggester {
 
 impl Suggester {
     /// A suggester of `config`.
-    pub fn new(config: SuggesterConfig) -> Self {
+    pub fn new(config: SuggesterConfig) -> Result<Self, String> {
         let log = SuggestionLog::new(config.run_dir.as_deref());
-        Suggester {
+        Ok(Suggester {
+            instructions: instructions(&config.prompt.text)?,
             head: head(&config),
             written: tokio::sync::Mutex::default(),
             offered: Mutex::default(),
             log: Mutex::new(log),
             config,
-        }
+        })
+    }
+
+    /// What the prompt pack says of it: all its runtime needs to think as the suggester.
+    pub fn pack_agent(&self) -> PackAgent {
+        let c = &self.config;
+        packed(&c.hero.0, &c.model, &c.effort)
     }
 
     /// The human's character.
@@ -183,7 +230,7 @@ impl Suggester {
 
     /// Its instructions.
     pub fn prompt(&self) -> &str {
-        &self.config.prompt.text
+        &self.instructions
     }
 
     /// What it reads at a question: the character, the sheet, what the character sees, the rows
@@ -234,9 +281,8 @@ impl Suggester {
     pub fn write(&self, moment: String, message: String) -> Written {
         let c = &self.config;
         let seat = seat_of(&c.hero.0);
-        let config = SessionConfig::new(&seat, &c.model, &c.effort, &c.prompt.text);
         let (wire, asked) = (c.wire.clone(), message.clone());
-        let call = tokio::spawn(async move { ask_rows(&wire, config, &asked).await });
+        let call = tokio::spawn(async move { ask_rows(&wire, &seat, &asked).await });
         let rows = AbortOnDropHandle::new(call).map(|rows| rows.unwrap_or(Err(NoRows::Error)));
         Written {
             moment,
@@ -280,15 +326,11 @@ impl Suggester {
     }
 }
 
-/// The rows a session of `config`, with no tools, writes for `message`, or why there are none. A
-/// saved message is asked again with it (`nat20-dev suggestions --replay`).
-pub async fn ask_rows(wire: &AgentWire, mut config: SessionConfig, message: &str) -> Rows {
-    config.role = Some("suggest".into());
-    let session = Asking(wire.open(AgentSetup {
-        config,
-        tools: Vec::new(),
-        read_early: Vec::new(),
-    }));
+/// The rows `agent`, the suggester's seat in `wire`'s pack, writes for `message` in a session of its
+/// own, or why there are none. A saved message is asked again with it
+/// (`nat20-dev suggestions --replay`).
+pub async fn ask_rows(wire: &AgentWire, agent: &str, message: &str) -> Rows {
+    let session = Asking(wire.open(agent, WakeRules::default()));
     let wake = session
         .0
         .wake(WakeKind::Suggest, vec![data(message)], Arc::new(NoTools));
@@ -311,8 +353,11 @@ fn head(config: &SuggesterConfig) -> String {
         language.to_string(),
         format!("The character is {name} (handle {}).", config.hero.0),
     ];
-    if config.language == Language::Ru {
-        lines.extend(names_line(&config.names));
+    if config.language == Language::Ru && !config.names.is_empty() {
+        lines.push(format!(
+            "Names in Russian, each with its cases: {}.",
+            config.names.join("; ")
+        ));
     }
     lines.push(String::new());
     let card = prompt_card(&config.card);
@@ -498,6 +543,7 @@ mod tests {
             wire: AgentWire::new(),
             run_dir: None,
         })
+        .expect("the instructions")
     }
 
     /// The message begins with what stays the same all run, and names the run's language.
@@ -508,7 +554,7 @@ mod tests {
         let first = ru.message("{}", "Scene s1, explore.", &[], &[]);
         let second = ru.message("{}", "Scene s1, explore.", &offered, &["dm: Лёд.".into()]);
         assert!(first.starts_with(
-            "The language: Russian.\nThe character is Bren (handle bren).\nNames in Russian:"
+            "The language: Russian.\nThe character is Bren (handle bren).\nNames in Russian,"
         ));
         let same = first
             .bytes()

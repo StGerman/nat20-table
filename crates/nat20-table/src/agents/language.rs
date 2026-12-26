@@ -7,21 +7,19 @@
 use indexmap::IndexMap;
 use nat20_seat_contract::Language;
 
+use super::prompt::{self, PromptPiece, line, paragraph};
 use crate::pack::adventure::Adventure;
 
-/// The sentence an English run's prompts carry.
-pub const ENGLISH: &str = "The game is played in English: write everything in English, narration, speech, notes and summaries alike.";
+const FILE: &str = "language";
 
-/// The sentence a Russian run's prompts carry where an English one carries [`ENGLISH`]; the
+/// The sentence of the prompt's opening that names the run's language; in a Russian run the
 /// prompt's `## Language` part says the rest.
-pub const RUSSIAN: &str = "The game is played in Russian: write everything in Russian, narration, speech, notes and summaries alike, as the Language part below says.";
-
-/// The sentence of `language` that opens the prompt.
-pub fn sentence(language: Language) -> &'static str {
-    match language {
-        Language::En => ENGLISH,
-        Language::Ru => RUSSIAN,
-    }
+pub fn sentence(language: Language) -> PromptPiece {
+    let part = match language {
+        Language::En => "english",
+        Language::Ru => "russian",
+    };
+    prompt::sentence(FILE, part, &[])
 }
 
 /// The declined forms of a party member's Russian name among its `names` (AGT-85: Maren wrote
@@ -65,81 +63,58 @@ pub fn russian_names(adventure: &Adventure, npcs: bool) -> Vec<String> {
     party.chain(people).collect()
 }
 
-/// The line that gives a Russian prompt its `names`; none when there are none.
-pub(crate) fn names_line(names: &[String]) -> Option<String> {
-    (!names.is_empty()).then(|| {
-        format!(
-            "Names in Russian: write each as given here, declined as Russian declines it: {}.",
-            names.join("; ")
-        )
-    })
+/// The names as the prompt lists them, when there are any.
+fn listed(names: &[String]) -> Option<String> {
+    (!names.is_empty()).then(|| names.join("; "))
 }
 
-/// The Narrator's `## Language` part, empty in English. `names` are the pack's and the world's
+/// The Narrator's `## Language` part, none in English. `names` are the pack's and the world's
 /// Russian names, `glossary` the pack's `glossary_ru` (AGT-85).
 pub fn dm_part(
     language: Language,
     human: bool,
     names: &[String],
     glossary: &IndexMap<String, String>,
-) -> String {
+) -> Vec<PromptPiece> {
     if language == Language::En {
-        return String::new();
+        return Vec::new();
     }
-    let mut lines = vec![
-        "## Language".to_string(),
-        String::new(),
-        if human {
-            "Write everything the table hears in Russian: narration, questions to the human, the closing narration, and your scene summaries and memory. The human may write in Russian or English; read either.".to_string()
-        } else {
-            "Write everything the table hears in Russian: narration, the closing narration, and your scene summaries and memory.".to_string()
-        },
-        "The engine's lines, the options and the scene files are in English: tell what they mean in the fiction, in Russian, and never quote them. Tool inputs stay exactly as the tools take them: ids, handles, skills and option ids.".to_string(),
+    let mut part = vec![
+        paragraph(FILE, if human { "dm_human" } else { "dm" }, &[]),
+        line(FILE, "dm_engine", &[]),
     ];
     if human {
-        lines.push(
-            "Speak to the human's character with «ты», never «вы»: «вы» is for the whole party."
-                .to_string(),
-        );
+        part.push(line(FILE, "dm_address_human", &[]));
     }
-    lines.push("Words: «торговец», never «купец»; «наёмник» or «сопровождающий», never «охранник»; «решать», never «выбрать вариант».".to_string());
-    lines.push("The guard reads Russian too: no number, in digits or words, beside a game statistic (КД, класс доспеха, СЛ, хиты, очки здоровья, бонус атаки), and no word in Latin letters: every name, an NPC's turn of phrase included, in Russian letters. An id with an underscore or a digit (goblin_1) may stay as it is.".to_string());
-    lines.extend(names_line(names));
-    if !glossary.is_empty() {
-        let words: Vec<String> = glossary
-            .iter()
-            .map(|(en, ru)| format!("{en}: {ru}"))
-            .collect();
-        lines.push(format!(
-            "Words in Russian: write these words of the prose as given here: {}.",
-            words.join("; ")
-        ));
-    }
-    lines.join("\n")
+    part.push(line(FILE, "dm_words", &[]));
+    part.extend(listed(names).map(|names| line(FILE, "names", &[("names", &names)])));
+    let words: Vec<String> = glossary
+        .iter()
+        .map(|(en, ru)| format!("{en}: {ru}"))
+        .collect();
+    part.extend(listed(&words).map(|words| line(FILE, "glossary", &[("words", &words)])));
+    part
 }
 
-/// An AI player's `## Language` part, empty in English. `voice` is the card's optional `## Voice
+/// An AI player's `## Language` part, none in English. `voice` is the card's optional `## Voice
 /// in Russian` section, which only a Russian prompt carries; `names` are the party's and the known
 /// places' Russian names, never an NPC's (Rule 3).
-pub fn player_part(language: Language, voice: Option<&str>, names: &[String]) -> String {
+pub fn player_part(language: Language, voice: Option<&str>, names: &[String]) -> Vec<PromptPiece> {
     if language == Language::En {
-        return String::new();
+        return Vec::new();
     }
-    let mut part = "## Language\n\nWrite in Russian everything you say, declare, note or summarise, and give your character's name in Russian letters. Answer a hand with SPEAK, BOTH, ACT: or PASS in Latin letters (what follows ACT: in Russian), and a declaration with just PASS, in Latin letters, when you do nothing new. Tool inputs stay exactly as the tools take them: ids, handles and option ids. The engine's lines and your options are in English; read them, and never quote them aloud. The guard reads Russian too: no number beside a game statistic (КД, хиты, очки здоровья), and no word in Latin letters in what you say or declare: every name in Russian letters. Carry your card's voice by meaning, in the words a Russian speaker of your character's background would use: never translate its catchphrases or forms of address word for word, and never leave them in English.".to_string();
-    if let Some(line) = names_line(names) {
-        part.push(' ');
-        part.push_str(&line);
-    }
-    if let Some(voice) = voice.map(str::trim).filter(|v| !v.is_empty()) {
-        part.push_str("\n\nHow your character sounds in Russian, from your card:\n\n");
-        part.push_str(voice);
-    }
+    let mut part = vec![paragraph(FILE, "player", &[])];
+    let names = listed(names);
+    part.extend(names.map(|names| prompt::sentence(FILE, "names", &[("names", &names)])));
+    let voice = voice.map(str::trim).filter(|v| !v.is_empty());
+    part.extend(voice.map(|voice| paragraph(FILE, "player_voice", &[("voice", voice)])));
     part
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::prompts::{Prompts, prompts_dir};
 
     #[test]
     fn declined_forms_share_the_stem() {
@@ -152,27 +127,32 @@ mod tests {
         assert_eq!(declined("Марен", &[]), "");
     }
 
+    fn written(pieces: &[PromptPiece]) -> String {
+        let prompts = Prompts::from_files(&prompts_dir()).expect("the prompt files");
+        prompts.write(pieces).expect("the part")
+    }
+
     #[test]
     fn english_adds_no_part() {
-        assert_eq!(
-            dm_part(Language::En, true, &["a: б".into()], &IndexMap::new()),
-            ""
-        );
-        assert_eq!(player_part(Language::En, Some("Тихо."), &[]), "");
-        assert_eq!(sentence(Language::En), ENGLISH);
+        let names = ["a: б".to_string()];
+        assert!(dm_part(Language::En, true, &names, &IndexMap::new()).is_empty());
+        assert!(player_part(Language::En, Some("Тихо."), &[]).is_empty());
+        assert!(written(&[sentence(Language::En)]).contains("in English"));
     }
 
     #[test]
     fn russian_parts_carry_names_glossary_and_voice() {
         let glossary = IndexMap::from([("the reeve".to_string(), "староста".to_string())]);
-        let dm = dm_part(Language::Ru, true, &["bren: Брен".into()], &glossary);
+        let names = ["bren: Брен".to_string()];
+        let dm = written(&dm_part(Language::Ru, true, &names, &glossary));
         assert!(dm.starts_with("## Language\n"));
         assert!(dm.contains("«ты»"));
         assert!(dm.contains("Names in Russian: write each as given here, declined as Russian declines it: bren: Брен."));
         assert!(dm.contains("the reeve: староста"));
-        let alone = dm_part(Language::Ru, false, &[], &IndexMap::new());
+        let alone = written(&dm_part(Language::Ru, false, &[], &IndexMap::new()));
         assert!(!alone.contains("«ты»") && !alone.contains("Names in Russian"));
-        let player = player_part(Language::Ru, Some("Тихо.\n"), &["maren: Марен".into()]);
+        let names = ["maren: Марен".to_string()];
+        let player = written(&player_part(Language::Ru, Some("Тихо.\n"), &names));
         assert!(player.contains("maren: Марен."));
         assert!(player.ends_with("from your card:\n\nТихо."));
     }

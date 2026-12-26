@@ -4,8 +4,10 @@
 
 pub mod clerk;
 pub mod dm;
+mod dm_prompt;
 pub mod language;
 pub mod player;
+pub(crate) mod prompt;
 pub mod schema;
 
 use std::collections::HashSet;

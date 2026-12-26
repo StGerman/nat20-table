@@ -7,31 +7,31 @@
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, Mutex};
 
-use nat20_seat_contract::{Language, NarratorVoice};
-use regex::{NoExpand, Regex};
+use nat20_seat_contract::{Language, NarratorVoice, PackAgent};
 use serde_json::{Map, Value, json};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
+use super::dm_prompt::dm_prompt;
 use super::player::{
     SESSIONS_A_WAKE, close_session, decision, engine_failed, given, handle_prop, lock, refused,
-    reply, run_tool, str_arg, strings, wake_error,
+    reply, run_tool, story_so_far, str_arg, strings, wake_error,
 };
+use super::prompt::{PromptPiece, pack_tools};
 use super::schema::{
     Prop, Shape, ToolDef, array, boolean, int, nonnegative_int, number, object, one_of,
     positive_int, string, tool,
 };
-use super::{BoxFuture, DmAgent, WakeError, WakeResult, dm_wake_kind, dm_wake_name, language};
-use crate::agent_wire::{AgentSession, AgentWire};
+use super::{BoxFuture, DmAgent, WakeError, WakeResult, dm_wake_kind, dm_wake_name};
+use crate::agent_wire::{AgentSession, AgentWire, WakeRules};
 use crate::briefing::{BriefingLine, data};
-use crate::pack::adventure::{GOODS_SINCE, PartyMember, StatBlock};
+use crate::pack::adventure::GOODS_SINCE;
 use crate::pack::read::PackText;
 use crate::prompts::{PromptName, Prompts};
 use crate::responses::{
-    AgentSetup, FunctionTool, SessionConfig, ToolResult, ToolSet, ToolsFuture, TurnError, Written,
-    so_far,
+    FunctionTool, ToolResult, ToolSet, ToolsFuture, TurnError, Written, so_far,
 };
 use crate::state::{RoadStep, ToolOutcome};
 use crate::tools::{DmTools, DriveStep, FightTerms, OwnMoveSpec, SurrenderTerms};
@@ -116,21 +116,8 @@ fn ability_of(skill: &str) -> &'static str {
 /// The SRD DC ladder (SRD 5.2.1, Difficulty Class).
 const LADDER: [i64; 6] = [5, 10, 15, 20, 25, 30];
 
-fn ladder() -> String {
+pub(super) fn ladder() -> String {
     LADDER.map(|n| n.to_string()).join(", ")
-}
-
-/// The DM's craft guidance (D10): the craft parts of the `dm` prompt, in file order.
-pub fn craft_skills(prompts: &Prompts) -> Result<Vec<(String, String)>, String> {
-    prompts
-        .part_names(PromptName::Dm)?
-        .into_iter()
-        .filter(|n| n != "model")
-        .map(|n| {
-            let body = prompts.part(PromptName::Dm, &n, &[])?;
-            Ok((n, body))
-        })
-        .collect()
 }
 
 /// A voice's name as the craft's headings spell it.
@@ -158,351 +145,26 @@ fn voice_section(craft: &str, voice: NarratorVoice) -> String {
     rest[..end].trim().to_string()
 }
 
-/// What the DM is told when the player's chosen voice is not the one it last heard of. It rides on a
-/// wake and not in the system prompt, so a change in mid-game keeps the session and its cache. It
-/// carries the voice's whole section of the craft: a name alone was not enough to change the telling
-/// (Stas's Appetite run of 2026-12-17 read as Plain).
-fn voice_line(voice: NarratorVoice, section: &str) -> String {
-    let name = voice_name(voice);
-    let how = match voice {
-        NarratorVoice::Plain => {
-            "Tell everything from here on in Plain, the default voice.".to_string()
-        }
-        _ => format!(
-            "The player chose the {name} voice. From here on, tell every beat but a fight event in it: each opening, each choice beat and each answer should sound unmistakably {name}, not Plain with a touch of it. The rules of Plain still hold."
-        ),
-    };
-    format!(
-        "{how} Keep to it until you are told another; never mention the voice or the change to the table.\n\n{section}"
-    )
-}
-
-/// How a character's words about a thing of theirs become the engine's deed (CON-117): the rows'
-/// buttons send such words, and nobody has to remember what is on the sheet.
-fn things_rule(human: Option<&str>) -> String {
-    let own = match human {
-        Some(h) => {
-            format!("for {h}, legal_actions and then submit; for an AI player, grant_action")
-        }
-        None => "grant_action, and they take it".into(),
-    };
-    format!(
-        "- Things: words about a thing of theirs are a deed, and the engine does it. Putting it on, taking it up, taking it off or putting it away: equip or unequip. Getting used to it at the next rest, or letting it go: attune; it waits for a rest the scene offers, so never call a short_rest for it. Using, reading, drinking, eating or lighting it, or coating a blade with it: that is one of the character's own options ({own}). Working with a tool: request_check with that tool. Holding one out to somebody by name (\"Ilsa, take the potion\"): give, and nobody drinks it for that alone. When the engine has no option for it, tell what comes of it in fiction and keep to the thing's line on the sheet. When their words leave out whom it is meant for or how much of it goes, ask before you use it. Never tell that a thing worked, was used up or came back to life unless an engine event or the sheet says so.\n"
-    )
-}
-
-/// What the party's characters have sworn, each in the words on their card in the run's language;
-/// empty when nobody has (AGT-188, decision 0151). The words alone: the name of a rules oath would
-/// bring its own meaning with it.
-fn oath_line(party: &[PartyMember], language: Language) -> String {
-    party
-        .iter()
-        .filter_map(|p| {
-            let russian = p.oath_ru.as_deref().filter(|_| language == Language::Ru);
-            let words = russian.or(p.oath.as_deref())?;
-            Some(match language {
-                Language::Ru => format!(" {} has sworn: «{words}»", p.handle),
-                _ => format!(" {} has sworn: \"{words}\"", p.handle),
-            })
-        })
-        .collect()
-}
-
-/// The DM's system prompt: the same for every session of a run.
-pub fn dm_prompt(
-    prompts: &Prompts,
-    pack: &PackText,
-    human: Option<&str>,
-    players: &[String],
-    language: Language,
-) -> Result<String, String> {
-    let adventure = &pack.adventure;
-    let party: Vec<&str> = human
-        .into_iter()
-        .chain(players.iter().map(String::as_str))
-        .collect();
-    let seats = seats_line(human, players);
-    let pronouns = pronouns_line(&adventure.party);
-    let oaths = oath_line(&adventure.party, language);
-    let how = how_the_table_works(human);
-    let woken = why_woken(human);
-    let running = running_the_adventure(human, &party.join(", "), pack);
-    let guidance = guidance(prompts, pack, human.is_some(), language)?;
-    let title = &adventure.title;
-    let text = &pack.text;
-    let language = language::sentence(language);
-    Ok(format!(
-        r#"You are the Dungeon Master of "{title}", a game of Dungeons & Dragons (fifth edition, 2024 rules). {seats}{pronouns}{oaths} {language}
-
-{how}
-{MAY_HEAR}
-
-{woken}
-
-{running}
-Be quick: decide, call the tools, narrate once. Most wakes need one to three tool calls.
-
-{guidance}
-## The adventure (only you see it)
-
-{text}"#
-    ))
-}
-
-/// Who plays whom.
-fn seats_line(human: Option<&str>, players: &[String]) -> String {
-    match human {
-        Some(h) => format!("A human plays {h}; AI players play {}.", players.join(", ")),
-        None => format!(
-            "AI players play every character: {}. No human sits at this table.",
-            players.join(", ")
-        ),
+/// What the DM is told when the player's chosen voice is not the one its session last heard of. It
+/// rides on a wake and not in the system prompt, so a change in mid-game keeps the session and its
+/// cache, and the prompt is one for the whole run. It carries the voice's whole section of the
+/// craft: a name alone was not enough to change the telling (Stas's Appetite run of 2026-12-17
+/// read as Plain).
+fn voice_line(voice: NarratorVoice, section: String) -> BriefingLine {
+    match voice {
+        NarratorVoice::Plain => BriefingLine::VoicePlain { section },
+        _ => BriefingLine::VoiceChosen {
+            name: voice_name(voice).into(),
+            section,
+        },
     }
-}
-
-/// The party's pronouns, where the pack gives them.
-fn pronouns_line(party: &[PartyMember]) -> String {
-    let named: Vec<String> = party
-        .iter()
-        .filter_map(|p| {
-            p.pronouns
-                .as_deref()
-                .filter(|s| !s.is_empty())
-                .map(|pr| format!("{} {pr}", p.handle))
-        })
-        .collect();
-    if named.is_empty() {
-        return String::new();
-    }
-    format!(
-        " Pronouns: {}; keep to them in every language.",
-        named.join(", ")
-    )
-}
-
-/// The prompt's part on the engine, the tools and whom narration speaks to.
-fn how_the_table_works(human: Option<&str>) -> String {
-    let you_rule = match human {
-        Some(h) => format!(
-            "- The human sits at the table as {h}, so narration speaks to {h} as \"you\" (second person singular), and of everyone else by name: \"you raise your shield as Torva's arrow flies\". Narration to the table or to {h} uses \"you\" for {h} alone; for the whole party say the party or the names. Narration to one AI player's handle alone speaks to that character as \"you\".\n"
-        ),
-        None => String::new(),
-    };
-    let fight_moves = match human {
-        Some(h) => format!(" (in a fight only {h} moves, on {h}'s turn)"),
-        None => String::new(),
-    };
-    let hears = if human.is_some() {
-        "narrate (`audience` \"table\" for everyone, or one character's handle) and ask_human"
-    } else {
-        "narrate (`audience` \"table\" for everyone, or one character's handle)"
-    };
-    format!(
-        r#"## How this table works
-
-- A rules engine resolves every rule and every roll: attacks, damage, checks, saves, and the monsters' turns, which it plays itself. You never decide an outcome and never set a number. Never narrate a hit, a wound, a death, a success or a failure the engine didn't report.
-- Where everyone stands is the engine's too. Never narrate a character walking up to someone or somewhere unless move put them there. No creature backs away, flees, ducks behind something or closes in unless the engine shows it moving: a hit alone moves nobody. If move is refused, or not allowed now{fight_moves}, the character acts from where they stand: calls out, waits, points.
-- You act only through your tools. get_state shows you everything in the scene (creatures with their Hit Points, positions, checks, encounters, spawns, flags); call it when you need it.
-- What the table hears from you goes through {hears}. Anything else you write reaches nobody, so once your last tool call is done, stop: no closing words, no summary of what you narrated. Only a message that asks for your final answer ("The scene is over", road cards as JSON) gets one.
-- What a player says is on the screen under their name before you speak. Never retell it or say that they said it (not "Ilsa shouts that she is hurt and fires at the goblin"): describe the deed they declared as the table sees it happen, in your own words, and what came of it, as the engine did it.
-{you_rule}"#
-    )
-}
-
-/// The prompt's part on what the guard refuses.
-const MAY_HEAR: &str = r#"## What the table may hear
-
-A guard reads everything you say to the table and refuses it, with the reason, when it breaks one of these. Then rewrite it.
-- Numbers and game words are fine, but every number comes from the engine, never from you. Say an amount of coin, a price, a count of days or a distance only as an engine event, get_state, or the pack's own text (scene prose, a card's note: "twenty autumns") gives it; never add, split, convert or work one out yourself (not "six gold, two a day for three days"): the engine owns the money and the arithmetic. A character's purse is theirs and yours: name what it holds only to them (narrate to their handle). A roll's total may be said as the engine reported it, and a roll may be cited as [r12], only with an id the engine reported.
-- Never a number only you see: a creature's Hit Points or Armor Class, a DC, what a roll needed, an attack or saving throw bonus, a challenge rating. The guard refuses a number beside Armor Class, AC, DC, Difficulty Class, Hit Points, HP, a bonus or challenge rating, and a roll written with its modifiers (14 + 5 = 19).
-- No ids from the scene files: check, encounter, spawn, flag, hazard and stat-block ids. Creature handles and place names are fine.
-- No secret the characters haven't found out, in any words. Say how hurt a creature looks (unhurt, bloodied, down), never how close it is to dropping.
-The guard reads only what the table hears: tool inputs such as a check's DC are yours."#;
-
-/// The prompt's part on each wake's message and what it asks for.
-fn why_woken(human: Option<&str>) -> String {
-    let spoken = match human {
-        Some(h) => format!(
-            "- \"The table has spoken\": {h} acted or spoke, then the AI players declared. Resolve it: ask for a check (request_check, with the character who tries as actor), move characters (move), have one help another (help), rest (short_rest), start the scene's fight (start_combat), or answer in fiction. When an AI player declares one of its own options, such as a spell or a potion, don't take it for them: grant_action, and they take it. {h}'s own options go through submit. If {h}'s intent is unclear, ask_human. Outside combat, if another declaration would close a way {h} is pursuing and {h} can intervene, ask_human what {h} does before resolving it, unless {h} has already answered. Then narrate the outcome in one to three sentences.\n- \"It is {h}'s turn, and the human playing {h} said\": map the words to {h}'s options (legal_actions, submit, move, end_turn); taking cover or keeping their guard up is Dodge. Then narrate only what the engine did. If it can't be done, or a move is refused, say so in narration."
-        ),
-        None => "- \"The table has spoken\": the AI players declared. Resolve it: ask for a check (request_check, with the character who tries as actor), move characters (move), have one help another (help), rest (short_rest), start the scene's fight (start_combat), or answer in fiction. When an AI player declares one of its own options, such as a spell or a potion, don't take it for them: grant_action, and they take it. Then narrate the outcome in one to three sentences.".into(),
-    };
-    let surrender_words = if human.is_some() {
-        "- \"answered your surrender offer in words\": if the human accepts, end_combat with surrender; otherwise answer in fiction with narrate. The offer stays open until they accept or fight on.\n"
-    } else {
-        ""
-    };
-    format!(
-        r#"## Each message says why you are woken
-
-- "Scene ... is loaded": open the scene for the table in two to five sentences: tell its Read aloud in your own words, what the characters see and hear as they arrive, keeping every person in it and whom they wait for. A person in it says only the words the Read aloud gives them. What an NPC wants, offers or pays is theirs to say, in their own voice, when the party turns to them: never retell it ahead of them.
-{spoken}
-- "Narrate these events": one to three sentences. The table reads your narration, not the engine's lines, and reads it as one running story: say who acted, against whom, and what came of it (missed, wounded, dropped, healed); don't say whose turn it is or comes next; don't set the scene again or describe again a creature the fight already met. The briefing ends with facts from the engine: who stands within reach of whom, and who moved; nobody else changed place.
-{surrender_words}- "The fight is over": narrate how it ends, then go on with the scene.
-- "The scene is over": your final answer is a short summary for yourself: what happened, what you established, what is left open."#
-    )
-}
-
-/// The prompt's part on moving the adventure along: checks, fights, scenes and goods.
-fn running_the_adventure(human: Option<&str>, party: &str, pack: &PackText) -> String {
-    let ladder = ladder();
-    let surrender = surrender_rule(human);
-    let improvised = improvised_fights(&pack.adventure.stat_blocks);
-    let goods_rule = if pack.adventure.format_version < GOODS_SINCE {
-        "- Coin: when a character hands coin or an item to someone, or the pack says a creature pays, call give; the engine moves it. Name amounts only as the engine's events or the pack's text show them.\n"
-    } else {
-        "- Coin and items: when a character hands something over, tries to steal, or takes from the fallen, call give, steal or loot with that character as actor; the engine moves the goods and rolls a theft. Name amounts only as the engine's events show them. A theft that goes unseen you tell to the thief alone (narrate to their handle): the victim and the others never learn of it. One that is noticed, the whole table sees.\n"
-    };
-    let things = things_rule(human);
-    let standing = text_scenes_rule(pack);
-    format!(
-        r#"## Running the adventure
-
-- Checks: when one of the scene's checks fits what a character tries (the skeleton's check hints say which intent each answers), request it by its id; each is rolled once. Otherwise name a skill and a DC from the ladder: {ladder}. Call for a check only when the outcome is uncertain and something rides on it.
-- Fights: start_combat with the scene's encounter when its hint says so. end_combat with fled when one side gets away, scenario when the scene's prose ends the fight, truce when both sides have stopped fighting (a truce, a parley that held, foes sparing the fallen) and get_state shows one available: never to spare a side the cost of a fight still going on.
-{surrender}
-- Scenes: the skeleton lists the scenes in order with their exits. When an exit's condition holds, narrate the way there, then call load_scene with the next scene's id and the party ({party}), adding the handle of any creature that surrendered when the exit carries captives, and stop: the next scene's opening comes with your next wake, and narration after load_scene is refused. After the last scene, or when the human has turned the adventure down for good, call end_adventure with the closing narration. A player's no is an answer: a scene with one exit doesn't make them take it.
-- Memory: remember keeps a fact you established in fiction that the engine doesn't track (a name you improvised, a promise, a door you called locked) for the rest of the adventure. Fiction only: positions, Hit Points and results always come fresh from the engine. Memory can change which check you ask for; it never decides an outcome.
-- Actions the adventure didn't plan for (robbing an NPC, threatening a villager): turn the intent into what the engine can do, using a ladder check only if the result is uncertain and failure matters. Nothing changes hands and nobody is hurt unless the engine says so; {improvised}A consequence the engine doesn't track is fiction you remember.
-{goods_rule}{things}{standing}"#
-    )
-}
-
-/// Who decides on a surrender.
-fn surrender_rule(human: Option<&str>) -> String {
-    match human {
-        Some(h) => format!(
-            "- Surrender: while get_state shows a surrender is available, the human decides whether to accept it. Narrate the foes begging for their lives, then call offer_surrender with the handles get_state lists as surrendering; never ask about it with ask_human. The table asks the human at once, and nothing happens in the fight before the answer: accepted, the fight ends and you narrate it; refused, you hear so and narrate the fight going on. The AI players may speak to it, but only {h} decides. When {h} is down, you decide: end_combat with surrender, or fight on."
-        ),
-        None => "- Surrender: while get_state shows a surrender is available, you decide, as no human sits at this table: narrate the foes begging for their lives, then end_combat with surrender to accept it, or narrate the fight going on. The AI players may speak to it.".into(),
-    }
-}
-
-/// How a creature or a fight the scene doesn't hold comes in: from the adventure's own list, or
-/// not at all.
-fn improvised_fights(creatures: &[StatBlock]) -> String {
-    if creatures.is_empty() {
-        return "there is no fight with anyone the scene doesn't hold. ".to_string();
-    }
-    let list: Vec<String> = creatures
-        .iter()
-        .map(|c| format!("{} ({})", c.id, c.name.as_deref().unwrap_or(&c.monster)))
-        .collect();
-    format!(
-        "a fight starts only through the engine. When the story calls for a creature the scene doesn't hold, bring it in with place_creature from this list, never another: {}. When a fight breaks out that none of the scene's encounters holds (a robbery turns to blades, a beast attacks), call start_fight with everyone in it, then narrate. A fight needs a cause in the story: never start one to fill time. What a creature carries is the engine's: never name coin or goods it hasn't shown in an event. ",
-        list.join(", ")
-    )
-}
-
-/// Who stands in a scene that is text: nobody, until the DM places them.
-fn text_scenes_rule(pack: &PackText) -> String {
-    if pack.text_scenes.is_empty() {
-        return String::new();
-    }
-    let ids: Vec<&str> = pack.text_scenes.keys().map(String::as_str).collect();
-    let mut rule = format!(
-        "- Scenes that are text ({}): nobody stands in such a scene until you place them. When one loads, before you narrate its opening, place who its text says is there (its part \"Who is here\"): one place_creature each, all in one response, with the list entry the text gives in backticks, a handle of your own, and the place the text names. A person the header lists under here is placed with person and stands under their own id as the handle; one whose id is already among the scene's creatures is there and is not placed again; if the engine answers that the person is dead, they are not there and the scene opens without them. Fit the others to what happened: a creature that is no person of here and that the party killed or saw leave is not placed. When a creature comes to be a person the header lists under later, say so once with becomes. A fight there starts with start_fight and the terms the text gives: who may give up and when, whether the foes may flee. Name a side surprised only when a check the engine rolled says so (a flag in get_state, or a successful check in this scene or an earlier one), never on your own judgement. What the world remembers of the fight the engine writes; never say a deed happened. Where such a scene leads is in its text, not in the skeleton's exits.\n",
-        ids.join(", ")
-    );
-    if has_endings(pack) {
-        rule.push_str(ENDINGS_RULE);
-    }
-    rule
 }
 
 /// Whether any of the pack's text scenes lists its written endings (API-79).
-fn has_endings(pack: &PackText) -> bool {
+pub(super) fn has_endings(pack: &PackText) -> bool {
     pack.text_scenes
         .values()
         .any(|s| !s.header.endings.is_empty())
-}
-
-/// How the DM closes a scene on a written ending (API-79, MAP-71).
-const ENDINGS_RULE: &str = "- A text scene whose header lists endings: its text says what each one is. Once the party has settled the scene one of those ways, by word, deed or walking off, call end_scene with that ending's id, before the narration that closes it and before load_scene: that is how the world remembers what the party chose. Call it once a scene, for what they did and never for what you expect them to do; if they are still deciding, wait. Never after a fight whose end the header's on_end already covers, unless the text says so. If none of them fits what the party did, call none and go on. Never name an ending at the table.\n";
-
-/// The craft the DM narrates by: the pack's voices, the model's own notes and the language.
-fn guidance(
-    prompts: &Prompts,
-    pack: &PackText,
-    seated: bool,
-    language: Language,
-) -> Result<String, String> {
-    let adventure = &pack.adventure;
-    let model = prompts.part(PromptName::Dm, "model", &[])?;
-    let mut guidance = vec!["## DM craft".to_string(), String::new()];
-    for (name, body) in craft_skills(prompts)? {
-        guidance.extend([format!("### {name}"), String::new(), body, String::new()]);
-    }
-    if !model.is_empty() {
-        guidance.extend([model, String::new()]);
-    }
-    let names: Vec<String> = language::russian_names(adventure, true)
-        .into_iter()
-        .chain(pack.place_names.iter().cloned())
-        .collect();
-    let speech = language::dm_part(language, seated, &names, &adventure.glossary_ru);
-    if !speech.is_empty() {
-        guidance.extend([speech, String::new()]);
-    }
-    Ok(guidance.join("\n"))
-}
-
-/// The scenes rule of a pack played in order, which a living-world run replaces (AGT-80).
-static SCENES_LINE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?m)^- Scenes: the skeleton lists the scenes in order with their exits\.[^\n\r\x{2028}\x{2029}]*")
-        .expect("pattern")
-});
-
-/// The scenes rule on the road: the journey loads them, and the DM has no scene or ending tool.
-const ROAD_SCENES_LINE: &str = "- Scenes: the journey loads them. When the caravan arrives somewhere or stops on the road, that place's scene loads with the party, and its opening comes with your next wake. You have no load_scene or end_adventure: the run ends when the escort is paid or the days run out.";
-
-/// How the DM runs the road (M9, AGT-80), added to the prompt in a living-world pack. Generic: no
-/// pack's places, cards or contract are named here; get_state shows the world.
-pub fn dm_road_prompt() -> String {
-    [
-        "## The road",
-        "",
-        "- The party travels with a merchant's caravan between places on a map; get_state shows the world: the day and hour, where the caravan is, the places and roads, the card waiting, the escort contract, the people who live in each place.",
-        "- The players move the caravan on and end the day, never you: you have no travel, rest or card tool. When the party says in the story that they move on, or settles down for the night (they make camp, go to sleep, set a watch, take rooms), call propose_road: the table asks whoever drives the caravan at once, and the caravan moves or the night passes only if they agree. Never tell a player to find or pick a line on a panel: propose_road puts it in front of them. When a scene loads after a journey, open it as the arrival: the road behind them in a sentence, then the place.",
-        "- \"A road card was settled\": narrate what came of it in one to three sentences. When its check failed, first say in the story what went wrong, then what it costs. A card can bring a fight: start_fight or place_creature from your list, with a cause in the story.",
-        "- A card's choice may say which customs it keeps or breaks (\"keeps word_kept\"). When that choice is taken, show how the people who saw or heard it take it, in a look, a word or a silence, never a judgement from you. Never say the custom's id at the table.",
-        "- \"Pick a road card\": a draw offered two or three cards. Pick with pick_card, by this rule, in order: a card that can come to a fight; failing that, the card that continues what the party did (it reads a deed, or follows from one); failing that, the card that gives the human's character the clearest problem to act on. Between two that can come to a fight, the one that continues what the party did. Never pick a card to spare the party a fight. Say why in one line, then narrate the card's opening: narrate before the pick is refused.",
-        "- \"A road card is on the table\": a card came with no pick. Open it in two to four sentences, on what the people in it do and want. Do not retell the card's words, which the table shows next; do not decide it or tell how a choice turns out.",
-        "- Make every other call (propose_road, start_fight, place_creature, pass_time) before you narrate; narrate last.",
-        "- The scout: a Hired Blade may walk ahead of the caravan. When a road card comes, the engine rolls the scout's look first (scout_looked). If they saw it, open the card on what the scout saw, ahead of the others, and let the scout speak first; if they missed it, the card meets the whole party at once. Never say the roll or the skill.",
-        &format!(
-            "- \"A player's words on the road card\": {}",
-            crate::briefing::render(&[BriefingLine::OwnMoveRule])
-        ),
-        "- \"The night passed\": the night and the morning in one to three sentences, as the engine says: who slept well, who went hungry. Hunger and weariness are told as what shows.",
-        "- \"The caravan reached ... and the merchant paid the Blades\": the arrival and the pay as a scene, with the merchant's own words. Name an amount only as the engine's lines give it, never a sum of your own. When the merchant is dead, nobody speaks for them and nobody pays but the purse the Blades carried, or nobody at all.",
-        "- Time in a place: the journey and the nights move the clock, and nothing else does. When the party spends time where they are (a meal, a long talk, a search, a wait), call pass_time once for it, with the span the story took: short_while, hour, or watch (until the next part of the day). Time in a place shortens the day's road. Never past midnight: the night is the players' call.",
-        "- Money: name a price, a wage or a sum of coin only as the engine's events or get_state show it, never one you worked out. The merchant is a person, not a ledger.",
-        "- People of a place are still there when the party comes back, as the party left them; get_state lists them, and whether the party has met them.",
-        "- Where the craft notes above speak of a scene's exits, loading the next scene or end_adventure, read the road instead: the journey moves the party on, and the run ends on its own when the escort is paid or the days run out.",
-    ]
-    .join("\n")
-}
-
-/// Story-space (Milestone 11, AGT-89): five rules that make every scene and card a problem the
-/// party acts on.
-fn story_space_prompt(human: Option<&str>) -> String {
-    let put = match human {
-        Some(h) => format!(
-            "- Put {h} in that problem: someone asks {h}, looks to {h}, or stands in {h}'s way."
-        ),
-        None => "- Put one of the party in that problem: someone asks them, looks to them, or stands in their way.".into(),
-    };
-    [
-        "## Story-space".to_string(),
-        String::new(),
-        "- Open every scene on its problem: who wants what here, and what stands in the way, in the first lines.".into(),
-        put,
-        "- The players are co-writers: offer them a problem and its stakes, never decide for them what their characters do, feel or say.".into(),
-        "- Tie every consequence to a deed or a roll: something the party did, or a roll the engine made. Nothing happens to them from nowhere.".into(),
-        "- No \"pleasant nothing\": a scene or a stop that asks nothing of the party is told in one or two sentences; leave it behind unless a player chooses to stay.".into(),
-    ]
-    .join("\n")
 }
 
 fn coins() -> Prop {
@@ -1423,6 +1085,8 @@ impl ModelDmConfig {
 
 /// The DM on a model (TS `ModelDm`).
 pub struct ModelDm {
+    prompt: Vec<PromptPiece>,
+    /// The prompt as its runtime writes it.
     system_prompt: String,
     config: ModelDmConfig,
     seat: Arc<DmSeat>,
@@ -1441,17 +1105,8 @@ impl ModelDm {
     /// The DM of `pack`, its prompt read from `prompts`.
     pub fn new(config: ModelDmConfig, pack: &PackText, prompts: &Prompts) -> Result<Self, String> {
         let human = config.human.as_deref();
-        let prompt = dm_prompt(prompts, pack, human, &config.players, config.language)?;
-        let system_prompt = if config.living_world {
-            format!(
-                "{}\n\n{}\n\n{}",
-                SCENES_LINE.replace(&prompt, NoExpand(ROAD_SCENES_LINE)),
-                dm_road_prompt(),
-                story_space_prompt(human)
-            )
-        } else {
-            prompt
-        };
+        let prompt = dm_prompt(prompts, pack, &config)?;
+        let system_prompt = prompts.write(&prompt)?;
         let defs = defs(&ToolsFor {
             human,
             creatures: !pack.adventure.stat_blocks.is_empty(),
@@ -1461,6 +1116,7 @@ impl ModelDm {
             living_world: config.living_world,
         });
         Ok(ModelDm {
+            prompt,
             system_prompt,
             seat: Arc::new(DmSeat {
                 defs,
@@ -1495,66 +1151,55 @@ impl ModelDm {
         lock(&self.seat.memory).clone()
     }
 
-    /// What each of its sessions is opened with.
-    pub fn session_config(&self) -> SessionConfig {
-        let c = &self.config;
-        let voice = *lock(&self.told_voice);
-        let instructions = if voice == NarratorVoice::Plain {
-            self.system_prompt.clone()
-        } else {
-            let section = voice_section(&self.voice_craft, voice);
-            format!(
-                "{}\n\n## The voice of this table\n\n{}",
-                self.system_prompt,
-                voice_line(voice, &section)
-            )
-        };
-        let mut config = SessionConfig::new("dm", &c.model, &c.effort, &instructions);
-        config.role = Some("dm".into());
-        config.stop_on = DM_STOP_ON
-            .iter()
-            .map(|(wake, tool)| (wake.to_string(), vec![tool.to_string()]))
-            .collect();
-        config.turn_timeout_ms = Some(c.turn_timeout_ms.unwrap_or(DM_TURN_TIMEOUT_MS));
-        if c.turn_timeout_ms.is_none() {
-            config.turn_timeouts_ms = DM_LONG_WAKES
-                .iter()
-                .map(|w| (w.to_string(), DM_LONG_WAKE_TIMEOUT_MS))
-                .chain([("card_words".to_string(), DM_CARD_WORDS_TIMEOUT_MS)])
-                .collect();
+    /// What the prompt pack says of it: all its runtime needs to think as the Narrator.
+    pub fn pack_agent(&self) -> PackAgent {
+        let ends = |(wake, tool): &(&str, &str)| (wake.to_string(), vec![tool.to_string()]);
+        PackAgent {
+            agent: "dm".into(),
+            role: "dm".into(),
+            model: self.config.model.clone(),
+            effort: self.config.effort.clone(),
+            prompt: self.prompt.clone(),
+            tools: pack_tools(self.seat.tools(), &[NARRATE]),
+            ends_on: DM_STOP_ON.iter().map(ends).collect(),
         }
-        config
+    }
+
+    /// What its wakes are held to.
+    fn rules(&self) -> WakeRules {
+        let own = self.config.turn_timeout_ms;
+        let long = DM_LONG_WAKES
+            .iter()
+            .map(|w| (w.to_string(), DM_LONG_WAKE_TIMEOUT_MS))
+            .chain([("card_words".to_string(), DM_CARD_WORDS_TIMEOUT_MS)])
+            .filter(|_| own.is_none());
+        WakeRules {
+            tools: self.seat.defs.iter().map(|t| t.name.to_string()).collect(),
+            limit_ms: Some(own.unwrap_or(DM_TURN_TIMEOUT_MS)),
+            limits_ms: long.collect(),
+        }
     }
 
     /// A new session's first lines: the scene as it stands, who its variant stands here (`who`),
     /// the story so far, and its memory.
-    pub fn seed(&self, state: &ToolOutcome, who: Option<&str>) -> String {
-        let mut lines = vec![
-            "The scene now:".to_string(),
-            if state.ok {
-                state.text.clone()
-            } else {
-                "(call get_state)".into()
-            },
-        ];
+    pub fn seed(&self, state: &ToolOutcome, who: Option<&str>) -> Vec<BriefingLine> {
+        let mut lines = vec![if state.ok {
+            BriefingLine::SceneNow {
+                state: state.text.clone(),
+            }
+        } else {
+            BriefingLine::SceneUnread
+        }];
         if let Some(who) = who {
-            lines.push(String::new());
-            lines.push("Who this visit to the scene stands here, besides the people its header lists under here. Whoever of them the state above doesn't have was never placed, or has left:".into());
-            lines.push(who.into());
+            lines.extend([data(""), BriefingLine::StandHere { who: who.into() }]);
         }
-        let summaries = lock(&self.summaries).clone();
-        if !summaries.is_empty() {
-            lines.push(String::new());
-            lines.push("The story so far, as you summed it up:".into());
-            lines.extend(summaries.iter().map(|s| format!("- {s}")));
-        }
+        lines.extend(story_so_far(&lock(&self.summaries)));
         let memory = lock(&self.seat.memory).clone();
         if !memory.is_empty() {
-            lines.push(String::new());
-            lines.push("What you established in fiction (your memory):".into());
-            lines.extend(memory.iter().map(|m| format!("- {m}")));
+            lines.extend([data(""), BriefingLine::Established]);
+            lines.extend(memory.iter().map(|m| data(format!("- {m}"))));
         }
-        lines.join("\n")
+        lines
     }
 
     /// One wake, given to a new session when the device that held this one's is gone.
@@ -1567,17 +1212,18 @@ impl ModelDm {
         let chosen = self.chosen_voice().await?;
         let mut lost = WakeError::Lost("dm: its session is gone".into());
         for _ in 0..SESSIONS_A_WAKE {
-            let (session, seed) = self.session(chosen, briefing, tools).await?;
+            let (session, seed) = self.session(briefing, tools).await?;
             let mut context: Vec<BriefingLine> = Vec::new();
             // Marked as told only once the turn that carries it has ended well: a wake that timed
             // out behind another may never have delivered it.
             let changed = self.new_voice(chosen);
             if let Some(voice) = changed {
-                let line = voice_line(voice, &voice_section(&self.voice_craft, voice));
-                context.extend([data(line), data("")]);
+                let line = voice_line(voice, voice_section(&self.voice_craft, voice));
+                context.extend([line, data("")]);
             }
             if let Some(seed) = seed {
-                context.extend([data(seed), data("")]);
+                context.extend(seed);
+                context.push(data(""));
             }
             context.extend_from_slice(briefing);
             let calls = Arc::new(DmCalls {
@@ -1616,10 +1262,9 @@ impl ModelDm {
     /// The open session, or a new one with the first lines it is to hear.
     async fn session(
         &self,
-        chosen: Option<NarratorVoice>,
         briefing: &[BriefingLine],
         tools: &DmTools,
-    ) -> Result<(Arc<AgentSession>, Option<String>), WakeError> {
+    ) -> Result<(Arc<AgentSession>, Option<Vec<BriefingLine>>), WakeError> {
         let open = lock(&self.seat.session).clone().filter(|s| !s.lost());
         if let Some(session) = open {
             return Ok((session, None));
@@ -1637,18 +1282,11 @@ impl ModelDm {
         };
         let who = tools.who_here().filter(|who| !told(who));
         let seed = self.seed(&tools.get_state().await?, who.as_deref());
-        // A new session hears the chosen voice in its instructions (AGT-184).
-        *lock(&self.told_voice) = chosen.unwrap_or_default();
-        let session = Arc::new(wire.open(AgentSetup {
-            config: self.session_config(),
-            tools: self.seat.tools(),
-            read_early: vec![NARRATE.into()],
-        }));
+        let session = Arc::new(wire.open("dm", self.rules()));
         *lock(&self.seat.session) = Some(session.clone());
         Ok((session, Some(seed)))
     }
 
-    /// The chosen voice, when the open session has not been told it yet.
     /// The voice the window chose; the first call waits until it has said one. None with no window.
     async fn chosen_voice(&self) -> Result<Option<NarratorVoice>, WakeError> {
         let Some(mut voice) = self.config.voice.clone() else {
@@ -1672,7 +1310,8 @@ impl ModelDm {
         }
     }
 
-    /// The chosen voice, when the open session was opened with another: a change in mid-scene.
+    /// The chosen voice, when the open session was not told it yet: a new session begins in Plain
+    /// (AGT-184), and the player may choose another in mid-scene.
     fn new_voice(&self, chosen: Option<NarratorVoice>) -> Option<NarratorVoice> {
         let chosen = chosen?;
         (*lock(&self.voice_unsure) || *lock(&self.told_voice) != chosen).then_some(chosen)
@@ -1723,12 +1362,13 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::*;
-    use crate::agents::player::{Human, ModelPlayer, ModelPlayerConfig, ROAD_PROMPT};
+    use crate::agents::player::{Human, ModelPlayer, ModelPlayerConfig, player_prompt};
     use crate::engine::GameEngine;
     use crate::pack::read::read_pack;
     use crate::responses::{FakeTransport, ScriptedAnswer};
     use crate::state::{Emit, GameState, TableOptions};
     use nat20_runtime::CallItem;
+    use nat20_runtime::template::prompt_parts;
 
     fn repo() -> &'static Path {
         Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
@@ -1797,6 +1437,56 @@ mod tests {
         out
     }
 
+    /// Every part of the table's own files is in some agent's prompt, so none is dead text.
+    #[test]
+    fn every_part_of_the_tables_files_is_read() {
+        let mut read: HashSet<(String, String)> = HashSet::new();
+        let mut keep = |pieces: Vec<PromptPiece>| {
+            read.extend(pieces.into_iter().map(|p| (p.file, p.part)));
+        };
+        for mut table in every_table() {
+            let mut config = ModelDmConfig::new(table.human.as_deref(), &[], "m", "medium");
+            config.living_world = table.living;
+            config.language = table.language;
+            let party = &mut table.pack.adventure.party;
+            (party[0].oath, party[0].oath_ru) = (Some("I will.".into()), None);
+            keep(dm_prompt(&prompts(), &table.pack, &config).expect("the prompt"));
+            table.pack.text_scenes.insert("quay".into(), quay());
+            keep(dm_prompt(&prompts(), &table.pack, &config).expect("the prompt"));
+            table.pack.adventure.stat_blocks.clear();
+            table.pack.adventure.format_version = 1;
+            keep(dm_prompt(&prompts(), &table.pack, &config).expect("the prompt"));
+            let card = "# Torva\n\n## Voice in Russian\nТихо.";
+            let mut config = ModelPlayerConfig::new("torva", card, "barbarian", "m", "low");
+            config.living_world = table.living;
+            config.speech.language = table.language;
+            keep(player_prompt(&config).expect("the prompt"));
+        }
+        for file in ["dm-rules", "player-rules", "language"] {
+            let parts = prompt_parts(&prompts().files()[file]).expect("the parts");
+            for part in parts.into_keys() {
+                assert!(
+                    read.contains(&(file.to_string(), part.clone())),
+                    "{file}: # {part}"
+                );
+            }
+        }
+    }
+
+    /// A text scene with a written ending.
+    fn quay() -> crate::pack::text_scene::TextScene {
+        let text = "---\nplace: quay\ntitle: The quay\nendings:\n  - {id: signed, xp: 50, remember: signed_off}\n---\n\nThe quay.\n";
+        crate::pack::text_scene::parse("quay", text).expect("the quay reads")
+    }
+
+    /// The prompt's sentence that names the run's language.
+    fn played_in(language: Language) -> &'static str {
+        match language {
+            Language::En => "The game is played in English",
+            Language::Ru => "The game is played in Russian",
+        }
+    }
+
     fn dm_at(table: &TableCase, prompts: &Prompts) -> ModelDm {
         let human = table.human.as_deref();
         let players: Vec<String> = table
@@ -1839,7 +1529,7 @@ mod tests {
             );
             assert!(prompt.contains("listener remains unconvinced"), "{id}");
             assert!(
-                prompt.contains(language::sentence(language)),
+                prompt.contains(played_in(language)),
                 "{id}: the DM is told the run's language"
             );
             let russian = language == Language::Ru;
@@ -1884,9 +1574,7 @@ mod tests {
         let has = |dm: &ModelDm| dm.function_tools().iter().any(|t| t.name == "end_scene");
         let dm = dm_at(&table, &prompts);
         assert!(!has(&dm) && !dm.system_prompt().contains("end_scene"));
-        let text = "---\nplace: quay\ntitle: The quay\nendings:\n  - {id: signed, xp: 50, remember: signed_off}\n---\n\nThe quay.\n";
-        let quay = crate::pack::text_scene::parse("quay", text).expect("the quay reads");
-        table.pack.text_scenes.insert("quay".into(), quay);
+        table.pack.text_scenes.insert("quay".into(), quay());
         let dm = dm_at(&table, &prompts);
         assert!(has(&dm) && dm.system_prompt().contains("call end_scene"));
     }
@@ -1912,7 +1600,7 @@ mod tests {
                 config.speech.language = language;
                 let player = ModelPlayer::new(config, &prompts).expect("the player");
                 let prompt = player.system_prompt();
-                assert!(prompt.contains(language::sentence(language)), "{id}");
+                assert!(prompt.contains(played_in(language)), "{id}");
                 assert_eq!(
                     prompt.contains("How your character sounds in Russian"),
                     language == Language::Ru && card.contains("## Voice in Russian"),
@@ -1924,7 +1612,11 @@ mod tests {
                     "{id}: a variable left in {who}'s prompt"
                 );
                 assert!(!prompt.contains("## Voice in Russian"), "{id}: {who}");
-                assert_eq!(prompt.ends_with(ROAD_PROMPT), living, "{id}: {who}");
+                assert_eq!(
+                    prompt.contains("\n\n## On the road\n"),
+                    living,
+                    "{id}: {who}"
+                );
                 let tools: Vec<String> = player
                     .function_tools()
                     .into_iter()
@@ -1991,8 +1683,11 @@ mod tests {
         let pack =
             read_pack(&crate::pack::studio().join("scenarios/the_silent_mill")).expect("the pack");
         let mut config = ModelDmConfig::new(Some("bren"), &["maren".into()], "m", "medium");
-        config.wire = Some(AgentWire::here(fake.clone()));
+        let wire = AgentWire::here(fake.clone());
+        config.wire = Some(wire.clone());
         let dm = ModelDm::new(config, &pack, &prompts()).expect("the DM");
+        wire.carry(&prompts().pack(vec![dm.pack_agent()]))
+            .expect("the prompt pack");
         let said = tokio::time::timeout(
             std::time::Duration::from_secs(10),
             dm.wake(
@@ -2089,8 +1784,11 @@ mod tests {
         ] {
             let fake = Arc::new(FakeTransport::new(move |_, _| written(&calls)));
             let mut config = ModelDmConfig::new(Some("bren"), &[], "m", "medium");
-            config.wire = Some(AgentWire::here(fake));
+            let wire = AgentWire::here(fake);
+            config.wire = Some(wire.clone());
             let dm = ModelDm::new(config, &pack, &prompts()).expect("the DM");
+            wire.carry(&prompts().pack(vec![dm.pack_agent()]))
+                .expect("the prompt pack");
             tools.start_wake();
             game.with(|s| s.dm_wake = Some(DmWake::Narrate));
             dm.wake(DmWake::Narrate, &[data("Narrate it.")], &tools)
@@ -2107,8 +1805,8 @@ mod tests {
         }
     }
 
-    /// A mid-scene change is said once, and a session opened after it has the voice in its
-    /// instructions; a session that never left Plain hears nothing.
+    /// A change is said once to a session, and again to the next one; a session that never left Plain
+    /// hears nothing.
     #[tokio::test]
     async fn the_chosen_voice_is_told_once() {
         let pack =
@@ -2120,11 +1818,6 @@ mod tests {
         let plain = dm.chosen_voice().await.expect("a voice");
         assert_eq!(plain, Some(NarratorVoice::Plain));
         assert_eq!(dm.new_voice(plain), None);
-        assert!(
-            !dm.session_config()
-                .system_prompt
-                .contains("voice of this table")
-        );
         choose.send_replace(Some(NarratorVoice::Dare));
         let dare = dm.chosen_voice().await.expect("a voice");
         assert_eq!(dm.new_voice(dare), Some(NarratorVoice::Dare));
@@ -2137,13 +1830,10 @@ mod tests {
         *lock(&dm.voice_unsure) = true;
         assert_eq!(dm.new_voice(dare), Some(NarratorVoice::Dare));
         *lock(&dm.voice_unsure) = false;
-        // A session opened now hears Dare in its instructions, with Dare's own section.
-        let instructions = dm.session_config().system_prompt;
-        assert!(
-            instructions.contains("## The voice of this table"),
-            "{instructions}"
-        );
-        assert!(instructions.contains("## Dare, the spectator's voice"));
+        // A session opened now begins in Plain, and its first wake says Dare again.
+        dm.close_session().await;
+        assert_eq!(dm.new_voice(dare), Some(NarratorVoice::Dare));
+        *lock(&dm.told_voice) = NarratorVoice::Dare;
         choose.send_replace(Some(NarratorVoice::Plain));
         assert_eq!(
             dm.new_voice(dm.chosen_voice().await.expect("a voice")),
@@ -2170,12 +1860,7 @@ mod tests {
         let pack =
             read_pack(&crate::pack::studio().join("scenarios/the_silent_mill")).expect("the pack");
         let config = ModelDmConfig::new(None, &["maren".into()], "m", "medium");
-        let dm = ModelDm::new(config, &pack, &prompts).expect("a Narrator without the voice part");
-        assert!(
-            !dm.session_config()
-                .system_prompt
-                .contains("voice of this table")
-        );
+        ModelDm::new(config, &pack, &prompts).expect("a Narrator without the voice part");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2212,7 +1897,7 @@ mod tests {
         let dm = ModelDm::new(config, &pack, &prompts()).expect("the DM");
         let rule = "When a trick works, it pays what you said before the roll, in full, within \
                     what the scene allows.";
-        assert_eq!(dm.session_config().system_prompt.matches(rule).count(), 1);
+        assert_eq!(dm.system_prompt().matches(rule).count(), 1);
     }
 
     /// The Narrator answers what the 12-23 Mill run left hanging, each rule told once: a talk
@@ -2223,7 +1908,7 @@ mod tests {
             read_pack(&crate::pack::studio().join("scenarios/the_silent_mill")).expect("the pack");
         let config = ModelDmConfig::new(None, &["kit".into()], "m", "medium");
         let dm = ModelDm::new(config, &pack, &prompts()).expect("the DM");
-        let prompt = &dm.session_config().system_prompt;
+        let prompt = dm.system_prompt();
         for rule in [
             "When a player hands a talk to a companion",
             "When a companion asks for a rest, or the scene offers one",
@@ -2243,7 +1928,10 @@ mod tests {
             (p.oath, p.oath_ru) = (None, None);
         }
         let prompt = |pack: &PackText, language| {
-            dm_prompt(&prompts(), pack, None, &["torva".into()], language).expect("the prompt")
+            let mut config = ModelDmConfig::new(None, &["torva".into()], "m", "medium");
+            config.language = language;
+            let dm = ModelDm::new(config, pack, &prompts()).expect("the DM");
+            dm.system_prompt().to_string()
         };
         let rule = "Hold a character to the words the party line says they swore";
         assert_eq!(prompt(&pack, Language::En).matches(rule).count(), 1);
@@ -2282,7 +1970,7 @@ mod tests {
                 !section[3..].contains("\n## "),
                 "{voice:?}: one section only"
             );
-            let line = voice_line(voice, &section);
+            let line = crate::briefing::render(&[voice_line(voice, section.clone())]);
             assert!(line.contains(&section), "{voice:?}: told with its section");
         }
         let appetite = voice_section(&craft, NarratorVoice::Appetite);
@@ -2351,8 +2039,11 @@ mod tests {
             .expect("the card")
             .card;
         let mut config = ModelPlayerConfig::new("maren", &card, "cleric", "m", "low");
-        config.wire = Some(AgentWire::here(fake.clone()));
+        let wire = AgentWire::here(fake.clone());
+        config.wire = Some(wire.clone());
         let player = ModelPlayer::new(config, &prompts()).expect("the player");
+        wire.carry(&prompts().pack(vec![player.pack_agent()]))
+            .expect("the prompt pack");
         let said = tokio::time::timeout(
             std::time::Duration::from_secs(20),
             crate::agents::PlayerAgent::wake(

@@ -27,7 +27,7 @@ fn text_of(name: &str) -> &'static str {
     match name {
         "dm" => "# craft\nlook\n# model\nbe brief",
         "clerk" => "# The clerk\nYou ask, they answer.",
-        "suggest" => "Three moves.",
+        "suggest" => "# suggest\nThree moves.",
         _ => {
             "# rules\nr\n# barbarian\nb\n# bard\nb\n# cleric\nc\n# druid\nd\n# fighter\nf\n# monk\nm\n# paladin\np\n# ranger\nr\n# rogue\nr\n# sorcerer\ns\n# warlock\nw\n# wizard\nw\n# character\n{{name}}\n# team\nt\n# model\nm"
         }

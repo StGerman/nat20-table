@@ -15,7 +15,7 @@ use nat20_table::{
     agent_wire::AgentWire,
     live::{LiveOptions, cast, play},
     seat::{OUTBOX, Outgoing, SeatConfig, SeatHandle},
-    suggest::Suggestion,
+    suggest::{Suggestion, instructions},
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -198,7 +198,8 @@ async fn a_human_s_mill_run_suggests_moves_and_passes_the_audit() {
     let mut read = lines("inputs.jsonl");
     read.retain(|input| input["seat"] == "suggest:bren");
     let prompt = std::fs::read_to_string(repo().join("prompts/suggest.md")).expect("the prompt");
-    assert_eq!(read[0]["text"].as_str().map(str::trim), Some(prompt.trim()));
+    let told = instructions(&prompt).expect("the instructions");
+    assert_eq!(read[0]["text"], told);
     assert_eq!(read[1]["ask"], first.ask);
     let message = read[1]["text"].as_str().expect("a message");
     assert!(message.contains("Who Bren is, from the character's card:"));
