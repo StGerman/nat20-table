@@ -189,6 +189,7 @@ async fn replay(path: &Path) {
         repo: std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
         runs: std::env::temp_dir().join(format!("nat20-seat-fixtures-{}", std::process::id())),
         token_file: None,
+        traces: None,
         remote: remote.then(made_up_remote),
     })
     .await
@@ -261,6 +262,7 @@ async fn a_second_window_replaces_the_first() {
         repo: std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
         runs: std::env::temp_dir().join(format!("nat20-seat-fixtures-{}", std::process::id())),
         token_file: None,
+        traces: None,
         remote: None,
     })
     .await

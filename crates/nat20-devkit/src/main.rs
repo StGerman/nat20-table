@@ -264,6 +264,7 @@ fn main() -> ExitCode {
                 token_file: std::env::var_os("NAT20_CHATGPT_TOKEN_FILE")
                     .filter(|f| !f.is_empty())
                     .map(PathBuf::from),
+                traces: traces(&repo),
                 upload,
                 stay_open: STAY_OPEN,
             });
@@ -290,6 +291,14 @@ fn main() -> ExitCode {
         }
     };
     report(outcome)
+}
+
+/// The Langfuse keys a game of the checkout `repo` is traced with, having said whether it is.
+fn traces(repo: &Path) -> Option<nat20_table::langfuse::LangfuseKeys> {
+    use nat20_table::langfuse::{process_env, trace_keys};
+    let (keys, line) = trace_keys(&process_env(), repo);
+    eprintln!("{line}");
+    keys
 }
 
 /// The checkout a run's pack is looked up in: `$NAT20_REPO`, else the build's, as the table does.

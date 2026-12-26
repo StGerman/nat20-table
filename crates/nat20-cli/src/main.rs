@@ -16,6 +16,7 @@ use nat20_seat_contract::{
     AdminError, Language, NewTable, PartyStart, ServerFile, TableInfo, TableList, TableOpened,
     TableParty, TableSeat, TableSeats, TableSource, TableStopped,
 };
+use nat20_table::langfuse::{process_env, trace_keys};
 use nat20_table::{art::ArtRoots, home, link, qr, remote::RemoteConfig, server, token};
 use reqwest::{Method, StatusCode};
 use serde::de::DeserializeOwned;
@@ -210,6 +211,8 @@ async fn serve(
     let remote = remote.then(RemoteConfig::of_this_machine).transpose()?;
     let away = remote.is_some();
     let admin_token = token::fresh();
+    let (traces, tracing) = trace_keys(&process_env(), &repo);
+    eprintln!("{tracing}");
     let running = server::start(server::ServerConfig {
         bind,
         port,
@@ -219,6 +222,7 @@ async fn serve(
         runs: repo.join("runs"),
         repo,
         token_file: std::env::var_os("NAT20_CHATGPT_TOKEN_FILE").map(PathBuf::from),
+        traces,
         remote,
     })
     .await
