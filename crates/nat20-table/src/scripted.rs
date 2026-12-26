@@ -11,6 +11,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::agents::{BoxFuture, DmAgent, PlayerAgent, PlayerWake, Seat, WakeError, WakeResult};
+use crate::briefing::{BriefingLine, render};
 use crate::hold_lines::RESIST;
 use crate::tools::{DmTools, PlayerTools};
 use crate::transcript::DmWake;
@@ -334,14 +335,15 @@ impl PlayerAgent for ScriptedPlayer {
     fn wake<'a>(
         &'a self,
         wake: PlayerWake,
-        briefing: &'a str,
+        briefing: &'a [BriefingLine],
         tools: &'a Arc<PlayerTools>,
     ) -> BoxFuture<'a, WakeResult> {
+        let briefing = render(briefing);
         self.briefings
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .push((wake, briefing.into()));
-        Box::pin(self.play(wake, briefing, tools))
+            .push((wake, briefing.clone()));
+        Box::pin(async move { self.play(wake, &briefing, tools).await })
     }
 
     fn new_scene<'a>(&'a self, summary: &'a str) -> BoxFuture<'a, ()> {
@@ -422,7 +424,7 @@ impl DmAgent for YardDm {
     fn wake<'a>(
         &'a self,
         wake: DmWake,
-        _: &'a str,
+        _: &'a [BriefingLine],
         tools: &'a Arc<DmTools>,
     ) -> BoxFuture<'a, WakeResult> {
         Box::pin(async move {
@@ -465,7 +467,7 @@ impl DmAgent for RoutDm {
     fn wake<'a>(
         &'a self,
         wake: DmWake,
-        _: &'a str,
+        _: &'a [BriefingLine],
         tools: &'a Arc<DmTools>,
     ) -> BoxFuture<'a, WakeResult> {
         Box::pin(async move {
@@ -501,7 +503,7 @@ impl DmAgent for CardWordsDm {
     fn wake<'a>(
         &'a self,
         wake: DmWake,
-        briefing: &'a str,
+        briefing: &'a [BriefingLine],
         tools: &'a Arc<DmTools>,
     ) -> BoxFuture<'a, WakeResult> {
         if wake != DmWake::CardWords {
@@ -511,7 +513,8 @@ impl DmAgent for CardWordsDm {
             static QUESTION: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
                 regex::Regex::new(r#"(?m)says or does: ".*\?"$"#).expect("question")
             });
-            let question = QUESTION.is_match(briefing);
+            let briefing = render(briefing);
+            let question = QUESTION.is_match(&briefing);
             let listed = briefing
                 .lines()
                 .find_map(|l| l.strip_prefix("Its choices: "))
@@ -553,7 +556,7 @@ impl DmAgent for ProposingDm {
     fn wake<'a>(
         &'a self,
         wake: DmWake,
-        briefing: &'a str,
+        briefing: &'a [BriefingLine],
         tools: &'a Arc<DmTools>,
     ) -> BoxFuture<'a, WakeResult> {
         Box::pin(async move {
@@ -581,7 +584,12 @@ fn card_ids(listed: &str) -> Vec<String> {
 pub struct SilentDm;
 
 impl DmAgent for SilentDm {
-    fn wake<'a>(&'a self, _: DmWake, _: &'a str, _: &'a Arc<DmTools>) -> BoxFuture<'a, WakeResult> {
+    fn wake<'a>(
+        &'a self,
+        _: DmWake,
+        _: &'a [BriefingLine],
+        _: &'a Arc<DmTools>,
+    ) -> BoxFuture<'a, WakeResult> {
         Box::pin(async { Ok(None) })
     }
 }
@@ -598,7 +606,7 @@ impl DmAgent for RoadDm {
     fn wake<'a>(
         &'a self,
         wake: DmWake,
-        briefing: &'a str,
+        briefing: &'a [BriefingLine],
         tools: &'a Arc<DmTools>,
     ) -> BoxFuture<'a, WakeResult> {
         Box::pin(async move {
@@ -613,7 +621,7 @@ impl DmAgent for RoadDm {
                 DmWake::Summary => return Ok(Some("The caravan went on along the road.".into())),
                 DmWake::Pick => {
                     // The first card rolled, as the briefing lists them (AGT-88).
-                    let first = briefing.lines().find_map(|l| {
+                    let first = render(briefing).lines().find_map(|l| {
                         let rest = l.strip_prefix("Offered card 1: ")?;
                         let id: String = rest
                             .chars()
@@ -679,7 +687,7 @@ impl DmAgent for WalkOnDm {
     fn wake<'a>(
         &'a self,
         wake: DmWake,
-        _: &'a str,
+        _: &'a [BriefingLine],
         tools: &'a Arc<DmTools>,
     ) -> BoxFuture<'a, WakeResult> {
         Box::pin(async move {
@@ -941,7 +949,7 @@ impl DmAgent for ChainDm {
     fn wake<'a>(
         &'a self,
         wake: DmWake,
-        _: &'a str,
+        _: &'a [BriefingLine],
         tools: &'a Arc<DmTools>,
     ) -> BoxFuture<'a, WakeResult> {
         Box::pin(async move {
@@ -1119,7 +1127,7 @@ impl DmAgent for TrailDm {
     fn wake<'a>(
         &'a self,
         wake: DmWake,
-        _: &'a str,
+        _: &'a [BriefingLine],
         tools: &'a Arc<DmTools>,
     ) -> BoxFuture<'a, WakeResult> {
         Box::pin(async move {
