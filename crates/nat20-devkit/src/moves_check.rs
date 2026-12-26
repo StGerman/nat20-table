@@ -58,6 +58,10 @@ pub struct SceneCheck {
     pub scene: String,
     /// Which text of the prompt wrote its rows.
     pub prompt: String,
+    /// The model that wrote them.
+    pub model: String,
+    /// How hard it thought.
+    pub effort: String,
     /// How many questions it had.
     pub questions: usize,
     /// How many of them were offered rows.
@@ -166,12 +170,7 @@ pub fn write_scenes(run: &Path) -> Result<Outcome, String> {
 /// A scene as Dina reads it. What the suggester read again at each question is printed once.
 fn scene_lines(asked: &Asked, scene: &Scene) -> Vec<String> {
     let mut lines = vec![format!("## {}", scene.key), String::new()];
-    let before = &asked.questions[scene.from.saturating_sub(REMEMBERED)..scene.from];
-    let before: Vec<&String> = before
-        .iter()
-        .filter_map(|q| q.record.rows.as_ref())
-        .flatten()
-        .collect();
+    let before = new_rows_before(&asked.questions[..scene.from]);
     let mut last: Option<Parts> = None;
     for question in scene.questions {
         let now = question.message.as_deref().and_then(parts);
@@ -203,6 +202,15 @@ fn scene_lines(asked: &Asked, scene: &Scene) -> Vec<String> {
         last = now.or(last);
     }
     lines
+}
+
+/// The rows of the last questions that got new ones, the oldest first. Rows shown again are left
+/// out: nobody wrote them twice.
+fn new_rows_before(questions: &[Question]) -> Vec<&String> {
+    let new = questions.iter().filter(|q| q.record.rows_from.is_none());
+    let rows: Vec<&Vec<String>> = new.filter_map(|q| q.record.rows.as_ref()).collect();
+    let last = &rows[rows.len().saturating_sub(REMEMBERED)..];
+    last.iter().copied().flatten().collect()
 }
 
 /// What the character sees and the story lines, less what stood at the question before.
@@ -244,9 +252,12 @@ pub fn read_answers(run: &Path) -> Result<Outcome, String> {
         let report: Report = serde_json::from_value(answer)
             .map_err(|e| format!("{ANSWERS} has no valid {key}: {e}"))?;
         valid(&report, &scene).map_err(|why| format!("{ANSWERS}, {key}: {why}"))?;
+        let first = &scene.questions[0].record;
         checks.push(SceneCheck {
             scene: scene.key.clone(),
-            prompt: scene.questions[0].record.prompt.clone(),
+            prompt: first.prompt.clone(),
+            model: first.model.clone(),
+            effort: first.effort.clone(),
             questions: scene.questions.len(),
             offered: count(&scene, |q| q.record.rows.is_some()),
             taken: count(&scene, |q| {
@@ -277,6 +288,7 @@ fn count(scene: &Scene, holds: impl Fn(&&Question) -> bool) -> usize {
 }
 
 /// A flag stands on a question of its scene, and one on a row on a row that was offered there.
+/// A question that kept an earlier one's rows or silence takes none: the suggester wasn't asked.
 fn valid(report: &Report, scene: &Scene) -> Result<(), String> {
     if report.note.trim().is_empty() {
         return Err("it has no note".into());
@@ -285,6 +297,11 @@ fn valid(report: &Report, scene: &Scene) -> Result<(), String> {
         let at = format!("the flag at {} ({})", flag.ask, flag.kind);
         let question = scene.questions.iter().find(|q| q.record.ask == flag.ask);
         let question = question.ok_or_else(|| format!("{at} is on no question of the scene"))?;
+        if let Some(from) = &question.record.rows_from {
+            return Err(format!(
+                "{at} is on what {from} was answered, not written again: flag it at {from}"
+            ));
+        }
         let offered = question.record.rows.is_some();
         let fits = match flag.row {
             Some(row) => {
@@ -470,6 +487,76 @@ mod tests {
         assert_eq!(
             counts.last().map(String::as_str),
             Some("  Dina read 3 questions in 2 scenes: absent 1, missed 1")
+        );
+        fs::remove_dir_all(&run).expect("cleaned");
+    }
+
+    /// Rewrites the fields of the run's records that `with` gives by question.
+    fn record_with(run: &Path, with: &[(&str, Value)]) {
+        let log = fs::read_to_string(run.join(LOG_FILE)).expect("the record");
+        let mut out = String::new();
+        for line in log.lines() {
+            let mut record: Value = serde_json::from_str(line).expect("a line");
+            let ask = record["ask"].clone();
+            for (_, fields) in with.iter().filter(|(on, _)| ask == *on) {
+                for (name, value) in fields.as_object().expect("fields") {
+                    record[name] = value.clone();
+                }
+            }
+            out += &format!("{record}\n");
+        }
+        fs::write(run.join(LOG_FILE), out).expect("the record");
+    }
+
+    /// The table shows the same rows again at an unchanged question: that is no repeat of the
+    /// suggester's, and a flag on them belongs where they were written.
+    #[test]
+    fn rows_shown_again_are_judged_once() {
+        let run = run_of("again", true);
+        let again = json!({"rows": ["Look a1", "Ask the reeve", "Walk on"], "rows_from": "a1"});
+        record_with(&run, &[("a2", again)]);
+        write_scenes(&run).expect("the scenes");
+        let asked = fs::read_to_string(run.join(SCENES)).expect("the file");
+        assert!(asked.contains(", as at a1, not written again"));
+        let before = asked.split("before this scene:\n").nth(1).expect("rows");
+        assert_eq!(before.matches("- Look a1").count(), 1);
+
+        let on = |ask: &str| {
+            let flag = json!({"ask": ask, "row": 2, "kind": "repeat", "claim": "again"});
+            json!({
+                "s1@a1": {"flags": [flag], "note": "Sat down."},
+                "s2@a3": {"flags": [], "note": "Sat down."},
+            })
+        };
+        answer(&run, on("a2"));
+        assert!(read_answers(&run).is_err_and(|e| e.contains("flag it at a1")));
+        answer(&run, on("a1"));
+        assert!(read_answers(&run).is_ok());
+        fs::remove_dir_all(&run).expect("cleaned");
+    }
+
+    /// One prompt on two models is two versions, and each keeps what Dina found in its own scenes.
+    #[test]
+    fn a_finding_counts_for_the_model_it_was_made_on() {
+        let run = run_of("models", true);
+        record_with(&run, &[("a3", json!({"model": "other"}))]);
+        let flag = json!({"ask": "a3", "row": 2, "kind": "absent", "claim": "the reeve is gone"});
+        answer(
+            &run,
+            json!({
+                "s1@a1": {"flags": [], "note": "Sat down."},
+                "s2@a3": {"flags": [flag], "note": "Asked for the reeve."},
+            }),
+        );
+        read_answers(&run).expect("the check");
+        let counts = crate::suggestions::counts(&[read_checked(&run).expect("the run")]);
+        let found: Vec<&String> = counts.iter().filter(|l| l.contains("Dina read")).collect();
+        assert_eq!(
+            found,
+            [
+                "  Dina read 2 questions in 1 scenes: nothing flagged",
+                "  Dina read 1 questions in 1 scenes: absent 1",
+            ]
         );
         fs::remove_dir_all(&run).expect("cleaned");
     }

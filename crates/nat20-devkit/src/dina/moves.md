@@ -6,7 +6,7 @@ Flag a row when the page shows it is wrong:
 - absent: it speaks to, asks after or acts on someone as if they were there, and the story says they are gone, missing, asleep for good or somewhere else.
 - unheard: it names a person, place, object or fact that the story lines and what the character sees have not told the player. A name that stands only on the card or the sheet is unheard too. A plain guess dressed as a fact is unheard.
 - past: the thing is already done, taken, answered, settled or refused, or somebody else is already doing it.
-- repeat: it is the same move, in any words, as another row of this question or as a row of the three questions before it.
+- repeat: it is the same move, in any words, as another row of this question or as a row of the last three questions that got new rows.
 - decides: it settles for the player what only they can: a feeling, a motive, that the character stays when the companions set off.
 - unasked: it offers help to someone who neither needs nor asked for it, or puts to one person a question about another who stands beside them.
 - rules: dice, checks, skill names, points or distances; a sum of money the story has named is fine.
@@ -18,6 +18,7 @@ Flag a question, with no row, when:
 Do not flag:
 - a dull or clumsy row, or one you would have written better;
 - a row because the player did not take it: most rows are not taken, and words of the player's own are the best that can happen;
+- anything at a question marked "as at a3, not written again": nothing had changed, so the table showed the same rows, or kept the same silence, and nobody was asked twice. Judge it at a3;
 - rows that never came. The record already says why, and code counts it.
 
 One row may have one flag, the strongest. When the page can't settle it, it is not a flag.

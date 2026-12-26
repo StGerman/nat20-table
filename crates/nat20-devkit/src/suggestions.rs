@@ -188,7 +188,9 @@ pub fn counts(runs: &[Asked]) -> Vec<String> {
         lines.extend(use_counts(&records));
         lines.extend(time_counts(&records));
         let read = runs.iter().flat_map(|r| &r.checks);
-        let read: Vec<&SceneCheck> = read.filter(|c| c.prompt == *prompt).collect();
+        let read: Vec<&SceneCheck> = read
+            .filter(|c| (&*c.prompt, &*c.model, &*c.effort) == (prompt, model, effort))
+            .collect();
         if !read.is_empty() {
             lines.push(format!("  Dina read {}", totals(&read)));
         }
@@ -306,7 +308,9 @@ pub fn question_lines(question: &Question) -> Vec<String> {
 /// What was offered at a question, or why nothing was.
 pub(crate) fn offered_lines(r: &Suggestion) -> Vec<String> {
     let from = r.rows_from.as_ref();
-    let from = from.map_or(String::new(), |ask| format!(", those of {ask} again"));
+    let from = from.map_or(String::new(), |ask| {
+        format!(", as at {ask}, not written again")
+    });
     let seen = match r.seen {
         Some(true) => ", seen",
         Some(false) => ", not seen",
@@ -323,7 +327,7 @@ pub(crate) fn offered_lines(r: &Suggestion) -> Vec<String> {
             lines.extend(row_lines(rows, r.tapped.as_deref().unwrap_or_default()));
             lines
         }
-        (None, why) => vec![format!("no rows: {}", why_none(why))],
+        (None, why) => vec![format!("no rows: {}{from}", why_none(why))],
     }
 }
 
