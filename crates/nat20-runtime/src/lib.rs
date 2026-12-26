@@ -26,7 +26,7 @@ mod usage;
 mod wire;
 mod writing;
 
-pub use agents::{AgentRuntime, AgentSetup, AgentSetups, LinkEnd, error_of_failure};
+pub use agents::{AgentRuntime, AgentSetup, AgentSetups, LinkEnd, error_of_failure, wake_name};
 pub use body::{FunctionTool, RETRY_DELAYS_MS, STOP_CODES, TurnError, error_of, retryable};
 pub use briefing::BriefingTemplates;
 pub use clock::{iso, now_iso, now_ms};

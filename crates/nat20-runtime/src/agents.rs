@@ -412,7 +412,7 @@ impl Inner {
                 *lock(&tools.wake) = job.wake.clone();
                 let ended = match inner.templates.render(&job.context) {
                     Ok(message) => {
-                        let purpose = kind_name(job.kind);
+                        let purpose = wake_name(job.kind);
                         session
                             .turn_to_end(&message, &purpose, Some(job.limit), job.cut)
                             .await
@@ -537,7 +537,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// The wake's kind as the wire writes it: the turn's purpose.
-fn kind_name(kind: WakeKind) -> String {
+pub fn wake_name(kind: WakeKind) -> String {
     serde_json::to_value(kind)
         .ok()
         .and_then(|name| name.as_str().map(str::to_string))

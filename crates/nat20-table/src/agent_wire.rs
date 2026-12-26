@@ -1,0 +1,1086 @@
+//! The table's end of the agent wire (CON-96, design `docs/design/agents-on-device-design.md` §3 to
+//! §5, protocol §10): it carries each wake to the runtime the agents think in, and what the runtime
+//! says back to the [`Referee`]. One runtime at a time: the player's device over a socket, or this
+//! process ([`AgentWire::run_here`]). A `hello` takes the table over from the one before.
+//!
+//! An agent opens an [`AgentSession`] and wakes it with [`AgentSession::wake`]. A wake waits while
+//! no runtime can think, with its time standing still, and it answers as soon as the agent's move
+//! counts; the runtime then finishes on its own, and its late calls still run.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
+use std::time::Duration;
+
+use nat20_runtime::{
+    AgentRuntime, AgentSetup, BriefingTemplates, Cut, SharedTransport, ToolResult, ToolSet,
+    TurnError, UsageSink, Written, error_of_failure, out_of_time, turn_clock, wake_name,
+};
+use nat20_seat_contract::{
+    BriefingLine, CLOSE_AGENTS_REFUSED, CLOSE_AGENTS_REPLACED, HeldSession, RefereeMessage,
+    RuntimeMessage, WakeKind,
+};
+use serde_json::Value;
+use tokio::sync::{mpsc, oneshot, watch};
+use tokio::task::JoinHandle;
+use tokio_util::sync::CancellationToken;
+
+use crate::referee::{DEADLINE_GRACE, MAX_ARGUMENTS, Referee, TurnEnd, WakeSpec, epoch_of};
+use crate::seat::{OUTBOX, Outbox, Outgoing};
+use crate::wire;
+
+/// The largest frame a runtime may send: a batch of calls, each up to [`MAX_ARGUMENTS`] characters.
+pub const MAX_FRAME: usize = 1024 * 1024;
+
+/// How long a new runtime has to say `hello`.
+const HELLO: Duration = Duration::from_secs(5);
+
+/// How many calls one wake may make: far past any real one, it stops a runtime gone wrong.
+const WAKE_BUDGET: u32 = 200;
+
+/// How many messages of one wake may wait to be read.
+const WAKE_INBOX: usize = 64;
+
+/// How long a wake the table stopped waits for the runtime to say it stopped.
+const STOPPING: Duration = Duration::from_secs(5);
+
+/// A wake with no time of its own ends within this.
+const NO_LIMIT: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// A table's end of the agent wire. Cheap to clone.
+#[derive(Clone)]
+pub struct AgentWire {
+    inner: Arc<Inner>,
+}
+
+struct Inner {
+    referee: Referee,
+    state: Mutex<State>,
+    /// Whether no runtime can think now: none is here, or it said its calls are held.
+    held: watch::Sender<bool>,
+    /// The table is stopping and no runtime is here: no wake waits any more.
+    nobody: CancellationToken,
+    revision: Arc<Revision>,
+}
+
+/// Gives the table's revision, once its engine runs.
+type Revision = OnceLock<Box<dyn Fn() -> u64 + Send + Sync>>;
+
+#[derive(Default)]
+struct State {
+    /// The sockets still to say `hello`.
+    strangers: HashMap<u64, Outbox>,
+    device: Option<Device>,
+    sessions: HashMap<String, Session>,
+    next_session: u64,
+    wakes: HashMap<String, OpenWake>,
+    usage: Option<UsageSink>,
+    /// The table is stopping: nobody waits for a runtime any more.
+    stopping: bool,
+}
+
+/// The runtime that thinks for the table now.
+struct Device {
+    conn: u64,
+    out: Outbox,
+    /// It heard `welcome`.
+    welcomed: bool,
+    held: bool,
+}
+
+/// An agent's session now.
+struct Session {
+    number: u64,
+    setup: AgentSetup,
+    /// A runtime was woken in it, so its history is with that runtime alone.
+    begun: bool,
+}
+
+/// Where a wake's own task hears of it.
+struct OpenWake {
+    inbox: mpsc::Sender<RuntimeMessage>,
+    ended: Option<oneshot::Sender<TurnEnd>>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl AgentWire {
+    /// A wire with nobody on it.
+    pub fn new() -> Self {
+        let revision: Arc<Revision> = Arc::default();
+        let read = revision.clone();
+        AgentWire {
+            inner: Arc::new(Inner {
+                referee: Referee::new(move || read.get().map_or(0, |now| now())),
+                state: Mutex::default(),
+                held: watch::Sender::new(true),
+                nobody: CancellationToken::new(),
+                revision,
+            }),
+        }
+    }
+
+    /// A wire whose agents think in this process, over `transport`, until a device takes them over.
+    pub fn here(transport: SharedTransport) -> Self {
+        let wire = AgentWire::new();
+        wire.run_here(transport);
+        wire
+    }
+
+    /// The table's revision, the engine's log head, comes from `revision`. The first call counts.
+    pub fn follow(&self, revision: impl Fn() -> u64 + Send + Sync + 'static) {
+        let _ = self.inner.revision.set(Box::new(revision));
+    }
+
+    /// Where each run's usage record goes.
+    pub fn usage_to(&self, sink: UsageSink) {
+        lock(&self.inner.state).usage = Some(sink);
+    }
+
+    /// Opens a new session for the setup's agent; its session before is over.
+    pub fn open(&self, setup: AgentSetup) -> AgentSession {
+        let agent = setup.config.agent.clone();
+        let mut state = lock(&self.inner.state);
+        state.next_session += 1;
+        let number = state.next_session;
+        let session = AgentSession {
+            wire: self.clone(),
+            agent: agent.clone(),
+            number,
+            limits: setup.config.turn_timeouts_ms.clone(),
+            limit: setup.config.turn_timeout_ms,
+            tools: setup.tools.iter().map(|tool| tool.name.clone()).collect(),
+            running: Mutex::default(),
+        };
+        let begun = false;
+        state.sessions.insert(
+            agent,
+            Session {
+                number,
+                setup,
+                begun,
+            },
+        );
+        session
+    }
+
+    /// Runs the agents in this process, over `transport`, until another runtime takes over or the
+    /// wire is dropped.
+    fn run_here(&self, transport: SharedTransport) {
+        let weak = Arc::downgrade(&self.inner);
+        let setups = {
+            let weak = weak.clone();
+            move |agent: &str| {
+                let inner = weak.upgrade()?;
+                let state = lock(&inner.state);
+                Some(state.sessions.get(agent)?.setup.clone())
+            }
+        };
+        let id = wire::agent();
+        let templates = BriefingTemplates::clone(crate::briefing::templates());
+        let runtime = AgentRuntime::new(
+            (id.version, id.hash),
+            Arc::new(setups),
+            templates,
+            transport,
+        );
+        let (out, outbox) = mpsc::channel(OUTBOX);
+        lock(&self.inner.state).strangers.insert(LOCAL, out);
+        tokio::spawn(run_local(weak, runtime, outbox));
+    }
+
+    /// The table is stopping: a wake with no runtime to think it through fails now, or as soon as
+    /// the one that is here goes, rather than wait for another.
+    pub fn stop_waiting(&self) {
+        let mut state = lock(&self.inner.state);
+        state.stopping = true;
+        self.inner.tell_held(&state);
+    }
+
+    /// A runtime's socket arrived. Called by the server.
+    pub async fn connect(&self, conn: u64, out: Outbox) {
+        lock(&self.inner.state).strangers.insert(conn, out);
+        let weak = Arc::downgrade(&self.inner);
+        tokio::spawn(async move {
+            tokio::time::sleep(HELLO).await;
+            if let Some(inner) = weak.upgrade()
+                && let Some(out) = lock(&inner.state).strangers.remove(&conn)
+            {
+                let _ = out.try_send(Outgoing::Close(CLOSE_AGENTS_REFUSED, "no hello"));
+            }
+        });
+    }
+
+    /// A text frame from that runtime.
+    pub async fn frame(&self, conn: u64, text: String) {
+        self.inner.frame(conn, &text);
+    }
+
+    /// That runtime's socket closed: its wakes wait for the next one.
+    pub async fn gone(&self, conn: u64) {
+        let mut state = lock(&self.inner.state);
+        state.strangers.remove(&conn);
+        if state.device.as_ref().is_some_and(|d| d.conn == conn) {
+            self.inner.lose_device(&mut state);
+        }
+    }
+}
+
+impl Default for AgentWire {
+    fn default() -> Self {
+        AgentWire::new()
+    }
+}
+
+/// The connection number of the runtime in this process; the server's own start at 1.
+const LOCAL: u64 = 0;
+
+/// Carries frames between the wire and the runtime in this process.
+async fn run_local(wire: Weak<Inner>, runtime: AgentRuntime, mut outbox: mpsc::Receiver<Outgoing>) {
+    let (to_runtime, inbox) = mpsc::channel(OUTBOX);
+    let (out, mut from_runtime) = mpsc::channel::<String>(OUTBOX);
+    let serving = {
+        let runtime = runtime.clone();
+        tokio::spawn(async move { runtime.serve(inbox, out).await })
+    };
+    loop {
+        tokio::select! {
+            said = outbox.recv() => match said {
+                Some(Outgoing::Text(text)) => {
+                    let _ = to_runtime.send(text).await;
+                }
+                Some(Outgoing::Batch(texts)) => {
+                    for text in texts {
+                        let _ = to_runtime.send(text).await;
+                    }
+                }
+                Some(Outgoing::Close(..)) | None => break,
+            },
+            Some(text) = from_runtime.recv() => match wire.upgrade() {
+                Some(inner) => inner.frame(LOCAL, &text),
+                None => break,
+            },
+        }
+    }
+    drop(to_runtime);
+    runtime.stop();
+    drop(from_runtime);
+    let _ = serving.await;
+}
+
+impl Inner {
+    fn frame(self: &Arc<Self>, conn: u64, text: &str) {
+        let message = serde_json::from_str::<RuntimeMessage>(text)
+            .ok()
+            .filter(well_formed);
+        let mut state = lock(&self.state);
+        let stranger = state.strangers.remove(&conn);
+        let here = state.device.as_ref().is_some_and(|d| d.conn == conn);
+        match (message, stranger) {
+            (
+                Some(RuntimeMessage::Hello {
+                    sessions,
+                    checkpoints,
+                    ..
+                }),
+                Some(out),
+            ) => {
+                self.take_over(&mut state, conn, out, &sessions, checkpoints);
+            }
+            (_, Some(out)) => {
+                let _ = out.try_send(Outgoing::Close(CLOSE_AGENTS_REFUSED, "wrong hello"));
+            }
+            _ if !here => {}
+            (Some(message), None) if !matches!(message, RuntimeMessage::Hello { .. }) => {
+                self.heard(&mut state, message);
+            }
+            _ => self.refuse_device(&mut state, "not an agent message"),
+        }
+    }
+
+    /// A good `hello`: this runtime thinks for the table now, and the one before it is closed.
+    fn take_over(
+        self: &Arc<Self>,
+        state: &mut State,
+        conn: u64,
+        out: Outbox,
+        sessions: &[HeldSession],
+        checkpoints: Vec<String>,
+    ) {
+        if let Some(before) = state.device.take() {
+            let why = "another device runs the agents";
+            let _ = before
+                .out
+                .try_send(Outgoing::Close(CLOSE_AGENTS_REPLACED, why));
+        }
+        state.device = Some(Device {
+            conn,
+            out,
+            welcomed: false,
+            held: false,
+        });
+        self.tell_held(state);
+        // A session begun on another runtime is over: its agent opens another.
+        state.sessions.retain(|agent, now| {
+            !now.begun
+                || sessions
+                    .iter()
+                    .any(|held| held.agent == *agent && held.session == now.number)
+        });
+        let inner = self.clone();
+        tokio::spawn(async move { inner.welcome(conn, checkpoints).await });
+    }
+
+    /// Says `welcome` and what became of each open wake, unless another runtime came meanwhile.
+    async fn welcome(self: Arc<Self>, conn: u64, checkpoints: Vec<String>) {
+        loop {
+            let hello = RuntimeMessage::Hello {
+                wire: 0,
+                hash: String::new(),
+                sessions: Vec::new(),
+                checkpoints: checkpoints.clone(),
+            };
+            let said = self.referee.handle(hello, no_tools).await;
+            let mut state = lock(&self.state);
+            self.tell_ends(&mut state);
+            let Some(device) = state.device.as_mut().filter(|d| d.conn == conn) else {
+                return;
+            };
+            // A `hello` before this one took its epoch after it: this one asks for a newer one.
+            if !matches!(said.first(), Some(RefereeMessage::Welcome { epoch }) if *epoch == self.referee.epoch())
+            {
+                continue;
+            }
+            device.welcomed = true;
+            for message in said {
+                self.send(&mut state, &message);
+            }
+            self.tell_held(&state);
+            return;
+        }
+    }
+
+    /// A message of the runtime that is here.
+    fn heard(self: &Arc<Self>, state: &mut State, message: RuntimeMessage) {
+        let epoch = self.referee.epoch();
+        let stale = epoch_of(&message) != Some(epoch);
+        let wake = match &message {
+            RuntimeMessage::ToolCalls { wake, .. }
+            | RuntimeMessage::Writing { wake, .. }
+            | RuntimeMessage::TurnDone { wake, .. }
+            | RuntimeMessage::TurnFailed { wake, .. }
+            | RuntimeMessage::Cancelled { wake, .. } => wake.clone(),
+            _ if stale => String::new(),
+            RuntimeMessage::Held { held, .. } => {
+                if let Some(device) = &mut state.device {
+                    device.held = *held;
+                }
+                return self.tell_held(state);
+            }
+            RuntimeMessage::Usage { record, .. } => {
+                if let Some(usage) = &state.usage {
+                    usage((**record).clone());
+                }
+                return;
+            }
+            RuntimeMessage::Hello { .. } => return,
+        };
+        if stale {
+            return self.send(state, &RefereeMessage::Stale { epoch });
+        }
+        let Some(open) = state.wakes.get(&wake) else {
+            // Its wake is over: a call hears so, and nothing else needs an answer.
+            if matches!(message, RuntimeMessage::ToolCalls { .. }) {
+                let inner = self.clone();
+                tokio::spawn(async move { inner.refer(message, no_tools).await });
+            }
+            return;
+        };
+        if let Err(full) = open.inbox.try_send(message)
+            && !matches!(full.into_inner(), RuntimeMessage::Writing { .. })
+        {
+            self.refuse_device(state, "too many messages");
+        }
+    }
+
+    /// Hands one message to the referee and sends what it answers.
+    async fn refer<R, F>(&self, message: RuntimeMessage, run: R)
+    where
+        R: Fn(String, String, Value) -> F,
+        F: Future<Output = ToolResult> + Send + 'static,
+    {
+        let said = self.referee.handle(message, run).await;
+        let mut state = lock(&self.state);
+        self.tell_ends(&mut state);
+        for message in said {
+            self.send(&mut state, &message);
+        }
+    }
+
+    /// Tells each wake that ended how it did.
+    fn tell_ends(&self, state: &mut State) {
+        for (wake, end) in self.referee.take_ended() {
+            let open = state.wakes.get_mut(&wake);
+            if let Some(ended) = open.and_then(|open| open.ended.take()) {
+                let _ = ended.send(end);
+            }
+        }
+    }
+
+    /// Sends to the runtime that is here; one that left too much unread is dropped, and its socket
+    /// closes with its outbox.
+    fn send(&self, state: &mut State, message: &RefereeMessage) {
+        let Some(device) = state.device.as_ref().filter(|d| d.welcomed) else {
+            return;
+        };
+        let text = serde_json::to_string(message).expect("agent messages serialize");
+        if device.out.try_send(Outgoing::Text(text)).is_err() {
+            self.lose_device(state);
+        }
+    }
+
+    fn refuse_device(&self, state: &mut State, why: &'static str) {
+        if let Some(device) = &state.device {
+            let _ = device
+                .out
+                .try_send(Outgoing::Close(CLOSE_AGENTS_REFUSED, why));
+        }
+        self.lose_device(state);
+    }
+
+    fn lose_device(&self, state: &mut State) {
+        state.device = None;
+        self.tell_held(state);
+    }
+
+    /// Says whether any runtime can think now. When one can again, every open wake's time starts
+    /// over.
+    fn tell_held(&self, state: &State) {
+        if state.stopping && state.device.is_none() {
+            self.nobody.cancel();
+        }
+        let ready = matches!(&state.device, Some(device) if device.welcomed && !device.held);
+        self.held.send_if_modified(|held| {
+            let changed = *held == ready;
+            if changed && ready {
+                self.referee.restart_clocks();
+            }
+            *held = !ready;
+            changed
+        });
+    }
+}
+
+/// The tools of a message whose wake is over: the referee runs none.
+async fn no_tools(_agent: String, _name: String, _args: Value) -> ToolResult {
+    refused("not now: that wake is over")
+}
+
+fn refused(text: &str) -> ToolResult {
+    ToolResult {
+        text: text.into(),
+        is_error: true,
+        settles_as: None,
+    }
+}
+
+/// The bounds the types can't say; a `hello` must be of this wire.
+fn well_formed(message: &RuntimeMessage) -> bool {
+    match message {
+        RuntimeMessage::Hello { wire, hash, .. } => {
+            let own = wire::agent();
+            *wire == own.version && *hash == own.hash
+        }
+        RuntimeMessage::Writing { arguments, .. } => arguments.chars().count() <= MAX_ARGUMENTS,
+        RuntimeMessage::TurnFailed { detail, .. } => detail.chars().count() <= 500,
+        _ => true,
+    }
+}
+
+/// One agent's session: its wakes share the history its runtime keeps.
+pub struct AgentSession {
+    wire: AgentWire,
+    agent: String,
+    number: u64,
+    limits: HashMap<String, u64>,
+    limit: Option<u64>,
+    tools: Vec<String>,
+    /// The wakes not over yet, a settled one that still drains included.
+    running: Mutex<Vec<Running>>,
+}
+
+struct Running {
+    cut: Cut,
+    over: JoinHandle<()>,
+}
+
+/// Where a wake's caller hears its answer; taken by whoever answers first.
+type Answer = Arc<Mutex<Option<oneshot::Sender<Result<String, TurnError>>>>>;
+
+fn answer_with(answer: &Answer, result: Result<String, TurnError>) {
+    if let Some(answer) = lock(answer).take() {
+        let _ = answer.send(result);
+    }
+}
+
+impl AgentSession {
+    /// Whether its history is gone: another runtime thinks for the table now, or a wake was
+    /// interrupted. Its agent opens another.
+    pub fn lost(&self) -> bool {
+        let state = lock(&self.wire.inner.state);
+        !holds(&state, &self.agent, self.number)
+    }
+
+    /// Wakes the agent and answers its last text, or nothing as soon as its move counts. `tools`
+    /// runs the calls it makes, until the runtime is done with the wake.
+    pub async fn wake(
+        &self,
+        kind: WakeKind,
+        context: Vec<BriefingLine>,
+        tools: Arc<dyn ToolSet>,
+    ) -> Result<String, TurnError> {
+        let limit = self
+            .limits
+            .get(&wake_name(kind))
+            .copied()
+            .or(self.limit)
+            .filter(|ms| *ms > 0)
+            .map_or(NO_LIMIT, Duration::from_millis);
+        let cut = Cut::default();
+        let over = CancellationToken::new();
+        tokio::spawn(turn_clock(
+            limit + DEADLINE_GRACE,
+            Some(self.wire.inner.held.subscribe()),
+            over.clone(),
+            cut.clone(),
+            out_of_time(&self.agent, limit),
+        ));
+        let (answer, answered) = oneshot::channel();
+        let run = WakeRun {
+            wire: self.wire.inner.clone(),
+            session: self.number,
+            spec: WakeSpec {
+                agent: self.agent.clone(),
+                session: self.number,
+                kind,
+                events: Vec::new(),
+                context,
+                tools: self.tools.clone(),
+                budget: WAKE_BUDGET,
+                deadline: limit,
+            },
+            tools,
+            cut: cut.clone(),
+            answer: Arc::new(Mutex::new(Some(answer))),
+        };
+        {
+            let mut running = lock(&self.running);
+            running.retain(|run| !run.over.is_finished());
+            running.push(Running {
+                cut: cut.clone(),
+                over: tokio::spawn(async move {
+                    run.go().await;
+                    over.cancel();
+                }),
+            });
+        }
+        let cancelled = || TurnError::Cancelled(format!("{}: turn cancelled", self.agent));
+        tokio::select! {
+            biased;
+            answer = answered => answer.unwrap_or_else(|_| Err(cancelled())),
+            () = cut.token().cancelled() => Err(cut.why().unwrap_or_else(cancelled)),
+        }
+    }
+
+    /// Stops the latest wake; one that settled just stops draining.
+    pub fn cancel(&self) {
+        if let Some(run) = lock(&self.running).last() {
+            run.cut.with(self.cancelled());
+        }
+    }
+
+    /// Stops every wake and waits until each is over.
+    pub async fn close(&self) {
+        let running = std::mem::take(&mut *lock(&self.running));
+        for run in &running {
+            run.cut.with(self.cancelled());
+        }
+        for run in running {
+            let _ = run.over.await;
+        }
+    }
+
+    fn cancelled(&self) -> TurnError {
+        TurnError::Cancelled(format!("{}: turn cancelled", self.agent))
+    }
+}
+
+/// Whether `agent`'s session now is still this one.
+fn holds(state: &State, agent: &str, number: u64) -> bool {
+    state
+        .sessions
+        .get(agent)
+        .is_some_and(|now| now.number == number)
+}
+
+/// One wake, from its opening to the runtime's last word on it.
+struct WakeRun {
+    wire: Arc<Inner>,
+    session: u64,
+    spec: WakeSpec,
+    tools: Arc<dyn ToolSet>,
+    cut: Cut,
+    answer: Answer,
+}
+
+impl WakeRun {
+    async fn go(self) {
+        let mut held = self.wire.held.subscribe();
+        tokio::select! {
+            biased;
+            // Cut before any runtime heard of it.
+            () = self.cut.token().cancelled() => return,
+            () = self.wire.nobody.cancelled() => return self.nobody_thinks(),
+            _ = held.wait_for(|held| !held) => {}
+        }
+        let (inbox_in, mut inbox) = mpsc::channel(WAKE_INBOX);
+        let (ended_in, mut ended) = oneshot::channel();
+        let Some(wake) = self.open(inbox_in, ended_in) else {
+            return self.nobody_thinks();
+        };
+        // Until the wake is over, or it was cut.
+        loop {
+            tokio::select! {
+                biased;
+                end = &mut ended => {
+                    self.ended(end.unwrap_or(TurnEnd::Cancelled));
+                    break;
+                }
+                () = self.cut.token().cancelled() => {
+                    self.stop(&wake, &mut inbox, &mut held).await;
+                    break;
+                }
+                () = self.wire.nobody.cancelled() => {
+                    self.nobody_thinks();
+                    self.wire.referee.cancel(&wake).await;
+                    break;
+                }
+                message = inbox.recv() => match message {
+                    Some(message) => self.hear(message).await,
+                    None => break,
+                },
+            }
+        }
+        lock(&self.wire.state).wakes.remove(&wake);
+    }
+
+    fn nobody_thinks(&self) {
+        let why = format!("{}: no device holds its session", self.spec.agent);
+        answer_with(&self.answer, Err(TurnError::ConnectionLost(why)));
+    }
+
+    /// Opens the wake at the referee and sends it; none when the agent's session is another now.
+    fn open(
+        &self,
+        inbox: mpsc::Sender<RuntimeMessage>,
+        ended: oneshot::Sender<TurnEnd>,
+    ) -> Option<String> {
+        let mut state = lock(&self.wire.state);
+        if state.device.is_none() || !holds(&state, &self.spec.agent, self.session) {
+            return None;
+        }
+        let message = self.wire.referee.wake(self.spec.clone());
+        let RefereeMessage::Wake { wake, .. } = &message else {
+            return None;
+        };
+        let wake = wake.clone();
+        if let Some(session) = state.sessions.get_mut(&self.spec.agent) {
+            session.begun = true;
+        }
+        let ended = Some(ended);
+        state.wakes.insert(wake.clone(), OpenWake { inbox, ended });
+        self.wire.send(&mut state, &message);
+        Some(wake)
+    }
+
+    async fn hear(&self, message: RuntimeMessage) {
+        if let RuntimeMessage::Writing {
+            name,
+            after,
+            arguments,
+            ..
+        } = &message
+        {
+            let call = Written {
+                name,
+                after,
+                args: arguments,
+            };
+            return self.tools.writing(call, self.cut.token()).await;
+        }
+        let run = |_: String, name: String, args: Value| {
+            let (tools, cut, answer) = (self.tools.clone(), self.cut.clone(), self.answer.clone());
+            async move {
+                if cut.token().is_cancelled() {
+                    return refused("not now: that wake is over");
+                }
+                let mut result = tools.run(&name, args).await;
+                // The move counts unless the wake was cut first; its caller hears now.
+                if result.settles_as.is_some()
+                    && cut
+                        .unless_cut(|| answer_with(&answer, Ok(String::new())))
+                        .is_none()
+                {
+                    result.settles_as = None;
+                }
+                result
+            }
+        };
+        self.wire.refer(message, run).await;
+    }
+
+    fn ended(&self, end: TurnEnd) {
+        let result = match end {
+            TurnEnd::Done(text) => Ok(text),
+            TurnEnd::Failed {
+                failure,
+                retryable,
+                detail,
+            } => Err(error_of_failure(failure, retryable, detail)),
+            TurnEnd::Cancelled => Err(TurnError::Cancelled(format!(
+                "{}: turn cancelled",
+                self.spec.agent
+            ))),
+            TurnEnd::Interrupted => {
+                // The runtime that thought it through is gone, and the history with it.
+                let mut state = lock(&self.wire.state);
+                if holds(&state, &self.spec.agent, self.session) {
+                    state.sessions.remove(&self.spec.agent);
+                }
+                Err(TurnError::ConnectionLost(format!(
+                    "{}: the device that ran its turn is gone",
+                    self.spec.agent
+                )))
+            }
+        };
+        answer_with(&self.answer, result);
+    }
+
+    /// The wake was cut: it takes no more calls, and the runtime hears so. Waits a little for the
+    /// runtime to say it stopped, which ends the run's records.
+    async fn stop(
+        &self,
+        wake: &str,
+        inbox: &mut mpsc::Receiver<RuntimeMessage>,
+        held: &mut watch::Receiver<bool>,
+    ) {
+        let cancel = self.wire.referee.cancel(wake).await;
+        {
+            let mut state = lock(&self.wire.state);
+            self.wire.tell_ends(&mut state);
+            self.wire.send(&mut state, &cancel);
+        }
+        let stopped = async {
+            while let Some(message) = inbox.recv().await {
+                match message {
+                    RuntimeMessage::Cancelled { .. }
+                    | RuntimeMessage::TurnDone { .. }
+                    | RuntimeMessage::TurnFailed { .. } => break,
+                    RuntimeMessage::ToolCalls { .. } => self.wire.refer(message, no_tools).await,
+                    _ => {}
+                }
+            }
+        };
+        tokio::select! {
+            () = stopped => {}
+            _ = held.wait_for(|held| *held) => {}
+            () = tokio::time::sleep(STOPPING) => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    use nat20_runtime::{
+        CallEnd, CallItem, FakeTransport, FunctionTool, ResponsesCall, ScriptedAnswer,
+        SessionConfig, ToolsFuture, Transport, streamed,
+    };
+    use serde_json::json;
+    use tokio::sync::Notify;
+
+    use super::*;
+
+    const SOON: Duration = Duration::from_secs(5);
+
+    /// A model that never answers, until its call is cancelled.
+    struct Silent;
+
+    impl Transport for Silent {
+        fn post(&self, _: &Value, cancel: CancellationToken) -> ResponsesCall {
+            streamed(Vec::new(), cancel.clone(), async move {
+                cancel.cancelled().await;
+                CallEnd::of(0, None)
+            })
+        }
+    }
+
+    /// A model that calls each of `calls`, one a reply, then says `end`.
+    fn model(calls: &'static [&'static str], end: &'static str) -> Arc<FakeTransport> {
+        Arc::new(FakeTransport::new(move |_, n| {
+            let item = match calls.get(n - 1) {
+                Some(name) => json!({"type": "function_call", "call_id": format!("c{n}"),
+                    "name": name, "arguments": "{}"}),
+                None => json!({"type": "message", "role": "assistant",
+                    "content": [{"type": "output_text", "text": end}]}),
+            };
+            let done = json!({"type": "response.completed", "response": {"output": [item]}});
+            ScriptedAnswer {
+                events: vec![CallItem::Data(done.to_string())],
+                end: None,
+            }
+        }))
+    }
+
+    /// One tool, `strike`: it counts, waits until it may end, and settles when it is told to.
+    #[derive(Default)]
+    struct Strike {
+        struck: AtomicU32,
+        started: Notify,
+        slow: Option<Arc<Notify>>,
+        settles: bool,
+    }
+
+    impl ToolSet for Strike {
+        fn tools(&self) -> Vec<FunctionTool> {
+            vec![FunctionTool {
+                name: "strike".into(),
+                description: "Strikes.".into(),
+                parameters: json!({"type": "object", "properties": {}}),
+            }]
+        }
+
+        fn run<'a>(&'a self, name: &'a str, _: Value) -> ToolsFuture<'a> {
+            Box::pin(async move {
+                self.struck.fetch_add(1, Ordering::SeqCst);
+                self.started.notify_one();
+                if let Some(go) = &self.slow {
+                    go.notified().await;
+                }
+                ToolResult {
+                    settles_as: self.settles.then(|| name.to_string()),
+                    ..said("it lands")
+                }
+            })
+        }
+    }
+
+    fn said(text: &str) -> ToolResult {
+        ToolResult {
+            is_error: false,
+            ..refused(text)
+        }
+    }
+
+    fn setup() -> AgentSetup {
+        AgentSetup {
+            config: SessionConfig::new("maren", "m", "low", "You are Maren."),
+            tools: Strike::default().tools(),
+            read_early: Vec::new(),
+        }
+    }
+
+    /// A player's phone: a runtime with nothing of the table's in it but the wire.
+    fn phone(transport: SharedTransport) -> AgentRuntime {
+        let id = wire::agent();
+        AgentRuntime::new(
+            (id.version, id.hash),
+            Arc::new(|agent: &str| (agent == "maren").then(setup)),
+            BriefingTemplates::clone(crate::briefing::templates()),
+            transport,
+        )
+    }
+
+    /// Connects `phone` as `conn` until the task is aborted or the table closes it, with the close
+    /// code.
+    async fn connect(wire: &AgentWire, conn: u64, phone: &AgentRuntime) -> JoinHandle<u16> {
+        let (out, mut outbox) = mpsc::channel(OUTBOX);
+        wire.connect(conn, out).await;
+        let (wire, phone) = (wire.clone(), phone.clone());
+        tokio::spawn(async move {
+            let (to_phone, inbox) = mpsc::channel(OUTBOX);
+            let (from, mut from_phone) = mpsc::channel(OUTBOX);
+            tokio::spawn(async move { phone.serve(inbox, from).await });
+            loop {
+                tokio::select! {
+                    said = outbox.recv() => match said {
+                        Some(Outgoing::Text(text)) => {
+                            let _ = to_phone.send(text).await;
+                        }
+                        Some(Outgoing::Batch(_)) => unreachable!("the wire sends one by one"),
+                        Some(Outgoing::Close(code, _)) => return code,
+                        None => return 0,
+                    },
+                    Some(text) = from_phone.recv() => wire.frame(conn, text).await,
+                }
+            }
+        })
+    }
+
+    /// The phone's connection drops, and the table hears so.
+    async fn drops(wire: &AgentWire, conn: u64, link: JoinHandle<u16>) {
+        link.abort();
+        let _ = link.await;
+        wire.gone(conn).await;
+    }
+
+    type Waking = JoinHandle<Result<String, TurnError>>;
+
+    fn wake(session: &Arc<AgentSession>, tools: Arc<Strike>) -> Waking {
+        let session = session.clone();
+        let context = vec![crate::briefing::data("The yard is quiet.")];
+        tokio::spawn(async move { session.wake(WakeKind::Declare, context, tools).await })
+    }
+
+    async fn soon<T>(what: impl Future<Output = T>) -> T {
+        tokio::time::timeout(SOON, what).await.expect("in time")
+    }
+
+    /// The phone's connection drops while its call runs: the call lands once, and the wake goes on
+    /// from where it was on the next connection.
+    #[tokio::test]
+    async fn a_dropped_connection_costs_no_wake_and_strikes_once() {
+        let table = AgentWire::new();
+        let phone = phone(model(&["strike"], "It is done."));
+        let link = connect(&table, 1, &phone).await;
+        let session = Arc::new(table.open(setup()));
+        let go = Arc::new(Notify::new());
+        let strike = Arc::new(Strike {
+            slow: Some(go.clone()),
+            ..Strike::default()
+        });
+        let waking = wake(&session, strike.clone());
+        soon(strike.started.notified()).await;
+        drops(&table, 1, link).await;
+        go.notify_one();
+        let _link = connect(&table, 2, &phone).await;
+        assert_eq!(soon(waking).await.unwrap(), Ok("It is done.".into()));
+        assert_eq!(strike.struck.load(Ordering::SeqCst), 1);
+        assert!(!session.lost(), "the phone kept its history");
+    }
+
+    /// The wake answers as soon as the move counts; the run ends on its own after it.
+    #[tokio::test]
+    async fn a_move_that_counts_answers_before_the_run_ends() {
+        let table = AgentWire::here(model(&["strike"], "And a long goodbye."));
+        let session = Arc::new(table.open(setup()));
+        let strike = Arc::new(Strike {
+            settles: true,
+            ..Strike::default()
+        });
+        let answer = soon(wake(&session, strike)).await.unwrap();
+        assert_eq!(answer, Ok(String::new()));
+        let next = soon(wake(&session, Arc::default())).await.unwrap();
+        assert_eq!(
+            next,
+            Ok("And a long goodbye.".into()),
+            "the session goes on"
+        );
+    }
+
+    /// A phone takes the agents over from the table's own process: the wake that was running is
+    /// lost with its session, and a new session thinks on the phone.
+    #[tokio::test]
+    async fn a_phone_takes_the_agents_over() {
+        let table = AgentWire::here(Arc::new(Silent));
+        let old = Arc::new(table.open(setup()));
+        let waking = wake(&old, Arc::default());
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let first = connect(&table, 1, &phone(model(&[], "From the phone."))).await;
+        let lost = soon(waking).await.unwrap();
+        assert!(
+            matches!(lost, Err(TurnError::ConnectionLost(_))),
+            "{lost:?}"
+        );
+        assert!(old.lost());
+        let session = Arc::new(table.open(setup()));
+        let answer = soon(wake(&session, Arc::default())).await.unwrap();
+        assert_eq!(answer, Ok("From the phone.".into()));
+        // A second phone closes the first.
+        let _second = connect(&table, 2, &phone(model(&[], "From another."))).await;
+        assert_eq!(soon(first).await.unwrap(), CLOSE_AGENTS_REPLACED);
+        assert!(session.lost());
+    }
+
+    /// With no phone a wake waits and its time stands still; a table that stops waits no more.
+    #[tokio::test]
+    async fn a_wake_waits_for_a_phone_until_the_table_stops() {
+        let table = AgentWire::new();
+        let mut quick = setup();
+        quick.config.turn_timeout_ms = Some(50);
+        let session = Arc::new(table.open(quick));
+        let waking = wake(&session, Arc::default());
+        tokio::time::sleep(DEADLINE_GRACE + Duration::from_millis(200)).await;
+        assert!(!waking.is_finished(), "no time runs without a phone");
+        let phone = phone(model(&[], "Here now."));
+        let link = connect(&table, 1, &phone).await;
+        assert_eq!(soon(waking).await.unwrap(), Ok("Here now.".into()));
+        drops(&table, 1, link).await;
+        let waking = wake(&session, Arc::default());
+        table.stop_waiting();
+        assert!(soon(waking).await.unwrap().is_err());
+    }
+
+    /// A table that stops while the phone thinks ends the wake as the phone goes.
+    #[tokio::test]
+    async fn a_stopped_table_leaves_no_wake_behind() {
+        let table = AgentWire::new();
+        let link = connect(&table, 1, &phone(Arc::new(Silent))).await;
+        let session = Arc::new(table.open(setup()));
+        let waking = wake(&session, Arc::default());
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        table.stop_waiting();
+        assert!(!waking.is_finished(), "the phone still thinks");
+        drops(&table, 1, link).await;
+        assert!(soon(waking).await.unwrap().is_err());
+    }
+
+    /// The table calls a wake off: it hears so at once, and the agent wakes again after it.
+    #[tokio::test]
+    async fn a_cancelled_wake_ends_at_once() {
+        let table = AgentWire::here(Arc::new(Silent));
+        let session = Arc::new(table.open(setup()));
+        let waking = wake(&session, Arc::default());
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        session.cancel();
+        let answer = soon(waking).await.unwrap();
+        assert!(matches!(answer, Err(TurnError::Cancelled(_))), "{answer:?}");
+        assert!(!session.lost());
+        soon(session.close()).await;
+    }
+
+    /// A device built against another wire is refused, and the agents stay where they were.
+    #[tokio::test]
+    async fn a_device_of_another_wire_is_refused() {
+        let table = AgentWire::here(model(&[], "Still here."));
+        let session = Arc::new(table.open(setup()));
+        for hello in [
+            json!({"type": "hello", "wire": 1, "hash": wire::agent().hash}).to_string(),
+            json!({"type": "hello", "wire": wire::agent().version, "hash": "0"}).to_string(),
+            "not json".to_string(),
+        ] {
+            let (out, mut outbox) = mpsc::channel(OUTBOX);
+            table.connect(1, out).await;
+            table.frame(1, hello).await;
+            let answer = soon(outbox.recv()).await;
+            assert!(
+                matches!(answer, Some(Outgoing::Close(CLOSE_AGENTS_REFUSED, _))),
+                "not refused"
+            );
+        }
+        let answer = soon(wake(&session, Arc::default())).await.unwrap();
+        assert_eq!(answer, Ok("Still here.".into()));
+    }
+}

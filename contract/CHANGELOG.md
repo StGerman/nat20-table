@@ -3,6 +3,14 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Agent wire 3, the table wakes its agents over it (CON-96, 2026-12-26; engine contract unchanged)
+- New route `GET /table/{id}/agents?relay=…`, over TCP and over iroh (protocol §10): a device says `hello` and the table's agents think there. Close codes 4001 (another device took over) and 4400 (no good `hello`, or a message the wire has no word for).
+- `wake` gains `session`, required: an agent's history lives on the device, within one numbered session. `hello` gains `sessions`, the ones the device holds.
+- New runtime messages: `writing` (a narration as it is written), `held` (the device can't call the model now, so no wake's time runs) and `usage` (one run's tokens and times: `UsageRecord`, as `usage.jsonl` always had it). `turn_failed` gains `detail`, and `TurnFailure` gains `plan_not_eligible`.
+- `deadline_ms` is the time the run may take with the calls held not counted; the table waits 2 s more before it cancels.
+- Behaviour at the table: none meant. Until a device takes them, the agents think in the table's process and speak this wire there, over the relay or the server's sign-in as before. The relay, the seat wire, their hashes and the generated Swift are unchanged.
+- Fixture `contract/seat/agent/turn.jsonl`: every message above.
+
 ## Agent wire 2, a wake says facts (CON-97, 2026-12-26; engine contract unchanged)
 - `wake` gains `context`: `BriefingLine`s, 114 kinds, each a name and its values. The sentences the table wrote into every briefing are templates of the same names in `prompts/briefing.md`, which the agent's runtime fills (protocol §10). New `WakeKind` `drive`, the Narrator playing a held hero's body, which the wire lacked.
 - The seat and relay wires, their hashes and the generated Swift are unchanged. No device speaks the agent wire yet.

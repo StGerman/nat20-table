@@ -1474,10 +1474,9 @@ impl TableLoop {
         tools: Option<Arc<PlayerTools>>,
     ) -> Result<Woke, WakeError> {
         let handle = agent.handle().clone();
-        let briefing = &render(briefing);
         self.st(|st| st.busy.insert(handle.clone()));
         self.quiet(&handle).await;
-        self.table(|s| s.record_input(&handle.0, briefing, false));
+        self.table(|s| s.record_input(&handle.0, &render(briefing), false));
         let on = words::Ui(self.language()).thinking(&self.table(|s| s.names.person(&handle.0)));
         self.wait_for(Wait {
             who: handle.0.clone(),
@@ -1571,7 +1570,7 @@ impl TableLoop {
         if let Some(who) = &who {
             lines.push(BriefingLine::WhoIsHere { who: who.clone() });
         }
-        let briefing = render(&self.dm_briefing(wake, heard, &told, lines, facts));
+        let briefing = self.dm_briefing(wake, heard, &told, lines, facts);
         let on = words::Ui(self.language()).dm_thinking().to_string();
         self.wait_for(Wait {
             who: "dm".into(),
@@ -1886,7 +1885,7 @@ mod stall_tests {
         fn wake<'a>(
             &'a self,
             _wake: PlayerWake,
-            _briefing: &'a str,
+            _briefing: &'a [BriefingLine],
             _tools: &'a Arc<PlayerTools>,
         ) -> BoxFuture<'a, WakeResult> {
             Box::pin(async {
@@ -1955,7 +1954,7 @@ mod stall_tests {
         fn wake<'a>(
             &'a self,
             _wake: PlayerWake,
-            _briefing: &'a str,
+            _briefing: &'a [BriefingLine],
             _tools: &'a Arc<PlayerTools>,
         ) -> BoxFuture<'a, WakeResult> {
             Box::pin(async { Ok(Some(self.1.into())) })
@@ -2201,11 +2200,11 @@ mod stall_tests {
         fn wake<'a>(
             &'a self,
             wake: DmWake,
-            briefing: &'a str,
+            briefing: &'a [BriefingLine],
             tools: &'a Arc<DmTools>,
         ) -> BoxFuture<'a, WakeResult> {
             Box::pin(async move {
-                if wake == DmWake::Narrate && briefing.contains("end_combat with truce") {
+                if wake == DmWake::Narrate && render(briefing).contains("end_combat with truce") {
                     *self.0.lock().unwrap() += 1;
                     tools.end_combat("truce").await?;
                 }
@@ -2328,14 +2327,14 @@ mod variant_tests {
         fn wake<'a>(
             &'a self,
             _wake: DmWake,
-            briefing: &'a str,
+            briefing: &'a [BriefingLine],
             _tools: &'a Arc<DmTools>,
         ) -> BoxFuture<'a, WakeResult> {
             let mut told = self
                 .briefings
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
-            told.push(briefing.into());
+            told.push(render(briefing));
             let broke = told.len() <= self.breaks;
             Box::pin(async move {
                 if broke {

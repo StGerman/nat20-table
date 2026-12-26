@@ -3,15 +3,16 @@
 //!
 //! - `GET /table/{id}/seat?token=…`: the seat wire, with the table's seat token.
 //! - `GET /table/{id}/relay?relay=…`: the relay wire, with the table's relay token.
+//! - `GET /table/{id}/agents?relay=…`: the agent wire, with the same token.
 //! - `GET /table/{id}/art/<path>`: a picture the seat was told of, with the seat token in an
 //!   `Authorization: Bearer` header (never in the URL).
 //!
-//! With a [`RemoteConfig`], the seat and the art answer over iroh too ([`crate::remote`], CON-101),
-//! for a phone on any network. The relay wire and `/admin` answer only on the TCP listener.
+//! With a [`RemoteConfig`], the seat, the agents and the art answer over iroh too
+//! ([`crate::remote`], CON-101), for a phone on any network. The relay wire and `/admin` answer only on the TCP listener.
 //!
 //! - `/admin/tables[/{id}]`: what `nat20` asks; only from `127.0.0.1` with the admin token.
 //!
-//! Both WebSockets refuse a request that carries an `Origin` header: every browser sends one, the
+//! Every WebSocket refuses a request that carries an `Origin` header: every browser sends one, the
 //! Fine Print app sends none, and this server serves no page (the frozen page stays on the TS
 //! table). A table's tokens are its own, so a link for one table opens no other.
 
@@ -47,8 +48,8 @@ use serde::Deserialize;
 use tokio::{net::TcpListener, sync::mpsc, task::JoinHandle};
 use tokio_util::sync::CancellationToken;
 
-use crate::agents::clerk::ModelClerk;
-use crate::agents::player::OpenSession;
+use crate::agent_wire::{self, AgentWire};
+use crate::agents::clerk::{ModelClerk, OpenSession};
 use crate::prompts::Prompts;
 use crate::roster::{Party, PartyChoice};
 use crate::{
@@ -109,8 +110,11 @@ struct Table {
     kind: TableKind,
     seat: SeatHandle,
     relay: RelayHandle,
+    /// Where the player's device takes the table's agents over; none at a table without them.
+    agents: Option<AgentWire>,
     seat_token: String,
-    /// The relay's token, in the link only when a phone makes the table's model calls.
+    /// The relay's and the agents' token, in the link only when a phone makes the table's model
+    /// calls.
     relay_token: String,
     /// Whether a phone sits at the human's seat: a replay's or a phone game's. An all-AI game
     /// plays with nobody seated.
@@ -233,6 +237,7 @@ impl Carrier {
 fn table_routes(carrier: Carrier) -> Router<Arc<Shared>> {
     Router::new()
         .route("/table/{id}/seat", get(seat_socket))
+        .route("/table/{id}/agents", get(agents_socket))
         .route("/table/{id}/art/{*art}", get(art_file))
         .layer(Extension(carrier))
 }
@@ -305,6 +310,7 @@ struct RelayQuery {
 enum Door {
     Seat(SeatHandle),
     Relay(RelayHandle),
+    Agents(AgentWire),
 }
 
 impl Door {
@@ -312,6 +318,7 @@ impl Door {
         match self {
             Door::Seat(seat) => seat.connect(conn, out).await,
             Door::Relay(relay) => relay.connect(conn, out).await,
+            Door::Agents(agents) => agents.connect(conn, out).await,
         }
     }
 
@@ -319,6 +326,7 @@ impl Door {
         match self {
             Door::Seat(seat) => seat.frame(conn, text).await,
             Door::Relay(relay) => relay.frame(conn, text).await,
+            Door::Agents(agents) => agents.frame(conn, text).await,
         }
     }
 
@@ -326,6 +334,7 @@ impl Door {
         match self {
             Door::Seat(seat) => seat.gone(conn).await,
             Door::Relay(relay) => relay.gone(conn).await,
+            Door::Agents(agents) => agents.gone(conn).await,
         }
     }
 }
@@ -355,6 +364,23 @@ async fn relay_socket(
     let door =
         |t: &Table| token::same(&query.relay, &t.relay_token).then(|| Door::Relay(t.relay.clone()));
     open_socket(&shared, &id, door, &headers, ws, relay::MAX_FRAME)
+}
+
+/// The agent wire (protocol §10): the player's device takes the table's agents over with the relay's
+/// token, which is the leave to make the table's model calls. No model call crosses it, so it is
+/// served on both carriers.
+async fn agents_socket(
+    State(shared): State<Arc<Shared>>,
+    UrlPath(id): UrlPath<String>,
+    Query(query): Query<RelayQuery>,
+    headers: HeaderMap,
+    ws: WebSocketUpgrade,
+) -> Response {
+    let door = |t: &Table| {
+        let agents = t.agents.clone()?;
+        token::same(&query.relay, &t.relay_token).then_some(Door::Agents(agents))
+    };
+    open_socket(&shared, &id, door, &headers, ws, agent_wire::MAX_FRAME)
 }
 
 /// Upgrades a socket for table `id` when `door` finds a good token and there is no `Origin`; else
@@ -749,6 +775,7 @@ async fn new_table(
             kind: game.kind,
             seat: game.seat.clone(),
             relay,
+            agents: game.agents,
             seat_token: token::fresh(),
             relay_token: token::fresh(),
             phone: game.phone,
@@ -778,6 +805,7 @@ struct Game {
     title: String,
     kind: TableKind,
     seat: SeatHandle,
+    agents: Option<AgentWire>,
     phone: bool,
     calls: bool,
     task: JoinHandle<()>,
@@ -819,6 +847,7 @@ fn replay_game(
         title,
         kind: TableKind::Replay,
         seat,
+        agents: None,
         phone: true,
         calls: false,
         task,
@@ -916,6 +945,7 @@ fn arrivals_game(
         title,
         kind: TableKind::Arrivals,
         seat,
+        agents: None,
         phone: true,
         calls,
         task,
@@ -1042,11 +1072,12 @@ async fn live_game(
         language,
         ..live::LiveOptions::for_seat(phone)
     };
+    let agents = AgentWire::here(transport);
     let task = tokio::spawn({
-        let (seat, stop) = (seat.clone(), stop.clone());
+        let (seat, stop, agents) = (seat.clone(), stop.clone(), agents.clone());
         async move {
             let at = phone.then_some(seat);
-            match live::play(cast, options, &run_dir, transport, at, stop).await {
+            match live::play(cast, options, &run_dir, agents, at, stop).await {
                 Ok(report) => eprintln!("{}: the run ended: {}", run_dir.display(), report.ended),
                 Err(why) => eprintln!("{}: the run failed: {why}", run_dir.display()),
             }
@@ -1056,6 +1087,7 @@ async fn live_game(
         title,
         kind: TableKind::Adventure,
         seat,
+        agents: Some(agents),
         phone,
         calls: phone,
         task,

@@ -13,6 +13,11 @@ static TEMPLATES: LazyLock<BriefingTemplates> = LazyLock::new(|| {
         .expect("prompts/briefing.md reads")
 });
 
+/// The pack's briefing templates, for the runtime that writes them.
+pub fn templates() -> &'static BriefingTemplates {
+    &TEMPLATES
+}
+
 /// The briefing the model reads: each line's sentence, one under another.
 pub fn render(lines: &[BriefingLine]) -> String {
     // A runtime test holds every kind of line against its template.

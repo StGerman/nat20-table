@@ -610,7 +610,7 @@ mod tests {
         fn wake<'a>(
             &'a self,
             _wake: PlayerWake,
-            _briefing: &'a str,
+            _briefing: &'a [BriefingLine],
             _tools: &'a Arc<PlayerTools>,
         ) -> BoxFuture<'a, WakeResult> {
             Box::pin(async {
@@ -721,7 +721,7 @@ mod tests {
         fn wake<'a>(
             &'a self,
             wake: PlayerWake,
-            _briefing: &'a str,
+            _briefing: &'a [BriefingLine],
             _tools: &'a Arc<PlayerTools>,
         ) -> BoxFuture<'a, WakeResult> {
             let line = format!("{} {}", self.0.0, wake.name());
