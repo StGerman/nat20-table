@@ -14,7 +14,9 @@ pub mod sheet;
 use nat20_core::{
     components::{ownership::OwnedBy, rng},
     engine::command::PlayerId,
-    registry::registry::{ClassesRegistry, ItemsRegistry, MonstersRegistry, SpellsRegistry},
+    registry::registry::{
+        ClassesRegistry, ItemsRegistry, MonstersRegistry, SpeciesRegistry, SpellsRegistry,
+    },
     uuid::Uuid,
 };
 
@@ -59,6 +61,8 @@ pub enum Registered<'a> {
     Spells,
     /// Every item, magic or not.
     Items,
+    /// Every people a hero can be.
+    Species,
     /// The spell list of one class, by its registry id (`nat20_core::class.wizard`); empty for a
     /// class that casts nothing and for one core does not have.
     ClassSpells(&'a str),
@@ -72,6 +76,7 @@ pub fn registered(what: Registered<'_>) -> Vec<String> {
         Registered::Monsters => MonstersRegistry::keys().map(ToString::to_string).collect(),
         Registered::Spells => SpellsRegistry::keys().map(ToString::to_string).collect(),
         Registered::Items => ItemsRegistry::keys().map(ToString::to_string).collect(),
+        Registered::Species => SpeciesRegistry::keys().map(ToString::to_string).collect(),
         Registered::ClassSpells(class) => ClassesRegistry::keys()
             .filter(|id| id.to_string() == class)
             .filter_map(ClassesRegistry::get)

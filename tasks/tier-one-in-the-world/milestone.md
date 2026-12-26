@@ -59,6 +59,6 @@ Open, found while filing:
 - Closed 2026-12-26: the arc across the nine quests is accepted (`docs/design/nine-quests-arc-design.md`); its rows are API-104 and MAP-89.
 - Closed 2026-12-26: v1 has no winter and no spring coast (decision 0164).
 - «От заката» as the night of the carters' key: asked of Stas on 2026-12-25 and not answered. He does not review this pack's quests since 2026-12-26, so its writer and Zoya settle it with MAP-84.
-- A find as data: design §4.2 asks Things for it, and Things closed on 2026-12-26 without a row for it; MAP-73 settles it. A stock can stand on a record's `carries.items`, which exists.
+- A find as data, settled by MAP-73 (2026-12-26): a text scene's header lists `finds`, each `{ item, at }`, an item and an anchor of the scene's place. `pack load` refuses one the engine cannot lay, the coverage check counts it, and the Narrator lays it with `place_item` when somebody opens or uncovers what holds it. The engine does not lay it at load: what lies on the ground is public, and a shut chest would give itself away. A stock stands on a record's `carries.items`.
 
 Opened 2026-12-24 at Stas's ask (07:25Z, in the Things thread): «запланировать просто контент пак в котором мы добавим NPC, евенты и просто небольшие вещи которые принесут Полет, Длинных хвост и прочии механики в наш v1 так что-бы мы покрыли весь первый ярус и он присутстовал в мири минимум 1 раз где-то». Place in the order: `docs/roadmap.md`, section "SRD tier 1".
