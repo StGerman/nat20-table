@@ -317,16 +317,14 @@ impl<'a> Answers<'a> {
                         .collect::<HashSet<_>>(),
                 ))
             }
-            LevelUpPrompt::AbilityScoreImprovement { .. } | LevelUpPrompt::ReplaceSpells { .. } => {
-                Err(format!(
-                    "core asks for an {} at level {level}, which pregen files cannot answer yet",
-                    match prompt {
-                        LevelUpPrompt::AbilityScoreImprovement { .. } =>
-                            "Ability Score Improvement",
-                        _ => "spell replacement",
-                    }
-                ))
+            // A swap is the player's to make; a file already names the spells it wants.
+            LevelUpPrompt::ReplaceSpells { .. } => {
+                Ok(LevelUpDecision::ReplaceSpells { spells: Vec::new() })
             }
+            LevelUpPrompt::AbilityScoreImprovement { .. } => Err(format!(
+                "core asks for an Ability Score Improvement at level {level}, which pregen files \
+                 cannot answer yet"
+            )),
         }
     }
 
@@ -810,6 +808,40 @@ mod tests {
             armor.map(|id| id.to_string()),
             Some("nat20_core::item.chain_mail".into())
         );
+    }
+
+    /// Pact Magic's slots are a resource of their own in core and spell slots on the wire (CON-112).
+    #[test]
+    fn a_warlocks_pact_slot_is_a_spell_slot_on_the_sheet() {
+        let mut file = serde_json::to_value(bren()).unwrap();
+        file["class"] = "nat20_core::class.warlock".into();
+        file["species"] = "nat20_core::species.dwarf".into();
+        file["background"] = "nat20_core::background.criminal".into();
+        file["level"] = 1.into();
+        file["ability_scores"] = serde_json::json!({
+            "strength": 8, "dexterity": 14, "constitution": 13, "intelligence": 12, "wisdom": 10,
+            "charisma": 15, "plus_2": "dexterity", "plus_1": "constitution"
+        });
+        file["skills"] = serde_json::json!(["arcana", "history"]);
+        file["equipment"] = serde_json::json!([]);
+        file["skill_choices"] = serde_json::json!([]);
+        file["choices"] = serde_json::json!([
+            {"prompt_id": "choice.cantrips",
+             "picks": ["nat20_core::spell.eldritch_blast", "nat20_core::spell.minor_illusion"]},
+            {"prompt_id": "choice.spells",
+             "picks": ["nat20_core::spell.hex", "nat20_core::spell.charm_person"]},
+            {"prompt_id": "choice.warlock.eldritch_invocations",
+             "picks": ["nat20_core::feat.warlock.invocation.armor_of_shadows"]}
+        ]);
+        let mut engine = engine();
+        let entity = spawn(&mut engine, &serde_json::from_value(file).unwrap()).unwrap();
+        let (slots, pools) = super::super::sheet::resources(&engine, entity, &[]);
+        let slots: Vec<_> = slots
+            .iter()
+            .map(|s| (s.level, s.remaining, s.max))
+            .collect();
+        assert_eq!(slots, [(1, 1, 1)]);
+        assert!(pools.iter().all(|p| !p.id.contains("slot")));
     }
 
     #[test]

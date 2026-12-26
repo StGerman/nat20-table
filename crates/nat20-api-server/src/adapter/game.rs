@@ -14,10 +14,10 @@ use nat20_api_contract::{
     Consequence, Control, CreatureFull, DcSource, Encounter, EncounterView, EndCombatReason,
     EndRule, EndWhen, ErrorCode, ErrorHint, EventKind, Handle, Hazard, HealthBand, HelpSpec,
     HitDiceSpend, HitPointsRegained, Light, Mode, MoveTarget, OptionArea, OptionId, OptionVariant,
-    Placement, PointFt, PregenFile, ReactionOption, RejectReason, RollId, RollKind, RollView,
-    RosterCharacter, RosterChoice, ScenarioCheck, SceneFile, Sheet, Side, Spawn, SpawnUnless,
-    SpawnView, SpawnWhen, SurrenderCondition, SurrenderTrigger, TargetCandidate, Targeting,
-    TurnBudget, UnavailableOption, Visibility,
+    Placement, PointFt, PoolCost, PregenFile, ReactionOption, RejectReason, RollId, RollKind,
+    RollView, RosterCharacter, RosterChoice, ScenarioCheck, SceneFile, Sheet, Side, Spawn,
+    SpawnUnless, SpawnView, SpawnWhen, SurrenderCondition, SurrenderTrigger, TargetCandidate,
+    Targeting, TurnBudget, UnavailableOption, Visibility,
 };
 use nat20_core::components::vision::LightLevel;
 use nat20_core::hecs::{self, Entity};
@@ -5108,8 +5108,8 @@ fn laid_conditions(action: &nat20_core::components::actions::action::Action) -> 
     out
 }
 
-/// Action economy spent by an option; other resources (Second Wind uses and the like) are on
-/// the sheet.
+/// What an option spends: action economy, a spell slot (a Warlock's Pact Magic slot is one), and
+/// the uses of a pool the sheet lists. The first by id, where core takes from two.
 fn action_cost(map: &HashMap<ResourceId, ResourceAmount>) -> ActionCost {
     let mut cost = ActionCost {
         action: 0,
@@ -5117,6 +5117,7 @@ fn action_cost(map: &HashMap<ResourceId, ResourceAmount>) -> ActionCost {
         reaction: 0,
         movement_ft: 0,
         spell_slot: None,
+        pool: None,
     };
     for (id, amount) in map {
         let count = match *amount {
@@ -5127,12 +5128,19 @@ fn action_cost(map: &HashMap<ResourceId, ResourceAmount>) -> ActionCost {
             "resource.action" => cost.action += count,
             "resource.bonus_action" => cost.bonus_action += count,
             "resource.reaction" => cost.reaction += count,
-            "resource.spell_slot" => {
-                if let ResourceAmount::Tiered { tier, .. } = *amount {
-                    cost.spell_slot = Some(tier);
+            word => match *amount {
+                ResourceAmount::Tiered { tier, .. } => cost.spell_slot = Some(tier),
+                ResourceAmount::Flat(_) if count > 0 && sheet::is_pool(id) => {
+                    let pool = PoolCost {
+                        id: sheet::tail(word, "resource."),
+                        amount: count.into(),
+                    };
+                    if cost.pool.as_ref().is_none_or(|p| pool.id < p.id) {
+                        cost.pool = Some(pool);
+                    }
                 }
-            }
-            _ => {}
+                ResourceAmount::Flat(_) => {}
+            },
         }
     }
     cost
@@ -5154,7 +5162,8 @@ fn in_offer_order(options: &[ActionData]) -> Vec<(usize, ActionData)> {
 /// What a reaction costs, when that is more than the reaction itself.
 fn reaction_cost(map: &HashMap<ResourceId, ResourceAmount>) -> Option<ActionCost> {
     let cost = action_cost(map);
-    (cost.action > 0 || cost.bonus_action > 0 || cost.spell_slot.is_some()).then_some(cost)
+    (cost.action > 0 || cost.bonus_action > 0 || cost.spell_slot.is_some() || cost.pool.is_some())
+        .then_some(cost)
 }
 
 fn life_state_of(engine: &EngineState, entity: Entity) -> nat20_api_contract::LifeState {
@@ -5193,6 +5202,37 @@ mod tests {
 
     /// A move the engine refuses for lack of movement says so, as the route check before it does,
     /// instead of the catch-all sentence (Bren just up from prone, Scene 3 live run, 2026-10-27).
+    /// A cost names the slot, a Pact Magic slot too, and the pool that comes back with a rest,
+    /// never the turn's economy or a count core keeps for itself (CON-112).
+    #[test]
+    fn a_cost_names_the_slot_and_the_pool() {
+        let cost = |spent: &[(&str, ResourceAmount)]| {
+            action_cost(
+                &spent
+                    .iter()
+                    .map(|(id, amount)| {
+                        (
+                            ResourceId::new("nat20_core", format!("resource.{id}")),
+                            amount.clone(),
+                        )
+                    })
+                    .collect(),
+            )
+        };
+        let one = || ResourceAmount::Flat(1);
+        let flurry = cost(&[("bonus_action", one()), ("monk.focus_point", one())]);
+        let pool = flurry.pool.expect("a pool");
+        assert_eq!((pool.id.as_str(), pool.amount), ("monk.focus_point", 1));
+        assert_eq!(flurry.bonus_action, 1);
+        assert_eq!(cost(&[("monk.flurry_strike", one())]).pool, None);
+        assert_eq!(cost(&[("object_interaction", one())]).pool, None);
+        let hex = cost(&[(
+            "warlock.pact_magic_spell_slot",
+            ResourceAmount::Tiered { tier: 2, amount: 1 },
+        )]);
+        assert_eq!((hex.spell_slot, hex.pool), (Some(2), None));
+    }
+
     #[test]
     fn a_move_refused_for_lack_of_movement_says_so() {
         let (reason, message) = reason_for(&format!("{:?}", MovementError::InsufficientSpeed));

@@ -146,7 +146,8 @@ pub fn may_react(
 /// Whether the table declines `me`'s reaction to `about` without asking: one to a companion always
 /// (the engine offers a strike at any creature that leaves reach), and an AI player's (`ai`) to
 /// their own hit or check when it spends nothing, as Reckless Attack, which is on the turn's own
-/// list. Divine Smite spends, and is only ever offered here, so it is asked.
+/// list. Divine Smite and Tactical Mind spend, and a die a bard gave is gone once rolled
+/// (`held_die`), and all three are only ever offered here, so they are asked.
 pub fn declines(
     me: &Handle,
     about: &Handle,
@@ -155,7 +156,10 @@ pub fn declines(
     ai: bool,
 ) -> bool {
     if me == about {
-        return ai && options.iter().all(|o| o.cost.is_none());
+        return ai
+            && options
+                .iter()
+                .all(|o| o.cost.is_none() && o.option_id.0 != "held_die");
     }
     party.contains(about)
 }
@@ -177,6 +181,7 @@ mod tests {
                 reaction: 0,
                 movement_ft: 0,
                 spell_slot: None,
+                pool: None,
             }),
         }
     }
@@ -190,6 +195,13 @@ mod tests {
         let strike = [offer("opportunity_attack", false)];
         assert!(!declines(&kit, &kit, &party, &smite, true));
         assert!(declines(&kit, &kit, &party, &reckless, true));
+        assert!(!declines(
+            &kit,
+            &kit,
+            &party,
+            &[offer("held_die", false)],
+            true
+        ));
         assert!(!declines(&kit, &kit, &party, &reckless, false));
         assert!(declines(&kit, &bren, &party, &strike, true));
         assert!(declines(&kit, &bren, &party, &strike, false));

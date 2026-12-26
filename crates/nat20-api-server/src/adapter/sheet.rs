@@ -25,6 +25,7 @@ use nat20_core::{
         class::{CastingReadinessModel, ClassAndSubclass},
         d20::{D20Check, D20CheckDC},
         health::{hit_point_dice::HitPointDice, life_state::LifeState},
+        id::ResourceId,
         id::{
             ActionId, ClassId, EntityIdentifier, FeatId, ItemId, SpeciesId, SpellId, SubspeciesId,
         },
@@ -279,9 +280,17 @@ fn flat_part(kind: &ModifierKind) -> i32 {
     }
 }
 
+/// Whether a resource is a pool of limited uses that comes back with a rest, such as Focus Points:
+/// not the turn's economy, and not a count core keeps for itself (Extra Attack, the second strike
+/// of a Flurry of Blows).
+pub(super) fn is_pool(id: &ResourceId) -> bool {
+    ResourcesRegistry::get(id)
+        .is_some_and(|r| !matches!(r.recharge, RechargeRule::Turn | RechargeRule::Never))
+}
+
 /// Spell slots by level and limited-use features. Per-turn action economy (action, bonus
 /// action, reaction, Extra Attack) is what `legal_actions` reports, so it is not listed.
-fn resources(
+pub(super) fn resources(
     engine: &EngineState,
     entity: Entity,
     owners: &[&str],
@@ -289,7 +298,7 @@ fn resources(
     let Ok(map) = engine.world.get::<&ResourceMap>(entity) else {
         return (Vec::new(), Vec::new());
     };
-    let mut slots = Vec::new();
+    let mut slots: BTreeMap<u8, SpellSlots> = BTreeMap::new();
     let mut pools = BTreeMap::new();
     for (id, budget) in map.iter() {
         let definition = ResourcesRegistry::get(id);
@@ -298,12 +307,17 @@ fn resources(
             continue;
         }
         match budget {
-            ResourceBudgetKind::Tiered(tiers) if id.id() == "resource.spell_slot" => {
-                slots.extend(tiers.iter().map(|(level, budget)| SpellSlots {
-                    level: *level,
-                    remaining: budget.current_uses().into(),
-                    max: budget.max_uses_total().into(),
-                }));
+            // The only tiered resources are spell slots and a Warlock's Pact Magic slots.
+            ResourceBudgetKind::Tiered(tiers) => {
+                for (level, budget) in tiers {
+                    let slot = slots.entry(*level).or_insert(SpellSlots {
+                        level: *level,
+                        remaining: 0,
+                        max: 0,
+                    });
+                    slot.remaining += u32::from(budget.current_uses());
+                    slot.max += u32::from(budget.max_uses_total());
+                }
             }
             ResourceBudgetKind::Flat(budget) => {
                 let word = tail(id.id(), "resource.");
@@ -331,12 +345,9 @@ fn resources(
                     },
                 );
             }
-            // No other tiered resource exists in the core.
-            ResourceBudgetKind::Tiered(_) => {}
         }
     }
-    slots.sort_by_key(|s| s.level);
-    (slots, pools.into_values().collect())
+    (slots.into_values().collect(), pools.into_values().collect())
 }
 
 /// Each class's Spellcasting line, then the spells it can cast or prepare: cantrips first,
@@ -628,7 +639,7 @@ fn class_word(id: &ClassId) -> String {
 }
 
 /// The id without its namespace prefix: `species.dragonborn` becomes `dragonborn`.
-fn tail(id: &str, prefix: &str) -> String {
+pub(super) fn tail(id: &str, prefix: &str) -> String {
     id.strip_prefix(prefix).unwrap_or(id).to_string()
 }
 

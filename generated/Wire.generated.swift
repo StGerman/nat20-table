@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "9e6bd55c8db4e6f6c99654d0e74df8d762a2e382a7298360e664070e912926e2"
+    public static let hash = "2ffdc6f822d82e966852d0844732cbbb3bda64b24c3f97258bf2cd4d132e0bb1"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -103,15 +103,19 @@ public enum Wire {
         public let bonusAction: Int
         /// Movement spent, in feet.
         public let movementFt: Int
+        /// The pool of limited uses it spends from, such as a Monk's Focus Points. Absent for an
+        /// option that spends none.
+        public let pool: PoolCost?
         /// Reactions spent.
         public let reaction: Int
         /// Spell slot level spent, for spells.
         public let spellSlot: Int?
 
-        public init(action: Int, bonusAction: Int, movementFt: Int, reaction: Int, spellSlot: Int? = nil) {
+        public init(action: Int, bonusAction: Int, movementFt: Int, pool: PoolCost? = nil, reaction: Int, spellSlot: Int? = nil) {
             self.action = action
             self.bonusAction = bonusAction
             self.movementFt = movementFt
+            self.pool = pool
             self.reaction = reaction
             self.spellSlot = spellSlot
         }
@@ -120,6 +124,7 @@ public enum Wire {
             case action
             case bonusAction = "bonus_action"
             case movementFt = "movement_ft"
+            case pool
             case reaction
             case spellSlot = "spell_slot"
         }
@@ -4563,6 +4568,19 @@ public enum Wire {
             case xFt = "x_ft"
             case yFt = "y_ft"
             case zFt = "z_ft"
+        }
+    }
+
+    /// What an option spends from a pool of limited uses.
+    public struct PoolCost: Equatable, Sendable, Codable {
+        /// Uses or points spent.
+        public let amount: Int
+        /// The pool's id, as the sheet's `resources` has it, e.g. `monk.focus_point`.
+        public let id: String
+
+        public init(amount: Int, id: String) {
+            self.amount = amount
+            self.id = id
         }
     }
 
