@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.109"
+    "version": "1.0.0-dev.110"
   },
   "$defs": {
     "Ability": {
@@ -1171,6 +1171,28 @@
       "required": [
         "handle",
         "pregen"
+      ]
+    },
+    "CastToday": {
+      "description": "The spells cast from one item since the last dawn, each of which it casts once a day.",
+      "type": "object",
+      "properties": {
+        "item": {
+          "description": "The full item id, as in `equipment`.",
+          "type": "string"
+        },
+        "spells": {
+          "description": "The full spell ids, which it can't cast again until dawn.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "item",
+        "spells"
       ]
     },
     "ChargesSpent": {
@@ -9536,6 +9558,13 @@
           "type": "array",
           "items": {
             "type": "string"
+          }
+        },
+        "cast_today": {
+          "description": "The spells it has cast since the last dawn from the items it has that cast each of theirs\nonce a day (the Helm of Telepathy). An item not listed can cast all of its own.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CastToday"
           }
         },
         "charges_spent": {

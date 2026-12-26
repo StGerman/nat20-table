@@ -2,9 +2,9 @@
 //! (`systems::attunement`, `systems::charges`); this module holds a creature's wish to attune
 //! until its next Short Rest, says when dawn is, and saves and restores both in a roster.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use nat20_api_contract::ChargesSpent;
+use nat20_api_contract::{CastToday, ChargesSpent};
 use nat20_core::systems::attunement::{self, AttunementError};
 
 use super::goods::{core_item_id, ensure_inventory};
@@ -27,6 +27,13 @@ pub fn wishes_for(world: &nat20_core::hecs::World, entity: Entity, item: &ItemId
     world
         .get::<&AttuneWish>(entity)
         .is_ok_and(|wish| !wish.end && wish.item == *item)
+}
+
+/// What a roster keeps of a character's magic items ([`Game::saved_bonds`]).
+pub(super) struct SavedBonds {
+    pub attuned: Vec<String>,
+    pub charges_spent: Vec<ChargesSpent>,
+    pub cast_today: Vec<CastToday>,
 }
 
 impl Game {
@@ -84,9 +91,9 @@ impl Game {
         self.drain();
     }
 
-    /// The items `entity` is attuned to and has, and the charges spent of what it has, by full
-    /// item id, for the roster.
-    pub(super) fn saved_bonds(&self, entity: Entity) -> (Vec<String>, Vec<ChargesSpent>) {
+    /// The items `entity` is attuned to and has, and the charges spent and the once a day spells
+    /// cast of what it has, by full id, for the roster.
+    pub(super) fn saved_bonds(&self, entity: Entity) -> SavedBonds {
         // What merged into a Beast's shape is still the character's own.
         let world = &self.engine.world;
         let has = |id: &ItemId| {
@@ -98,16 +105,26 @@ impl Game {
             .map(ToString::to_string)
             .collect();
         let charges = &self.engine.item_charges;
-        let spent = charges
-            .spent_items()
-            .iter()
-            .filter(|id| has(id))
-            .map(|id| ChargesSpent {
-                item: id.to_string(),
-                spent: charges.spent(id),
-            })
-            .collect();
-        (attuned, spent)
+        let used: Vec<ItemId> = charges.spent_items().into_iter().filter(has).collect();
+        SavedBonds {
+            attuned,
+            charges_spent: used
+                .iter()
+                .map(|id| ChargesSpent {
+                    item: id.to_string(),
+                    spent: charges.spent(id),
+                })
+                .filter(|line| line.spent > 0)
+                .collect(),
+            cast_today: used
+                .iter()
+                .map(|id| CastToday {
+                    item: id.to_string(),
+                    spells: charges.cast_today(id).map(ToString::to_string).collect(),
+                })
+                .filter(|line| !line.spells.is_empty())
+                .collect(),
+        }
     }
 }
 
@@ -124,19 +141,34 @@ pub fn restore_attunements(
     Ok(())
 }
 
-/// Puts back the charges a roster's characters had spent, once, as its session's first scene
+/// Puts back the charges a roster's characters had spent and what their items cast today, once, as its session's first scene
 /// loads: the count is the game's, not a creature's (decision 0154), so a character built again
-/// in a later scene leaves it as play left it. A count for an item that has no charges now is
-/// left out.
+/// in a later scene leaves it as play left it. A count for an item that has no charges now, or
+/// a spell an item no longer casts once a day, is left out.
 pub(super) fn restore_charges(
     engine: &mut EngineState,
     roster: &[RosterCharacter],
 ) -> Result<(), String> {
     let mut counts: BTreeMap<String, u32> = BTreeMap::new();
+    let mut cast: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for character in roster {
+        let known = |item: &str| {
+            pregen::known_item(item).map_err(|why| format!("{}: {why}", character.handle.0))
+        };
+        for line in &character.cast_today {
+            let item = known(&line.item)?;
+            let again: BTreeSet<String> = systems::item_spells::spells(&item)
+                .iter()
+                .filter(|entry| entry.once_a_day)
+                .map(|entry| entry.spell.to_string())
+                .filter(|spell| line.spells.contains(spell))
+                .collect();
+            if !again.is_empty() {
+                cast.entry(item.to_string()).or_default().extend(again);
+            }
+        }
         for line in &character.charges_spent {
-            let item = pregen::known_item(&line.item)
-                .map_err(|why| format!("{}: {why}", character.handle.0))?;
+            let item = known(&line.item)?;
             if let Some(definition) = systems::charges::definition(&item)
                 && line.spent > 0
             {
@@ -146,8 +178,9 @@ pub(super) fn restore_charges(
     }
     // Core changes the counts only by its own rules; a saved game puts them back in the form core
     // itself saves them in.
-    engine.item_charges = serde_json::from_value(serde_json::json!({ "spent": counts }))
-        .map_err(|e| format!("the charges do not read: {e}"))?;
+    engine.item_charges =
+        serde_json::from_value(serde_json::json!({ "spent": counts, "cast": cast }))
+            .map_err(|e| format!("the charges do not read: {e}"))?;
     Ok(())
 }
 
