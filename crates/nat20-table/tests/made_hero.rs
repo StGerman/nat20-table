@@ -6,10 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use nat20_api_server::{
-    Server,
-    template::{self, TRADES},
-};
+use nat20_api_server::{Server, template};
 use nat20_table::made_hero::{self, Header};
 use serde_json::{Value, json};
 
@@ -37,7 +34,7 @@ fn each_trade_sits_in_its_companions_seat_and_the_party_is_four_trades() {
     unsafe { std::env::set_var(nat20_api_server::paths::CHARACTERS_DIR_VAR, &dir) };
     let mill = nat20_table::pack::studio().join("scenarios/the_silent_mill");
 
-    for trade in TRADES {
+    for trade in template::present() {
         let id = format!("made_{trade}");
         let build =
             template::compose(&template::read(trade).unwrap(), human, None, &id, "Ann").unwrap();
@@ -47,6 +44,7 @@ fn each_trade_sits_in_its_companions_seat_and_the_party_is_four_trades() {
                 name: "Ann".into(),
                 pronouns: "she/her".into(),
                 look: "A woman with ink on her cuffs.".into(),
+                oath: None,
             },
         )
         .unwrap();
@@ -86,14 +84,17 @@ fn each_trade_sits_in_its_companions_seat_and_the_party_is_four_trades() {
                 assert_ne!(sheet["name"], "Ann", "{trade}: {handle}");
             }
         }
-        // A made Cleric takes Kit's seat, so the party is the four trades; beside any other hero
-        // Kit, a Paladin, is the healer (CHR-19).
-        let all: BTreeSet<String> = TRADES
-            .iter()
-            .map(|t| match *t {
-                "cleric" if trade != "cleric" => "paladin".to_owned(),
-                t => t.to_owned(),
-            })
+        // The hero's own trade, and the three companions who stay.
+        let company = [
+            ("bren", "fighter"),
+            ("torva", "barbarian"),
+            ("kit", "paladin"),
+            ("ilsa", "wizard"),
+        ];
+        let all: BTreeSet<String> = company
+            .into_iter()
+            .map(|(who, theirs)| if who == left { trade } else { theirs })
+            .map(str::to_owned)
             .collect();
         assert_eq!(trades, all, "{trade}");
     }
@@ -103,6 +104,7 @@ fn each_trade_sits_in_its_companions_seat_and_the_party_is_four_trades() {
         name: name.into(),
         pronouns: "she/her".into(),
         look: String::new(),
+        oath: None,
     };
     let fighter = template::read("fighter").unwrap();
     let ann = template::compose(&fighter, human, None, "made_ann", "Ann").unwrap();

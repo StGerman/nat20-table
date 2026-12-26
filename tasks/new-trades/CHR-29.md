@@ -10,7 +10,7 @@ state: todo
 
 As CHR-28, for the last four trades.
 
-Done: in nat20-studio: the four templates; the figures of the Bard, Druid and Monk looks, 78 figures (the Rogue shares the leather look of CHR-28).
+Done: in nat20-studio: the four templates; the figures of the Bard, Druid and Monk looks, 78 figures (the Rogue shares the leather look of CHR-28). The Monk's first set of arms is empty hands, and the description then says "Carries: nothing" (the clerk's line promises it, AGT-191): check the line `arrivals.rs` writes for an empty set.
 
 Lowest layer (decision 0080): a test with no model (studio CI's pack load) and a person (Stas's look at the figures); exit row 4.
 

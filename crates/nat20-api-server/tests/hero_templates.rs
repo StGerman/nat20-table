@@ -10,9 +10,7 @@ use std::path::{Path, PathBuf};
 use nat20_api_contract::PregenFile;
 use nat20_api_server::{
     Server,
-    template::{
-        self, Background, BackgroundsFile, HeroTemplate, SpeciesDefaults, SpeciesFile, TRADES,
-    },
+    template::{self, Background, BackgroundsFile, HeroTemplate, SpeciesDefaults, SpeciesFile},
 };
 use serde_json::{Value, json};
 
@@ -354,8 +352,8 @@ fn stands_on_its_background(
 #[test]
 fn every_template_builds_with_every_species_and_levels_to_four_on_its_recommended_picks() {
     let species = template::read_species().expect("species defaults");
-    let templates: Vec<_> = TRADES
-        .iter()
+    let templates: Vec<_> = template::present()
+        .into_iter()
         .map(|t| template::read(t).unwrap_or_else(|e| panic!("{e}")))
         .collect();
     // Read before the test points the characters folder elsewhere.

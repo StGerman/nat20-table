@@ -190,6 +190,9 @@ struct Says {
     clerk: Option<Pair>,
     #[serde(default)]
     en_only: bool,
+    /// The hero keeps the word to themself: there is one, and nobody writes it down.
+    #[serde(default)]
+    unsaid: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -221,6 +224,18 @@ struct Question {
     to: String,
     ask: Pair,
     offers: Vec<Says>,
+    /// What the hero keeps of the answer.
+    #[serde(default)]
+    keeps: Option<Keeps>,
+}
+
+/// What an answer to a question of his own leaves with the hero.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Keeps {
+    /// The words the hero has sworn: the Narrator holds the hero to them (decision 0151). He
+    /// always asks for them, and copies them as they were said.
+    Oath,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -266,8 +281,18 @@ pub struct Book {
 }
 
 impl Book {
-    /// Reads the book from a repository checkout.
+    /// Reads the book from a repository checkout, with the trades the writers' content can build: a
+    /// trade with no template yet is not offered (New trades rule H1).
     pub fn read(repo: &Path) -> Result<Book, String> {
+        let mut book = Self::whole(repo)?;
+        let present = nat20_api_server::template::present();
+        book.trades
+            .retain(|t| present.iter().any(|p| *p == t.key()));
+        Ok(book)
+    }
+
+    /// Reads the book with every trade it has lines for.
+    pub fn whole(repo: &Path) -> Result<Book, String> {
         let file = repo.join("arrivals/lines.json");
         let raw = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
         serde_json::from_str(&raw).map_err(|e| format!("{}: {e}", file.display()))
@@ -381,8 +406,8 @@ pub enum Move {
     /// An answer he wrote for this hero to the field being asked (design §4.1, decision 0147),
     /// by its place among those kept.
     Offered(usize),
-    /// "Someone less common": the other species unfold.
-    MoreSpecies,
+    /// "Someone less common", "None of these": the rest of the species or the trades unfold.
+    More,
     /// The player's own words to the question being asked.
     OwnWords,
     /// The written objection after a "but".
@@ -497,13 +522,29 @@ enum Asked {
     Own(String),
 }
 
+/// What stands before an answer in own words among [`Visit::picks`].
+const OWN: &str = "own: ";
+/// The pick of a hero who was asked for the word they gave and did not say it.
+const UNSAID: &str = "unsaid";
+
+/// The look a trade's figure is drawn in (New trades rule H0): figures go by look, not by trade.
+pub fn look_of(trade: &str) -> &str {
+    match trade {
+        "paladin" => "fighter",
+        "sorcerer" | "warlock" => "wizard",
+        "ranger" | "rogue" => "leather",
+        own => own,
+    }
+}
+
 /// One visit to the arrivals book.
 #[derive(Debug, Clone)]
 pub struct Visit<'b> {
     book: &'b Book,
     lang: Lang,
     stage: Stage,
-    species_unfolded: bool,
+    /// The fields whose whole written list is on the screen.
+    unfolded: std::collections::BTreeSet<Field>,
     name: Option<String>,
     pronoun: Option<Pronoun>,
     pronoun_guessed: bool,
@@ -539,7 +580,7 @@ impl<'b> Visit<'b> {
             book,
             lang,
             stage: Stage::Between,
-            species_unfolded: false,
+            unfolded: std::collections::BTreeSet::new(),
             name: None,
             pronoun: None,
             pronoun_guessed: false,
@@ -645,12 +686,12 @@ impl<'b> Visit<'b> {
     }
 
     /// The hero's doodle (design §4.6, decision 0150) as art paths, once what the hero is, the
-    /// trade and how the hero is spoken of are written: `heroes/<theme>/<species>-<he|she>-<trade>.webp`.
+    /// trade and how the hero is spoken of are written: `heroes/<theme>/<species>-<he|she>-<look>.webp`.
     /// Only he and she were drawn, so a hero spoken of as "they" takes one of the two by the
     /// hero's name, the same one every time, and has none until the name is written.
     fn doodle(&self) -> Option<SeatThemed> {
         let species = self.filled.get(&Field::Species)?;
-        let trade = self.filled.get(&Field::Trade)?;
+        let look = look_of(self.filled.get(&Field::Trade)?);
         let who = match self.pronoun? {
             Pronoun::He => "he",
             Pronoun::She => "she",
@@ -663,7 +704,7 @@ impl<'b> Visit<'b> {
                 }
             }
         };
-        let art = |theme: &str| format!("heroes/{theme}/{species}-{who}-{trade}.webp");
+        let art = |theme: &str| format!("heroes/{theme}/{species}-{who}-{look}.webp");
         Some(SeatThemed {
             light: art("light"),
             dark: art("dark"),
@@ -770,6 +811,10 @@ impl<'b> Visit<'b> {
                 _ => Vec::new(),
             };
         }
+        // He has just promised to copy the word out, so he asks for it at once.
+        if let Some(q) = self.own_questions_left().find(|q| q.keeps.is_some()) {
+            return vec![Move::AskOwn(q.id.clone())];
+        }
         let mut moves: Vec<Move> = self
             .empty_fields()
             .into_iter()
@@ -777,12 +822,10 @@ impl<'b> Visit<'b> {
             .map(Move::Ask)
             .collect();
         if !self.filled.contains_key(&Field::Description) && self.picks.len() < 2 {
-            let trade = self.filled.get(&Field::Trade);
-            for q in &self.book.questions {
-                if Some(&q.to) == trade && !self.picks.contains_key(&q.id) {
-                    moves.push(Move::AskOwn(q.id.clone()));
-                }
-            }
+            moves.extend(
+                self.own_questions_left()
+                    .map(|q| Move::AskOwn(q.id.clone())),
+            );
         }
         if self.form_filled() {
             moves.push(Move::Sign);
@@ -790,10 +833,42 @@ impl<'b> Visit<'b> {
         moves
     }
 
+    /// His own questions to this hero's trade that he has not asked.
+    fn own_questions_left(&self) -> impl Iterator<Item = &'b Question> {
+        let trade = self.filled.get(&Field::Trade);
+        self.book
+            .questions
+            .iter()
+            .filter(move |q| Some(&q.to) == trade && !self.picks.contains_key(&q.id))
+    }
+
     /// He writes the description from what the hero is and what the hero carries, so both come
-    /// first (design §4.6).
+    /// first (design §4.6), and so does a word the hero keeps.
     fn can_describe(&self) -> bool {
-        self.filled.contains_key(&Field::Species) && self.filled.contains_key(&Field::Trade)
+        self.filled.contains_key(&Field::Species)
+            && self.filled.contains_key(&Field::Trade)
+            && !self.own_questions_left().any(|q| q.keeps.is_some())
+    }
+
+    /// The words the hero has sworn, as they were said; `None` for a trade he does not ask, and
+    /// for a hero who kept them to themself.
+    pub fn oath(&self) -> Option<String> {
+        let trade = self.filled.get(&Field::Trade)?;
+        let q = self
+            .book
+            .questions
+            .iter()
+            .find(|q| q.to == *trade && q.keeps == Some(Keeps::Oath))?;
+        let answer = self.picks.get(&q.id)?;
+        match q.offers.iter().find(|o| o.id == *answer) {
+            Some(o) => (!o.unsaid).then(|| self.say(&o.says)),
+            None => answer.strip_prefix(OWN).map(str::to_owned),
+        }
+    }
+
+    /// Whether his own question `id` asks for words the hero is held to.
+    pub fn asks_an_oath(&self, id: &str) -> bool {
+        self.question(id).keeps == Some(Keeps::Oath)
     }
 
     /// What the screen offers the player now. "Sign." is never among them while a field is empty.
@@ -885,10 +960,10 @@ impl<'b> Visit<'b> {
         }
     }
 
-    /// Whether the open question is answered by what he wrote for this hero. The other species
-    /// unfolded are the written list.
+    /// Whether the open question is answered by what he wrote for this hero. A list unfolded is the
+    /// written one.
     fn answers_are_his(&self, field: Field) -> bool {
-        !self.offered.is_empty() && !(field == Field::Species && self.species_unfolded)
+        !self.offered.is_empty() && !self.unfolded.contains(&field)
     }
 
     fn offered_offers(&self, field: Field) -> Vec<Offer> {
@@ -901,23 +976,41 @@ impl<'b> Visit<'b> {
                 says: a.text.clone(),
             })
             .collect();
-        if field == Field::Species
-            && let Some(more) = self.book.field(Field::Species).more.as_ref()
-        {
-            list.push(Offer {
-                move_: Move::MoreSpecies,
-                says: self.say(more),
-            });
-        }
+        list.extend(self.more(field));
         list
     }
 
-    /// How many answers of his a question takes: three, one per trade, and one per pronoun the
-    /// run's language has.
+    /// The offer that unfolds the rest of a field's written answers, when some are folded away.
+    fn more(&self, field: Field) -> Option<Offer> {
+        let folded = match field {
+            Field::Species => self.book.species.iter().any(|w| !w.offered_first),
+            Field::Trade => self.book.trades.iter().any(|w| !w.offered_first),
+            _ => false,
+        };
+        let more = self.book.field(field).more.as_ref()?;
+        (folded && !self.unfolded.contains(&field)).then(|| Offer {
+            move_: Move::More,
+            says: self.say(more),
+        })
+    }
+
+    /// Whether the words of `answer` stand on the screen before its list unfolds.
+    fn shown_first(&self, answer: &Written) -> bool {
+        if self.offered.is_empty() {
+            answer.offered_first
+        } else {
+            self.offered
+                .iter()
+                .any(|o| o.id.as_deref() == Some(&answer.key()))
+        }
+    }
+
+    /// How many answers of his a question takes: three, as many trades as the book offers first,
+    /// and one per pronoun the run's language has.
     pub fn answers_wanted(&self, field: Field) -> usize {
         match field {
             Field::Description => 0,
-            Field::Trade => self.book.trades.len(),
+            Field::Trade => self.book.trades.iter().filter(|t| t.offered_first).count(),
             Field::Pronoun if self.lang == Lang::Ru => 2,
             _ => 3,
         }
@@ -1083,30 +1176,30 @@ impl<'b> Visit<'b> {
                     .book
                     .species
                     .iter()
-                    .filter(|s| s.offered_first || self.species_unfolded)
+                    .filter(|s| s.offered_first || self.unfolded.contains(&field))
                     .map(|s| offer(s.key(), self.say(s.said())))
                     .collect();
-                if !self.species_unfolded {
-                    let more = self.book.field(Field::Species).more.as_ref();
-                    if let Some(more) = more {
-                        list.push(Offer {
-                            move_: Move::MoreSpecies,
-                            says: self.say(more),
-                        });
-                    }
-                }
+                list.extend(self.more(field));
                 list
             }
-            Field::Trade | Field::Origin => {
-                let list = if field == Field::Trade {
-                    &self.book.trades
-                } else {
-                    &self.book.origins
-                };
-                list.iter()
-                    .map(|w| offer(w.key(), self.say(w.said())))
-                    .collect()
+            // "None of these" brings the trades that were not on the screen, then those that were.
+            Field::Trade => {
+                let (first, rest): (Vec<&Written>, Vec<&Written>) =
+                    self.book.trades.iter().partition(|t| self.shown_first(t));
+                let rest = rest.into_iter().filter(|_| self.unfolded.contains(&field));
+                let mut list: Vec<Offer> = rest
+                    .chain(first)
+                    .map(|t| offer(t.key(), self.say(t.said())))
+                    .collect();
+                list.extend(self.more(field));
+                list
             }
+            Field::Origin => self
+                .book
+                .origins
+                .iter()
+                .map(|w| offer(w.key(), self.say(w.said())))
+                .collect(),
             Field::OneThing => self
                 .book
                 .answers
@@ -1131,7 +1224,11 @@ impl<'b> Visit<'b> {
     pub fn own_line(&mut self, line: &str, kind: Kind) -> Result<(), Refused> {
         let field = match self.stage.clone() {
             Stage::AwaitingOwnLine(field) => field,
-            Stage::AwaitingOwnReply(_) => {
+            Stage::AwaitingOwnReply(q) => {
+                // Asked for the word they gave, a player may type a refusal: it is no oath.
+                if self.asks_an_oath(&q) && kind == Kind::Neutral {
+                    self.picks.insert(q, UNSAID.to_string());
+                }
                 self.said.push(line.to_string());
                 self.stage = Stage::Between;
                 return Ok(());
@@ -1172,7 +1269,7 @@ impl<'b> Visit<'b> {
                 self.stage = Stage::AwaitingOwnLine(field);
             }
             Stage::Asked(Asked::Own(id)) => {
-                self.picks.insert(id.clone(), format!("own: {words}"));
+                self.picks.insert(id.clone(), format!("{OWN}{words}"));
                 self.own_account.push(words.to_string());
                 self.stage = Stage::AwaitingOwnReply(id);
             }
@@ -1373,11 +1470,11 @@ impl<'b> Visit<'b> {
         Ok(())
     }
 
-    /// An answer to the field he asked, or the rest of the species.
+    /// An answer to the field he asked, or the rest of its list.
     fn asked(&mut self, field: Field, m: Move) -> Result<(), Refused> {
         match m {
-            Move::MoreSpecies if field == Field::Species && !self.species_unfolded => {
-                self.species_unfolded = true;
+            Move::More if self.more(field).is_some() => {
+                self.unfolded.insert(field);
             }
             Move::Written(id) => {
                 if !self
@@ -1816,6 +1913,8 @@ pub struct Made {
     /// The background of the written origin chosen (design §4.8), by core's short id; `None` for
     /// an origin in the hero's own words, where the trade's follows.
     pub background: Option<String>,
+    /// The words the hero has sworn, as said at the book, when they were asked and gave them.
+    pub oath: Option<String>,
     /// His picks, unchecked.
     pub picks: Picks,
 }
@@ -1830,6 +1929,7 @@ impl Visit<'_> {
             species: self.field(Field::Species).unwrap_or_default().to_string(),
             trade: self.field(Field::Trade).unwrap_or_default().to_string(),
             background: self.background(),
+            oath: self.oath(),
             picks,
         }
     }
@@ -1856,6 +1956,8 @@ impl Clerk for ByTheBook {
             .iter()
             .find(|m| matches!(m, Move::Ask(_)))
             .or(moves.iter().find(|m| **m == Move::Sign))
+            // The word a Paladin gave, which he asks for at once.
+            .or(moves.first())
             .cloned()
             .unwrap_or(Move::Sign);
         (m, Vec::new())
@@ -1877,7 +1979,12 @@ impl Clerk for ByTheBook {
         } else {
             visit.as_you_say()
         };
-        (quoted(visit.lang(), &pen), Kind::Neutral)
+        // The word a hero gave is kept as said: nobody here can tell a refusal from an oath.
+        let oath = visit
+            .awaiting_reply()
+            .is_some_and(|q| visit.asks_an_oath(q));
+        let kind = if oath { Kind::Favour } else { Kind::Neutral };
+        (quoted(visit.lang(), &pen), kind)
     }
 
     async fn describe(&mut self, _visit: &Visit<'_>) -> ([String; 2], Vec<String>) {

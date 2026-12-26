@@ -249,6 +249,10 @@
       "ask": {
         "en": "\"What's your trade?\"",
         "ru": "«Чем зарабатываешь?»"
+      },
+      "more": {
+        "en": "None of these.",
+        "ru": "Ничем из этого."
       }
     },
     {
@@ -706,6 +710,7 @@
     {
       "id": "fighter",
       "class": "fighter",
+      "offered_first": true,
       "line": {
         "en": "I stand in front and hold the line.",
         "ru": "Я стою впереди, и мимо меня не пройти."
@@ -735,6 +740,7 @@
     {
       "id": "cleric",
       "class": "cleric",
+      "offered_first": true,
       "line": {
         "en": "I keep the others alive, and keep faith.",
         "ru": "Я не даю своим умереть и не теряю веры."
@@ -758,6 +764,7 @@
     {
       "id": "wizard",
       "class": "wizard",
+      "offered_first": true,
       "line": {
         "en": "I know words that bend the world a little.",
         "ru": "Я знаю слова, от которых мир чуть-чуть гнётся."
@@ -784,6 +791,7 @@
     {
       "id": "barbarian",
       "class": "barbarian",
+      "offered_first": true,
       "line": {
         "en": "When the fight starts, nobody holds me back.",
         "ru": "Когда начинается драка, меня не удержать."
@@ -806,6 +814,214 @@
           "ru": {
             "he": "Я прихожу, только когда сам захочу.",
             "she": "Я прихожу, только когда сама захочу."
+          }
+        }
+      }
+    },
+    {
+      "id": "bard",
+      "class": "bard",
+      "line": {
+        "en": "I sing, and people do better than they can.",
+        "ru": "Я пою, и у людей выходит лучше, чем они умеют."
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"Better than they can, just as you say. When it goes well, they'll say they did it themselves. When it doesn't, they'll remember who was singing.\"",
+        "ru": "«Лучше, чем умеют: так и запишем. Выйдет хорошо — скажут, что справились сами. Выйдет плохо — вспомнят, кто пел»."
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: thanked. While you're in the room.\"",
+          "ru": "«Записано: говорят. Пока ты в комнате»."
+        },
+        "says": {
+          "en": "They thank me, too.",
+          "ru": "Мне и спасибо говорят."
+        }
+      }
+    },
+    {
+      "id": "druid",
+      "class": "druid",
+      "line": {
+        "en": "I know the woods, and I'm learning to walk in a beast's shape.",
+        "ru": "Я знаю лес и учусь ходить в зверином обличье."
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"Then I write the description twice. For the second, come back on four legs.\"",
+        "ru": "«Тогда приметы пишу дважды. Вторые — когда придёшь на четырёх лапах»."
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: the same person. The dogs at the gate don't read.\"",
+          "ru": "«Записано: это тоже ты. Собаки у ворот читать не умеют»."
+        },
+        "says": {
+          "en": "The beast is still me.",
+          "ru": "Зверь — это тоже я."
+        }
+      }
+    },
+    {
+      "id": "monk",
+      "class": "monk",
+      "line": {
+        "en": "My hands are all I carry, and they're enough.",
+        "ru": "У меня с собой только руки, и мне хватает."
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"Under 'carries' I put: nothing. They'll search you longer than anyone; nobody at the gate believes that line.\"",
+        "ru": "«В графе „при себе“ пишу: ничего. Обыскивать тебя будут дольше всех: этой строке у ворот не верят»."
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: let them. They'll be looking for what isn't in the book.\"",
+          "ru": "«Записано: пусть. Искать будут то, чего нет в книге»."
+        },
+        "says": {
+          "en": "Let them search.",
+          "ru": "Пусть ищут."
+        }
+      }
+    },
+    {
+      "id": "paladin",
+      "class": "paladin",
+      "line": {
+        "en": "I gave my word once, and I fight to keep it.",
+        "ru": {
+          "he": "Я однажды дал слово и дерусь, чтобы его сдержать.",
+          "she": "Я однажды дала слово и дерусь, чтобы его сдержать."
+        }
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"I'll copy the word out in full. People here like to read what they can hold you to.\"",
+        "ru": "«Слово перепишу целиком. Тут любят читать, на чём тебя можно поймать»."
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: never yet. It wasn't in writing.\"",
+          "ru": "«Записано: не приходилось. Так и слово было не на бумаге»."
+        },
+        "says": {
+          "en": "Nobody has had to hold me to it yet.",
+          "ru": "До сих пор ловить меня не приходилось."
+        }
+      }
+    },
+    {
+      "id": "ranger",
+      "class": "ranger",
+      "line": {
+        "en": "I find those who don't want to be found.",
+        "ru": "Я нахожу тех, кто не хочет, чтобы их нашли."
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"Just as you say. That's half the port. You'll have work, and nobody to drink with after it.\"",
+        "ru": "«Так и запишем. Таких тут полпорта. Работа у тебя будет, а выпить после неё не с кем»."
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: alone. The ones you found will be at the next table.\"",
+          "ru": {
+            "he": "«Записано: один. За соседним столом будут те, кого ты нашёл».",
+            "she": "«Записано: одна. За соседним столом будут те, кого ты нашла»."
+          }
+        },
+        "says": {
+          "en": "I drink alone.",
+          "ru": {
+            "he": "Я пью один.",
+            "she": "Я пью одна."
+          }
+        }
+      }
+    },
+    {
+      "id": "rogue",
+      "class": "rogue",
+      "line": {
+        "en": "I get into places I wasn't asked into, and out again.",
+        "ru": "Я вхожу туда, куда не звали, и выхожу обратно."
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"And out again, just as you say. So you'll be the one they send in first. Every time.\"",
+        "ru": {
+          "he": "«И обратно: так и запишем. Значит, первым посылать будут тебя. Каждый раз».",
+          "she": "«И обратно: так и запишем. Значит, первой посылать будут тебя. Каждый раз»."
+        }
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: for money. They'll pay whoever comes out.\"",
+          "ru": "«Записано: за деньги. Платить будут тому, кто выйдет»."
+        },
+        "says": {
+          "en": "I charge for that.",
+          "ru": "Я за это беру деньги."
+        }
+      }
+    },
+    {
+      "id": "sorcerer",
+      "class": "sorcerer",
+      "line": {
+        "en": "Things happen around me, and I've learned to aim them.",
+        "ru": {
+          "he": "Вокруг меня всё случается само, а я научился это направлять.",
+          "she": "Вокруг меня всё случается само, а я научилась это направлять."
+        }
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"Whatever happens in this town from today, they'll ask first where you were.\"",
+        "ru": {
+          "he": "«Что бы теперь ни случилось в городе, сперва спросят, где был ты».",
+          "she": "«Что бы теперь ни случилось в городе, сперва спросят, где была ты»."
+        }
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: not always. They won't ask which time it was.\"",
+          "ru": "«Записано: не всегда. В какой раз, разбирать не станут»."
+        },
+        "says": {
+          "en": "It isn't always me.",
+          "ru": "Это не всегда я."
+        }
+      }
+    },
+    {
+      "id": "warlock",
+      "class": "warlock",
+      "line": {
+        "en": "What I can do was lent to me, and I'm paying it back.",
+        "ru": "То, что я умею, мне дали в долг, и я плачу."
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"Your name is in another book already, then. I don't ask whose hand it's in; mine is the neater.\"",
+        "ru": "«Значит, твоё имя уже есть в другой книге. Чей там почерк, не спрашиваю: мой ровнее»."
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: never signed. Here you'll sign.\"",
+          "ru": {
+            "he": "«Записано: не подписывал. Здесь подпишешь».",
+            "she": "«Записано: не подписывала. Здесь подпишешь»."
+          }
+        },
+        "says": {
+          "en": "I never signed anything.",
+          "ru": {
+            "he": "Я ничего не подписывал.",
+            "she": "Я ничего не подписывала."
           }
         }
       }
@@ -1762,6 +1978,68 @@
               "she": "«Издалека. Значит, чем кончилось, узнаешь последней»."
             }
           }
+        }
+      ]
+    },
+    {
+      "id": "paladin_word",
+      "to": "paladin",
+      "keeps": "oath",
+      "ask": {
+        "en": "\"And the word itself? Say it the way you gave it.\"",
+        "ru": {
+          "he": "«А само слово? Скажи его так, как давал».",
+          "she": "«А само слово? Скажи его так, как давала»."
+        }
+      },
+      "offers": [
+        {
+          "id": "the_weak",
+          "says": {
+            "en": "I'll stand between the weak and whoever comes for them.",
+            "ru": "Я встану между слабым и тем, кто за ним придёт."
+          },
+          "clerk": {
+            "en": "\"Whoever comes. You named nobody. Then anybody will do.\"",
+            "ru": "«„Кто придёт“. Имени тут нет. Значит, подойдёт любое»."
+          }
+        },
+        {
+          "id": "the_truth",
+          "says": {
+            "en": "I won't lie, not even when it would help.",
+            "ru": "Я не солгу, даже если ложь поможет."
+          },
+          "clerk": {
+            "en": "\"Not even then. You'll be asked things nobody asks a friend.\"",
+            "ru": "«Даже тогда. Тебя будут спрашивать о том, о чём друзей не спрашивают»."
+          }
+        },
+        {
+          "id": "the_end",
+          "says": {
+            "en": "What I start, I see to the end.",
+            "ru": "Что начну, то доведу до конца."
+          },
+          "clerk": {
+            "en": "\"To the end. It doesn't say whose.\"",
+            "ru": "«До конца. Чьего, тут не сказано»."
+          }
+        },
+        {
+          "id": "unsaid",
+          "says": {
+            "en": "That stays between me and the one I gave it to.",
+            "ru": {
+              "he": "Это останется между мной и тем, кому я давал слово.",
+              "she": "Это останется между мной и тем, кому я давала слово."
+            }
+          },
+          "clerk": {
+            "en": "\"Then the line stays empty. Beside it I put: there is one.\"",
+            "ru": "«Тогда строка останется пустой. Рядом помечу: слово есть»."
+          },
+          "unsaid": true
         }
       ]
     }
