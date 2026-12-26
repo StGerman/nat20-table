@@ -39,17 +39,14 @@ use crate::transcript::DmWake;
 
 /// A DM turn that runs longer falls back to the engine lines alone (spec §6).
 pub const DM_TURN_TIMEOUT_MS: u64 = 12_000;
-/// The DM's wakes that may run longer: opening a scene, resolving the table's turn, the scene's
+/// Opening a scene. A text scene's people are placed before it is told, so its opening takes two
+/// model calls at the least, and one refused call more ran past 30 s in both scenes of the first
+/// live run of The Yellow Flag (MAP-71): the scene then opened a wake late.
+pub const DM_SCENE_OPEN_TIMEOUT_MS: u64 = 60_000;
+/// The DM's wakes that may run longer: resolving the table's turn, the scene's
 /// summary, suggesting cards, picking a road card, and playing a body that is not its owner's.
 pub const DM_LONG_WAKE_TIMEOUT_MS: u64 = 30_000;
-const DM_LONG_WAKES: [&str; 6] = [
-    "scene_open",
-    "table_turn",
-    "summary",
-    "suggest",
-    "pick",
-    "drive",
-];
+const DM_LONG_WAKES: [&str; 5] = ["table_turn", "summary", "suggest", "pick", "drive"];
 /// A player's words on a card (AGT-99): a refused own move and its retry rewrite the narration.
 const DM_CARD_WORDS_TIMEOUT_MS: u64 = 30_000;
 
@@ -1171,7 +1168,10 @@ impl ModelDm {
         let long = DM_LONG_WAKES
             .iter()
             .map(|w| (w.to_string(), DM_LONG_WAKE_TIMEOUT_MS))
-            .chain([("card_words".to_string(), DM_CARD_WORDS_TIMEOUT_MS)])
+            .chain([
+                ("scene_open".to_string(), DM_SCENE_OPEN_TIMEOUT_MS),
+                ("card_words".to_string(), DM_CARD_WORDS_TIMEOUT_MS),
+            ])
             .filter(|_| own.is_none());
         WakeRules {
             tools: self.seat.defs.iter().map(|t| t.name.to_string()).collect(),
