@@ -52,14 +52,7 @@ impl Session {
         let drawn = draw(&mut campaign.world, &mut dice);
         let mut rolls = Vec::new();
         for (sides, value, why) in dice.rolls {
-            self.push(Pending {
-                round: None,
-                visibility: Visibility::Dm,
-                kind: EventKind::Roll {
-                    roll: world_roll(sides, value, &why),
-                },
-            });
-            rolls.push(RollId(format!("r{}", self.log.len())));
+            rolls.push(self.log_world_roll(sides, value, &why));
         }
         match drawn {
             None => Ok(false),
@@ -92,6 +85,39 @@ impl Session {
                 Ok(true)
             }
         }
+    }
+
+    /// Logs a world roll (DM only) and returns its id.
+    fn log_world_roll(&mut self, sides: u32, value: u32, why: &str) -> RollId {
+        self.push(Pending {
+            round: None,
+            visibility: Visibility::Dm,
+            kind: EventKind::Roll {
+                roll: world_roll(sides, value, why),
+            },
+        });
+        RollId(format!("r{}", self.log.len()))
+    }
+
+    /// Rolls which of the scene's variants this visit has and logs both, DM only (API-98). One
+    /// d6 whatever their number, since a third of its faces and a half are both whole; a scene
+    /// that lists none rolls nothing.
+    pub(super) fn pick_variant(&mut self, stands: &[String]) {
+        const SIDES: u32 = 6;
+        if stands.is_empty() {
+            return;
+        }
+        let value = adapter::roll_world_die(SIDES).expect("core has a d6");
+        let roll = self.log_world_roll(SIDES, value, "who stands in the scene");
+        let at = (value as usize - 1) * stands.len() / SIDES as usize;
+        self.push(Pending {
+            round: None,
+            visibility: Visibility::Dm,
+            kind: EventKind::SceneStands {
+                variant: stands[at].clone(),
+                roll,
+            },
+        });
     }
 
     /// Logs the card on the table (`card_drawn`, public), after the scout's look ahead when

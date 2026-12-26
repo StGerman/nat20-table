@@ -1,6 +1,6 @@
 # 0155. Tier 1 is placed in Wend as a mix, counted by what a party can meet
 
-- **Status:** Accepted, 2026-12-25, Stas's `/lgtm` on table #906
+- **Status:** Accepted, 2026-12-25, Stas's `/lgtm` on table #906; superseded in part (the one coast quest at `wendmouth_spare`) by [0163](0163-each-of-the-nine-quests-has-its-own-place.md)
 - **Date:** 2026-12-24
 - **Decided by:** Stas, on this PR (scope `docs/scope/tier-one-in-the-world-scope.md`, §9 questions 1 and 3); drafted by Yan from Zoya's board page of 2026-12-24
 

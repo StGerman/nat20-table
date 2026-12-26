@@ -69,8 +69,8 @@ impl Secrets {
         Ok(Secrets::of_scenes(&scenes))
     }
 
-    /// The DM-only ids of `scenes`: checks, hazards, encounters, spawns, flags and monster stat
-    /// blocks, less any id a player is shown anyway (a scene, anchor or creature handle).
+    /// The DM-only ids of `scenes`: checks, hazards, encounters, spawns, flags, variants and
+    /// monster stat blocks, less any id a player is shown anyway (a scene, anchor or creature handle).
     pub fn of_scenes(scenes: &[SceneFile]) -> Secrets {
         let mut hidden = BTreeSet::new();
         let mut shown = BTreeSet::new();
@@ -104,6 +104,7 @@ impl Secrets {
             }
             hidden.extend(scene.checks.iter().map(|check| check.id.clone()));
             hidden.extend(scene.hazards.iter().map(|hazard| hazard.id.clone()));
+            hidden.extend(scene.stands.iter().cloned());
             for encounter in &scene.encounters {
                 hidden.insert(encounter.id.clone());
                 hidden.extend(encounter.surprise.iter().map(|s| s.when_flag.clone()));
