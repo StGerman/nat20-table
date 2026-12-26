@@ -3194,8 +3194,14 @@ dependencies = [
 name = "nat20-runtime"
 version = "0.1.0"
 dependencies = [
+ "bytes",
+ "futures-util",
  "getrandom 0.4.3",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "indexmap 2.14.2",
+ "iroh",
  "jiff 1.1.1",
  "nat20-seat-contract",
  "rig-agent",
@@ -3204,6 +3210,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tokio-tungstenite 0.30.0",
  "tokio-util",
 ]
 

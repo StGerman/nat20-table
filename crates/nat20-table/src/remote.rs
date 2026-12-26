@@ -30,8 +30,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::home;
 
-/// What the two sides say they speak.
-pub const ALPN: &[u8] = b"fineprint/1";
+pub use nat20_runtime::ALPN;
 
 /// Our relay on Fly (CON-103, `deploy/fly/relay/`).
 pub const RELAY: &str = "https://nat20-relay.fly.dev/";
