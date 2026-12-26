@@ -1,7 +1,7 @@
 //! The table's end of the agent wire (CON-96, design `docs/design/agents-on-device-design.md` §3 to
 //! §5, protocol §10): it carries each wake to the runtime the agents think in, and what the runtime
 //! says back to the [`Referee`]. One runtime at a time: the player's device over a socket, or this
-//! process ([`AgentWire::run_here`]). A `hello` takes the table over from the one before.
+//! process ([`AgentWire::here`]). A `hello` takes the table over from the one before.
 //!
 //! An agent opens an [`AgentSession`] and wakes it with [`AgentSession::wake`]. A wake waits while
 //! no runtime can think, with its time standing still, and it answers as soon as the agent's move
