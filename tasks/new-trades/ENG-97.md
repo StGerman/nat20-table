@@ -5,7 +5,7 @@ title: "A Fighter may change their Fighting Style at a new Fighter level"
 pri: P1
 dest: Fork
 size: S
-state: todo
+state: partial
 ---
 
 SRD 5.2.1, Fighter level 1: "Whenever you gain a Fighter level, you can replace the feat you chose with a different Fighting Style feat." Core's level up has no prompt for it, so the style of level 1 stays for good. Only the Fighter's text says this: the Paladin's and the Ranger's change a cantrip of their own style's (ENG-92, done).
@@ -16,4 +16,4 @@ Lowest layer (decision 0080): a test with no model (core); exit row 1.
 
 ## Status
 
-todo. Filed 2026-12-26 from ENG-92 (core #272). It is dropped with box `new-trades` in core's `fighter.test.json`. Priority P1: all of SRD tier 1 gates v1.0 (Stas, 2026-12-24 07:22Z).
+partial. Core asks it since core #277, and asks a Sorcerer the same about their Metamagic options, which SRD 5.2.1 also lets change. The table is on that core and keeps every feat without a word; the PR above this pin puts the question to the player. Filed 2026-12-26 from ENG-92 (core #272). Priority P1: all of SRD tier 1 gates v1.0 (Stas, 2026-12-24 07:22Z).

@@ -6,6 +6,10 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 ## Engine contract unchanged, the clerk's book is visited at home (CON-129, 2026-12-26)
 - No wire type changes and no wire's hash moves. On a server started with `nat20 serve --remote`, the link to an arrivals book with the model's clerk has no `peer`, `via` or `pass`: his calls need the relay wire, which iroh does not carry (protocol, the seat server). A device that dialled such a link would wait for him for ever. Every other table's link is as it was.
 
+## Engine contract unchanged, Magic Initiate's Druid list (ENG-98, 2026-12-26)
+- No wire type changes. The core pin moves to a7076d3b (core #276, #277): wherever a feat of Origin is offered (level 4, a Human's Versatile), `magic_initiate_druid` is one more option. Its two choices, its free spell and its spell swap go by the same ids as the Cleric's and the Wizard's lists.
+- Fixtures `level_four` and `wilds`: the option is in their lists of feats.
+
 ## Seat contract 1, the table suggests three moves (AGT-181, 2026-12-26; no type changed)
 - Behaviour (protocol §10, "Suggested moves"): at a table with a human, an `explore` ask out of a fight now gets `suggest`: `waiting`, then three rows of at most 60 characters or `none`; or the rows at once, with no `waiting`, when they are there already: written while the Narrator's turn went on after his line, or sent before at the same moment. No type and no hash changes. An all-AI table sends none.
 - The suggester, `suggest:<handle>`, is one more agent on the agent wire: in the prompt pack with its file `suggest`, woken with a `wake` of kind `suggest` and one `text` line, no tools, a new session at each question. `turn_done` brings its three rows.

@@ -332,6 +332,8 @@ impl<'a> Answers<'a> {
             LevelUpPrompt::ReplaceSpells { .. } => {
                 Ok(LevelUpDecision::ReplaceSpells { spells: Vec::new() })
             }
+            // So is a feat's: a file names the feat it wants at the level that gives it.
+            LevelUpPrompt::ReplaceFeat { choice, .. } => Ok(choices::keep_feat(choice)),
             LevelUpPrompt::AbilityScoreImprovement { .. } => Err(format!(
                 "core asks for an Ability Score Improvement at level {level}, which pregen files \
                  cannot answer yet"
@@ -533,6 +535,7 @@ fn refusal(prompt: &LevelUpPrompt, level: u8, error: LevelUpPromptError) -> Stri
         LevelUpPrompt::SkillProficiency { .. } => "skills".into(),
         LevelUpPrompt::AbilityScoreImprovement { .. } => "an Ability Score Improvement".into(),
         LevelUpPrompt::ReplaceSpells { .. } => "a spell replacement".into(),
+        LevelUpPrompt::ReplaceFeat { choice, .. } => format!("a replacement in {choice}"),
     };
     let why = match error {
         LevelUpPromptError::InvalidDecision {
