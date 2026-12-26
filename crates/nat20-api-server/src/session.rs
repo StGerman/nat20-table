@@ -25,7 +25,9 @@ mod level_up;
 use crate::{
     adapter::{
         events::Pending,
-        game::{DAYS_FOOD_QUARTER_LB, FightTerms, Game, TriggerCause, Wait, With},
+        game::{
+            DAYS_FOOD_QUARTER_LB, FightTerms, Game, SHORT_REST_MINUTES, TriggerCause, Wait, With,
+        },
     },
     campaign::{Campaign, SiteWorld, clock_view},
     errors::{error, rejected, with_awaiting},
@@ -1377,14 +1379,40 @@ impl Session {
         })
     }
 
-    /// A short rest; the dice rolled and Hit Points regained are in the log.
+    /// A short rest; the dice rolled and Hit Points regained are in the log. Its hour moves the
+    /// world clock too, when there is one, as `pass_time` does (API-105).
     pub fn short_rest(
         &mut self,
         participants: &[Handle],
         hit_dice: &[HitDiceSpend],
     ) -> Result<CommandResult, ApiError> {
+        let minutes = SHORT_REST_MINUTES;
+        if self.game_mut()?.mode() != Mode::Combat
+            && let Some(campaign) = &self.campaign
+        {
+            if campaign.world.state.deck.waiting() {
+                return Err(rejected(
+                    RejectReason::CardPending,
+                    "A road card waits for its decision; the party rests once it is picked (pick_card) and every seat has spoken (choose_card).",
+                ));
+            }
+            if minutes >= campaign.world.state.clock.minutes_to_midnight() {
+                return Err(rejected(
+                    RejectReason::NightFalls,
+                    "A short rest takes an hour, and that runs past midnight: the day is over, and the party spends the night with rest_night.",
+                ));
+            }
+        }
         let result = self.game_mut()?.short_rest(participants, hit_dice);
         self.after_decision(result.as_ref().map(|_| ()).map_err(Clone::clone))?;
+        if let Some(campaign) = self.campaign.as_mut() {
+            campaign.world.delay(minutes);
+            let clock = clock_view(campaign.world.state.clock);
+            self.push(Pending::public(
+                None,
+                EventKind::TimePassed { minutes, clock },
+            ));
+        }
         Ok(CommandResult::ShortRest {
             healed: result.expect("errors returned above"),
         })
