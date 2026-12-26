@@ -659,8 +659,14 @@ fn his_answers_stand_for_the_written_ones_and_a_taken_one_is_kept_whole() {
         his(Some("barbarian"), "I get angry, usefully."),
     ]));
     let says: Vec<String> = v.offers().iter().map(|o| o.says.clone()).collect();
-    assert_eq!(says.len(), 4, "the trade takes no own words: {says:?}");
     assert_eq!(says[2], "I read things I shouldn't.");
+    // The other trades stay a tap away; nobody names one of their own.
+    let moves: Vec<Move> = v.offers()[4..].iter().map(|o| o.move_.clone()).collect();
+    assert_eq!(
+        moves,
+        [Move::More],
+        "the trade takes no own words: {says:?}"
+    );
     v.play(Move::Offered(2)).unwrap();
     assert_eq!(v.field(Field::Trade), Some("wizard"));
     assert_eq!(v.awaiting_line(), Some(Field::Trade));
