@@ -23,9 +23,9 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use crate::agent_wire::AgentWire;
+use crate::agents::Seat;
 use crate::agents::dm::{ModelDm, ModelDmConfig};
 use crate::agents::player::{Human, ModelPlayer, ModelPlayerConfig, Speech, card_name};
-use crate::agents::Seat;
 use crate::engine::GameEngine;
 use crate::guards;
 use crate::pack::adventure::{Adventure, SeatKind};
