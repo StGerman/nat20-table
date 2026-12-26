@@ -358,7 +358,7 @@
       "type": "object",
       "properties": {
         "agents": {
-          "description": "The table's agents: the Narrator, then the AI players.",
+          "description": "The table's agents: the Narrator, the AI players, and at a table with a human the suggester.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/PackAgent"
@@ -7433,7 +7433,7 @@
       "type": "object",
       "properties": {
         "agent": {
-          "description": "Who: `dm` for the Narrator, else the AI player's handle.",
+          "description": "Who: `dm` for the Narrator, an AI player's handle, or `suggest:` and the human's handle.",
           "type": "string"
         },
         "effort": {
@@ -7462,7 +7462,7 @@
           }
         },
         "role": {
-          "description": "What it is, for the run's records: `dm` or `player`.",
+          "description": "What it is, for the run's records: `dm`, `player` or `suggest`.",
           "type": "string"
         },
         "tools": {
@@ -12487,7 +12487,7 @@
           "const": "card_words"
         },
         {
-          "description": "The Narrator: the journey is over, suggest road cards.",
+          "description": "The Narrator: the journey is over, suggest road cards. The suggester: the story stands\nbefore the human, write three moves their character could make (AGT-181).",
           "type": "string",
           "const": "suggest"
         },
