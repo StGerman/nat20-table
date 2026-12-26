@@ -2090,6 +2090,29 @@
           ]
         },
         {
+          "description": "The variant of the scene this visit has (API-98), right after `scene_loaded` and the\nworld roll that picked it, in a scene whose file lists `stands`. DM only: the players\nnever learn that the scene could have been met another way.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "scene_stands"
+            },
+            "roll": {
+              "description": "The roll that picked it.",
+              "$ref": "#/$defs/RollId"
+            },
+            "variant": {
+              "description": "The variant's id, one of the scene file's `stands`.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "variant",
+            "roll"
+          ]
+        },
+        {
           "description": "Initiative was rolled; combat started.",
           "type": "object",
           "properties": {

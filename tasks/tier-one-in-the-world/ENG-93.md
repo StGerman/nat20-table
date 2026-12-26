@@ -16,6 +16,6 @@ Lowest layer (decision 0080): a test with no model (core), one per clause; exit 
 
 ## Status
 
-done 2026-12-26: core #262, pinned by API-99's table PR. Suggestion was one of the 22 spells DAT-11 held; it is core's now, on its classes' lists. The bite that lays the curse is MON-28's: the curse effect waits for it in core.
+done 2026-12-26: core #262, pinned by API-99's table PR. Suggestion was one of the 22 spells DAT-11 held; it is core's now, on its classes' lists. The bite that lays the curse is MON-28's, in the same pin.
 
 Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 6, with decision 0157 (table #906).

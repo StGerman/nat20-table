@@ -62,6 +62,12 @@ pub struct SceneFile {
     /// absent is Bright Light. A light a creature carries brightens it around them. Public.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub light: Option<Light>,
+    /// The variants of who stands here (API-98): one to three plain ids, written by the pack's
+    /// generator from a text scene's header. When the scene loads the engine rolls which one
+    /// this visit has and names it in `scene_stands`; who stands in it is the table's text, and
+    /// the engine places nobody for it. Empty for a scene with one way to be met. DM-only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stands: Vec<String>,
 }
 
 /// One written end of a scene: its story XP and the deed it writes (API-79).

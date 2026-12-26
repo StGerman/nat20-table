@@ -29,6 +29,20 @@ Stas answered §9 in the thread. Where the sections below still say otherwise, t
 
 Still open after the answers: Zoya's per-entry rows (question 4); possession and forced action (her choice 1: forced action such as Suggestion, Dominate and possession never targets the human or a companion, and amendment 2 narrows to Charmed; choice 2: possession on NPCs only); the peoples' names; the quest names; Bald Hill (may The Fires say why the fires were lit); her amendment 4 ("a celestial or fiend appears as a person with someone who profits from it, never as a power's messenger"); and the `barrow_lights` card's `look` choice, which writes no deed.
 
+## Stas's answers, round 6 (2026-12-25, 22:42Z and 23:26Z, on the nine quests)
+
+An editor reviewed the nine quests, Zoya answered it, and Stas decided point by point. Texts: `review-nine-quests-hero-journey-2026-12-26.ru.md` and `zoya-on-the-review-2026-12-26.md` in `srd-coverage/tier1-in-the-world/`, the project's shared files.
+
+- Each quest gets its own place on the map (decision 0163; the table in §2.3). The Dyke is one of them, and `wendmouth_spare` stays with «Камень A»: «Договорилсь».
+- One arc across the nine, about whose name gets used, and a second visit to the coast in spring: both in («Я пока не вижу причин её не брать»).
+- «Ягнятопад» plays in late spring, so the game learns to pass a winter: «Работа это окей, мы тут как раз для этого».
+- Two new people, a father and a son, link «Жёлтый флаг» and «Плясуны»: «Ок».
+- Yetta may say the hero's own words back, only what the player said at the table, word for word (bible guardrail 8, nat20-studio #25): «Голосом героя это не за героя».
+- No two runs per quest: «Окей тут согласен». The ship's half-blind choice is read in «Жёлтый флаг» (MAP-71), so exit row 6 moves there.
+- «От заката» as the night the party keeps the carters' key: asked, not answered yet.
+
+The arc and the winter need a system design of their own; no row of theirs is filed before Stas accepts it.
+
 ## Stas's answers, round 5 (2026-12-25, 20:27Z, on Astra's five people)
 
 Astra gave the first ideas for the persons wave (design §13, PR 12). Her part ends there («Астра только брейншторм первых идей не больше», 20:53Z): the second version is ours, read by Zoya and Vera, and Stas accepted it («Отлично!», 21:07Z). Text and reads: `srd-coverage/tier1-in-the-world/astra-persons/` in the project's shared files.
@@ -117,11 +131,25 @@ Every new piece writes at least two deeds, each with its reader in the same pass
    - **The long tail:** the oozes, the Rust Monster on the iron cargo, the Phase Spider on the Dyke, the gallows Ghost with Specter and Shadow, the Will-o'-Wisp in Sedge's bog, Enlarge/Reduce at the gate, the prologue's illusion met again in Saltmouth, climbing and jumping at the Larder, the caravanserai and the Cape.
 3. **The coast quest** at the free slot `wendmouth_spare`: the firth, the Cape, the Larder, the caravanserai and the flats as scenes inside it, about 25 to 30 entries met plus the beast ship (Zoya). It waits on Water and Wings. Name: question 8.
 
+   **Replaced 2026-12-25 by nine quests, each with its own place (decision 0163).** Places are Zoya's; the miles are read off the map, lore or, where marked M, her own.
+
+   | Quest | Place (id) | From, miles |
+   |---|---|---|
+   | «Жёлтый флаг» | The quarantine yard (`quarantine_yard`) | the outer quay, by boat, 4 |
+   | «Малая вода» | The outer quay (`cork_outer_quay`, shared with the prologue) | Saltmouth, by lighter, 15 |
+   | «Полный пансион» | The Lord's Larder (`lords_larder`) | Saltmouth, the north shore, 13 |
+   | «Плясуны» | Dancers' Cape (`dancers_cape`) | the Larder, on foot, 1 |
+   | «Пещеры дракона» | The caves under the Cape (`cape_caves`) | the outer quay, by boat, 2 |
+   | «От заката» | The caravanserai (`caravanserai`) | Saltmouth, over the old channel, 1 |
+   | «Дамба» | The Dyke (`the_dyke`, road `flats_way`) | the salt flats, at low tide, 3 |
+   | «Ягнятопад» | The high pasture (`high_pasture`) | the Highsteads, uphill, 3 (M) |
+   | «Костры» | Bald Hill (`bald_hill`) | the Highsteads, 1 |
+
 ## 3. Out
 
 - No additions to the Mill, *Fair in Wend* or *The Way Back*: they are exit-run contracts.
 - ~~No engine rule.~~ Struck after round 2: the compulsion rule (decision 0157) is an engine rule; which box carries its rows is open. Every other rule is its box's (Things, New trades, Wings, Water, Summons, the long tail, the Godmother, Own hero).
-- No new map places unless Stas picks Zoya's question 10 B. The Cape, the Larder, the caravanserai and the quarantine yard stand as scenes inside the coast quest.
+- ~~No new map places~~ Struck 2026-12-25 (decision 0163). Before that: no new map places unless Stas picks Zoya's question 10 B. The Cape, the Larder, the caravanserai and the quarantine yard stand as scenes inside the coast quest.
 - No resurrection. (The bans on charm, forced action and ghost possession of the human were struck after round 2: decision 0157 is the written rule.)
 - The entries on the hold list Stas accepts (question 4) stay in core and out of the world at v1.0.
 - The barrow lights stay owed; the thirty-three war dead, Behind the Door and the Lodger's Mummy are untouched (Zoya, board §5).
@@ -135,7 +163,7 @@ Each row names its lowest layer (decision 0080).
 3. **Every deed a new piece writes has its reader** in the same pass. `nat20-dev pack deeds` already counts, per world, the deeds "owed a reader" and writes `worlds/<world>/deeds.md`; it does not fail on them today. The row: a studio PR does not raise that count, read off the command's output in the PR. Layer: a test with no model (the count), read by a person (Zoya's board check) until the command can fail on it.
 4. **Each new piece** has Zoya's board check quoted in its studio PR, and Vera's read of its first player-facing text. Layer: a person.
 5. **Each rule-bound wave** (Things, New trades, Wings, Water, Summons, the long tail) has one drawn scene where its mechanic is met, played all AI. Layer: a live run smaller than an exit run. 6 small runs, 0 Stas hours at the table.
-6. **The coast quest** is played once all AI, start to end, with Zoya's three pack tests (a half-blind choice at the beast ship, a consequence on the young, a line that goes out of date) read off its run. Layer: a live run smaller than an exit pair (one half, no Stas).
+6. **«Жёлтый флаг»** is played once all AI, start to end, with Zoya's three pack tests (a half-blind choice at the beast ship, a consequence on the young, a line that goes out of date) read off its run. Layer: a live run smaller than an exit pair (one half, no Stas). Written for one coast quest; moved to the quest that holds the ship on 2026-12-25 (round 6). The other eight have no run of their own.
 7. **No full exit pair** for this box, if Stas answers question 10 as recommended: the boxes test their rules, and this pack is stock, as the bestiary was.
 
 At the v1.0 exit, row 1's hold list holds only what Stas accepted under question 4, and its wait list is empty.

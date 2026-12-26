@@ -21,6 +21,10 @@ use crate::{
 /// The terrain a scene uses when it names none.
 pub const DEFAULT_MAP: &str = "flat_arena";
 
+/// The most variants a scene may have (API-98, rule V1 of
+/// `docs/design/tier-one-in-the-world-design.md`).
+pub const MAX_VARIANTS: usize = 3;
+
 /// Reads `data_dir/scenes/<scene_id>.json` and checks it.
 pub fn read(data_dir: &Path, scene_id: &str) -> Result<SceneFile, ApiError> {
     if !is_plain_name(scene_id) {
@@ -56,6 +60,13 @@ pub fn read(data_dir: &Path, scene_id: &str) -> Result<SceneFile, ApiError> {
 pub fn check(scene: &SceneFile) -> Result<(), ApiError> {
     check_deeds_and_endings(scene)?;
     check_map(scene)?;
+    unique_ids("variant", scene.stands.iter().map(String::as_str).collect())?;
+    if scene.stands.len() > MAX_VARIANTS {
+        return refused(format!(
+            "The scene stands {} variants; {MAX_VARIANTS} is the most.",
+            scene.stands.len()
+        ));
+    }
 
     let anchors = unique_ids(
         "anchor",
@@ -557,6 +568,21 @@ mod tests {
             "d6", "1d", "1d6+", "1d6-1", "0d6", "1d1", "1d3", "21d6", "1 d6", "1d6+x",
         ] {
             assert_eq!(parse_dice(bad), None, "{bad}");
+        }
+    }
+
+    /// Rule V1 in the engine: up to three variants, each a plain id used once (API-98).
+    #[test]
+    fn a_scene_has_three_variants_at_most() {
+        let with = |stands: &[&str]| {
+            let mut scene = base();
+            scene["stands"] = serde_json::json!(stands);
+            check(&serde_json::from_value(scene).unwrap())
+        };
+        assert!(with(&["wolves"]).is_ok());
+        assert!(with(&["wolves", "goblins", "nobody"]).is_ok());
+        for bad in [&["a", "b", "c", "d"][..], &["a", "a"], &["a b"]] {
+            assert!(with(bad).is_err(), "{bad:?}");
         }
     }
 

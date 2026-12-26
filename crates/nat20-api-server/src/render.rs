@@ -55,6 +55,7 @@ pub fn text(kind: &EventKind) -> String {
         | EventKind::ItemUsed { .. } => item_text(kind),
         EventKind::SessionStarted { .. }
         | EventKind::SceneLoaded { .. }
+        | EventKind::SceneStands { .. }
         | EventKind::Moved { .. }
         | EventKind::Spawned { .. }
         | EventKind::CreaturePlaced { .. }
@@ -415,6 +416,9 @@ fn scene_text(kind: &EventKind) -> String {
         } => format!("Session started (protocol {protocol_version}, seed {seed})."),
         EventKind::SceneLoaded { scene_id, mode } => {
             format!("Scene {scene_id} loaded in {} mode.", mode_word(*mode))
+        }
+        EventKind::SceneStands { variant, .. } => {
+            format!("This visit to the scene has its variant {variant}.")
         }
         EventKind::Moved { actor, anchor, .. } => match anchor {
             Some(anchor) => format!("{} moves to {anchor}.", actor.0),

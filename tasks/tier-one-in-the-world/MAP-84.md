@@ -16,4 +16,4 @@ Lowest layer (decision 0080): a test with no model (`pack load`, `pack deeds`, t
 
 ## Status
 
-todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 10 (table #906). Waits on: DAT-14, API-98, ENG-64, DAT-15 (Lamia), MAP-73, AGT-199, Summons (no rows yet). The Imp, the Nightmare and the wyrmling fly, which design §13 does not list for this quest: Wings too. Where the quest opens on the map is open (`milestone.md`, Status).
+todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 10 (table #906). Waits on: DAT-14, API-98, ENG-64, DAT-15 (Lamia), MAP-73, AGT-199, Summons (no rows yet). The Imp, the Nightmare and the wyrmling fly, which design §13 does not list for this quest: Wings too. Waits on MAP-87 too: the quest opens at `caravanserai` (decision 0163). The shape is asked of Stas: one night keeping the carters' key, the other guests in `stands` variants (scope, round 6).
