@@ -47,7 +47,7 @@ One row per piece of design §13. Its PR 5, the lock bumps, has no row: a conten
 - The persons wave (studio, PR 12): MAP-86.
 - In another box: CHR-32, the playable fish-folk (`tasks/own-hero/`, after Water). Command follows decision 0157 in `tasks/the-godmother/` (ENG-65, CON-83).
 
-34 rows here: 12 done, 1 partial, 21 todo. Sizes are Yan's; the design gives none.
+34 rows here: 12 done, 2 partial, 20 todo. Sizes are Yan's; the design gives none.
 
 # Status
 

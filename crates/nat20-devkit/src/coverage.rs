@@ -104,12 +104,15 @@ pub struct Registry {
     pub ids: Ids,
     /// Each asked class's spell list.
     pub class_spells: BTreeMap<String, BTreeSet<String>>,
+    /// The spells each asked stat block casts (MON-27).
+    pub block_spells: BTreeMap<String, BTreeSet<String>>,
 }
 
 /// What the writers' content puts in front of a party.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Placed {
-    /// The stat blocks, the items, and the spells someone in the world casts.
+    /// The stat blocks, the items, and the spells the characters at the table pick. A spell a
+    /// person casts is on their stat block ([`Registry::block_spells`]).
     pub ids: Ids,
     /// The classes the arrivals book offers, by registry id.
     pub classes: BTreeSet<String>,
@@ -142,9 +145,17 @@ impl Placed {
                 .filter_map(|class| registry.class_spells.get(class))
                 .any(|spells| spells.contains(id))
         };
+        let blocks = self.ids.get(&Kind::Monster);
+        let cast = |id: &String| {
+            blocks
+                .into_iter()
+                .flatten()
+                .filter_map(|block| registry.block_spells.get(block))
+                .any(|spells| spells.contains(id))
+        };
         entry.ids.iter().any(|id| match entry.kind {
             Kind::Monster | Kind::Item => here(id),
-            Kind::Spell => offered(id) && (!entry.needs_caster || here(id)),
+            Kind::Spell => offered(id) && (!entry.needs_caster || here(id) || cast(id)),
         })
     }
 }
@@ -401,7 +412,7 @@ fn read_scene(pack: &Path, entry: &Value, out: &mut Placed) -> Result<Vec<String
     Ok(vec![])
 }
 
-/// Reads a pack: its deck, its wagons' teams, and who stands in the scenes it lists. An entry of
+/// Reads a pack: its deck, its caravan's owner and teams, and who stands in the scenes it lists. An entry of
 /// `stat_blocks` counts only when a scene names it.
 fn read_pack(root: &Path, pack: &Path, out: &mut Placed) -> Result<(), String> {
     let skeleton = json(&read::skeleton_file(pack))?;
@@ -409,7 +420,11 @@ fn read_pack(root: &Path, pack: &Path, out: &mut Placed) -> Result<(), String> {
     for scene in list(&skeleton["scenes"]) {
         met.extend(read_scene(pack, scene, out)?);
     }
-    for wagon in list(&skeleton["world"]["caravan"]["wagons"]) {
+    // The caravan's owner rides with the party the whole way (ENG-48).
+    let caravan = &skeleton["world"]["caravan"];
+    let owner = caravan["owner"].as_str();
+    met.extend(owner.and_then(|o| o.strip_prefix("npc:")).map(String::from));
+    for wagon in list(&caravan["wagons"]) {
         for animal in list(&wagon["team"]) {
             if let Some(animal) = animal["animal"].as_str() {
                 out.add(Kind::Monster, animal);
@@ -465,8 +480,9 @@ pub fn placed(root: &Path) -> Result<Placed, String> {
     Ok(out)
 }
 
-/// What core has registered, with the spell lists of `classes`.
-pub fn registry(classes: &BTreeSet<String>) -> Registry {
+/// What core has registered, with the spell lists of the classes and the stat blocks `placed`
+/// holds.
+pub fn registry(placed: &Placed) -> Registry {
     let ids = |what| registered(what).into_iter().collect::<BTreeSet<String>>();
     Registry {
         ids: BTreeMap::from([
@@ -474,9 +490,17 @@ pub fn registry(classes: &BTreeSet<String>) -> Registry {
             (Kind::Spell, ids(Registered::Spells)),
             (Kind::Item, ids(Registered::Items)),
         ]),
-        class_spells: classes
+        class_spells: placed
+            .classes
             .iter()
             .map(|class| (class.clone(), ids(Registered::ClassSpells(class))))
+            .collect(),
+        block_spells: placed
+            .ids
+            .get(&Kind::Monster)
+            .into_iter()
+            .flatten()
+            .map(|block| (block.clone(), ids(Registered::BlockSpells(block))))
             .collect(),
     }
 }
@@ -551,7 +575,7 @@ pub fn run(repo: &Path, root: &Path, exit: bool) -> Result<Outcome, String> {
     let tier = read_tier_list(&text(TIER_LIST)?).map_err(|e| format!("{TIER_LIST}: {e}"))?;
     let held = read_hold_list(&text(HOLD_LIST)?).map_err(|e| format!("{HOLD_LIST}: {e}"))?;
     let placed = placed(root)?;
-    let registry = registry(&placed.classes);
+    let registry = registry(&placed);
     let mut lines: Vec<String> = Kind::ALL
         .into_iter()
         .map(|kind| {
