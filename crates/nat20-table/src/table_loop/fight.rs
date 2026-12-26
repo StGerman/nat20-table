@@ -89,21 +89,22 @@ impl TableLoop {
         if !self.is_turn_of(handle) {
             return Ok(false);
         }
+        Ok(!self.turn_over(handle, since).await?)
+    }
+
+    /// Whether a turn of `handle`'s has ended since the log stood at `since`.
+    pub(super) async fn turn_over(&self, handle: &Handle, since: u64) -> Result<bool, WakeError> {
         if self.log_head() == since {
-            return Ok(true);
+            return Ok(false);
         }
         let events = self.events_since(since).await?;
-        Ok(!events
+        Ok(events
             .iter()
             .any(|e| matches!(&e.kind, EventKind::TurnEnd { actor, .. } if actor == handle)))
     }
 
     /// An AI player's combat turn: one wake, one nudge, then the fallback (spec §6).
     pub(super) async fn player_turn(self: &Arc<Self>, handle: &Handle) -> Result<(), WakeError> {
-        self.narrate_new(None).await?;
-        if !self.is_turn_of(handle) {
-            return Ok(());
-        }
         let agent = self.agent(handle).expect("a seat");
         let tools = self.tools[handle].clone();
         self.table(|s| s.reset_retries(&handle.0));
@@ -219,7 +220,7 @@ impl TableLoop {
         let request =
             json!({"cmd": "react", "actor": handle, "prompt_id": prompt_id, "choice": null});
         let what = format!("declining {}'s reaction to {}", handle.0, about.0);
-        self.insist(handle, request, &what).await?;
+        self.insist(&handle.0, request, &what).await?;
         Ok(true)
     }
 
@@ -245,17 +246,17 @@ impl TableLoop {
             _ => return Ok(()),
         };
         let what = format!("the fallback for {}", handle.0);
-        self.insist(handle, request, &what).await
+        self.insist(&handle.0, request, &what).await
     }
 
-    /// Sends `request` as `handle`'s viewer; a refusal of `what` fails the wake.
+    /// Sends `request` as `viewer`; a refusal of `what` fails the wake.
     pub(super) async fn insist(
         &self,
-        handle: &Handle,
+        viewer: &str,
         request: serde_json::Value,
         what: &str,
     ) -> Result<(), WakeError> {
-        let r = self.observed(&handle.0, request).await?;
+        let r = self.observed(viewer, request).await?;
         if !r.ok {
             let why = r.error.map(|e| e.message).unwrap_or_default();
             return Err(WakeError::Failed(format!("{what} was refused: {why}")));
@@ -335,6 +336,14 @@ impl TableLoop {
                 st.dm_backlog = held;
             });
         }
+        // A turn that has only opened as somebody else's waits for what the body does (AGT-199).
+        if let Some(opened) = super::driven::only_opened(&events) {
+            let mut held = events.split_off(opened);
+            self.st(|st| {
+                held.append(&mut st.dm_backlog);
+                st.dm_backlog = held;
+            });
+        }
         let cut = pc.and_then(|pc| {
             events
                 .iter()
@@ -380,6 +389,7 @@ impl TableLoop {
             let names = self.fight_names(&part);
             let said = self.table(|s| s.fight_narrations.clone());
             lines.extend(used_words_line(&said, &names));
+            lines.extend(super::driven::telling_lines(&part));
             let woke = self.wake_dm(DmWake::Narrate, Some(part), &lines).await;
             let flushed = match woke {
                 Ok(_) => self.game.flush().await.map_err(WakeError::from),
@@ -440,6 +450,7 @@ impl TableLoop {
             st.doer = doer_after(&events, doer.clone());
             for e in &events {
                 st.count_round(e);
+                st.lost_turns.count(e);
             }
             doer
         });
