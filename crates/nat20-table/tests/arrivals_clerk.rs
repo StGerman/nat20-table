@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use nat20_table::agents::clerk::ModelClerk;
-use nat20_table::agents::player::OpenSession;
+use nat20_table::agents::clerk::OpenSession;
 use nat20_table::arrivals::{Answer, Book, Lang, Pronoun, script};
 use nat20_table::prompts::{PromptName, Prompts};
 use nat20_table::responses::{CallEnd, CallItem, FakeTransport, ScriptedAnswer, SessionHandle};

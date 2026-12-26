@@ -1,8 +1,13 @@
 //! A table over iroh (CON-101, `docs/design/iroh-transport-design.md` §3): a phone that knows only
 //! the server's key and a relay, here one of our own on `127.0.0.1`, sits at the table, sees its
-//! pictures, and finds neither the relay wire nor `/admin` there. No model, nothing off this machine.
+//! pictures, runs its agents, and finds neither the relay wire nor `/admin` there. No model, nothing
+//! off this machine.
 
-use std::{path::Path, sync::Arc, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
 use iroh::{RelayUrl, SecretKey};
 use iroh_relay::server::{self as relay_server, Access, AccessControl, ClientRequest};
@@ -54,13 +59,18 @@ async fn table_server(relay: &RelayUrl, name: &str) -> server::Running {
     let pictures = root.join("worlds/wend/places/pictures");
     std::fs::create_dir_all(&pictures).unwrap();
     std::fs::write(pictures.join("green.jpg"), picture()).unwrap();
+    server_of(relay, root.clone(), ArtRoots::of_studio(&root), &root).await
+}
+
+/// A server on this machine over the content of `repo`, its runs in `root`.
+async fn server_of(relay: &RelayUrl, repo: PathBuf, art: ArtRoots, root: &Path) -> server::Running {
     server::start(server::ServerConfig {
         bind: [127, 0, 0, 1].into(),
         port: 0,
         link_host: "127.0.0.1".into(),
         admin_token: ADMIN.into(),
-        art: ArtRoots::of_studio(&root),
-        repo: root.clone(),
+        art,
+        repo,
         runs: root.join("runs"),
         token_file: None,
         remote: Some(RemoteConfig {
@@ -78,13 +88,18 @@ async fn open_table(port: u16, tape: &str) -> url::Url {
     let tape = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../contract/seat")
         .join(tape);
+    open(port, json!({"kind": "replay", "tape": tape, "pace_ms": 0})).await
+}
+
+/// Opens a table of `source` and gives its link.
+async fn open(port: u16, source: Value) -> url::Url {
     let opened: Value = nat20_table::http::builder()
         .no_proxy()
         .build()
         .unwrap()
         .post(format!("http://127.0.0.1:{port}/admin/tables"))
         .bearer_auth(ADMIN)
-        .json(&json!({"source": {"kind": "replay", "tape": tape, "pace_ms": 0}}))
+        .json(&json!({"source": source}))
         .send()
         .await
         .unwrap()
@@ -171,7 +186,7 @@ async fn a_phone_elsewhere_plays_a_scene_and_sees_its_picture() {
 }
 
 #[tokio::test]
-async fn only_the_seat_and_its_art_answer_over_iroh() {
+async fn no_model_call_and_no_admin_answer_over_iroh() {
     let (_relay, url) = relay().await;
     let running = table_server(&url, "refused").await;
     let link = open_table(running.addr.port(), "replay-tape.jsonl").await;
@@ -186,6 +201,9 @@ async fn only_the_seat_and_its_art_answer_over_iroh() {
     // Model calls and the server's own routes are not on this side, whatever the token.
     let relay_wire = format!("/table/t1/relay?relay={token}");
     assert_eq!(refusal(&phone, &relay_wire).await, LineError::Refused(404));
+    // A replay has no agents to run.
+    let agents = format!("/table/t1/agents?relay={token}");
+    assert_eq!(refusal(&phone, &agents).await, LineError::Refused(401));
     for path in ["/admin/tables", "/admin/heroes"] {
         assert_eq!(phone.get(path, ADMIN, None).await.unwrap().status, 404);
     }
@@ -223,4 +241,61 @@ async fn a_phone_at_home_needs_no_relay() {
     phone.close().await;
     running.stop.cancel();
     running.done.await.unwrap().unwrap();
+}
+
+/// The phone runs the table's agents from any network (CON-96): the Narrator's wake comes to it,
+/// the narration it sends back is told at its seat, and nothing asks the relay for a model.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_phone_elsewhere_runs_the_tables_agents() {
+    let (_relay, url) = relay().await;
+    let root = std::env::temp_dir().join(format!("nat20-remote-agents-{}", std::process::id()));
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let art = ArtRoots::of_studio(&nat20_table::pack::studio_of(&repo));
+    let running = server_of(&url, repo, art, &root).await;
+    let mill = json!({"kind": "adventure", "adventure": "the_silent_mill"});
+    let link = open(running.addr.port(), mill).await;
+    let phone = dial(&link).await;
+    let seat = format!("/table/t1/seat?token={}", said(&link, "token"));
+    let wrong = format!("/table/t1/agents?relay={}", said(&link, "token"));
+    assert_eq!(refusal(&phone, &wrong).await, LineError::Refused(401));
+
+    let mut agents = phone
+        .window(&format!("/table/t1/agents?relay={}", said(&link, "relay")))
+        .await
+        .unwrap();
+    let id = nat20_table::wire::agent();
+    agents
+        .say
+        .send(json!({"type": "hello", "wire": id.version, "hash": id.hash}).to_string())
+        .await
+        .unwrap();
+    let welcome = next(&mut agents).await.unwrap();
+    assert_eq!(welcome["type"], "welcome");
+    let epoch = &welcome["epoch"];
+    let mut seat = phone.window(&seat).await.unwrap();
+    seat.say
+        .send(json!({"type": "resume", "seq": 0}).to_string())
+        .await
+        .unwrap();
+
+    // The Narrator opens the scene, and the phone thinks for them.
+    let wake = next(&mut agents).await.unwrap();
+    assert_eq!(
+        (&wake["type"], &wake["agent"]),
+        (&json!("wake"), &json!("dm"))
+    );
+    assert_eq!(wake["kind"], "scene_open");
+    let line = "The wheel stands still.";
+    let narrate = json!({"audience": "table", "text": line}).to_string();
+    let calls = json!([{"op": 1, "name": "narrate", "arguments": narrate}]);
+    let made = json!({"type": "tool_calls", "epoch": epoch, "wake": wake["wake"], "calls": calls});
+    agents.say.send(made.to_string()).await.unwrap();
+    let answered = next(&mut agents).await.unwrap();
+    assert_eq!(answered["type"], "tool_results", "{answered}");
+    assert_eq!(answered["results"][0]["is_error"], false, "{answered}");
+    while !next(&mut seat).await.unwrap().to_string().contains(line) {}
+
+    running.stop.cancel();
+    running.done.await.unwrap().unwrap();
+    let _ = std::fs::remove_dir_all(&root);
 }
