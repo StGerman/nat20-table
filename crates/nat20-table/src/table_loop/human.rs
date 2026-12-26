@@ -692,7 +692,7 @@ impl TableLoop {
             }
             // The seat has seen everything shown before it is asked.
             self.delivered().await?;
-            let intent = seat.ask(prompt.clone()).await;
+            let intent = self.ask_with_moves(seat.as_ref(), &prompt).await;
             self.table(|s| {
                 let ui = Ui(if s.names.language == Language::En {
                     Language::En

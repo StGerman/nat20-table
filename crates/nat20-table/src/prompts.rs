@@ -27,11 +27,18 @@ pub enum PromptName {
     Player,
     /// The clerk's of the arrivals book (CON-90): one text, no parts.
     Clerk,
+    /// The suggester's, who writes three moves for the human (AGT-181): one text, no parts.
+    Suggest,
 }
 
 impl PromptName {
     /// Every prompt, in the TS order.
-    pub const ALL: [PromptName; 3] = [PromptName::Dm, PromptName::Player, PromptName::Clerk];
+    pub const ALL: [PromptName; 4] = [
+        PromptName::Dm,
+        PromptName::Player,
+        PromptName::Clerk,
+        PromptName::Suggest,
+    ];
 
     /// Its name: the file's stem and the Langfuse prompt's name.
     pub fn as_str(self) -> &'static str {
@@ -39,6 +46,7 @@ impl PromptName {
             PromptName::Dm => "dm",
             PromptName::Player => "player",
             PromptName::Clerk => "clerk",
+            PromptName::Suggest => "suggest",
         }
     }
 
@@ -75,8 +83,8 @@ fn shape(name: PromptName) -> (Vec<&'static str>, &'static [&'static str], bool)
             parts.extend(["character", "team", "model"]);
             (parts, &["name"], false)
         }
-        // The clerk's prompt is read whole: its headings are a reader's, not parts.
-        PromptName::Clerk => (Vec::new(), &[], true),
+        // The clerk's and the suggester's are read whole: their headings are a reader's, not parts.
+        PromptName::Clerk | PromptName::Suggest => (Vec::new(), &[], true),
     }
 }
 
@@ -91,6 +99,13 @@ pub struct Prompt {
     pub version: Option<u64>,
     /// The label it came by.
     pub label: Option<String>,
+}
+
+impl Prompt {
+    /// The text's own mark: the first 16 hex digits of its sha256, as the file's front matter has.
+    pub fn digest(&self) -> String {
+        digest(&self.text)
+    }
 }
 
 /// Where the prompt files live: `prompts/` in the repository.
@@ -552,7 +567,7 @@ mod tests {
         );
         assert!(prompts.part(PromptName::Player, "dice", &[]).is_err());
         assert_eq!(prompts.link(Some("player")), Some(("player", 3)));
-        assert_eq!(prompts.link(Some("suggest")), None);
+        assert_eq!(prompts.link(Some("judge")), None);
         assert!(
             prompt_parts("# a\nx\n# a\ny")
                 .unwrap_err()

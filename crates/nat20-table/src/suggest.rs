@@ -1,0 +1,480 @@
+//! Three moves suggested to the human at an open question out of a fight (AGT-181; nat20-app
+//! `docs/picture-book-design.md` §7.1 and `docs/dock-field-state-design.md` §6): the first side
+//! agent of the agent harness (design §3.3). [`Suggester`] writes the rows with one model call
+//! and no tools, from what the human's seat may see and nothing else (Rule 3). When it is asked,
+//! and what the seat is sent, is the table loop's (`table_loop::suggested`).
+//!
+//! Each question is asked in a session of its own, so the message it read, kept in `inputs.jsonl`
+//! under the seat [`seat_of`] with the ask's id, is all there is to it: `nat20-dev suggestions`
+//! asks it again with another prompt. The sessions share one cache id, and the message begins
+//! with what doesn't change, so a question costs its new lines.
+//!
+//! A [`Suggestion`] is a line of `suggestions.jsonl`: what was offered at each question and what the
+//! human sent. No agent reads it, and none is told that a line was suggested (decision 0156).
+
+use std::fs::{File, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use nat20_api_contract::Handle;
+use nat20_runtime::{
+    FunctionTool, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture, TurnError,
+};
+use nat20_seat_contract::{Language, PlayerIntent};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::agents::language::names_line;
+use crate::agents::player::{OpenSession, card_name, prompt_card};
+use crate::prompts::Prompt;
+
+/// How many rows a question gets.
+pub const ROWS: usize = 3;
+/// The longest row, in characters: it stands on the phone in one line or two.
+pub const MAX_ROW: usize = 60;
+/// Rows that take longer are not shown: nobody waits for a hint.
+pub const LIMIT: Duration = Duration::from_secs(5);
+/// The run's record of what was suggested and what was sent.
+pub const LOG_FILE: &str = "suggestions.jsonl";
+
+/// The last line of every message.
+const CLOSING: &str = "The table waits for the player's words. Three moves:";
+
+/// What a suggester's seat is called in `inputs.jsonl` and `usage.jsonl`, before its hero.
+const SEAT: &str = "suggest:";
+
+/// The seat the suggester for `hero` is recorded under.
+pub fn seat_of(hero: &str) -> String {
+    format!("{SEAT}{hero}")
+}
+
+/// The last story line a saved message holds: what the player had just read when the question came.
+pub fn last_heard(message: &str) -> Option<&str> {
+    let story = message.strip_suffix(CLOSING)?;
+    story.lines().rev().find(|line| !line.trim().is_empty())
+}
+
+/// Why a question had no rows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NoRows {
+    /// They took longer than [`LIMIT`].
+    Timeout,
+    /// The model call, or a read of the engine, failed.
+    Error,
+    /// The answer was not three rows, one was too long, or the table's guard refused one.
+    Unusable,
+    /// The player had answered.
+    Late,
+}
+
+/// The session has no tools: the suggester only writes (Rule 4).
+struct NoTools;
+
+impl ToolSet for NoTools {
+    fn tools(&self) -> Vec<FunctionTool> {
+        Vec::new()
+    }
+
+    fn run<'a>(&'a self, name: &'a str, _args: Value) -> ToolsFuture<'a> {
+        Box::pin(async move {
+            ToolResult {
+                text: format!("No tool {name}."),
+                is_error: true,
+                settles_as: None,
+            }
+        })
+    }
+}
+
+/// A question's session. Dropped, it cuts the call still out: the player has answered, or the
+/// time is up.
+struct Asking(SessionHandle);
+
+impl Drop for Asking {
+    fn drop(&mut self) {
+        self.0.cancel();
+    }
+}
+
+/// What the suggester for one hero is made with.
+pub struct SuggesterConfig {
+    /// The human's character.
+    pub hero: Handle,
+    /// The character's card, its Russian voice included; empty for one with none.
+    pub card: String,
+    /// The run's language: the rows are written in it.
+    pub language: Language,
+    /// The party's and the known places' Russian names, as an AI player's prompt has them.
+    pub names: Vec<String>,
+    /// The model.
+    pub model: String,
+    /// The table's effort name.
+    pub effort: String,
+    /// `prompts/suggest.md`.
+    pub prompt: Prompt,
+    /// Opens its sessions.
+    pub open: OpenSession,
+    /// Where [`LOG_FILE`] is written; nowhere when absent.
+    pub run_dir: Option<PathBuf>,
+}
+
+/// Writes three moves for the human's character, one model call a question.
+pub struct Suggester {
+    config: SuggesterConfig,
+    /// What every message begins with: the language, who the character is and the card.
+    head: String,
+    cache_id: String,
+    log: Mutex<SuggestionLog>,
+}
+
+impl Suggester {
+    /// A suggester of `config`.
+    pub fn new(config: SuggesterConfig) -> Self {
+        let log = SuggestionLog::new(config.run_dir.as_deref());
+        Suggester {
+            head: head(&config),
+            cache_id: crate::token::fresh(),
+            log: Mutex::new(log),
+            config,
+        }
+    }
+
+    /// The human's character.
+    pub fn hero(&self) -> &Handle {
+        &self.config.hero
+    }
+
+    /// Its instructions.
+    pub fn prompt(&self) -> &str {
+        &self.config.prompt.text
+    }
+
+    /// What it reads at a question: the character, the sheet, what the character sees, and the
+    /// story lines the player was shown lately.
+    pub fn message(&self, sheet: &str, sees: &str, heard: &[String]) -> String {
+        let mut lines = vec![
+            self.head.clone(),
+            "The character sheet:".into(),
+            sheet.into(),
+            String::new(),
+            "Where the character is, and what they see (\"You\" is the character):".into(),
+            sees.into(),
+            String::new(),
+            "What happened at the table lately, the last line last (\"to you\" is to the character):"
+                .into(),
+        ];
+        if heard.is_empty() {
+            lines.push("(nothing yet)".into());
+        }
+        lines.extend(heard.iter().cloned());
+        lines.push(String::new());
+        lines.push(CLOSING.into());
+        lines.join("\n")
+    }
+
+    /// The rows for `message`, or why there are none. Dropping the future cuts the call.
+    pub async fn rows(&self, message: &str) -> Result<Vec<String>, NoRows> {
+        let c = &self.config;
+        let seat = seat_of(&c.hero.0);
+        let mut config = SessionConfig::new(&seat, &c.model, &c.effort, &c.prompt.text);
+        config.cache_id = Some(self.cache_id.clone());
+        ask_rows(&c.open, config, message).await
+    }
+
+    /// The record of the question `ask` in `scene`, before anything came of it.
+    pub fn question(&self, ask: &str, scene: Option<String>) -> Suggestion {
+        let c = &self.config;
+        Suggestion {
+            at: nat20_runtime::now_iso(),
+            ask: ask.into(),
+            scene,
+            hero: c.hero.0.clone(),
+            lang: c.language,
+            model: c.model.clone(),
+            effort: c.effort.clone(),
+            prompt: c.prompt.digest(),
+            rows: None,
+            none: None,
+            rows_ms: None,
+            rows_from: None,
+            seen: None,
+            tapped: None,
+            sent: Value::Null,
+            answer_ms: 0,
+        }
+    }
+
+    /// Writes a closed question down.
+    pub fn log(&self, question: &Suggestion) {
+        self.log
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .write(question);
+    }
+}
+
+/// The rows a session of `config`, with no tools, writes for `message`, or why there are none
+/// within [`LIMIT`]. A saved message is asked again with it (`nat20-dev suggestions --replay`).
+pub async fn ask_rows(
+    open: &OpenSession,
+    mut config: SessionConfig,
+    message: &str,
+) -> Result<Vec<String>, NoRows> {
+    config.role = Some("suggest".into());
+    let session = Asking(open(config, Arc::new(NoTools)));
+    let answer = match tokio::time::timeout(LIMIT, session.0.turn(message, "suggest")).await {
+        Err(_) | Ok(Err(TurnError::Timeout(_))) => return Err(NoRows::Timeout),
+        Ok(Err(_)) => return Err(NoRows::Error),
+        Ok(Ok(answer)) => answer.final_text,
+    };
+    rows_of(&answer).ok_or(NoRows::Unusable)
+}
+
+/// What every message of a run begins with, so its cache holds it.
+fn head(config: &SuggesterConfig) -> String {
+    let name = card_name(&config.hero.0, &config.card);
+    let language = match config.language {
+        Language::En => "Write the lines in English.",
+        Language::Ru => "Write the lines in Russian.",
+    };
+    let mut lines = vec![
+        language.to_string(),
+        format!("The character is {name} (handle {}).", config.hero.0),
+    ];
+    if config.language == Language::Ru {
+        lines.extend(names_line(&config.names));
+    }
+    lines.push(String::new());
+    let card = prompt_card(&config.card);
+    if !card.is_empty() {
+        lines.push(format!("Who {name} is, from the character's card:"));
+        lines.push(card);
+        lines.push(String::new());
+    }
+    lines.join("\n")
+}
+
+/// The rows of a model's answer: exactly [`ROWS`] different lines, a number, a bullet and a last
+/// full stop taken off each. None when they are fewer or more, when one is longer than
+/// [`MAX_ROW`], or when one would read as a command.
+pub fn rows_of(answer: &str) -> Option<Vec<String>> {
+    let rows: Vec<String> = answer
+        .lines()
+        .map(bare)
+        .filter(|row| !row.is_empty())
+        .map(String::from)
+        .collect();
+    let fits = |row: &String| row.chars().count() <= MAX_ROW && !row.starts_with('/');
+    let mut different: Vec<String> = rows.iter().map(|row| row.to_lowercase()).collect();
+    different.sort();
+    different.dedup();
+    (rows.len() == ROWS && different.len() == ROWS && rows.iter().all(fits)).then_some(rows)
+}
+
+/// A row without the list mark a model puts before it (`1.`, `2)`, `-`, `•`) and the full stop
+/// after it; an ellipsis stays.
+fn bare(line: &str) -> &str {
+    let line = line.trim();
+    let unnumbered = line.trim_start_matches(|c: char| c.is_ascii_digit());
+    let line = match unnumbered.strip_prefix(['.', ')']) {
+        Some(rest) if unnumbered.len() < line.len() => rest,
+        _ => line,
+    };
+    let line = line.trim_start_matches(['-', '•', '*', '–', '—']).trim();
+    match line.strip_suffix('.') {
+        Some(rest) if !rest.ends_with('.') => rest,
+        _ => line,
+    }
+}
+
+/// One line of [`LOG_FILE`]: a question the suggester was asked at, written once it closed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Suggestion {
+    /// When the question was asked.
+    pub at: String,
+    /// The ask's id on the seat's wire, as in `seat-wire.jsonl` and `inputs.jsonl`.
+    pub ask: String,
+    /// The scene.
+    pub scene: Option<String>,
+    /// The human's character.
+    pub hero: String,
+    /// The run's language.
+    pub lang: Language,
+    /// The model that was asked.
+    pub model: String,
+    /// Its effort.
+    pub effort: String,
+    /// Which text of `prompts/suggest.md` it had ([`Prompt::digest`]).
+    pub prompt: String,
+    /// The rows the seat was sent.
+    pub rows: Option<Vec<String>>,
+    /// Why there were none.
+    pub none: Option<NoRows>,
+    /// How long after the question the rows were there.
+    pub rows_ms: Option<u64>,
+    /// The ask these rows were written for, when nothing had happened since and they were sent
+    /// again (the player looked at the sheet, or an option was refused).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rows_from: Option<String>,
+    /// Whether the rows were on the player's screen; absent when the window didn't say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<bool>,
+    /// The rows tapped, from 1, in order; absent when the window didn't say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tapped: Option<Vec<u32>>,
+    /// What closed the question ([`sent_of`]).
+    pub sent: Value,
+    /// How long after the question that was.
+    pub answer_ms: u64,
+}
+
+/// What closed a question, as the log says it: the intent, with the suggestion it started from
+/// beside its words (`{kind: text, text, n, edited}`).
+pub fn sent_of(intent: &PlayerIntent) -> Value {
+    if let PlayerIntent::Text {
+        text,
+        suggestion: Some(used),
+    } = intent
+    {
+        return json!({"kind": "text", "text": text, "n": used.n, "edited": used.edited});
+    }
+    serde_json::to_value(intent).unwrap_or_default()
+}
+
+/// The run's [`LOG_FILE`], opened at its first line. One that can't be written is said once on
+/// stderr and left: the game never stops for it.
+struct SuggestionLog {
+    path: Option<PathBuf>,
+    file: Option<File>,
+}
+
+impl SuggestionLog {
+    fn new(run_dir: Option<&Path>) -> Self {
+        SuggestionLog {
+            path: run_dir.map(|dir| dir.join(LOG_FILE)),
+            file: None,
+        }
+    }
+
+    fn write(&mut self, question: &Suggestion) {
+        let Some(path) = &self.path else {
+            return;
+        };
+        if let Err(error) = append(path, &mut self.file, question) {
+            eprintln!(
+                "{} not written, the record stops here: {error}",
+                path.display()
+            );
+            self.path = None;
+        }
+    }
+}
+
+/// Appends one line to `path`, opening it into `file` the first time.
+fn append(path: &Path, file: &mut Option<File>, question: &Suggestion) -> std::io::Result<()> {
+    let line = serde_json::to_string(question)?;
+    let file = match file {
+        Some(file) => file,
+        None => file.insert(OpenOptions::new().create(true).append(true).open(path)?),
+    };
+    writeln!(file, "{line}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::prompts::PromptName;
+    use nat20_runtime::{ResponsesCall, Transport, call_pair};
+    use tokio_util::sync::CancellationToken;
+
+    #[test]
+    fn three_rows_or_none() {
+        let rows = |answer: &str| rows_of(answer).map(|rows| rows.join("|"));
+        assert_eq!(
+            rows("1. Look over the wheel.\n\n2) Ask the reeve\n- Wait...\n").as_deref(),
+            Some("Look over the wheel|Ask the reeve|Wait...")
+        );
+        assert_eq!(
+            rows("«Кто видел его последним?»\nОсмотреть колесо\n3 монеты на стол").as_deref(),
+            Some("«Кто видел его последним?»|Осмотреть колесо|3 монеты на стол")
+        );
+        for bad in [
+            "",
+            "Look\nAsk",
+            "Look\nAsk\nWait\nRun",
+            "Look\nAsk\nlook",
+            "Look\nAsk\n/quit",
+        ] {
+            assert_eq!(rows(bad), None, "{bad:?}");
+        }
+        // Sixty characters, not bytes: a Russian line has as much room as an English one.
+        let line = |n: usize| format!("Ждать\nСпросить\n{}", "я".repeat(n));
+        assert!(rows(&line(MAX_ROW)).is_some());
+        assert_eq!(rows(&line(MAX_ROW + 1)), None);
+    }
+
+    /// A model that never answers.
+    struct Never;
+
+    impl Transport for Never {
+        fn post(&self, _body: &Value, cancel: CancellationToken) -> ResponsesCall {
+            let (items, done, call) = call_pair();
+            tokio::spawn(async move {
+                cancel.cancelled().await;
+                drop((items, done));
+            });
+            call
+        }
+    }
+
+    fn suggester(language: Language) -> Suggester {
+        let prompts = crate::prompts::prompts_dir();
+        Suggester::new(SuggesterConfig {
+            hero: Handle("bren".into()),
+            card: "# Bren\n\nA farrier's son.".into(),
+            language,
+            names: vec!["bren: Брен (Брена)".into()],
+            model: "m".into(),
+            effort: "low".into(),
+            prompt: crate::prompts::read_prompt_file(PromptName::Suggest, &prompts)
+                .expect("the prompt"),
+            open: Arc::new(|config, tools| SessionHandle::open(config, Arc::new(Never), tools)),
+            run_dir: None,
+        })
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn rows_that_take_longer_than_the_limit_are_none() {
+        let started = tokio::time::Instant::now();
+        let rows = suggester(Language::En).rows("Three moves:").await;
+        assert_eq!(rows, Err(NoRows::Timeout));
+        assert_eq!(started.elapsed().as_secs(), LIMIT.as_secs());
+    }
+
+    /// The message begins with what stays the same all run, and names the run's language.
+    #[test]
+    fn the_message_begins_with_what_does_not_change() {
+        let ru = suggester(Language::Ru);
+        let first = ru.message("{}", "Scene s1, explore.", &[]);
+        let second = ru.message("{}", "Scene s1, explore.", &["dm: Лёд.".into()]);
+        assert!(first.starts_with(
+            "Write the lines in Russian.\nThe character is Bren (handle bren).\nNames in Russian:"
+        ));
+        let same = first
+            .bytes()
+            .zip(second.bytes())
+            .take_while(|(a, b)| a == b)
+            .count();
+        assert!(first[..same].contains("A farrier's son."));
+        assert_eq!(last_heard(&second), Some("dm: Лёд."));
+        assert!(second.contains("\ndm: Лёд.\n") && !first.contains("Лёд"));
+        assert!(
+            !suggester(Language::En)
+                .message("", "", &[])
+                .contains("Брен")
+        );
+    }
+}

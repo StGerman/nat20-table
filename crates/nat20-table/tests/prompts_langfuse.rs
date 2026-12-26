@@ -27,6 +27,7 @@ fn text_of(name: &str) -> &'static str {
     match name {
         "dm" => "# craft\nlook\n# model\nbe brief",
         "clerk" => "# The clerk\nYou ask, they answer.",
+        "suggest" => "Three moves.",
         _ => {
             "# rules\nr\n# barbarian\nb\n# bard\nb\n# cleric\nc\n# druid\nd\n# fighter\nf\n# monk\nm\n# paladin\np\n# ranger\nr\n# rogue\nr\n# sorcerer\ns\n# warlock\nw\n# wizard\nw\n# character\n{{name}}\n# team\nt\n# model\nm"
         }
@@ -101,7 +102,7 @@ async fn a_label_loads_pushes_and_refuses_as_the_ts_table_does() {
     .unwrap();
     assert_eq!(
         prompts.line(),
-        "prompts: dm v4 @staging, player v4 @staging, clerk v4 @staging"
+        "prompts: dm v4 @staging, player v4 @staging, clerk v4 @staging, suggest v4 @staging"
     );
     assert_eq!(
         prompts

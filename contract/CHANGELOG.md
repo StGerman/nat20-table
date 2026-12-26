@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat contract 1, the table suggests three moves (AGT-181, 2026-12-26; no type changed)
+- Behaviour (protocol §10, "Suggested moves"): at a table with a human, an `explore` ask out of a fight now gets `suggest`: `waiting`, then three rows of at most 60 characters or `none`; or the last rows at once, with no `waiting`, when nothing has happened since they were written. No type and no hash changes. An all-AI table sends none.
+
 ## Engine contract unchanged, a table reached from any network (CON-101, 2026-12-26)
 - No wire type changes and no wire's hash moves. A server started with `nat20 serve --remote` also answers the seat and the art over iroh, one HTTP/1.1 connection to a stream (protocol, the seat server). The relay wire and `/admin` do not answer there.
 - A table's link gains `peer`, `via` and `pass` on such a server. Additive: an app that does not know them sits down over `host` and `port` as before.

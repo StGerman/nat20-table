@@ -1,9 +1,9 @@
 //! A live game of an adventure (CON-54, design §7.4): the pack read whole, its engine, the model
 //! Narrator and model AI players, and the human's seat, played to its end on the table loop. What
-//! the TS table's `game/src/play/full.ts` does, less what the Rust table leaves out: Russian seat names, the
-//! people book's Russian lines, the move suggestions, Langfuse tracing, and the run
-//! record's profile and the settings past the pack, seed, models and efforts. A phone at the human's seat sees the place's picture, painted plan
-//! and chapter page, and the party's map, as the TS table's web seat does.
+//! the TS table's `game/src/play/full.ts` does, less what the Rust table leaves out: Russian seat
+//! names, the people book's Russian lines, Langfuse tracing, and the run record's profile and the
+//! settings past the pack, seed, models and efforts. A phone at the human's seat sees the place's
+//! picture, painted plan and chapter page, and the party's map, as the TS table's web seat does.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -34,7 +34,7 @@ use crate::pack::characters;
 use crate::pack::read::{PackText, read_pack_seated, skeleton_file};
 use crate::pack::read_json;
 use crate::pack::text_scene;
-use crate::prompts::Prompts;
+use crate::prompts::{PromptName, Prompts};
 use crate::responses::{SessionHandle, SharedTransport};
 use crate::roster::{Party, RosterRecord};
 use crate::run_record::{
@@ -43,6 +43,7 @@ use crate::run_record::{
 use crate::seat::SeatHandle;
 use crate::seat_lines::{PackPerson, PartyPerson, PeopleBook, SeatNames};
 use crate::state::{About, GameState, StopKind, TableOptions, write_out};
+use crate::suggest::{Suggester, SuggesterConfig};
 use crate::table_loop::{CampaignLoop, LoopOptions, OnNight, RunReport, SceneTime, TableLoop};
 use crate::tools::TextSceneTerms;
 use crate::transcript::RecordKind;
@@ -67,6 +68,9 @@ pub struct LiveOptions {
     pub players: (String, String),
     /// The AI players with a model and effort of their own, by handle.
     pub own_models: BTreeMap<String, (String, String)>,
+    /// The model and effort that suggest three moves to the human at an open question (AGT-181);
+    /// nobody does when absent, as at an all-AI table.
+    pub suggest: Option<(String, String)>,
     /// The run stops once it has played this long; none when zero. An all-AI run plays from its
     /// start to its end. A human's table plays only while it isn't waiting on them
     /// ([`SeatHandle::idle`], AGT-196).
@@ -90,6 +94,7 @@ impl Default for LiveOptions {
             dm: (MODEL.into(), "medium".into()),
             players: (MODEL.into(), "low".into()),
             own_models: BTreeMap::new(),
+            suggest: None,
             time_limit: Duration::from_secs(120 * 60),
             stall_rounds: 12,
             max_steps: 50_000,
@@ -106,7 +111,8 @@ impl LiveOptions {
     /// the players of `HUMAN_TABLE_PLAYERS` on their own (AGT-198); an all-AI table plays on the
     /// default models and `unattended.json` (Narrator low, decision 0046; players medium, decision
     /// 0047). TS's all-AI runs played on `unattended` or `cheap` (players high); the live table has
-    /// no profile flag, so an all-AI table takes `unattended`'s.
+    /// no profile flag, so an all-AI table takes `unattended`'s. A phone's table suggests moves
+    /// to the human, the one side agent on without being asked for (agent harness design §3.3).
     pub fn for_seat(phone: bool) -> Self {
         let options = LiveOptions::default();
         if phone {
@@ -118,6 +124,7 @@ impl LiveOptions {
                         ((*who).into(), ((*model).into(), (*effort).into()))
                     })
                     .collect(),
+                suggest: Some((MODEL.into(), "low".into())),
                 ..options
             };
         }
@@ -166,6 +173,8 @@ pub struct Cast {
     pub pack: PackText,
     /// The human's character; none at an all-AI table.
     pub human: Option<Handle>,
+    /// The human's character's card, for the suggester (AGT-181); empty for one with none.
+    pub human_card: String,
     /// The AI players, in the pack's order, each with its card and class.
     pub ai: Vec<(Handle, String, String)>,
     /// What the table calls each party member: its handle, its card's name, the pack's names.
@@ -367,7 +376,7 @@ fn cast_with(
     } else {
         None
     };
-    let (names, ai) = party_of(&dir, adventure, adv, human.as_ref())?;
+    let (names, ai, human_card) = party_of(&dir, adventure, adv, human.as_ref())?;
     let prompts = Prompts::from_files(&repo.join("prompts"))?;
     let art = if seated {
         CastArt {
@@ -383,6 +392,7 @@ fn cast_with(
         dir,
         pack,
         human,
+        human_card,
         ai,
         names,
         prompts,
@@ -455,13 +465,14 @@ type PartyNames = HashMap<Handle, Vec<String>>;
 /// The AI players, each with its card and class.
 type AiPlayers = Vec<(Handle, String, String)>;
 
-/// What the table calls each of the party, and the AI players among them with card and class.
+/// What the table calls each of the party, the AI players among them with card and class, and the
+/// human's character's card.
 fn party_of(
     dir: &Path,
     adventure: &str,
     adv: &Adventure,
     human: Option<&Handle>,
-) -> Result<(PartyNames, AiPlayers), String> {
+) -> Result<(PartyNames, AiPlayers, String), String> {
     let card_of = |card: &Option<String>| -> Result<String, String> {
         card.as_ref().map_or(Ok(String::new()), |c| {
             std::fs::read_to_string(dir.join(c))
@@ -472,6 +483,7 @@ fn party_of(
     let classes = classes(dir, adv)?;
     let mut ai = Vec::new();
     let mut names = HashMap::new();
+    let mut human_card = String::new();
     for p in &adv.party {
         let card = card_of(&p.card)?;
         let mut all = vec![p.handle.clone()];
@@ -484,6 +496,7 @@ fn party_of(
         }
         names.insert(Handle(p.handle.clone()), all);
         if human.is_some_and(|h| h.0 == p.handle) {
+            human_card = card;
             continue;
         }
         if p.card.is_none() {
@@ -497,7 +510,7 @@ fn party_of(
         })?;
         ai.push((Handle(p.handle.clone()), card, class));
     }
-    Ok((names, ai))
+    Ok((names, ai, human_card))
 }
 
 /// The play command's table, checked before any file of it is read: each id a character's
@@ -730,13 +743,14 @@ pub async fn play(
     ));
     let open = session_opener(run_dir, transport)?;
     let players = player_agents(&cast, &options, &open)?;
-    let dm = narrator(&cast, &options, open, asking.as_ref())?;
+    let dm = narrator(&cast, &options, open.clone(), asking.as_ref())?;
     let mut lo = loop_options(
         &cast,
         &options,
         LoopOptions::new(game.clone(), dm, players, seat),
     )?;
     lo.run_dir = Some(run_dir.to_path_buf());
+    lo.suggester = suggester(&cast, &options, open, run_dir, &game)?;
     if let Some(campaign) = &mut lo.campaign {
         // The party is saved after every night too, so a crash loses at most one day (API-45).
         campaign.on_night = party
@@ -915,6 +929,35 @@ fn player_agents(
         players.push(Arc::new(ModelPlayer::new(config, &cast.prompts)?));
     }
     Ok(players)
+}
+
+/// Who suggests moves to the human (AGT-181): nobody at a table with no human, or with the
+/// suggestions off. Its instructions go into the run's inputs once, as every agent's: a question
+/// is asked again with them.
+fn suggester(
+    cast: &Cast,
+    options: &LiveOptions,
+    open: OpenSession,
+    run_dir: &Path,
+    game: &GameState,
+) -> Result<Option<Suggester>, String> {
+    let (Some(hero), Some((model, effort))) = (&cast.human, &options.suggest) else {
+        return Ok(None);
+    };
+    let suggester = Suggester::new(SuggesterConfig {
+        hero: hero.clone(),
+        card: cast.human_card.clone(),
+        language: options.language,
+        names: cast.player_names(options.language)?,
+        model: model.clone(),
+        effort: effort.clone(),
+        prompt: cast.prompts.get(PromptName::Suggest).clone(),
+        open,
+        run_dir: Some(run_dir.to_path_buf()),
+    });
+    let seat = crate::suggest::seat_of(&hero.0);
+    game.with(|s| s.record_input(&seat, suggester.prompt(), false));
+    Ok(Some(suggester))
 }
 
 /// The Narrator, who hears the voice chosen at `seat`.
@@ -1246,6 +1289,10 @@ fn settings(cast: &Cast, options: &LiveOptions) -> Value {
             settings[format!("{who}-model")] = json!({"value": model, "from": "default"});
             settings[format!("{who}-effort")] = json!({"value": effort, "from": "default"});
         }
+    }
+    if let (Some(_), Some((model, effort))) = (&cast.human, &options.suggest) {
+        settings["suggest-model"] = json!({"value": model, "from": "default"});
+        settings["suggest-effort"] = json!({"value": effort, "from": "default"});
     }
     if options.language != Language::En {
         settings["lang"] = json!({"value": options.language, "from": "flag"});

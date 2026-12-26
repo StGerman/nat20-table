@@ -2119,7 +2119,7 @@ mod tests {
     fn a_prompt_with_no_voice_part_still_plays_plain() {
         let dir = std::env::temp_dir().join(format!("nat20-no-voice-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a folder");
-        for file in ["clerk.md", "player.md"] {
+        for file in ["clerk.md", "player.md", "suggest.md"] {
             std::fs::copy(repo().join("prompts").join(file), dir.join(file)).expect("a copy");
         }
         let dm = std::fs::read_to_string(repo().join("prompts/dm.md")).expect("the prompt");
