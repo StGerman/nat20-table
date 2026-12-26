@@ -14,8 +14,9 @@
 //! - [`pack`]: scenario packs, their text scenes and their world (CON-52).
 //! - [`prompts`]: the tunable prompt text, from the files or a Langfuse label; [`langfuse`] reads
 //!   the keys, [`http`] makes the HTTPS client (CON-51).
-//! - [`tracing`]: each agent turn as a Langfuse trace over OTLP; [`usage`]: each turn's record in
-//!   `usage.jsonl` and its API-equivalent price (CON-51).
+//! - [`tracing`]: each agent turn as a Langfuse trace over OTLP (CON-51).
+//! - [`responses`]: how the agents' model calls are carried; the sessions that make them, their
+//!   usage records and prices are [`nat20_runtime`]'s, which the phone runs too (CON-98).
 //! - [`words`]: the seat's own words in the run's language (CON-53).
 //! - [`seat_lines`]: an engine event as the seat reads it, in the run's language, and how the
 //!   seat names creatures, places and things (CON-53).
@@ -95,7 +96,6 @@ pub mod token;
 pub mod tools;
 pub mod tracing;
 pub mod transcript;
-pub mod usage;
 pub mod view;
 pub mod wire;
 pub mod words;

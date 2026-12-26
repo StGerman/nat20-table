@@ -19,6 +19,7 @@ cognitive_complexity = "warn"
 nat20-api-contract = { path = "crates/nat20-api-contract" }
 nat20-api-server = { path = "crates/nat20-api-server" }
 nat20-ledger = { path = "crates/nat20-ledger" }
+nat20-runtime = { path = "crates/nat20-runtime" }
 nat20-seat-contract = { path = "crates/nat20-seat-contract" }
 nat20-table = { path = "crates/nat20-table" }
 nat20-world = { path = "crates/nat20-world" }
@@ -77,6 +78,7 @@ axum = { version = "0.8.9", default-features = false, features = ["http1", "json
 clap = { version = "4.6.10", features = ["derive"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 getrandom = "0.4.3"
+jiff = "1.1.1"
 qrcode = { version = "0.15.0", default-features = false }
 reqwest = { version = "0.13.5", default-features = false, features = ["json"] }
 tokio = { version = "1.53.3", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }

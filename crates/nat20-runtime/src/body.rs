@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::transport::CallEnd;
+use crate::transport::CallEnd;
 
 /// A function tool as the request carries it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -79,7 +79,7 @@ impl TurnError {
         let when = match resets_at {
             Some(at) if at != 0.0 && at.is_finite() => {
                 let ms = (at * 1000.0).trunc() as i64;
-                let iso = crate::tracing::iso(ms);
+                let iso = crate::clock::iso(ms);
                 format!("; it resets at {}", iso.trim_matches('"'))
             }
             _ => String::new(),

@@ -22,6 +22,7 @@ tokio = { workspace = true, features = ["io-std", "io-util"] }
 tokio-tungstenite = "0.30"
 
 [dev-dependencies]
+nat20-runtime = { workspace = true }
 nat20-api-contract = { workspace = true }
 tokio-util = { workspace = true }
 

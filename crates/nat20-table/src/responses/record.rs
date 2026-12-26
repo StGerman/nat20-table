@@ -17,10 +17,9 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 
-use super::transport::{
-    CallEnd, ResponsesCall, SharedTransport, Transport, call_pair, ended_call, streamed,
+use nat20_runtime::{
+    CallEnd, CallItem, ResponsesCall, SharedTransport, Transport, call_pair, ended_call, streamed,
 };
-use crate::relay::CallItem;
 
 /// One recorded call: what was posted and what came back.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -458,6 +457,12 @@ fn answered(events: Vec<String>, end: Option<CallEnd>, cancel: CancellationToken
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use nat20_runtime::{
+        FakeTransport, FunctionTool, ScriptedAnswer, SessionConfig, SessionHandle, SharedTransport,
+        ToolResult, ToolSet, ToolsFuture,
+    };
     use serde_json::json;
 
     use super::*;
@@ -540,7 +545,7 @@ mod tests {
     async fn a_call_its_reader_dropped_is_written_broken_off() {
         let dir = std::env::temp_dir().join(format!("nat20-broken-{}", std::process::id()));
         let file = dir.join("responses.jsonl");
-        let (items, done, inner) = super::super::transport::call_pair();
+        let (items, done, inner) = nat20_runtime::call_pair();
         let manual = Manual(Mutex::new(Some(inner)));
         let recording = RecordingTransport::new(std::sync::Arc::new(manual), &file);
         let mut call = recording.post(&json!({"x": 1}), CancellationToken::new());
@@ -566,7 +571,7 @@ mod tests {
     async fn a_cut_calls_line_is_written_before_written_returns() {
         let dir = std::env::temp_dir().join(format!("nat20-written-{}", std::process::id()));
         let file = dir.join("responses.jsonl");
-        let (_items, _done, inner) = super::super::transport::call_pair();
+        let (_items, _done, inner) = nat20_runtime::call_pair();
         let recording =
             RecordingTransport::new(std::sync::Arc::new(Manual(Mutex::new(Some(inner)))), &file);
         let cancel = CancellationToken::new();
@@ -632,5 +637,97 @@ mod tests {
             replay_line(&report),
             "Replay: 1 calls answered from the recording, 1 cut by the table as in the recorded run, 1 missing from the recording and cut by the table (taken for calls an older recorder never wrote), 1 recorded calls not asked for; stopped: call 4 matches no recorded call: the run went another way"
         );
+    }
+
+    /// One tool, `say`, that answers `said`.
+    struct Say;
+
+    impl ToolSet for Say {
+        fn tools(&self) -> Vec<FunctionTool> {
+            vec![FunctionTool {
+                name: "say".into(),
+                description: "Say it.".into(),
+                parameters: json!({"type": "object", "properties": {}}),
+            }]
+        }
+
+        fn run<'a>(&'a self, _name: &'a str, _args: Value) -> ToolsFuture<'a> {
+            Box::pin(async {
+                ToolResult {
+                    text: "said".into(),
+                    ..ToolResult::default()
+                }
+            })
+        }
+    }
+
+    fn text(t: &str) -> ScriptedAnswer {
+        let item = json!({"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": t}]});
+        ScriptedAnswer {
+            events: vec![CallItem::Data(
+                json!({"type": "response.completed", "response": {"output": [item]}}).to_string(),
+            )],
+            end: None,
+        }
+    }
+
+    fn open(transport: SharedTransport) -> SessionHandle {
+        let config = SessionConfig::new("dm", "gpt-6.1-terra", "medium", "You are the Narrator.");
+        SessionHandle::open(config, transport, Arc::new(Say))
+    }
+
+    /// A turn recorded through the rig path plays again with no model: each call finds its
+    /// recorded answer by its body, the same result comes back, and nothing is left over.
+    #[tokio::test]
+    async fn a_recorded_turn_replays_through_the_rig_path_with_no_model() {
+        let say =
+            json!({"type": "function_call", "call_id": "c1", "name": "say", "arguments": "{}"});
+        let reasoning =
+            json!({"type": "reasoning", "id": "rs_1", "encrypted_content": "E", "summary": []});
+        let script = move |_: &Value, n: usize| match n {
+            1 => ScriptedAnswer {
+                events: vec![CallItem::Data(
+                    json!({"type": "response.completed", "response": {
+                        "output": [reasoning.clone(), say.clone()],
+                        "usage": {"input_tokens": 10, "output_tokens": 2,
+                                  "input_tokens_details": {"cached_tokens": 8}}}})
+                    .to_string(),
+                )],
+                end: None,
+            },
+            _ => text("The green is quiet."),
+        };
+        let dir = std::env::temp_dir().join(format!("nat20-rig-replay-{}", std::process::id()));
+        let file = dir.join("responses.jsonl");
+        let recording = Arc::new(RecordingTransport::new(
+            Arc::new(FakeTransport::new(script)),
+            &file,
+        ));
+        let session = open(recording.clone());
+        let first = session.turn("Narrate.", "narrate").await.expect("a turn");
+        let second = session.turn("Again.", "narrate").await.expect("a turn");
+        session.close().await;
+        recording.written().await;
+        assert_eq!(first.usage.cache_read_tokens, 8);
+        assert_eq!(first.usage.input_tokens, 2);
+        assert_eq!(first.usage.tools, vec!["say".to_string()]);
+
+        let calls = read_recording(&file).expect("the recording");
+        assert_eq!(calls.len(), 3);
+        let stops = Arc::new(Mutex::new(Vec::new()));
+        let heard = stops.clone();
+        let replay = Arc::new(ReplayTransport::new(calls, move |why| {
+            heard.lock().unwrap().push(why.to_string());
+        }));
+        let again = open(replay.clone());
+        let replayed = again.turn("Narrate.", "narrate").await.expect("a turn");
+        let replayed_second = again.turn("Again.", "narrate").await.expect("a turn");
+        again.close().await;
+        assert_eq!(replayed.final_text, first.final_text);
+        assert_eq!(replayed_second.final_text, second.final_text);
+        let report = replay.report();
+        assert_eq!((report.answered, report.unused), (3, 0));
+        assert!(stops.lock().unwrap().is_empty(), "{:?}", report.stopped);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

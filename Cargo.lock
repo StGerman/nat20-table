@@ -2183,6 +2183,7 @@ dependencies = [
  "nat20-api-contract",
  "nat20-api-server",
  "nat20-duel",
+ "nat20-runtime",
  "nat20-seat-contract",
  "nat20-table",
  "regex",
@@ -2213,6 +2214,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "nat20-runtime"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.4.3",
+ "jiff 1.1.1",
+ "rig-agent",
+ "rig-core",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
 name = "nat20-seat-contract"
 version = "0.1.0"
 dependencies = [
@@ -2236,12 +2251,11 @@ dependencies = [
  "jiff 1.1.1",
  "nat20-api-contract",
  "nat20-api-server",
+ "nat20-runtime",
  "nat20-seat-contract",
  "qrcode",
  "regex",
  "reqwest",
- "rig-agent",
- "rig-core",
  "rqrr",
  "rustls",
  "serde",

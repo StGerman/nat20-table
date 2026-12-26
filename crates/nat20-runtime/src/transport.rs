@@ -1,6 +1,6 @@
-//! What a session posts through (TS `transport.ts`, the relay hub's `transport()`): the table
-//! composes every body, and a transport carries it. [`RelayTransport`] hands it to the player's
-//! phone, [`FakeTransport`] answers from a script; the recording and the replay are in `record`.
+//! What a session posts through (TS `transport.ts`): the session composes every body, and a
+//! transport carries it. [`FakeTransport`] answers from a script; whoever runs the sessions brings
+//! the rest (the table its relay, its developer's sign-in, its recording and replay).
 
 use std::sync::{Arc, Mutex};
 
@@ -9,7 +9,14 @@ use serde_json::Value;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
-use crate::relay::{CallItem, RelayHandle, RelayState};
+/// What a call's reader takes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CallItem {
+    /// One SSE `data:` payload.
+    Data(String),
+    /// The call started over: drop what was read and read from the start.
+    Restart,
+}
 
 /// How a call ended: the HTTP status (0 for no answer at all), the error's `code`, its message for
 /// the trace, and when the plan's usage limit resets (Unix seconds), when the answer said.
@@ -50,7 +57,7 @@ pub struct ResponsesCall {
 }
 
 /// A call's two ends, for the transport that feeds it.
-pub(crate) fn call_pair() -> (
+pub fn call_pair() -> (
     mpsc::UnboundedSender<CallItem>,
     oneshot::Sender<CallEnd>,
     ResponsesCall,
@@ -69,7 +76,7 @@ pub fn ended_call(end: CallEnd) -> ResponsesCall {
 
 /// A call that hands on `events` one by one, stopping once `cancel` is cancelled, then ends as
 /// `end` resolves.
-pub(crate) fn streamed(
+pub fn streamed(
     events: Vec<CallItem>,
     cancel: CancellationToken,
     end: impl Future<Output = CallEnd> + Send + 'static,
@@ -148,79 +155,6 @@ impl Transport for FakeTransport {
         let scripted = (self.answer)(body, n);
         let end = scripted.end.unwrap_or_else(|| CallEnd::of(200, None));
         streamed(scripted.events, cancel, std::future::ready(end))
-    }
-}
-
-/// The relay hub as a transport (TS `RelayHub.transport()`): calls go to the phone and are held
-/// while no phone is here, signed in.
-pub struct RelayTransport {
-    relay: RelayHandle,
-    held: watch::Receiver<bool>,
-}
-
-impl RelayTransport {
-    /// A transport over `relay`. Called inside a tokio runtime.
-    pub fn new(relay: RelayHandle) -> Self {
-        let mut state = relay.state();
-        let ready = |s: RelayState| s == RelayState::Ready;
-        let (held_tx, held) = watch::channel(!ready(*state.borrow()));
-        tokio::spawn(async move {
-            while state.changed().await.is_ok() {
-                let now = !ready(*state.borrow_and_update());
-                held_tx.send_if_modified(|was| std::mem::replace(was, now) != now);
-                if held_tx.is_closed() {
-                    break;
-                }
-            }
-            // The hub is gone (the table stopped): nothing holds a call any more, so a waiting
-            // turn goes on, finds no relay and ends, rather than wait for a phone forever.
-            held_tx.send_if_modified(|was| std::mem::replace(was, false));
-        });
-        RelayTransport { relay, held }
-    }
-}
-
-impl Transport for RelayTransport {
-    fn post(&self, body: &Value, cancel: CancellationToken) -> ResponsesCall {
-        let (items, done, call) = call_pair();
-        let relay = self.relay.clone();
-        let body = body.as_object().cloned().unwrap_or_default();
-        tokio::spawn(async move {
-            // A call cut before it went out never reaches the phone.
-            if cancel.is_cancelled() {
-                let _ = done.send(CallEnd::of(0, None));
-                return;
-            }
-            let Some(mut sent) = relay.call(body).await else {
-                let _ = done.send(CallEnd::of(0, None));
-                return;
-            };
-            loop {
-                tokio::select! {
-                    () = cancel.cancelled() => {
-                        relay.cancel(&sent.id).await;
-                        let _ = done.send(CallEnd::of(0, None));
-                        return;
-                    }
-                    item = sent.items.recv() => match item {
-                        Some(item) => { let _ = items.send(item); }
-                        None => break,
-                    },
-                }
-            }
-            drop(items);
-            let end = sent.done.await.map_or(CallEnd::of(0, None), |end| CallEnd {
-                status: end.status,
-                code: end.code,
-                ..CallEnd::default()
-            });
-            let _ = done.send(end);
-        });
-        call
-    }
-
-    fn held(&self) -> Option<watch::Receiver<bool>> {
-        Some(self.held.clone())
     }
 }
 
