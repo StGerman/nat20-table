@@ -327,6 +327,11 @@ pub fn feat_of(option: &str) -> Option<String> {
         .map(|item| item.to_string())
 }
 
+/// The line a level-up page tells an option by.
+pub(super) fn line(item: &ChoiceItem) -> Option<String> {
+    choice_option(item).summary
+}
+
 /// A core choice option on the wire: the id's last part, its name, and a spell's summary.
 fn choice_option(item: &ChoiceItem) -> LevelUpOption {
     let full = item.to_string();

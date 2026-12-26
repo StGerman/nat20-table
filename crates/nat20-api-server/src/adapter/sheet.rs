@@ -10,6 +10,7 @@ use super::{
     conditions,
     events::wire_life_state,
     names::{self, title},
+    powers,
 };
 use nat20_api_contract::{
     Ability as WireAbility, AbilityLine, Attunement, DeathSaves, Experience, FeatureLine, Handle,
@@ -99,7 +100,8 @@ pub fn sheet(
         .chain([species.as_str()])
         .collect();
     let (spell_slots, resources) = resources(engine, entity, &owners);
-    let features = features(engine, entity, &owners);
+    let top_slot = spell_slots.last().map_or(0, |slots| slots.level);
+    let features = features(engine, entity, &owners, top_slot);
     let (spellcasting, spells) = spellcasting(engine, entity);
 
     Sheet {
@@ -373,6 +375,7 @@ fn spell_line(id: &SpellId, prepared: bool) -> Option<SpellLine> {
         level: spell.base_level(),
         prepared,
         concentration: spell.has_flag(SpellFlag::Concentration),
+        summary: powers::spell(id),
     })
 }
 
@@ -521,6 +524,7 @@ fn item_line(engine: &EngineState, entity: Entity, id: &ItemId, equipped: bool) 
         equipped,
         attunement,
         charges,
+        mastery: powers::mastery(world, entity, id),
     }
 }
 
@@ -538,17 +542,29 @@ fn tools(engine: &EngineState, entity: Entity) -> Vec<ToolLine> {
 }
 
 /// Feats, then the actions class levels and species grant (Second Wind, Tactical Mind), then
-/// the lasting effects class levels, species and background grant, each once.
-fn features(engine: &EngineState, entity: Entity, owners: &[&str]) -> Vec<FeatureLine> {
+/// the lasting effects class levels, species and background grant, each once. `top_slot` is the
+/// highest level of spell slot the creature has.
+fn features(
+    engine: &EngineState,
+    entity: Entity,
+    owners: &[&str],
+    top_slot: u8,
+) -> Vec<FeatureLine> {
     let world = &engine.world;
     let mut lines: Vec<FeatureLine> = Vec::new();
     if let Ok(feats) = world.get::<&Vec<FeatId>>(entity) {
         for id in feats.iter() {
-            push_feature(&mut lines, tail(id.id(), "feat."), owners);
+            let word = tail(id.id(), "feat.");
+            push_feature(&mut lines, word, owners, |word| powers::feat(word, id));
         }
     }
     for id in granted_actions(engine, entity) {
-        push_feature(&mut lines, tail(id.id(), "action."), owners);
+        let word = tail(id.id(), "action.");
+        // Core grants a Sorcerer the trade of all nine slot levels at once.
+        if slot_traded(&word).is_some_and(|level| level > top_slot) {
+            continue;
+        }
+        push_feature(&mut lines, word, owners, |word| powers::action(word, &id));
     }
     let effects = systems::effects::effects(world, entity);
     let mut granted: Vec<String> = effects
@@ -569,7 +585,7 @@ fn features(engine: &EngineState, entity: Entity, owners: &[&str]) -> Vec<Featur
         .collect();
     granted.sort();
     for word in granted {
-        push_feature(&mut lines, word, owners);
+        push_feature(&mut lines, word, owners, powers::feature);
     }
     lines
 }
@@ -613,12 +629,29 @@ fn granted_actions(engine: &EngineState, entity: Entity) -> Vec<ActionId> {
     actions
 }
 
-fn push_feature(lines: &mut Vec<FeatureLine>, word: String, owners: &[&str]) {
+/// The level of the spell slot a Sorcerer trades for Sorcery Points by this feature.
+fn slot_traded(word: &str) -> Option<u8> {
+    word.strip_prefix("sorcerer.convert_spell_slot_")?
+        .parse()
+        .ok()
+}
+
+/// Adds a feature once, with what it does as `summary` tells it by the feature's id.
+fn push_feature(
+    lines: &mut Vec<FeatureLine>,
+    word: String,
+    owners: &[&str],
+    summary: impl FnOnce(&str) -> Option<String>,
+) {
     if lines.iter().any(|l| l.id == word) {
         return;
     }
     let name = display_name(&word, owners);
-    lines.push(FeatureLine { id: word, name });
+    lines.push(FeatureLine {
+        summary: summary(&word),
+        id: word,
+        name,
+    });
 }
 
 /// `fighting_style.defense` reads `Fighting Style: Defense`; a leading class or species word
