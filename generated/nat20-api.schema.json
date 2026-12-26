@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.105"
+    "version": "1.0.0-dev.106"
   },
   "$defs": {
     "Ability": {
@@ -8858,6 +8858,52 @@
         }
       ]
     },
+    "Revealed": {
+      "description": "What one feature has shown a creature of another. A list left out is empty: the creature has\nnone of that kind, and its knower knows so.",
+      "type": "object",
+      "properties": {
+        "about": {
+          "description": "The creature it is about.",
+          "$ref": "#/$defs/Handle"
+        },
+        "by": {
+          "description": "The feature that shows it, by its id in `features` (`ranger.hunter.hunters_lore`).",
+          "type": "string"
+        },
+        "condition_immunities": {
+          "description": "The conditions it can't have. Exhaustion, which the wire keeps as a level, is not listed.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Condition"
+          }
+        },
+        "immunities": {
+          "description": "The damage that does nothing to it.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DamageType"
+          }
+        },
+        "resistances": {
+          "description": "The damage it takes half of.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DamageType"
+          }
+        },
+        "vulnerabilities": {
+          "description": "The damage it takes double of.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DamageType"
+          }
+        }
+      },
+      "required": [
+        "about",
+        "by"
+      ]
+    },
     "RoadDm": {
       "description": "A road as the DM sees it.",
       "type": "object",
@@ -9667,6 +9713,13 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/ResourcePool"
+          }
+        },
+        "revealed": {
+          "description": "What its features have shown it of other creatures, each entry for as long as the feature\nholds (Hunter's Lore: while its Hunter's Mark is on the quarry). Stat-block data that no\nother view carries (protocol §5). Left out when none.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Revealed"
           }
         },
         "side": {

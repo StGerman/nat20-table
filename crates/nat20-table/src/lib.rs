@@ -80,6 +80,7 @@ pub mod relay;
 pub mod remote;
 pub mod replay;
 pub mod responses;
+pub mod revealed_lines;
 pub mod roster;
 pub mod run_record;
 pub mod scripted;

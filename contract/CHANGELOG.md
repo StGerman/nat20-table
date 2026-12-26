@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.106, what a hunter knows of the quarry (CON-113, 2026-12-26)
+- New `Sheet.revealed` and struct `Revealed`: what a feature has shown the sheet's owner of another creature, its immunities, resistances and vulnerabilities. Absent when there is nothing. The owner's and the DM's (protocol §4.2, §5). Additive.
+- Behaviour: a Ranger with Hunter's Lore has an entry for the creature their Hunter's Mark is on. The engine knew it and told nobody.
+- Fixture `hunters_lore.jsonl`: Reed marks a skeleton and his sheet has its nature, which Bren's views never have; then he marks a goblin boss, and the entry says there is nothing to know. Scene `hunters_lane`.
+
 ## Engine contract unchanged, the core pin with a spell's casts in order (CON-113, CON-114, 2026-12-26)
 - No wire type changes and no fixture changes. The core pin moves to core #268's head, 6a25ff19, with core #267.
 - A spell a caster has twice, such as a Ranger's Hunter's Mark, lists its free cast before the slot's, every time: `cast/hunters_mark/1` is the free one and `cast/hunters_mark/1/1` spends a slot. The order was random at each asking, so either id could spend either.

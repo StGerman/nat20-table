@@ -21,6 +21,7 @@ use crate::choices::{
 };
 use crate::floor::{NamingLine, named_in, surrender_answer};
 use crate::guide::reaction_label;
+use crate::revealed_lines;
 use crate::seat_data::{positions_of, road_data, sheet_data, unavailable_of, uses_of};
 use crate::seat_views::{map_lines_ru, sheet_ru, state_ru};
 use crate::situation::situation_of;
@@ -947,6 +948,22 @@ impl TableLoop {
         Ok(sheet_of(r.result))
     }
 
+    /// Says what the hero has just learned of another creature (CON-113): the engine puts it on
+    /// their sheet alone, so no event tells it.
+    pub(super) fn tell_revealed(&self, sheet: &Sheet, seq: u64) {
+        let news = self.st(|st| revealed_lines::news(&mut st.revealed_told, &sheet.revealed));
+        for known in news {
+            self.show(TableEvent::Engine {
+                text: revealed_lines::learned_line(&known, self.language()),
+                seq,
+                roll: None,
+                own: Some(true),
+                event: None,
+                names: None,
+            });
+        }
+    }
+
     /// Shows the human's numbered options: their own `legal_actions` and state, projected for them.
     pub(super) async fn offer_choices(&self, combat: bool) -> Result<(), WakeError> {
         let human = self.human()?;
@@ -971,6 +988,7 @@ impl TableLoop {
         let sheet = sheet_of(read.result);
         if let Some(sheet) = &sheet {
             mark_strong_side(&mut top, sheet, self.words());
+            self.tell_revealed(sheet, read.log_head);
         }
         let sources = sheet
             .as_ref()

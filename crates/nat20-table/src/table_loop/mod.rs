@@ -17,6 +17,8 @@ mod fight;
 mod human;
 mod lost_turns;
 mod place;
+#[cfg(test)]
+mod revealed_tests;
 mod road;
 mod talk;
 
@@ -375,6 +377,8 @@ struct LoopState {
     /// Who laid the human hero's Grappled, Frightened and Charmed conditions, from its sheet
     /// as the list last read it: a refusal names them (CON-72).
     hero_sources: Vec<nat20_api_contract::ConditionSource>,
+    /// What the seat has said the hero learned of others, by a feature of their own (CON-113).
+    revealed_told: Vec<nat20_api_contract::Revealed>,
     suggest_off: bool,
     list_data: ListData,
     dm_backlog: Vec<Event>,
