@@ -30,7 +30,7 @@ pub use clock::{iso, now_iso, now_ms};
 pub use session::{
     NOT_RUN, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture, TurnResult, outcome_of,
 };
-pub use traced::{PromptLink, TracedCall, TracedTool, TracedTurn, TurnTraces};
+pub use traced::{TracedCall, TracedTool, TracedTurn, TurnTraces};
 pub use transport::{
     CallEnd, CallItem, FakeTransport, ResponsesCall, ScriptedAnswer, SharedTransport, Transport,
     call_pair, ended_call, streamed,

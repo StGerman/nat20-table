@@ -1,19 +1,15 @@
 //! A finished turn as a trace needs it: its prompt, its model calls and its tool calls. The runtime
 //! hands it to whoever asked ([`TurnTraces`]); on the table that is Langfuse.
 
+use std::sync::Arc;
+
 use serde_json::Value;
 
 use crate::usage::UsageRecord;
 
-/// A role's prompt and the version a run plays, which every model call of the turn links (AGT-152).
-pub type PromptLink = (String, u64);
-
 /// Who is told of each finished turn. Called from the session's own task: it hands the turn over
 /// and returns at once.
-pub trait TurnTraces: Send + Sync {
-    /// One finished turn, with its role's prompt link.
-    fn turn(&self, turn: TracedTurn, link: Option<PromptLink>);
-}
+pub type TurnTraces = Arc<dyn Fn(TracedTurn) + Send + Sync>;
 
 /// One API call of a traced turn. Times are epoch milliseconds.
 #[derive(Debug, Clone, PartialEq)]
