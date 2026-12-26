@@ -318,9 +318,16 @@ mod tests {
     fn a_narrated_act_has_words_with_no_dc() {
         use nat20_core::components::actions::action::ActionKind;
 
-        let spells = SpellsRegistry::values().map(|s| s.action());
+        // A Russian seat prints the words too (AGENTS.md): a spell's by its id, and any other act's
+        // by the English ones, since two acts of one item share an option id.
+        let russian: serde_json::Value =
+            serde_json::from_str(include_str!("../../../nat20-table/src/ru/narrated.json"))
+                .expect("the Russian words");
+        let russian = russian["words"].as_object().expect("a map");
+        let spells = SpellsRegistry::values().map(|s| (true, s.action()));
+        let acts = ActionsRegistry::values().map(|a| (false, a));
         let mut told = 0;
-        for act in spells.chain(ActionsRegistry::values()) {
+        for (spell, act) in spells.chain(acts) {
             let variants: Vec<Option<&ActionVariantId>> = match &act.kind {
                 ActionKind::Variant { variants, .. } => variants.iter().map(Some).collect(),
                 _ => vec![None],
@@ -336,6 +343,11 @@ mod tests {
                 };
                 assert!(!words.is_empty(), "{:?} says nothing", act.id);
                 assert!(!words.contains("DC"), "{:?}: {words}", act.id);
+                assert!(
+                    spell || russian.contains_key(&words),
+                    "{:?} has no Russian words: {words}",
+                    act.id
+                );
                 told += 1;
             }
         }
