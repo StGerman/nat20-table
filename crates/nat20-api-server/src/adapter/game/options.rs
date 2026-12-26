@@ -1,7 +1,7 @@
 //! What a creature can do now: every action, context and variant core offers it, with the targets
 //! in reach of each, as the wire's options.
 
-use nat20_api_contract::ItemCandidate;
+use nat20_api_contract::{ItemCandidate, Spot};
 use nat20_core::components::actions::action::ActionContext;
 
 use super::*;
@@ -15,6 +15,8 @@ struct Surroundings {
     ground: Vec<ground::GroundEntry>,
     /// What an area can be aimed at: each other living creature, then each anchor.
     aims: Vec<(Aim, TargetInstance)>,
+    /// The scene's anchors, each with where it is.
+    anchors: Vec<(String, PointFt)>,
 }
 
 /// An action of `entity` in one of its contexts: what becomes one option.
@@ -35,6 +37,7 @@ struct Reach {
     targets: Vec<TargetCandidate>,
     items: Vec<ItemCandidate>,
     area: Option<OptionArea>,
+    spots: Vec<Spot>,
 }
 
 impl Reach {
@@ -126,6 +129,14 @@ impl Start<'_> {
                 ..
             } => {
                 let Some((shape, size_m)) = wire_area_shape(&shape) else {
+                    // Offered with no space worth naming too: `submit` still takes a point.
+                    if reach.spots.is_empty() {
+                        reach.spots = self
+                            .leap(engine, variant, range_m)
+                            .spots(&around.creatures, &around.anchors);
+                    }
+                    reach.usable.extend(variant.cloned());
+                    reach.shape.get_or_insert((Targeting::Point, 0, range_m));
                     return;
                 };
                 if reach.area.is_none() {
@@ -149,6 +160,23 @@ impl Start<'_> {
         }
         reach.usable.extend(variant.cloned());
         reach.shape.get_or_insert((targeting, max_targets, range_m));
+    }
+
+    /// The option as one that goes to a free space.
+    fn leap<'e>(
+        &'e self,
+        engine: &'e EngineState,
+        variant: Option<&'e ActionVariantId>,
+        range_m: f32,
+    ) -> spots::Leap<'e> {
+        spots::Leap {
+            engine,
+            entity: self.entity,
+            action_id: self.action_id,
+            context: self.index,
+            variant,
+            range_ft: round_ft(range_m),
+        }
     }
 
     /// The aims of an area that catch somebody, each with whom it catches.
@@ -339,6 +367,12 @@ impl Game {
             creatures,
             ground: self.scene.ground.clone(),
             aims,
+            anchors: self
+                .scene
+                .anchors
+                .iter()
+                .map(|a| (a.id.clone(), a.position_ft))
+                .collect(),
         }
     }
 }
@@ -376,6 +410,7 @@ impl Start<'_> {
                 item: names::option_item(engine, self.entity, self.context),
                 area: reach.area,
                 items: reach.items,
+                spots: reach.spots,
                 takes_words: compelled::takes_words(self.action_id, self.context),
             },
             action_id: self.action_id.clone(),

@@ -882,7 +882,7 @@ fn own_turn_tools(human: &str) -> Vec<ToolDef> {
         tool(
             "submit",
             format!(
-                "Take one of {human}'s options for the human, from what they said. Targets by handle; a variant when the option lists them; an aim for an area."
+                "Take one of {human}'s options for the human, from what they said. Targets by handle; a variant when the option lists them; an aim for an area or an option that goes to a free space (aim_place \"away\" when it lists away)."
             ),
             Shape::new(vec![
                 ("option_id", string()),

@@ -93,6 +93,7 @@ mod policy;
 mod roster;
 mod shoves;
 mod spent;
+mod spots;
 #[cfg(test)]
 mod things_file;
 mod wear;
@@ -3092,6 +3093,7 @@ impl Game {
         if area.is_some() {
             self.area_caught.clone_from(&target_entities);
         }
+        let leap = self.leap_of(entity, &option.option, with.aim);
         let submitted = self.submit_entity(
             entity,
             &option.action_id,
@@ -3103,6 +3105,8 @@ impl Game {
         if submitted.is_err() {
             self.area_caught.clear();
             self.told = None;
+        } else {
+            self.shoves.extend(leap);
         }
         if submitted? {
             self.walk_then_act = Some(WalkThenAct::of(entity, actor, &option.option, targets));
@@ -3172,6 +3176,7 @@ impl Game {
         if area.is_some() {
             self.area_caught.clone_from(&target_entities);
         }
+        let leap = self.leap_of(entity, &option.option, with.aim);
         let submitted = self.submit_entity(
             entity,
             &option.action_id,
@@ -3183,6 +3188,8 @@ impl Game {
         if submitted.is_err() {
             self.area_caught.clear();
             self.told = None;
+        } else {
+            self.shoves.extend(leap);
         }
         if submitted? {
             self.walk_then_act = Some(WalkThenAct::of(entity, actor, &option.option, targets));
@@ -3239,7 +3246,7 @@ impl Game {
             })?;
 
         let variant = pick_variant(&option, option_id, variant)?;
-        if option.option.targeting != Targeting::Area {
+        if !matches!(option.option.targeting, Targeting::Area | Targeting::Point) {
             if aim.is_some() {
                 return Err(error(
                     ErrorCode::BadRequest,
@@ -3265,10 +3272,14 @@ impl Game {
             return Err(rejected(
                 RejectReason::NeedsPoint,
                 format!(
-                    "{option_id} needs an aim: a creature, an anchor or a point; see area.aims in legal_actions."
+                    "{option_id} needs an aim: a creature, an anchor or a point; see area.aims or spots in legal_actions."
                 ),
             ));
         };
+        if option.option.targeting == Targeting::Point {
+            let landing = self.landing(entity, &option, variant.as_ref(), aim)?;
+            return Ok((option, variant, Vec::new(), Some(landing)));
+        }
         let target = self.aim_target(aim)?;
         let catches = self.caught_by(entity, &option, variant.as_ref(), &target)?;
         Ok((option, variant, catches, Some(target)))
@@ -3351,6 +3362,12 @@ impl Game {
                 self.entity(&handle.0)?,
             )),
             Aim::Point { point } => TargetInstance::Point(to_core_point(*point)),
+            Aim::Away => {
+                return Err(error(
+                    ErrorCode::BadRequest,
+                    "Only an option that goes to a free space is aimed away; aim at a creature, an anchor or a point.",
+                ));
+            }
             Aim::Anchor { anchor } => {
                 let Some(found) = self.scene.anchors.iter().find(|a| a.id == *anchor) else {
                     let mut e = error(

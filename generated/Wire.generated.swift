@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "e37f3a75aaf408dd601c9399c638cc4549119d144492e730cea339f3646eca1a"
+    public static let hash = "02bcde29cf0dbba0b6f1e8f2edc6c677e2f435844b6fbbab884dd0ab110ebdf2"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -222,7 +222,8 @@ public enum Wire {
     }
 
     /// Where an area is aimed: its centre, or for an area that starts at the actor, the direction it
-    /// points.
+    /// points. For an option that goes to a free space (`targeting: "point"`), what the space is
+    /// near.
     public enum Aim: Equatable, Sendable, Codable {
         /// At a creature, where it stands.
         case creature(CreatureBody)
@@ -230,6 +231,9 @@ public enum Wire {
         case anchor(AnchorBody)
         /// At an exact point.
         case point(PointBody)
+        /// As far from the creatures of the other side as the option reaches. Only for an option that
+        /// goes to a free space.
+        case away
         /// A `kind` this build does not know: skipped by a reader, never sent.
         case unknown(String)
 
@@ -273,6 +277,7 @@ public enum Wire {
             case "creature": self = .creature(try CreatureBody(from: decoder))
             case "anchor": self = .anchor(try AnchorBody(from: decoder))
             case "point": self = .point(try PointBody(from: decoder))
+            case "away": self = .away
             default: self = .unknown(tag)
             }
         }
@@ -289,6 +294,7 @@ public enum Wire {
             case .point(let body):
                 try container.encode("point", forKey: .kind)
                 try body.encode(to: encoder)
+            case .away: try container.encode("away", forKey: .kind)
             case .unknown(let tag): try container.encode(tag, forKey: .kind)
             }
         }

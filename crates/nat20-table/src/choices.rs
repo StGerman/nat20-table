@@ -8,7 +8,7 @@ use indexmap::IndexMap;
 use nat20_api_contract::{
     ActionOption, Aim, CardChoiceDm, CardChoiceView, CardDm, CardPlayer, Condition,
     ConditionSource, Handle, ItemCandidate, LevelUpChoice, Lodging, Pace, RejectReason, Sheet,
-    Side, Skill, State, TargetCandidate, Targeting, TurnBudget, WorldPlayer, WorldPosition,
+    Side, Skill, Spot, State, TargetCandidate, Targeting, TurnBudget, WorldPlayer, WorldPosition,
 };
 use nat20_seat_contract::{Choice, ChoiceAbout, ChoiceAct, ChoiceTarget, DecisionInput, Language};
 
@@ -645,8 +645,7 @@ fn option_items(option: &ActionOption, talk: SeatTalk<'_>, rested: bool) -> Vec<
         Targeting::Single => single_items(option, talk, &name, rested),
         Targeting::Multiple => spread_items(option, talk, &name),
         Targeting::Area => area_items(option, talk, &name),
-        // No option aims at a bare point yet (protocol §4.4); the DM maps one from words.
-        Targeting::Point => Vec::new(),
+        Targeting::Point => spot_items(option, talk, &name),
     }
 }
 
@@ -831,8 +830,37 @@ fn area_items(option: &ActionOption, talk: SeatTalk<'_>, name: &str) -> Vec<Item
     vec![opens(format!("{name}…"), lines)]
 }
 
+/// The lines of an option that goes to a free space (Misty Step, API-101): away from the other
+/// side first, then beside each creature and to each place, the nearest first.
+fn spot_items(option: &ActionOption, talk: SeatTalk<'_>, name: &str) -> Vec<Item> {
+    let mut spots: Vec<&Spot> = option.spots.iter().collect();
+    spots.sort_by(|a, b| {
+        (a.aim != Aim::Away)
+            .cmp(&(b.aim != Aim::Away))
+            .then_with(|| a.distance_ft.total_cmp(&b.distance_ft))
+    });
+    let lines: Vec<Item> = spots
+        .into_iter()
+        .map(|spot| Item {
+            label: match &spot.aim {
+                Aim::Away => format!("{name} → {}", talk.words.away_from_foes()),
+                Aim::Creature { handle } => talk.words.go_beside(name, &talk.names.who(&handle.0)),
+                place => format!("{name} → {}", aim_label(place, talk.names)),
+            },
+            act: Some(submit(option, Vec::new(), None, Some(&spot.aim))),
+            ..blank()
+        })
+        .collect();
+    if lines.is_empty() {
+        return Vec::new();
+    }
+    vec![opens(format!("{name}…"), lines)]
+}
+
 fn aim_label(aim: &Aim, names: &SeatNames) -> String {
     match aim {
+        // Only an option with `spots` goes there; `spot_items` says it in the seat's words.
+        Aim::Away => String::new(),
         Aim::Creature { handle } => names.who(&handle.0),
         Aim::Anchor { anchor } => names.anchor(anchor, anchor),
         Aim::Point { point } => format!("({}, {})", feet(point.x_ft), feet(point.y_ft)),
@@ -958,6 +986,58 @@ mod tests {
         assert_eq!(about(1).recommended, Some(true));
         assert_eq!(choices[2].label, "Longstrider: Walk farther.");
         assert_eq!(about(2).recommended, None);
+    }
+
+    /// Misty Step opens a list of its own: away from the enemies first, then the nearest spaces,
+    /// each sent as the aim that names it (API-101).
+    #[test]
+    fn misty_step_offers_the_free_spaces() {
+        let at = json!({"x_ft": 0.0, "y_ft": 0.0, "z_ft": 0.0});
+        let option: ActionOption = serde_json::from_value(json!({
+            "action": "nat20_core::action.misty_step", "name": "Misty Step",
+            "option_id": "cast/misty_step/2", "targeting": "point", "max_targets": 0,
+            "cost": {"action": 0, "bonus_action": 1, "movement_ft": 0, "reaction": 0},
+            "range_ft": 30.0, "targets": [], "variants": [],
+            "spots": [
+                {"aim": {"kind": "creature", "handle": "maren"}, "distance_ft": 15.0, "point": at},
+                {"aim": {"kind": "anchor", "anchor": "post"}, "distance_ft": 5.0, "point": at},
+                {"aim": {"kind": "away"}, "distance_ft": 29.5, "point": at}
+            ]
+        }))
+        .expect("an option");
+        let lines = |language: Language| {
+            let names = names(language);
+            let talk = SeatTalk {
+                words: Seat(language),
+                names: &names,
+            };
+            let items = option_items(&option, talk, false);
+            assert_eq!(items.len(), 1);
+            items[0].next.clone().expect("a list of its own")
+        };
+        let labels =
+            |next: &[Choice]| -> Vec<String> { next.iter().map(|c| c.label.clone()).collect() };
+        let en = lines(Language::En);
+        assert_eq!(
+            labels(&en),
+            [
+                "Misty Step → away from your enemies",
+                "Misty Step → post",
+                "Misty Step → next to Maren",
+            ]
+        );
+        assert!(matches!(
+            &en[0].act,
+            Some(ChoiceAct::Submit { decision }) if decision.aim == Some(Aim::Away)
+        ));
+        assert_eq!(
+            labels(&lines(Language::Ru)),
+            [
+                "Туманный шаг → подальше от врагов",
+                "Туманный шаг → post",
+                "Туманный шаг → встать рядом: maren",
+            ]
+        );
     }
 
     /// The Escape option as `legal_actions` lists it (`contract/fixtures/grapple.jsonl`).

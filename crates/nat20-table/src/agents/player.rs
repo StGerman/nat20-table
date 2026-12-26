@@ -345,7 +345,7 @@ fn seat_tools() -> Vec<ToolDef> {
         ),
         tool(
             "submit_decision",
-            "Take one option from legal_actions. Name its targets by handle; a target marked (walks first) is out of reach and you walk to it first. Give a variant when the option lists them, and an aim (a creature or a place) for an area. In a fight you may add a line to say and end_turn: true, so one call takes the option, speaks and ends the turn; if the option is refused, nothing is said and the turn goes on.",
+            "Take one option from legal_actions. Name its targets by handle; a target marked (walks first) is out of reach and you walk to it first. Give a variant when the option lists them, and an aim (a creature or a place) for an area or an option that goes to a free space. In a fight you may add a line to say and end_turn: true, so one call takes the option, speaks and ends the turn; if the option is refused, nothing is said and the turn goes on.",
             Shape::new(vec![
                 (
                     "option_id",
@@ -357,13 +357,13 @@ fn seat_tools() -> Vec<ToolDef> {
                     "aim_creature",
                     handle_prop()
                         .optional()
-                        .describe("For an area: the creature to centre it on."),
+                        .describe("The creature to centre an area on, or to go and stand next to."),
                 ),
                 (
                     "aim_place",
                     string()
                         .optional()
-                        .describe("For an area: the place (anchor id) to centre it on."),
+                        .describe("The place (anchor id) to centre an area on, or to go to; \"away\" goes as far from the other side as the option reaches, when it lists away."),
                 ),
                 (
                     "say",
@@ -514,7 +514,11 @@ pub(super) fn decision(args: &Value) -> Value {
             json!({"kind": "creature", "handle": creature}),
         );
     } else if let Some(place) = given(args, "aim_place") {
-        decision.insert("aim".into(), json!({"kind": "anchor", "anchor": place}));
+        let aim = match place.trim() {
+            "away" => json!({"kind": "away"}),
+            anchor => json!({"kind": "anchor", "anchor": anchor}),
+        };
+        decision.insert("aim".into(), aim);
     }
     Value::Object(decision)
 }

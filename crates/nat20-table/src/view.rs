@@ -11,10 +11,11 @@ use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use nat20_api_contract::{
-    ActionOption, Attunement, CaravanView, CardDm, CardPlayer, CardTarget, CheckTest, CheckView,
-    ClockView, EncounterView, EscortView, Event, EventKind, Handle, ItemLine, LifeState, NpcDm,
-    PlaceKnown, ProficiencyLevel, ReachView, RoadKnown, RoadUnexplored, Sheet, SkillLine,
-    SpawnView, State, Targeting, TripLegView, TurnBudget, WorldDm, WorldPlayer, WorldPosition,
+    ActionOption, Aim, Attunement, CaravanView, CardDm, CardPlayer, CardTarget, CheckTest,
+    CheckView, ClockView, EncounterView, EscortView, Event, EventKind, Handle, ItemLine, LifeState,
+    NpcDm, PlaceKnown, ProficiencyLevel, ReachView, RoadKnown, RoadUnexplored, Sheet, SkillLine,
+    SpawnView, Spot, State, Targeting, TripLegView, TurnBudget, WorldDm, WorldPlayer,
+    WorldPosition,
 };
 use regex::Regex;
 use serde::Serialize;
@@ -145,6 +146,8 @@ fn format_option(option: &ActionOption) -> String {
             wire(&area.shape),
             area.size_ft
         ));
+    } else if option.targeting == Targeting::Point {
+        parts.push(format_spots(&option.spots));
     } else if !option.targets.is_empty() {
         let most = if option.max_targets > 1 {
             format!("up to {}: ", option.max_targets)
@@ -182,6 +185,26 @@ fn format_option(option: &ActionOption) -> String {
         parts.push(format!("variant one of {}", variants.join(", ")));
     }
     parts.join("; ")
+}
+
+/// The free spaces an option can go to (protocol §4.4), as a tool names them.
+fn format_spots(spots: &[Spot]) -> String {
+    if spots.is_empty() {
+        return "goes to one free space, and there is none to name now".to_owned();
+    }
+    let spots: Vec<String> = spots
+        .iter()
+        .map(|spot| {
+            let to = match &spot.aim {
+                Aim::Away => "aim_place away (far from the other side)".to_owned(),
+                Aim::Creature { handle } => format!("aim_creature {}", handle.0),
+                Aim::Anchor { anchor } => format!("aim_place {anchor}"),
+                Aim::Point { point } => format!("({}, {})", feet(point.x_ft), feet(point.y_ft)),
+            };
+            format!("{to} {} ft", feet(spot.distance_ft))
+        })
+        .collect();
+    format!("goes to one free space: {}", spots.join(", "))
 }
 
 /// What the viewer perceives: round, anchors and creatures with distance and health band (TS
@@ -1556,6 +1579,37 @@ pub fn offered_line(c: &nat20_api_contract::OfferedCard, n: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_option_that_goes_to_a_free_space_lists_the_spaces() {
+        let mut option: ActionOption = serde_json::from_value(serde_json::json!({
+            "action": "nat20_core::action.misty_step", "name": "Misty Step",
+            "option_id": "cast/misty_step/2", "targeting": "point", "max_targets": 0,
+            "cost": {"action": 0, "bonus_action": 1, "movement_ft": 0, "reaction": 0},
+            "range_ft": 30.0, "targets": [], "variants": [],
+            "spots": [
+                {"aim": {"kind": "away"}, "distance_ft": 29.5,
+                 "point": {"x_ft": 49.5, "y_ft": 0.0, "z_ft": 0.0}},
+                {"aim": {"kind": "creature", "handle": "maren"}, "distance_ft": 15.0,
+                 "point": {"x_ft": 5.0, "y_ft": 0.0, "z_ft": 0.0}},
+                {"aim": {"kind": "anchor", "anchor": "post"}, "distance_ft": 5.0,
+                 "point": {"x_ft": 15.0, "y_ft": 0.0, "z_ft": 0.0}}
+            ]
+        }))
+        .expect("an option");
+        assert_eq!(
+            format_option(&option),
+            "- cast/misty_step/2: Misty Step (bonus action); goes to one free space: \
+             aim_place away (far from the other side) 30 ft, aim_creature maren 15 ft, \
+             aim_place post 5 ft"
+        );
+        option.spots.clear();
+        assert_eq!(
+            format_option(&option),
+            "- cast/misty_step/2: Misty Step (bonus action); goes to one free space, and there is \
+             none to name now"
+        );
+    }
 
     /// A `pick_up` option names the items it can take, as a creature option names its targets.
     #[test]

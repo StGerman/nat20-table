@@ -3,6 +3,12 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.105, options that go to a free space (API-101, 2026-12-26)
+- New `ActionOption.spots`: the free spaces an option with `targeting: "point"` can go to, each with the `aim` that names it. Absent on every other option. Additive.
+- New aim `{kind: away}`: as far from the other side as the option reaches. New reject reason `no_free_space`. Additive.
+- Behaviour: Misty Step and the Blink Dog's Teleport are offered; they were left out of the list with no word. Taking one logs a `moved`.
+- Fixture `teleport.jsonl`: Bren reads two Scrolls of Misty Step, one away from a goblin and one back to the post; an aim left out, a target, a taken space and a space out of range are refused.
+
 ## Engine contract unchanged, names for two weapon attacks (API-83, 2026-12-26)
 - No wire type changes. The second form of a Push weapon's attack is named "Warhammer attack with a push", where it read "Melee Push Attack (Warhammer)", and the hit Cleave adds is "Greataxe follow-through", where it read "Cleave (Greataxe)". Ids are the same. The names move in `m5_fights.jsonl` and `shoved.jsonl`.
 

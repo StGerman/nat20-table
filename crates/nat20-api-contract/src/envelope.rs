@@ -584,7 +584,8 @@ pub enum MoveTarget {
 }
 
 /// Where an area is aimed: its centre, or for an area that starts at the actor, the direction it
-/// points.
+/// points. For an option that goes to a free space (`targeting: "point"`), what the space is
+/// near.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Aim {
@@ -603,6 +604,9 @@ pub enum Aim {
         /// The point, in feet.
         point: PointFt,
     },
+    /// As far from the creatures of the other side as the option reaches. Only for an option that
+    /// goes to a free space.
+    Away,
 }
 
 /// Which check `request_check` rolls.

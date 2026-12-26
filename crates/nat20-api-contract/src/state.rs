@@ -678,6 +678,10 @@ pub struct ActionOption {
     /// distance; `submit.targets` names one by its handle. Left out when none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<ItemCandidate>,
+    /// Free spaces the option can take the actor to, for an option whose `targeting` is `point`
+    /// (protocol §4.4). Left out when none is worth naming; `submit.aim` still takes a point.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spots: Vec<Spot>,
     /// Whether `submit.words` may carry the course its target is told to follow (Suggestion,
     /// protocol §4.22). Left out while false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -713,6 +717,17 @@ pub struct OptionArea {
     /// The creatures each aim would catch, allies included, for every creature and anchor of the
     /// scene that catches at least one. An aim not listed here may still be submitted.
     pub aims: Vec<AreaAim>,
+}
+
+/// A free space an option can take its actor to: in range, in sight, and with room to stand.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Spot {
+    /// Pass it as `submit.aim`.
+    pub aim: Aim,
+    /// Where the actor comes to stand.
+    pub point: PointFt,
+    /// How far that is from the actor, in feet.
+    pub distance_ft: f32,
 }
 
 /// The shape of an area.
@@ -861,7 +876,8 @@ pub enum Targeting {
     Single,
     /// Up to `max_targets` creatures.
     Multiple,
-    /// A point.
+    /// A free space the actor goes to (Misty Step), named with `submit.aim`; `spots` lists the ones
+    /// the engine found.
     Point,
     /// An area, aimed with `submit.aim`; `area` says its shape and whom each aim catches.
     Area,
