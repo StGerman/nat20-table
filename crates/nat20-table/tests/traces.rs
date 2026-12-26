@@ -12,30 +12,29 @@ use futures_util::{SinkExt, StreamExt};
 use nat20_table::{art::ArtRoots, langfuse::LangfuseKeys, server};
 use serde_json::{Value, json};
 use tokio::net::TcpStream;
-use tokio::sync::{Notify, mpsc};
+use tokio::sync::{Notify, Semaphore, mpsc};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, tungstenite::Message};
 
 const ADMIN: &str = "admin-token";
 const SAID: &str = "The wheel stands still.";
 
-/// How long the stand-in takes to answer: a server that stops without waiting is caught.
-const SLOW: Duration = Duration::from_millis(300);
-
 /// Langfuse's trace endpoint: each request's body, once its keys are checked.
 async fn langfuse() -> (LangfuseKeys, mpsc::UnboundedReceiver<Value>) {
-    async fn take(
-        State(took): State<mpsc::UnboundedSender<Value>>,
-        headers: HeaderMap,
-        Json(body): Json<Value>,
-    ) {
+    langfuse_behind(Arc::new(Semaphore::new(1))).await
+}
+
+/// The same, which answers no request until `gate` has a permit.
+async fn langfuse_behind(gate: Arc<Semaphore>) -> (LangfuseKeys, mpsc::UnboundedReceiver<Value>) {
+    type Took = (mpsc::UnboundedSender<Value>, Arc<Semaphore>);
+    async fn take(State((took, gate)): State<Took>, headers: HeaderMap, Json(body): Json<Value>) {
         assert_eq!(headers["authorization"], "Basic cGs6c2s=");
-        tokio::time::sleep(SLOW).await;
         let _ = took.send(body);
+        let _ = gate.acquire().await;
     }
     let (took, taken) = mpsc::unbounded_channel();
     let app = Router::new()
         .route("/api/public/otel/v1/traces", post(take))
-        .with_state(took);
+        .with_state((took, gate));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let keys = LangfuseKeys {
         public_key: "pk".into(),
@@ -281,13 +280,18 @@ async fn a_turn_thought_on_the_phone_reaches_langfuse() {
     stopped(running, &runs).await;
 }
 
-/// A server that stops takes no turn with it: the last one is out before it is done.
+/// A server that stops takes no turn with it: it is not done until Langfuse answers for the last.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_stopping_server_waits_for_the_last_turn() {
-    let (keys, mut taken) = langfuse().await;
-    let (running, runs) = table_server("stop", keys).await;
+    let gate = Arc::new(Semaphore::new(0));
+    let (keys, mut taken) = langfuse_behind(gate.clone()).await;
+    let (mut running, runs) = table_server("stop", keys).await;
     let answered = seated_phone(running.addr.port(), json!({"kind": "arrivals"})).await;
     answered.notified().await;
+    running.stop.cancel();
+    first_turn(&mut taken).await;
+    let done = tokio::time::timeout(Duration::from_secs(1), &mut running.done).await;
+    assert!(done.is_err(), "the server left with a turn on its way");
+    gate.add_permits(1);
     stopped(running, &runs).await;
-    assert!(taken.try_recv().is_ok(), "the turn was lost");
 }
