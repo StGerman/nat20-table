@@ -374,7 +374,8 @@ struct LoopState {
     /// Who laid the human hero's Grappled, Frightened and Charmed conditions, from its sheet
     /// as the list last read it: a refusal names them (CON-72).
     hero_sources: Vec<nat20_api_contract::ConditionSource>,
-    /// What the seat has said the hero learned of others, by a feature of their own (CON-113).
+    /// What the seat has said the hero learned of others in this scene, by a feature of their
+    /// own (CON-113).
     revealed_told: Vec<nat20_api_contract::Revealed>,
     suggest_off: bool,
     list_data: ListData,
@@ -1105,6 +1106,7 @@ impl TableLoop {
             // stand (AGT-195).
             match &event.kind {
                 EventKind::SceneLoaded { .. } => {
+                    self.forget_quarries();
                     self.bring_back(&self.handles(), event.seq);
                 }
                 EventKind::CombatStarted { participants } => {
