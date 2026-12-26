@@ -504,10 +504,10 @@ fn suggestions(
     replay: bool,
     prompt: Option<&Path>,
 ) -> Result<Outcome, String> {
-    use nat20_devkit::suggestions::{Replay, read, report};
+    use nat20_devkit::suggestions::{Replay, read_checked, report};
     let runs = runs
         .iter()
-        .map(|run| read(run))
+        .map(|run| read_checked(run))
         .collect::<Result<Vec<_>, _>>()?;
     let replay = if replay {
         let prompt = prompt.map_or_else(|| repo.join("prompts/suggest.md"), Path::to_path_buf);

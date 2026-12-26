@@ -366,6 +366,7 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
 
+    use crate::suggestions::read_checked;
     use nat20_table::suggest::LOG_FILE;
     use serde_json::json;
 
@@ -454,6 +455,8 @@ mod tests {
                 "s2@a3": {"flags": [flag], "note": "Asked for the reeve."},
             }),
         );
+        // An older check is written over, whatever is in it.
+        fs::write(run.join(CHECK), "{}\n").expect("an old check");
         let found = read_answers(&run).expect("the check");
         assert_eq!(
             found.lines[4..],
@@ -463,7 +466,7 @@ mod tests {
                 "  a3 absent: \"Ask the reeve\" the reeve is gone",
             ]
         );
-        let counts = crate::suggestions::counts(&[read(&run).expect("the run")]);
+        let counts = crate::suggestions::counts(&[read_checked(&run).expect("the run")]);
         assert_eq!(
             counts.last().map(String::as_str),
             Some("  Dina read 3 questions in 2 scenes: absent 1, missed 1")

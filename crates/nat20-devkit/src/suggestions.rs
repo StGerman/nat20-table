@@ -49,7 +49,7 @@ pub struct Asked {
     pub questions: Vec<Question>,
     /// The prompt the suggester had, from the run's inputs.
     pub prompt: Option<String>,
-    /// What Dina found in the scenes she has read.
+    /// What Dina found in the scenes she has read; empty from [`read`].
     pub checks: Vec<SceneCheck>,
 }
 
@@ -104,7 +104,15 @@ pub fn read(run: &Path) -> Result<Asked, String> {
         run: name,
         questions,
         prompt,
+        checks: Vec::new(),
+    })
+}
+
+/// [`read`], with what Dina found in the run so far beside it.
+pub fn read_checked(run: &Path) -> Result<Asked, String> {
+    Ok(Asked {
         checks: checked(run)?,
+        ..read(run)?
     })
 }
 
