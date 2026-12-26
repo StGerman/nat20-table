@@ -140,6 +140,8 @@ pub fn sheet_ru(sheet: &Sheet, names: &SeatNames) -> String {
     if !status.is_empty() {
         lines.push(status.join(" · "));
     }
+    let known = |r| crate::revealed_lines::named_line(r, names);
+    lines.extend(sheet.revealed.iter().map(known));
     lines.extend(skills_ru(sheet));
     lines.extend(spells_ru(sheet, names));
     lines.extend(kit_ru(sheet, names));

@@ -3,7 +3,8 @@
 //! player viewer; the game's leak scan (`nat20-duel`, M6 step 6) runs it over everything a player
 //! agent and the human's seat were given. One list, so the two can't drift apart.
 //!
-//! A leak is: another creature's HP, max HP, temp HP or AC; any roll target (`against`, `dc`,
+//! A leak is: another creature's HP, max HP, temp HP or AC, or what its features have shown it
+//! (`revealed`); a creature's type, immunities, resistances or vulnerabilities anywhere else; any roll target (`against`, `dc`,
 //! `dc_source`) or roll modifiers; scenario data (`flags`, `checks`, `encounters`,
 //! `surrender_available`, `surrendering`, `spawns`, `known_ids`) or the reasons behind Advantage
 //! (`advantage_sources`); a DM-only or another owner's event, or a scenario event kind
@@ -62,7 +63,17 @@ pub const HIDDEN_KEYS: &[&str] = &[
 ];
 
 /// Keys a player view carries only for the viewer's own creature.
-pub const OWNER_KEYS: &[&str] = &["hp", "hp_max", "temp_hp", "ac"];
+pub const OWNER_KEYS: &[&str] = &["hp", "hp_max", "temp_hp", "ac", "revealed"];
+
+/// What a stat block says a creature is and is hurt by (CON-113, rule T3 of the new trades'
+/// design): a player reads it only in `revealed`, on the sheet of the hero who learned it.
+pub const NATURE_KEYS: &[&str] = &[
+    "creature_type",
+    "immunities",
+    "condition_immunities",
+    "resistances",
+    "vulnerabilities",
+];
 
 /// Event kinds that are scenario bookkeeping, never shown to a player whatever their visibility.
 pub const SCENARIO_EVENT_KINDS: &[&str] = &[
@@ -111,6 +122,11 @@ fn scan(viewer: &str, node: &Value, path: &str, found: &mut Vec<String>) {
             }
             for hidden in HIDDEN_KEYS {
                 if map.contains_key(*hidden) && !is_picture_caption(path, hidden) {
+                    found.push(format!("{path}.{hidden}"));
+                }
+            }
+            for hidden in NATURE_KEYS {
+                if map.contains_key(*hidden) && !path.contains(".revealed[") {
                     found.push(format!("{path}.{hidden}"));
                 }
             }
@@ -206,5 +222,15 @@ mod tests {
         assert!(json_leaks("bren", &own).is_empty());
         let other = json!({"others": [{"handle": "goblin_1", "hp": 7}]});
         assert_eq!(json_leaks("bren", &other), ["$.others[0].hp of goblin_1"]);
+    }
+
+    /// What a hunter learned of a quarry stands on the hunter's own sheet and nowhere else.
+    #[test]
+    fn what_was_revealed_is_its_knowers_own() {
+        let sheet = json!({"handle": "reed", "revealed": [{"about": "skeleton", "immunities": ["poison"]}]});
+        assert!(json_leaks("reed", &sheet).is_empty());
+        assert_eq!(json_leaks("bren", &sheet), ["$.revealed of reed"]);
+        let seen = json!({"others": [{"handle": "skeleton", "vulnerabilities": ["bludgeoning"]}]});
+        assert_eq!(json_leaks("reed", &seen), ["$.others[0].vulnerabilities"]);
     }
 }

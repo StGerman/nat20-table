@@ -207,7 +207,7 @@ pub async fn sit(
     .await
     .map_err(|_| format!("the table sent no hello in {} s", HELLO_WAIT.as_secs()))??;
     print(&hello);
-    let ours = nat20_table::wire::seat();
+    let ours = nat20_runtime::wires::seat();
     // Read as plain JSON: a table on another wire may send a hello this build can't parse.
     let said: Value = serde_json::from_str(&hello).unwrap_or_default();
     if said["type"] != "hello" {
@@ -364,7 +364,7 @@ mod tests {
             let mut socket = tokio_tungstenite::accept_async(stream)
                 .await
                 .expect("the socket");
-            let hello = json!({"type": "hello", "wire": nat20_table::wire::seat().version,
+            let hello = json!({"type": "hello", "wire": nat20_runtime::wires::seat().version,
                 "hash": "not-this-build", "seq": 0, "run": "r", "language": "de",
                 "handle": "bren", "title": ""});
             socket

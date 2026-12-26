@@ -6,21 +6,18 @@
 
 use std::{collections::BTreeMap, time::Duration};
 
-use nat20_runtime::CallItem;
 use nat20_seat_contract::{CLOSE_RELAY_REFUSED, CLOSE_RELAY_REPLACED, DeviceMessage, TableMessage};
 use serde_json::{Map, Value};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
 #[cfg(test)]
-use crate::seat::OUTBOX;
+use crate::socket::OUTBOX;
 use crate::{
-    seat::{Outbox, Outgoing},
-    wire,
+    socket::{Outbox, Outgoing},
+    transport::{CallEnd, CallItem, ResponsesCall, Transport, call_pair},
+    wires,
 };
-
-/// The largest frame a device may send: a completed response with its reasoning can be large.
-pub const MAX_FRAME: usize = 8 * 1024 * 1024;
 
 /// How long a new relay has to say `hello`.
 const HELLO: Duration = Duration::from_secs(5);
@@ -36,15 +33,6 @@ pub enum RelayState {
     Ready,
     /// A phone is here but signed out of ChatGPT; calls wait for its sign-in.
     SignedOut,
-}
-
-/// How a call ended: the HTTP status (0 for none) and the error's code.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CallEnd {
-    /// The status.
-    pub status: u16,
-    /// The error's `code`, when there was one.
-    pub code: Option<String>,
 }
 
 /// One call in flight, as its caller holds it.
@@ -171,10 +159,7 @@ impl Hub {
             self.handle(message);
         }
         for (_, call) in std::mem::take(&mut self.calls) {
-            let _ = call.done.send(CallEnd {
-                status: 0,
-                code: None,
-            });
+            let _ = call.done.send(CallEnd::of(0, None));
         }
         if let Some((_, out)) = self.relay.take() {
             let _ = out.try_send(Outgoing::Close(1001, "the table stopped"));
@@ -247,7 +232,7 @@ impl Hub {
                     if call.sent && !self.signed_out {
                         self.send(&TableMessage::Cancel { id: id.clone() });
                     }
-                    self.finish(&id, 0, None);
+                    self.finish(&id, CallEnd::of(0, None));
                 }
             }
         }
@@ -282,7 +267,9 @@ impl Hub {
                     let _ = call.items.send(CallItem::Data(data));
                 }
             }
-            DeviceMessage::Done { id, status, code } => self.finish(&id, status, code),
+            DeviceMessage::Done { id, status, code } => {
+                self.finish(&id, CallEnd::of(status, code.as_deref()))
+            }
             DeviceMessage::SignedOut {} => {
                 if !self.signed_out {
                     self.signed_out = true;
@@ -345,9 +332,9 @@ impl Hub {
         self.send(&message);
     }
 
-    fn finish(&mut self, id: &str, status: u16, code: Option<String>) {
+    fn finish(&mut self, id: &str, end: CallEnd) {
         if let Some(call) = self.calls.remove(id) {
-            let _ = call.done.send(CallEnd { status, code });
+            let _ = call.done.send(end);
         }
         // The last call that waited for a phone ended without one; a signed-out phone keeps its
         // line, since it still needs a sign-in.
@@ -404,8 +391,76 @@ fn well_formed(message: &DeviceMessage) -> bool {
 }
 
 fn good(version: u32, hash: &str) -> bool {
-    let wire = wire::relay();
+    let wire = wires::relay();
     version == wire.version && hash == wire.hash
+}
+
+/// The relay hub as a transport: calls go to the phone and are held
+/// while no phone is here, signed in.
+pub struct RelayTransport {
+    relay: RelayHandle,
+    held: watch::Receiver<bool>,
+}
+
+impl RelayTransport {
+    /// A transport over `relay`. Called inside a tokio runtime.
+    pub fn new(relay: RelayHandle) -> Self {
+        let mut state = relay.state();
+        let ready = |s: RelayState| s == RelayState::Ready;
+        let (held_tx, held) = watch::channel(!ready(*state.borrow()));
+        tokio::spawn(async move {
+            while state.changed().await.is_ok() {
+                let now = !ready(*state.borrow_and_update());
+                held_tx.send_if_modified(|was| std::mem::replace(was, now) != now);
+                if held_tx.is_closed() {
+                    break;
+                }
+            }
+            // The hub is gone (the table stopped): nothing holds a call any more, so a waiting
+            // turn goes on, finds no relay and ends, rather than wait for a phone forever.
+            held_tx.send_if_modified(|was| std::mem::replace(was, false));
+        });
+        RelayTransport { relay, held }
+    }
+}
+
+impl Transport for RelayTransport {
+    fn post(&self, body: &Value, cancel: CancellationToken) -> ResponsesCall {
+        let (items, done, call) = call_pair();
+        let relay = self.relay.clone();
+        let body = body.as_object().cloned().unwrap_or_default();
+        tokio::spawn(async move {
+            // A call cut before it went out never reaches the phone.
+            if cancel.is_cancelled() {
+                let _ = done.send(CallEnd::of(0, None));
+                return;
+            }
+            let Some(mut sent) = relay.call(body).await else {
+                let _ = done.send(CallEnd::of(0, None));
+                return;
+            };
+            loop {
+                tokio::select! {
+                    () = cancel.cancelled() => {
+                        relay.cancel(&sent.id).await;
+                        let _ = done.send(CallEnd::of(0, None));
+                        return;
+                    }
+                    item = sent.items.recv() => match item {
+                        Some(item) => { let _ = items.send(item); }
+                        None => break,
+                    },
+                }
+            }
+            drop(items);
+            let _ = done.send(sent.done.await.unwrap_or_else(|_| CallEnd::of(0, None)));
+        });
+        call
+    }
+
+    fn held(&self) -> Option<watch::Receiver<bool>> {
+        Some(self.held.clone())
+    }
 }
 
 #[cfg(test)]
@@ -414,7 +469,7 @@ mod tests {
     use serde_json::json;
 
     fn hello() -> String {
-        let wire = wire::relay();
+        let wire = wires::relay();
         json!({"type": "hello", "wire": wire.version, "hash": wire.hash}).to_string()
     }
 
@@ -463,13 +518,7 @@ mod tests {
         )
         .await;
         assert_eq!(call.items.recv().await, Some(CallItem::Data("{}".into())));
-        assert_eq!(
-            call.done.await.unwrap(),
-            CallEnd {
-                status: 200,
-                code: None
-            }
-        );
+        assert_eq!(call.done.await.unwrap(), CallEnd::of(200, None));
     }
 
     #[tokio::test]
