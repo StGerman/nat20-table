@@ -34,6 +34,8 @@ const MOST_WORDS: usize = 25;
 pub(super) struct Told {
     by: Entity,
     words: String,
+    /// The holds that stood when they were said: the words are for none of these.
+    before: Vec<EffectInstanceId>,
 }
 
 /// The kind of hold, as the wire names it.
@@ -228,9 +230,21 @@ impl Game {
                 format!("{id} is told in 1 to {MOST_WORDS} words, not {count}."),
             ));
         }
+        // They stand in every player's view of whoever they hold (protocol §4.22, §5).
+        if crate::leaks::names_a_target_number(words) {
+            return Err(error(
+                ErrorCode::BadRequest,
+                format!("The words of {id} reach every player, so they never name a DC or an AC."),
+            ));
+        }
+        let before = self.scene.creatures.iter();
         self.told = Some(Told {
             by: entity,
             words: words.trim().to_owned(),
+            before: before
+                .filter_map(|c| systems::compelled::compelled(&self.engine.world, c.entity))
+                .map(|c| c.instance)
+                .collect(),
         });
         Ok(())
     }
@@ -247,7 +261,7 @@ impl Game {
             .map(|c| c.entity)
             .filter(|e| {
                 systems::compelled::compelled(&self.engine.world, *e)
-                    .is_some_and(|c| c.by == Some(told.by) && c.words.is_none())
+                    .is_some_and(|c| c.by == Some(told.by) && !told.before.contains(&c.instance))
             })
             .collect();
         let mut given = false;
@@ -350,8 +364,10 @@ impl Game {
             .copied()
             .filter(|e| life_state_name(&self.engine, *e) == "normal")
             .collect();
-        if let [last] = standing[..] {
-            if party.len() > 1 && self.held(last) {
+        if let [last] = standing[..]
+            && party.len() > 1
+        {
+            if self.held(last) {
                 systems::compelled::release(&mut self.engine, last, CompulsionEnd::Released);
                 self.drain();
                 self.log_unseen_changes();
@@ -423,6 +439,7 @@ mod tests {
 
     const POSSESSION: &str = "effect.monster.possession";
     const CURSE: &str = "effect.monster.lycanthropy";
+    const RISEN: &str = "effect.monster.lycanthropy.risen";
     const SUGGESTION: &str = "effect.spell.suggestion";
     const APPROACH: &str = "effect.spell.command.approach";
 
@@ -433,8 +450,14 @@ mod tests {
     /// The word yard, its fight just begun: Bren, Maren and Ilsa against a Cultist Fanatic and a
     /// scripted goblin.
     fn yard() -> Game {
+        yard_with(&["bren", "maren", "ilsa", "fanatic", "goblin"])
+    }
+
+    /// The fight in `word_yard` with only these in it.
+    fn yard_with(who: &[&str]) -> Game {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
-        let scene = scene::read(&data, "word_yard").unwrap();
+        let mut scene = scene::read(&data, "word_yard").unwrap();
+        scene.encounters[0].participants = who.iter().map(|w| Handle((*w).to_owned())).collect();
         crate::adapter::seed_dice(3);
         let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
             panic!("word_yard loads");
@@ -696,6 +719,19 @@ mod tests {
         assert_eq!(entries.iter().filter(|e| over(e)).count(), 1, "{entries:?}");
     }
 
+    /// The same for a hero who fights alone: nobody has fallen, so nobody lets them go, and the
+    /// fight goes on until they are free.
+    #[test]
+    fn a_hero_alone_is_held_past_the_last_foe() {
+        let mut game = yard_with(&["bren", "fanatic"]);
+        lay(&mut game, "fanatic", "bren", RISEN, NEVER);
+        let entries = struck_down(&mut game, &["bren"], "fanatic");
+        assert!(ends(&entries).is_empty(), "{entries:?}");
+        assert_eq!(game.winner, None, "Bren is not his own yet");
+        game.release("bren", ReleaseWhy::Released).unwrap();
+        assert_eq!(game.winner, Some(Some(Side::Party)));
+    }
+
     /// Rule C8: a hold is over before the fight is.
     #[test]
     fn a_hold_ends_before_the_fight_does() {
@@ -815,5 +851,35 @@ mod tests {
         until(&mut game, "ilsa");
         let fight = at(game.legal_actions("ilsa").unwrap().0);
         assert!(fight.contains(&"bren".to_owned()), "{fight:?}");
+    }
+
+    /// A Suggestion's words are public, so no DC or AC is among them, and they belong to the
+    /// casting they were said with: a refused one tells an older hold nothing.
+    #[test]
+    fn a_suggestions_words_name_no_dc_and_stay_with_their_casting() {
+        let mut game = yard();
+        let ilsa = game.entity("ilsa").unwrap();
+        let scroll = ItemId::new("nat20_core", "item.spell_scroll_suggestion");
+        systems::inventory::add_item(&mut game.engine.world, ilsa, scroll);
+        lay(&mut game, "ilsa", "goblin", SUGGESTION, NEVER);
+        until(&mut game, "ilsa");
+        let mut read = |targets: &[String], words: &str| {
+            let with = With {
+                words: Some(words),
+                ..With::default()
+            };
+            let refused = game
+                .submit("ilsa", "use/spell_scroll_suggestion", targets, with)
+                .unwrap_err();
+            game.take_entries();
+            let goblin = game.entity("goblin").unwrap();
+            let held = systems::compelled::compelled(&game.engine.world, goblin).unwrap();
+            assert_eq!(held.words, None, "{words}");
+            refused
+        };
+        let numbers = read(&["fanatic".into()], "Sit, for the DC 13 of it.");
+        assert_eq!(numbers.code, ErrorCode::BadRequest);
+        assert!(numbers.message.contains("never name"), "{numbers:?}");
+        read(&[], "Go home and sleep.");
     }
 }

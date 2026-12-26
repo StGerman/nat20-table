@@ -3086,6 +3086,7 @@ impl Game {
         );
         if submitted.is_err() {
             self.area_caught.clear();
+            self.told = None;
         }
         if submitted? {
             self.walk_then_act = Some(WalkThenAct::of(entity, actor, &option.option, targets));
@@ -3165,6 +3166,7 @@ impl Game {
         );
         if submitted.is_err() {
             self.area_caught.clear();
+            self.told = None;
         }
         if submitted? {
             self.walk_then_act = Some(WalkThenAct::of(entity, actor, &option.option, targets));
