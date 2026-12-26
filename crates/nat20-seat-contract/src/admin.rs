@@ -191,7 +191,8 @@ pub struct TableOpened {
     /// The table.
     pub table: TableInfo,
     /// `fineprint://table?host=…&port=…&token=…&table=…`, the relay's token added when the table
-    /// makes model calls. The command line prints it and its QR code as it is.
+    /// makes model calls, and `peer=…&via=…&pass=…` when the server is started to be reached from
+    /// any network (CON-101). The command line prints it and its QR code as it is.
     pub link: String,
 }
 

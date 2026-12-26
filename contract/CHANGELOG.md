@@ -9,6 +9,16 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - Behaviour: none. While the agents run on the table, the table fills the same templates, and every briefing reads as it did.
 - Fixture `contract/seat/agent/turn.jsonl`: the first wake carries a `context`.
 
+## Engine contract unchanged, a table reached from any network (CON-101, 2026-12-26)
+- No wire type changes and no wire's hash moves. A server started with `nat20 serve --remote` also answers the seat and the art over iroh, one HTTP/1.1 connection to a stream (protocol, the seat server). The relay wire and `/admin` do not answer there.
+- A table's link gains `peer`, `via` and `pass` on such a server. Additive: an app that does not know them sits down over `host` and `port` as before.
+- Fixture `contract/seat/remote.jsonl`.
+
+## Seat contract 1, what became of the suggested moves (AGT-181, 2026-12-26; engine contract unchanged)
+- Additive (protocol §10): the seat wire's `intent` gains `suggestions{seen, tapped}`, what the window alone knows of the rows it was sent for that ask: whether they were on the screen, and which were tapped, in order. Absent when the ask was sent none or the window doesn't say. A `tapped` row below 1 is refused as any number below 1 is.
+- `suggest` is unchanged. The protocol now says what it carries at an `explore` ask, where the table does not send it yet.
+- New fixture `contract/seat/suggestions.jsonl` with its tape. The seat wire's hash changes; the goldens are stamped by `xtask gen` and the Swift types regenerate.
+
 ## Engine contract unchanged, a Druid's forms and a Ranger's prey say what they do (API-103, 2026-12-26)
 - No wire type changes. At a level-up the Hunter's Prey options and the lands of the Circle of the Land had no `summary`, and a form of Wild Shape had "You know the form of a Rat for your Wild Shape." Each now has a line of ours, in no numbers of the stat block.
 - Pregen files: `skill_choices` answers the Expertise a class asks for (the Rogue's at level 1, the Bard's at level 2), by the class's id as `source`. It took the file's class skills for that answer, and core refused it.
