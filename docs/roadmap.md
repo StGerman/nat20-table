@@ -49,7 +49,7 @@ Record 0129 (what v1.0 is and its order) merged with table #719 on 2026-12-12; i
 | # | Milestone | Gate (one line) | Status |
 |---|---|---|---|
 | — | Own hero and prologue (`tasks/own-hero/`) | scope §4: design §7.1's eleven rows, ending with the pair, Stas's half after the AI half passed | open, priority 1: 11 rows done, 5 partial, 10 todo. Plan: 21 PRs, Stas 6 to 6.5 h, 6 to 10 days to the pair |
-| — | Things (`tasks/things/`) | no spec yet: scope and design first, decision 0154 drafting in its thread | open, no rows; all 79 tier 1 magic items count (2026-12-24); in parallel with New trades |
+| — | Things (`tasks/things/`) | seven rows in its `milestone.md`; decision 0154 | done 2026-12-26: 58 of the 79 tier 1 magic items; the other 21 land with Summons, Wings, Water and the long tail |
 | — | New trades (`tasks/new-trades/`) | design §14's nine exit rows, ending with three all-AI live scenes (Druid in a form, Bard's die out of a fight, Hunter's mark) | open: scope, design and 0153 accepted 2026-12-24 (table #905); 41 rows (ENG-74, ENG-75 done; 39 todo), filed 2026-12-24; in parallel with Things |
 | — | Tier 1 in the world (`tasks/tier-one-in-the-world/`) | `nat20-dev coverage --exit` green: every tier 1 entry placed or on Stas's hold list; one live fight with a compelled hero; no exit pair | open: 29 rows filed 2026-12-25, 1 partial, 28 todo; not priced beyond scope §8 |
 | — | The table in Rust (`tasks/rust-table/`) | its exit rows 1 to 6: parity with no model, an all-AI full Mill and Stas on the iPhone on one Rust build, no TS left | open: 10 rows done (CON-55 and CON-56 among them; rows 4 and 5 on `b10949b2`); CON-48, 53, 54 partial |

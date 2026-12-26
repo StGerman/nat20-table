@@ -12,6 +12,7 @@ Each small rule that no other box carries works in the engine. Count of 2026-12-
 - **Rules:** size change, create item, split, item damage, illusion, incorporeal, ethereal, engulf, possession, metamagic; one task per rule.
 - **Climb and jump** are in no box yet, between Wings and the long tail; listed here until Stas says (8 items need only them).
 - **24 items land last with this box:** 9 monsters, 5 spells, 8 magic items, 2 class features.
+- **Things that wait for this box** (`held` in core's item seeds; the A5E ones are ITM-15): the Deck of Illusions, the Potion of Growth, the Robe of Useful Items; with climb and jump, the Boots of Striding and Springing, the Gloves of Swimming and Climbing, the Potion of Climbing, the Ring of Jumping, the Slippers of Spider Climbing; seventeen A5E items, one small rule each or shared by two or three.
 - **Waits on** nothing named.
 
 # Exit criterion
