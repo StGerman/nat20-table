@@ -143,6 +143,7 @@ pub fn dm_wake_name(wake: DmWake) -> &'static str {
         DmWake::CombatOver => "combat_over",
         DmWake::Road => "road",
         DmWake::Pick => "pick",
+        DmWake::Drive => "drive",
         DmWake::Card => "card",
         DmWake::CardWords => "card_words",
         DmWake::Suggest => "suggest",

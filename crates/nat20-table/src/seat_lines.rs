@@ -25,6 +25,7 @@ use nat20_api_contract::{
 use nat20_seat_contract::Language;
 use serde::Deserialize;
 
+use crate::arrivals::Pronoun;
 use crate::words::{plural, skill_ru, titled};
 
 /// The table's Russian words for engine ids (`ru/options.json`, beside this file).
@@ -98,6 +99,9 @@ pub struct PartyPerson {
     /// How they look, in Russian.
     #[serde(default)]
     pub look_ru: Option<String>,
+    /// Their pronouns as the pack writes them (`she/her`).
+    #[serde(default)]
+    pub pronouns: Option<String>,
 }
 
 /// One of the pack's own people a scene places as a creature (`npc` on a scene creature).
@@ -378,6 +382,16 @@ impl SeatNames {
     /// A party member as the seat's sentences start with it: "Bren", «Брен».
     pub fn person(&self, id: &str) -> String {
         raised(&self.who(id))
+    }
+
+    /// How the lines speak of a party member, when the pack says.
+    pub fn pronoun(&self, id: &str) -> Option<Pronoun> {
+        let person = self.people.party.iter().find(|p| p.handle == id)?;
+        match person.pronouns.as_deref()?.split('/').next()? {
+            "he" => Some(Pronoun::He),
+            "she" => Some(Pronoun::She),
+            _ => Some(Pronoun::They),
+        }
     }
 
     /// A list of creatures.
@@ -1093,8 +1107,8 @@ fn road_en(event: &Event, ctx: &SeatContext) -> String {
     }
 }
 
-/// Whether the event tells of a hold on a creature (protocol §4.22). The table's own lines for the
-/// seat come with the driven turn (AGT-199); until then only the log keeps these.
+/// Whether the event tells of a hold on a creature (protocol §4.22). The seat's own lines for a
+/// hero are `hold_lines`; the log keeps every one.
 fn is_of_a_hold(kind: &EventKind) -> bool {
     matches!(
         kind,

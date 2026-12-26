@@ -11,6 +11,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::agents::{BoxFuture, DmAgent, PlayerAgent, PlayerWake, Seat, WakeError, WakeResult};
+use crate::hold_lines::RESIST;
 use crate::tools::{DmTools, PlayerTools};
 use crate::transcript::DmWake;
 use crate::view::reacting_to;
@@ -1281,7 +1282,12 @@ impl ScriptedSeat {
             HumanPrompt::CombatTurn {} | HumanPrompt::Pick {} => book
                 .choices
                 .iter()
-                .find(|c| matches!(c.act, Some(ChoiceAct::EndTurn {})))
+                .find(|c| match &c.act {
+                    Some(ChoiceAct::EndTurn {}) => true,
+                    // A held character has nothing else to press.
+                    Some(ChoiceAct::Submit { decision }) => decision.option_id == RESIST,
+                    _ => false,
+                })
                 .map(|c| Self::option(c.number))
                 .unwrap_or(Self::command(SeatCommand::Options)),
             HumanPrompt::Reaction {} => {
