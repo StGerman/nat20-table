@@ -11,6 +11,7 @@ A place can hold water, and a creature can swim in it. Count of 2026-12-11 (<htt
 
 - **Water in place layouts** and **swimming**.
 - **15 items land last with this box:** 11 monsters, 4 magic items.
+- **Things that wait for this box** (`held` in core's item seeds; the A5E one is ITM-15): the Cloak of the Manta Ray, the Feather Token's Anchor and Fan, the Rings of Swimming and Water Walking, the Trident of Fish Command; A5E's Water Charm.
 - **Waits on** Rooms you can enter (`tasks/rooms-you-enter/`).
 
 # Exit criterion

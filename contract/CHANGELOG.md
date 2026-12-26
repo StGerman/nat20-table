@@ -41,6 +41,10 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - Behaviour (protocol §10, "Suggested moves"): at a table with a human, an `explore` ask out of a fight now gets `suggest`: `waiting`, then three rows of at most 60 characters or `none`; or the rows at once, with no `waiting`, when they are there already: written while the Narrator's turn went on after his line, or sent before at the same moment. No type and no hash changes. An all-AI table sends none.
 - The suggester, `suggest:<handle>`, is one more agent on the agent wire: in the prompt pack with its file `suggest`, woken with a `wake` of kind `suggest` and one `text` line, no tools, a new session at each question. `turn_done` brings its three rows.
 
+## Admin, a hero's whole figure (2026-12-26; engine contract unchanged)
+- Changed, admin only (protocol §10): `GET /admin/heroes/{id}/doodle` answers the whole pencil figure, the light page's `heroes/light/<figure>.webp`, instead of a square of the head and shoulders, because a bust does not show the trade (Stas). A launcher from before this draws the figure squeezed into its circle, so the Mac's menu is updated with the table.
+- No type changes; the seat, relay and agent wires and their hashes are unchanged.
+
 ## Engine contract unchanged, a feat's spell swapped at a new level (ENG-92, 2026-12-26)
 - No wire type changes. The core pin moves to 7a632853 (core #272): Magic Initiate changes one of its spells at any new level, Druidic Warrior a cantrip at a Ranger's and Blessed Warrior at a Paladin's (SRD 5.2.1). Each asks one more choice after the class's swaps, `keep` first and recommended, then what to learn for it (protocol §4.14). A client that sends no `picks` goes on as before, an answer later.
 - `save_roster` writes the answers as `choice.spell_swap.<feat>` and `choice.spell_swap_for.<feat>`; a roster without them replays with every spell kept.

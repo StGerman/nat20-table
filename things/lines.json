@@ -355,8 +355,8 @@
     },
     "barbed_devils_bracelet": {
       "kind": "worn", "rarity": "uncommon", "on": "wear",
-      "ru": {"name": "браслет с шипами", "line": "Пока он на тебе, вместо кисти у тебя коготь в острых шипах, и бьёт он больнее кулака. Снимешь, и рука снова твоя."},
-      "en": {"name": "Spined Bracelet", "line": "While you wear it, your hand is a claw covered in spines, and it hits harder than a fist. Take it off, and the hand is yours again."}
+      "ru": {"name": "браслет с шипами", "line": "Пока он на тебе, вместо кисти у тебя когтистая лапа в острых шипах, и бьёт она больнее кулака. Снимешь, и рука снова твоя."},
+      "en": {"name": "Spined Bracelet", "line": "While you wear it, your hand is a clawed paw covered in spines, and it hits harder than a fist. Take it off, and the hand is yours again."}
     },
     "barrel": {
       "kind": "plain",
@@ -496,7 +496,7 @@
     "bubble_wand": {
       "kind": "wand", "rarity": "uncommon", "use": "use", "last": "crumbles", "takes": 2,
       "ru": {"name": "палочка пузырей", "acc": "палочку пузырей", "line": "Пускает цветные пузыри, а в опасный миг может спрятать тебя в большом пузыре."},
-      "en": {"name": "Bubble Wand", "line": "Blows colored bubbles, and at a bad moment can close you inside a big one."}
+      "en": {"name": "Bubble Wand", "line": "Blows colored bubbles, and in a moment of danger can hide you inside a big one."}
     },
     "bucket": {
       "kind": "plain",
@@ -835,8 +835,8 @@
     },
     "eyes_of_charming": {
       "kind": "worn", "rarity": "uncommon", "use": "use",
-      "ru": {"name": "линзы очарования", "line": "Взгляни на человека, и он примет тебя за друга. Можно очаровать и троих сразу, но тогда вся сила уйдёт до рассвета."},
-      "en": {"name": "Lenses of Charming", "line": "Look at someone, and they think you a friend. You can win over three at once, but that takes all the power until dawn."}
+      "ru": {"name": "линзы очарования", "line": "Посмотри человеку в глаза, и он примет тебя за друга. Можно очаровать и троих сразу, но тогда вся сила уйдёт до рассвета."},
+      "en": {"name": "Lenses of Charming", "line": "Look someone in the eye, and they take you for a friend. You can win over three at once, but that takes all the power until dawn."}
     },
     "eyes_of_minute_seeing": {
       "kind": "worn", "rarity": "uncommon",
@@ -910,8 +910,8 @@
     },
     "fizzy_lifter": {
       "kind": "plain", "use": "use",
-      "ru": {"name": "бодрящая шипучка", "acc": "бодрящую шипучку", "line": "Дай понюхать тому, кто лежит без чувств: пузырьки ударят в нос, и он очнётся. Умирающему не поможет."},
-      "en": {"name": "Waking Fizz", "line": "Let someone out cold take a sniff: the bubbles go up their nose, and they wake. It can't help the dying."}
+      "ru": {"name": "бодрящая шипучка", "acc": "бодрящую шипучку", "line": "Открой её под носом у того, кто лежит без чувств: пузырьки защекочут, и он очнётся. Умирающему не поможет."},
+      "en": {"name": "Waking Fizz", "line": "Hold it open under the nose of someone out cold: the bubbles sting, and they wake. It can't help the dying."}
     },
     "fizzy_rocks": {
       "kind": "plain", "use": "eat", "last": "ends",
@@ -960,8 +960,8 @@
     },
     "friendly_joybuzzer": {
       "kind": "worn", "rarity": "uncommon", "on": "wear", "use": "use",
-      "ru": {"name": "кольцо с сюрпризом", "line": "Пожми кому-нибудь руку, и он на минуту к тебе потеплеет, если не заметит подвоха. Или ударь через неё молнией, но всего раз: кольцо сгорит."},
-      "en": {"name": "Prank Ring", "line": "Shake someone's hand, and for a minute they warm to you, unless they catch the trick. Or strike through it with lightning, just once: the ring burns out."}
+      "ru": {"name": "кольцо с сюрпризом", "line": "Пожми кому-нибудь руку, и минуту он будет тебе рад, если не заметит подвоха. Или пусти через рукопожатие молнию, но всего раз: кольцо перегорит."},
+      "en": {"name": "Prank Ring", "line": "Shake someone's hand, and for a minute they like you, unless they catch the trick. Or let lightning run through the handshake, just once: the ring burns out."}
     },
     "gallow_hand": {
       "kind": "light", "rarity": "uncommon", "use": "light",
@@ -1120,7 +1120,7 @@
     },
     "hat_of_disguise": {
       "kind": "worn", "rarity": "uncommon", "on": "wear", "use": "use",
-      "ru": {"name": "шляпа маскировки", "acc": "шляпу маскировки", "line": "В ней ты выглядишь кем захочешь, сколько угодно раз. Снимешь её, и ты снова ты."},
+      "ru": {"name": "шляпа маскировки", "acc": "шляпу маскировки", "line": "В ней ты выглядишь кем захочешь, сколько угодно раз. Снимешь, и лицо снова твоё."},
       "en": {"name": "Hat of Disguise", "line": "Under it you look like anyone you please, as often as you like. Take it off, and you are yourself again."}
     },
     "hat_of_grand_entrances": {
@@ -1150,8 +1150,8 @@
     },
     "helm_of_telepathy": {
       "kind": "worn", "rarity": "uncommon", "on": "wear", "use": "use",
-      "ru": {"name": "шлем тайного разговора", "line": "В нём говоришь с теми, кто рядом, не открывая рта. А ещё раз в день он даст подслушать чужие мысли, и раз в день кто-нибудь может поддаться и сделать, о чём попросишь."},
-      "en": {"name": "Helm of Silent Speech", "line": "In it you talk to people near you without opening your mouth. Once a day it also lets you overhear someone's thoughts, and once a day a person may give way and do as you ask."}
+      "ru": {"name": "шлем тайного разговора", "line": "В нём говоришь с теми, кто рядом, не открывая рта. Есть у него и два дара: подслушать чужие мысли и склонить кого-нибудь сделать, о чём попросишь, если тот поддастся. И то и другое лишь раз в день."},
+      "en": {"name": "Helm of Silent Speech", "line": "In it you talk to people near you without opening your mouth. It also has two gifts: to overhear someone's thoughts, and to make a person do as you ask, if they give way. Each works once a day."}
     },
     "herbalism_kit": {
       "kind": "tool",
@@ -1280,8 +1280,8 @@
     },
     "ivory_knights": {
       "kind": "plain", "rarity": "uncommon", "use": "use",
-      "ru": {"name": "костяной шахматный конь", "acc": "костяного шахматного коня", "line": "Таких коней два. Шепни своему на ухо, и тот, у кого второй, услышит тебя шагов за сорок и ответит."},
-      "en": {"name": "Ivory Chess Knight", "line": "There are two of these. Whisper in this one's ear, and whoever has the other hears you, up to 120 feet away, and can answer."}
+      "ru": {"name": "костяной шахматный конь", "acc": "костяного шахматного коня", "line": "Один из пары. Шепни ему на ухо, и тот, у кого второй конь, услышит тебя шагов за сорок и ответит."},
+      "en": {"name": "Ivory Chess Knight", "line": "One of a pair. Whisper in its ear, and whoever holds the other hears you some forty paces off, and can answer."}
     },
     "jade_tiger": {
       "kind": "plain", "rarity": "uncommon",
@@ -1530,8 +1530,8 @@
     },
     "mug_of_warming": {
       "kind": "plain", "use": "use", "last": "crumbles",
-      "ru": {"name": "горячая кружка", "acc": "горячую кружку", "line": "Что ни налей, сразу станет горячим, хоть сто раз на дню. Но можно и плеснуть в того, кто рядом: питьё обернётся огнём, и кружка потратит часть силы."},
-      "en": {"name": "Hot Mug", "line": "Whatever you pour in is hot at once, a hundred times a day if you like. Or splash it at someone beside you: the drink turns to fire, and the mug spends some of its power."}
+      "ru": {"name": "горячая кружка", "acc": "горячую кружку", "line": "Что ни налей, сразу станет горячим, хоть сто раз на дню. Но можно и плеснуть в того, кто рядом: питьё обернётся огнём. Огня в ней всего на несколько раз, но с каждым рассветом его прибавляется."},
+      "en": {"name": "Hot Mug", "line": "Whatever you pour in is hot at once, a hundred times a day if you like. Or splash it at someone beside you: the drink turns to fire. There is fire in it for only a few times, and a little more comes back each dawn."}
     },
     "musket": {
       "kind": "weapon", "on": "wield",
@@ -1720,7 +1720,7 @@
     },
     "potion_of_animal_friendship": {
       "kind": "potion", "rarity": "uncommon", "use": "drink",
-      "ru": {"name": "зелье дружбы со зверями", "line": "Выпей, и звери рядом, до трёх, целый день будут считать тебя своим."},
+      "ru": {"name": "зелье дружбы со зверями", "line": "Выпей, и один, два или три зверя на виду целый день будут считать тебя своим."},
       "en": {"name": "Potion of Animal Friendship", "line": "Drink it, and up to three beasts in sight will trust you for a day."}
     },
     "potion_of_cold_resistance": {
@@ -2045,8 +2045,8 @@
     },
     "skeleton_key": {
       "kind": "plain", "rarity": "uncommon", "use": "use",
-      "ru": {"name": "ключ-скелетик", "line": "Смажь его кровью, и он сам дойдёт до ближайшего замка, с грохотом откроет его и растает красным туманом."},
-      "en": {"name": "Little Skeleton Key", "line": "A key shaped like a tiny skeleton. Smear it with blood, and it walks to the nearest lock, opens it with a bang, and is gone in a red mist."}
+      "ru": {"name": "ключ-скелетик", "line": "Ключ в виде крошечного скелета. Дай ему каплю крови, и он сам дойдёт до ближайшего замка, с грохотом откроет его и растает красным туманом."},
+      "en": {"name": "Little Skeleton Key", "line": "A key shaped like a tiny skeleton. Give it a drop of blood, and it walks to the nearest lock, opens it with a bang, and is gone in a red mist."}
     },
     "skull_liqueur": {
       "kind": "potion", "rarity": "uncommon", "use": "use",

@@ -12,7 +12,7 @@
 //! | `GET /admin/adventures` | none | [`AdventureList`] |
 //! | `GET /admin/heroes` | none | [`HeroList`] |
 //! | `GET /admin/heroes/{id}/face` | none | the face, `image/jpeg` |
-//! | `GET /admin/heroes/{id}/doodle` | none | the drawn head and shoulders, `image/webp` |
+//! | `GET /admin/heroes/{id}/doodle` | none | the pencil figure, `image/webp` |
 //!
 //! Any refusal answers [`AdminError`] with an HTTP status of 4xx.
 

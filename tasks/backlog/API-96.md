@@ -15,4 +15,4 @@ Done (design PR 24, §9): `unknown: true` on a pack's entry; a stand-in in every
 
 ## Status
 
-todo, after API-95. First to cut if the box runs long. Written 2026-12-24 from `docs/design/things-design.md` §14 and Stas's answers in the Things thread (table #904).
+todo. In the backlog since Things closed (2026-12-26); API-95, which it waited for, is done. Written 2026-12-24 from `docs/design/things-design.md` §14 and Stas's answers in the Things thread (table #904).

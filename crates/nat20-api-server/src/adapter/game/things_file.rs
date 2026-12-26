@@ -206,10 +206,10 @@ fn every_family_state_and_move_is_whole() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// Prints the things core has and the file doesn't, a stat block's own parts aside. It fails on
-/// one from the closing pin on (API-95), so a pin moved for another box is not red until then.
+/// Every thing core has is in the file, by its own entry or its family's, a stat block's own parts
+/// aside (API-95). A pin that brings a new item brings its name and line in the same PR.
 #[test]
-fn the_things_without_an_entry_are_listed() {
+fn every_thing_core_has_is_named_and_lined() {
     use_registry_overlay();
     let file = file();
     let things = file["things"].as_object().expect("things");
@@ -231,5 +231,8 @@ fn the_things_without_an_entry_are_listed() {
         .filter(|word| !things.contains_key(*word) && !of_a_family(word))
         .collect();
     missing.sort_unstable();
-    println!("{} things without an entry: {missing:?}", missing.len());
+    assert!(
+        missing.is_empty(),
+        "no entry in things/lines.json: {missing:?}"
+    );
 }
