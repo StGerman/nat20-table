@@ -4,13 +4,14 @@
 
 use std::collections::HashMap;
 
-use nat20_api_contract::{Compelled, Condition, ConditionSource, EffectLine, Handle};
+use nat20_api_contract::{Compelled, Condition, ConditionSource, EffectLine, Form, Handle};
 use nat20_core::hecs::Entity;
 use nat20_core::{
     components::{
         effects::{
             effect::{EffectInstance, EffectInstanceId, EffectLifetime},
             effect_manager::EffectManager,
+            form::beast_form,
         },
         health::life_state::LifeState,
         id::{EffectId, EntityIdentifier},
@@ -18,6 +19,7 @@ use nat20_core::{
         time::TurnBoundary,
     },
     engine::{engine_state::EngineState, event::EventKindTag},
+    registry::registry::MonstersRegistry,
 };
 
 use super::{game::wire_kind, names};
@@ -29,6 +31,15 @@ pub struct Snapshot {
     /// Who laid which of them, as `sources_of` reads it.
     pub sources: Vec<ConditionSource>,
     pub effects: Vec<EffectSnap>,
+    pub form: Option<FormSnap>,
+}
+
+/// The Beast's shape a creature is in.
+#[derive(Debug, Clone)]
+pub struct FormSnap {
+    pub form: Form,
+    /// Whose turn boundary ends it, when it runs out at one.
+    pub ends_at: Option<(Entity, TurnBoundary)>,
 }
 
 /// One lasting effect, with what decides where its end is logged.
@@ -128,7 +139,8 @@ pub fn condition_named(effect: &EffectId) -> Option<Condition> {
 }
 
 /// The creature's lasting effects in the order they began: top-level effects that run out at a
-/// turn boundary, came from an action (a spell, Help, Dash) or compel it, leaving out conditions.
+/// turn boundary, came from an action (a spell, Help, Dash) or compel it, leaving out conditions
+/// and a Beast's shape.
 pub fn effects_of(
     engine: &EngineState,
     entity: Entity,
@@ -141,6 +153,8 @@ pub fn effects_of(
     effects
         .values()
         .filter(|i| i.parent.is_none() && condition_of(i).is_none())
+        // A Beast's shape is the creature's `form`, with an event of its own.
+        .filter(|i| i.effect().form.is_none())
         .filter(|i| {
             !matches!(i.lifetime, EffectLifetime::Permanent)
                 || matches!(i.source, ModifierSource::Action(_))
@@ -167,12 +181,7 @@ pub fn effects_of(
                         one_turn: !c.resisted,
                     }),
                 },
-                ends_at: match i.lifetime {
-                    EffectLifetime::TurnBoundary {
-                        entity, boundary, ..
-                    } => Some((entity, boundary)),
-                    EffectLifetime::Permanent => None,
-                },
+                ends_at: ends_at(i),
                 spell: i
                     .effect_id
                     .id()
@@ -182,6 +191,41 @@ pub fn effects_of(
             }
         })
         .collect()
+}
+
+/// Whose turn boundary the effect runs out at, if it does at one.
+fn ends_at(instance: &EffectInstance) -> Option<(Entity, TurnBoundary)> {
+    match instance.lifetime {
+        EffectLifetime::TurnBoundary {
+            entity, boundary, ..
+        } => Some((entity, boundary)),
+        EffectLifetime::Permanent => None,
+    }
+}
+
+/// The Beast's shape the creature is in, as core keeps it.
+pub fn form_of(engine: &EngineState, entity: Entity) -> Option<FormSnap> {
+    let held = beast_form(engine, entity)?;
+    let ends_at = engine
+        .world
+        .get::<&EffectManager>(entity)
+        .ok()?
+        .values()
+        .find(|i| i.effect_id == held.effect)
+        .and_then(ends_at);
+    let id = held.beast.id();
+    let word = id.rsplit('.').next().unwrap_or(id);
+    let name = MonstersRegistry::get(&held.beast).map_or_else(
+        || names::title(&word.replace('_', " ")),
+        |block| block.name.clone(),
+    );
+    Some(FormSnap {
+        form: Form {
+            id: word.to_owned(),
+            name,
+        },
+        ends_at,
+    })
 }
 
 /// Whether a d20 roll may end the effect, by its own rule or its action's.
