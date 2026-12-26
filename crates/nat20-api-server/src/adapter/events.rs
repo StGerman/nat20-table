@@ -25,7 +25,7 @@ use nat20_core::{
         dice::DiceSetResult,
         effects::web,
         health::life_state::LifeState,
-        id::{ActionId, EntityIdentifier, ItemId},
+        id::{ActionId, EffectId, EntityIdentifier, ItemId},
         items::{attunement::AttunementEnd as CoreAttunementEnd, charges::ChargeRegain},
         level::ChallengeRating,
         modifier::{FlatModifiable, ModifierKindResult, ModifierResult, ModifierSource},
@@ -42,7 +42,7 @@ use nat20_core::{
     systems::{self, time::RestKind},
 };
 
-use crate::adapter::{game::from_core_point, names};
+use crate::adapter::{conditions::condition_named, game::from_core_point, names};
 
 /// One log entry before the session gives it a `seq` and roll ids.
 #[derive(Debug, Clone)]
@@ -106,6 +106,10 @@ impl RollKeys {
 
 /// The modifier core adds to a copy of a damage roll that a successful save halves.
 const SAVE_HALVING: &str = "Successful Save";
+
+/// "If any of the d6s rolls a 3 or higher, one of the duplicates is hit instead of you" (SRD
+/// 5.2.1, Mirror Image); core keeps its own number private.
+const IMAGE_STRUCK_FROM: i32 = 3;
 
 /// `roll` without the halving a successful save added to it, or `None` when it has none.
 fn without_save_halving(roll: &DamageRollResult) -> Option<DamageRollResult> {
@@ -289,6 +293,7 @@ impl LogWriter<'_> {
                     from: from_core_point(from),
                     to: from_core_point(to),
                     anchor: None,
+                    forced: None,
                 })
             })
             .collect()
@@ -423,6 +428,7 @@ impl LogWriter<'_> {
             round: self.round,
             visibility: Visibility::Owner {
                 handle: Handle(handle.to_owned()),
+                also: None,
             },
             kind: EventKind::HitPoints {
                 target: Handle(handle.to_owned()),
@@ -460,6 +466,14 @@ impl LogWriter<'_> {
             EngineKind::LostConcentration { entity, instances } => {
                 self.concentration_lost(entity, instances)
             }
+            EngineKind::ConditionImmune {
+                entity,
+                condition,
+                by,
+            } => self
+                .condition_immune(entity, condition, by)
+                .into_iter()
+                .collect(),
             EngineKind::RechargeRolled {
                 entity,
                 action,
@@ -582,6 +596,7 @@ impl LogWriter<'_> {
             option_id: OptionId(option_id),
             name,
             targets,
+            narrated: names::narrated(action),
         })];
         entries.extend(item_used.map(|kind| self.public(kind)));
         // An action that destroys its item (snapping a Bubble Wand), which core does as the
@@ -650,6 +665,9 @@ impl LogWriter<'_> {
             self.concentration.failed_save.push(actor.id());
         }
         let outcome = match (kind, result.outcome, success) {
+            // Core turns a hit on an image into a miss of its creature; the roll itself hit. An
+            // image takes no damage, so a natural 20 is no Critical Hit there.
+            _ if result.diverted.is_some() => RollOutcome::Hit,
             (RollKind::Attack, Some(D20CheckOutcome::CriticalSuccess), _) => {
                 RollOutcome::CriticalHit
             }
@@ -668,7 +686,61 @@ impl LogWriter<'_> {
             outcome,
             dc_source,
         });
-        vec![self.public(EventKind::Roll { roll })]
+        // An effect this roll uses up cites it.
+        let key = self.keys.key();
+        let mut entries = vec![self.public(EventKind::Roll {
+            roll: keyed(roll, &key),
+        })];
+        if let D20CheckDC::AttackRoll { target, .. } = dc {
+            if let Some(dice) = &result.diverted {
+                entries.push(self.images_rolled(target, dice, true));
+            } else if let Some(dice) = &result.not_diverted {
+                entries.push(self.images_rolled(target, dice, false));
+            }
+        }
+        entries
+    }
+
+    /// Mirror Image's d6s (Rule 4), one for each image `owner` had: when the highest is a 3 or
+    /// more the hit `struck` an image, else it stands.
+    fn images_rolled(&mut self, owner: &EntityIdentifier, faces: &[u8], struck: bool) -> Pending {
+        let key = self.keys.key();
+        let highest = i32::from(faces.iter().copied().max().unwrap_or(0));
+        let dice = vec![DiceRolled {
+            source: "Mirror Image".to_owned(),
+            dice: format!("{}d6", faces.len()),
+            kept: highest,
+            results: faces.iter().copied().map(u32::from).collect(),
+        }];
+        let mut view = plain_roll(
+            RollKind::MirrorImage,
+            "for an image to take the hit".to_owned(),
+            self.who(owner),
+            dice,
+            Vec::new(),
+            highest,
+        );
+        if let RollView::Full {
+            against,
+            outcome,
+            dc_source,
+            ..
+        } = &mut view
+        {
+            *against = Some(Against {
+                kind: AgainstKind::Dc,
+                value: IMAGE_STRUCK_FROM,
+            });
+            *outcome = if struck {
+                RollOutcome::Success
+            } else {
+                RollOutcome::Failure
+            };
+            *dc_source = Some(DcSource::Rule);
+        }
+        self.public(EventKind::Roll {
+            roll: keyed(view, &key),
+        })
     }
 
     /// What a check is, what it is against and whose number that is.
@@ -1006,6 +1078,24 @@ impl LogWriter<'_> {
         })]
     }
 
+    /// A condition an immunity kept off (core #265): DM only, as the immunity is.
+    fn condition_immune(
+        &self,
+        target: &EntityIdentifier,
+        condition: &EffectId,
+        source: &EntityIdentifier,
+    ) -> Option<Pending> {
+        Some(Pending {
+            round: self.round,
+            visibility: Visibility::Dm,
+            kind: EventKind::ConditionImmune {
+                target: Handle(self.who(target)),
+                condition: condition_named(condition)?,
+                source: Handle(self.who(source)),
+            },
+        })
+    }
+
     /// A spent Recharge X–Y action's d6 at its owner's turn start (core #138): a `recharge`
     /// roll with a session id (Rule 4), DM only, since whether the ability is back is
     /// stat-block data (protocol.md §5).
@@ -1070,6 +1160,7 @@ impl LogWriter<'_> {
             round: self.round,
             visibility: Visibility::Owner {
                 handle: actor.clone(),
+                also: None,
             },
             kind: if attuned {
                 EventKind::Attuned { actor, item }
@@ -1185,6 +1276,7 @@ impl LogWriter<'_> {
             round: self.round,
             visibility: Visibility::Owner {
                 handle: Handle(handle.clone()),
+                also: None,
             },
             kind: EventKind::HitPoints {
                 target: Handle(handle),
@@ -1260,6 +1352,7 @@ impl LogWriter<'_> {
             round: self.round,
             visibility: Visibility::Owner {
                 handle: Handle(handle.to_owned()),
+                also: None,
             },
             kind: EventKind::HitPoints {
                 target: Handle(handle.to_owned()),

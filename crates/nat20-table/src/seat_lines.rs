@@ -25,6 +25,7 @@ use nat20_api_contract::{
 use nat20_seat_contract::Language;
 use serde::Deserialize;
 
+use crate::arrivals::Pronoun;
 use crate::words::{plural, skill_ru, titled};
 
 /// The table's Russian words for engine ids (`ru/options.json`, beside this file).
@@ -53,6 +54,24 @@ pub fn ru_dictionary() -> &'static RuDictionary {
     })
 }
 
+/// The Russian words of an act the engine does not resolve, by the English ones it sends
+/// (`ru/narrated.json`, CON-112). A spell's are in the dictionary, by its id.
+fn narrated_ru(english: &str) -> Option<&'static str> {
+    #[derive(Deserialize)]
+    struct File {
+        words: HashMap<String, String>,
+    }
+    static WORDS: OnceLock<HashMap<String, String>> = OnceLock::new();
+    WORDS
+        .get_or_init(|| {
+            serde_json::from_str::<File>(include_str!("ru/narrated.json"))
+                .expect("ru/narrated.json maps English words to Russian")
+                .words
+        })
+        .get(english)
+        .map(String::as_str)
+}
+
 /// An option's entry by its id. A listing tells a second option of one id apart with a number at
 /// the end (`cast/healing_word/1/1`, the one that spends a slot): it is called the same.
 fn by_option<'a, T>(map: &'a HashMap<String, T>, id: &str) -> Option<&'a T> {
@@ -61,6 +80,34 @@ fn by_option<'a, T>(map: &'a HashMap<String, T>, id: &str) -> Option<&'a T> {
         number.parse::<u32>().ok()?;
         map.get(same)
     })
+}
+
+/// A weapon's attack with no line of its own, in Russian: what it is, then the weapon, which the
+/// lines of things name (`melee_push_attack/warhammer` is «Удар с отбрасыванием (боевой молот)»).
+/// None for a weapon they don't know, such as a beast's bite, and for any other option.
+fn weapon_attack_ru(id: &str) -> Option<String> {
+    let (attack, weapon) = id.rsplit_once('/')?;
+    let act = match attack {
+        "melee_attack" => "Удар",
+        "melee_push_attack" => "Удар с отбрасыванием",
+        "ranged_attack" if SHOOTS.iter().any(|w| weapon.contains(w)) => "Выстрел",
+        "ranged_attack" => "Бросок",
+        "ranged_push_attack" => "Выстрел с отбрасыванием",
+        "cleave" => "Тем же взмахом",
+        "opportunity_attack" => "Удар вдогонку",
+        "barbarian/reckless_attack" => "Безрассудный удар",
+        _ => return None,
+    };
+    let weapon = crate::things::name_of(weapon, Language::Ru)?.to_lowercase();
+    Some(format!("{act} ({weapon})"))
+}
+
+/// The weapons that shoot; any other ranged attack is a throw.
+const SHOOTS: [&str; 6] = ["bow", "sling", "blowgun", "musket", "pistol", "firearm"];
+
+/// The spell an option casts: `bane` for `cast/bane/1`.
+fn spell_of(option_id: &str) -> Option<&str> {
+    option_id.strip_prefix("cast/")?.split('/').next()
 }
 
 /// A road card as the seat reads it: the card an event belongs to (the card named by the latest
@@ -93,6 +140,9 @@ pub struct PartyPerson {
     /// How they look, in Russian.
     #[serde(default)]
     pub look_ru: Option<String>,
+    /// Their pronouns as the pack writes them (`she/her`).
+    #[serde(default)]
+    pub pronouns: Option<String>,
 }
 
 /// One of the pack's own people a scene places as a creature (`npc` on a scene creature).
@@ -375,6 +425,16 @@ impl SeatNames {
         raised(&self.who(id))
     }
 
+    /// How the lines speak of a party member, when the pack says.
+    pub fn pronoun(&self, id: &str) -> Option<Pronoun> {
+        let person = self.people.party.iter().find(|p| p.handle == id)?;
+        match person.pronouns.as_deref()?.split('/').next()? {
+            "he" => Some(Pronoun::He),
+            "she" => Some(Pronoun::She),
+            _ => Some(Pronoun::They),
+        }
+    }
+
     /// A list of creatures.
     pub fn list(&self, ids: &[Handle]) -> String {
         ids.iter()
@@ -418,18 +478,54 @@ impl SeatNames {
             .unwrap_or_else(|| name.into())
     }
 
-    /// An option by id; `name` is the engine's English name.
+    /// An effect by its wire id: by its own words, or as the spell (`spell/bane`), the Help or the
+    /// feature (`cleric/turned`) that laid it is called.
+    pub fn effect(&self, id: &str, name: &str) -> String {
+        let things = &ru_dictionary().things;
+        let mut parts = id.split('/');
+        let of = match (parts.next(), parts.next()) {
+            (Some("spell"), Some(spell)) => spell.to_owned(),
+            (Some("help"), _) => "help".to_owned(),
+            _ => id.replace('/', "."),
+        };
+        match things.get(id).or_else(|| things.get(&of)) {
+            Some(word) if self.ru() => word.clone(),
+            _ => self.thing(id, name),
+        }
+    }
+
+    /// A weapon the engine names in an option (`Light Crossbow`), in small letters.
+    fn weapon(&self, english: &str) -> String {
+        let id = english.to_lowercase().replace(' ', "_");
+        crate::things::name_of(&id, self.language)
+            .map_or_else(|| english.into(), |name| name.to_lowercase())
+    }
+
+    /// An option by id; `name` is the engine's English name. A spell with no entry of its own is
+    /// called what the level-up page calls it, with the weapon it is cast with, if the engine
+    /// names one (`True Strike (Longsword)`).
     pub fn option(&self, id: &str, name: &str) -> String {
         if self.ru() {
             by_option(&ru_dictionary().options, id)
                 .cloned()
+                .or_else(|| weapon_attack_ru(id))
+                .or_else(|| {
+                    let spell = ru_dictionary().things.get(spell_of(id)?)?;
+                    let weapon = name.strip_suffix(')').and_then(|n| n.split_once(" ("));
+                    Some(match weapon {
+                        Some((_, "Ritual")) => format!("{spell} (ритуал)"),
+                        Some((_, weapon)) => format!("{spell} ({})", self.weapon(weapon)),
+                        None => spell.clone(),
+                    })
+                })
                 .unwrap_or_else(|| name.into())
         } else {
             name.into()
         }
     }
 
-    /// A variant of an option: a skill (`help/athletics`), or the dictionary's word.
+    /// A variant of an option: a skill (`help/athletics`), a kind of
+    /// damage (`chromatic_orb/cold`), or the dictionary's word.
     pub fn variant(&self, id: &str, name: &str) -> String {
         if !self.ru() {
             return name.into();
@@ -437,8 +533,11 @@ impl SeatNames {
         if let Some(word) = ru_dictionary().variants.get(id) {
             return word.clone();
         }
-        let last = id.rsplit('/').next().unwrap_or(id);
-        serde_json::from_value::<Skill>(serde_json::Value::String(last.into()))
+        let last = serde_json::Value::from(id.rsplit('/').next().unwrap_or(id));
+        if let Ok(damage) = serde_json::from_value::<DamageType>(last.clone()) {
+            return damage_ru(damage).into();
+        }
+        serde_json::from_value::<Skill>(last)
             .map_or_else(|_| name.into(), |skill| skill_ru(skill).into())
     }
 
@@ -446,22 +545,50 @@ impl SeatNames {
     /// shows no English line.
     pub fn level_up_line(&self, id: &str, summary: Option<&str>) -> Option<String> {
         if self.ru() {
-            ru_dictionary().level_up.get(id).cloned()
+            let line = ru_dictionary().level_up.get(id)?;
+            Some(match summary.and_then(score_ru) {
+                Some(score) => format!("{line} {score}"),
+                None => line.clone(),
+            })
         } else {
             summary.map(String::from)
         }
     }
 
-    /// An option's rule summary for the action card.
+    /// An option's rule summary for the action card; a spell with none of its own reads its
+    /// level-up line.
     pub fn summary(&self, id: &str, summary: Option<&str>) -> Option<String> {
         if self.ru() {
+            if let Some(words) = summary.and_then(narrated_ru) {
+                return Some(words.into());
+            }
             by_option(&ru_dictionary().summaries, id)
+                .or_else(|| ru_dictionary().summaries.get(id.rsplit_once('/')?.0))
+                .or_else(|| ru_dictionary().level_up.get(spell_of(id)?))
                 .cloned()
                 .or_else(|| summary.map(String::from))
         } else {
             summary.map(String::from)
         }
     }
+}
+
+/// An ability's point at a level-up in Russian, without what the ability is for: the engine's
+/// "Health and stamina. 17 now, 18 after: +4 to its rolls, up from +3." or "... 16 now, 17 after:
+/// its rolls stay at +3 until 18." Any other line is no score's.
+fn score_ru(summary: &str) -> Option<String> {
+    let (_, score) = summary.split_once(". ")?;
+    let (now, rest) = score.split_once(" now, ")?;
+    let (after, rolls) = rest.split_once(" after: ")?;
+    let rolls = rolls.strip_suffix('.')?;
+    let rolls = if let Some(stay) = rolls.strip_prefix("its rolls stay at ") {
+        let (bonus, next) = stay.split_once(" until ")?;
+        format!("к броскам по-прежнему {bonus}, пока не дойдёт до {next}")
+    } else {
+        let (bonus, was) = rolls.split_once(" to its rolls, up from ")?;
+        format!("к броскам {bonus} вместо {was}")
+    };
+    Some(format!("Сейчас {now}, станет {after}: {rolls}."))
 }
 
 /// Where a line goes: the seat's story, or `/log`.
@@ -492,6 +619,7 @@ pub struct SeatContext<'a> {
 /// The line the seat shows for `event`, or none to show nothing.
 pub fn seat_line(event: &Event, ctx: &SeatContext) -> Option<String> {
     match ctx.names.language {
+        _ if ctx.site != SeatSite::Log && is_of_a_hold(&event.kind) => None,
         Language::En => en_line(event, ctx),
         Language::Ru => ru_line(event, ctx),
     }
@@ -511,6 +639,53 @@ pub fn event_line(event: &Event) -> String {
         Some(id) => format!("[{id}] {}", event.text),
         None => event.text.clone(),
     }
+}
+
+/// The engine's line as the Narrator reads it: under an action whose effect the engine does not
+/// resolve, what those words say happens (contract `action.narrated`).
+pub fn told_line(event: &Event) -> String {
+    let line = event_line(event);
+    match &event.kind {
+        EventKind::Action {
+            narrated: Some(words),
+            ..
+        } => format!("{line}\n  narrated: {words}"),
+        _ => line,
+    }
+}
+
+/// The words of an action the engine does not resolve, for a seat whose Narrator did not tell it:
+/// the rule's own, quoted, since they speak to whoever acts. `None` for any other event, and at a
+/// Russian seat whose dictionary lacks them.
+pub fn narrated_words(event: &Event, names: &SeatNames) -> Option<String> {
+    let EventKind::Action {
+        option_id,
+        name,
+        narrated: Some(words),
+        ..
+    } = &event.kind
+    else {
+        return None;
+    };
+    if !names.ru() {
+        return Some(format!("The rule says: \u{201c}{words}\u{201d}"));
+    }
+    let words = narrated_ru(words)
+        .map(String::from)
+        .or_else(|| {
+            let id = variant_told(&option_id.0, name)?;
+            ru_dictionary().summaries.get(&id).cloned()
+        })
+        .or_else(|| names.summary(&option_id.0, None))?;
+    Some(format!("Правило говорит: «{words}»"))
+}
+
+/// The variant a cast's name carries ("Thaumaturgy: Tremors"), by its wire id
+/// (`thaumaturgy/tremors`).
+fn variant_told(option_id: &str, name: &str) -> Option<String> {
+    let (_, variant) = name.split_once(": ")?;
+    let variant = variant.to_lowercase().replace(' ', "_");
+    Some(format!("{}/{variant}", spell_of(option_id)?))
 }
 
 /// What a roll shows the seat, from either view.
@@ -819,6 +994,72 @@ fn you_or_name(ctx: &SeatContext, actor: &Handle) -> String {
     }
 }
 
+/// What a weapon's own way did to a creature, in plain words, and how it ended: spent on a roll or
+/// simply over (CON-112). `None`: another effect, told by its name.
+fn mastery_line(event: &Event, ctx: &SeatContext) -> Option<String> {
+    match &event.kind {
+        EventKind::EffectStarted {
+            target,
+            effect,
+            source,
+            ..
+        } => mastery_laid(effect, target, source, ctx),
+        EventKind::EffectEnded {
+            target,
+            effect,
+            roll,
+            ..
+        } => mastery_over(effect, target, roll.is_some(), ctx),
+        _ => None,
+    }
+}
+
+fn mastery_laid(effect: &str, on: &Handle, by: &Handle, ctx: &SeatContext) -> Option<String> {
+    let who = ctx.names.person(&on.0);
+    let yours = ctx.human == Some(by.0.as_str());
+    let striker = ctx.names.person(&by.0);
+    Some(match (effect, ctx.names.ru()) {
+        ("mastery/sap", true) => format!("{who} теряет равновесие и в следующий раз бьёт неточно."),
+        ("mastery/sap", false) => {
+            format!("{who} is knocked off balance and likelier to miss with the next attack.")
+        }
+        ("mastery/slow", true) => {
+            format!("{who} хромает и пробегает за ход на десять футов меньше.")
+        }
+        ("mastery/slow", false) => format!("{who} limps and covers ten feet less in a turn."),
+        ("mastery/vex", true) if yours => {
+            format!("{who} на миг раскрывается: твой следующий удар точнее.")
+        }
+        ("mastery/vex", true) => {
+            format!("{who} на миг раскрывается: {striker} в следующий раз бьёт точнее.")
+        }
+        ("mastery/vex", false) if yours => {
+            format!("{who} is caught off guard: your next attack is likelier to land.")
+        }
+        ("mastery/vex", false) => {
+            format!("{who} is caught off guard: {striker}'s next attack is likelier to land.")
+        }
+        _ => return None,
+    })
+}
+
+fn mastery_over(effect: &str, on: &Handle, spent: bool, ctx: &SeatContext) -> Option<String> {
+    let who = ctx.names.person(&on.0);
+    Some(match (effect, ctx.names.ru(), spent) {
+        ("mastery/sap", true, true) => format!("{who} бьёт, ещё не поймав равновесие."),
+        ("mastery/sap", false, true) => format!("{who} was still off balance for that strike."),
+        ("mastery/sap", true, false) => format!("{who} снова держит равновесие."),
+        ("mastery/sap", false, false) => format!("{who} is steady again."),
+        ("mastery/slow", true, _) => format!("{who} снова движется как прежде."),
+        ("mastery/slow", false, _) => format!("{who} moves as fast as before."),
+        ("mastery/vex", true, true) => "Этот удар шёл туда, где нет защиты.".into(),
+        ("mastery/vex", false, true) => format!("{who} was still off guard for that strike."),
+        ("mastery/vex", true, false) => format!("{who} снова настороже."),
+        ("mastery/vex", false, false) => format!("{who} is on guard again."),
+        _ => return None,
+    })
+}
+
 fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
     if let Some(mine) = ctx
         .human
@@ -842,6 +1083,11 @@ fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         | EventKind::ItemPickedUp { .. } => thing_en(event, ctx),
         EventKind::Attuned { .. } | EventKind::AttunementEnded { .. } => serves_en(event, ctx),
         EventKind::Roll { roll } => Some(roll_en(event, &Roll::of(roll), ctx)),
+        EventKind::EffectStarted { .. } | EventKind::EffectEnded { .. }
+            if ctx.site == SeatSite::Seat =>
+        {
+            mastery_line(event, ctx).or_else(|| Some(road_en(event, ctx)))
+        }
         _ => Some(road_en(event, ctx)),
     }
 }
@@ -951,7 +1197,7 @@ fn serves_en(event: &Event, ctx: &SeatContext) -> Option<String> {
     Some(line)
 }
 
-/// A roll: a check and a last charge in the seat's own words, the rest in the engine's.
+/// A roll: a check, a last charge and a hit on an image in the seat's own words, the rest in the engine's.
 fn roll_en(event: &Event, roll: &Roll, ctx: &SeatContext) -> String {
     if ctx.site != SeatSite::Seat {
         return engine_line(event, ctx);
@@ -972,8 +1218,30 @@ fn roll_en(event: &Event, roll: &Roll, ctx: &SeatContext) -> String {
                 )
             }
         }
+        RollKind::MirrorImage => {
+            let who = ctx.names.person(roll.roller);
+            let total = roll.total;
+            if roll.outcome == RollOutcome::Success {
+                format!(
+                    "But it was only an image of {who}, and it vanishes. Its die shows {total}, enough to draw the blow."
+                )
+            } else if image_dice(roll) > 1 {
+                format!(
+                    "The images fool nobody this time: their best die shows {total}, too low to draw the blow."
+                )
+            } else {
+                format!(
+                    "The last image fools nobody this time: its die shows {total}, too low to draw the blow."
+                )
+            }
+        }
         _ => engine_line(event, ctx),
     }
+}
+
+/// How many dice a `mirror_image` roll has: one for each image that stood.
+fn image_dice(roll: &Roll) -> usize {
+    roll.dice.iter().map(|d| d.results.len()).sum()
 }
 
 /// The road's pay, rest and cards, in the seat's words; anything else in the engine's.
@@ -1059,6 +1327,23 @@ fn road_en(event: &Event, ctx: &SeatContext) -> String {
     }
 }
 
+/// Whether the event tells of a hold on a creature (protocol §4.22). The seat's own lines for a
+/// hero are `hold_lines`; the log keeps every one.
+fn is_of_a_hold(kind: &EventKind) -> bool {
+    matches!(
+        kind,
+        EventKind::TurnDriven { .. }
+            | EventKind::EffectStarted {
+                compelled: Some(_),
+                ..
+            }
+            | EventKind::EffectEnded {
+                reason: Some(_),
+                ..
+            }
+    )
+}
+
 /// An event's line in Russian; `None` when the seat is told nothing, or the Narrator tells it.
 fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
     use EventKind as K;
@@ -1070,6 +1355,7 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         K::CheckResolved { .. }
         | K::FlagSet { .. }
         | K::HazardTriggered { .. }
+        | K::ConditionImmune { .. }
         | K::Spawned { .. }
         | K::CreaturePlaced { .. }
         | K::SceneStands { .. }
@@ -1099,11 +1385,17 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         | K::ConditionRemoved { .. }
         | K::ConcentrationStarted { .. }
         | K::ConcentrationEnded { .. }
-        | K::EffectStarted { .. }
-        | K::EffectEnded { .. }
         | K::LifeState { .. }
         | K::XpAwarded { .. }
         | K::LeveledUp { .. } => body_ru(event, ctx),
+        K::EffectStarted { .. } | K::EffectEnded { .. } => {
+            mastery_line(event, ctx).or_else(|| body_ru(event, ctx))
+        }
+        K::TurnDriven { actor, by, .. } => Some(format!(
+            "{}: этот ход не свой, телом правит {}.",
+            ctx.names.person(&actor.0),
+            ctx.names.person(&by.0)
+        )),
         K::ItemUsed { .. }
         | K::ItemDropped { .. }
         | K::ItemPlaced { .. }
@@ -1175,6 +1467,7 @@ fn fight_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
             option_id,
             name,
             targets,
+            ..
         } => {
             let at_self = targets.len() == 1 && targets[0] == *actor;
             let target = if !targets.is_empty() && !at_self {
@@ -1182,8 +1475,12 @@ fn fight_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
             } else {
                 String::new()
             };
+            // Which word of Command, which wonder of Thaumaturgy.
+            let variant = variant_told(&option_id.0, name)
+                .and_then(|id| ru_dictionary().variants.get(&id))
+                .map_or_else(String::new, |word| format!(", {}", lower(word)));
             format!(
-                "{}: {}{target}.",
+                "{}: {}{variant}{target}.",
                 who(actor),
                 lower(&n.option(&option_id.0, name))
             )
@@ -1200,6 +1497,11 @@ fn fight_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
                 lower(&n.option(&option_id.0, name))
             )
         }
+        EventKind::Moved {
+            actor,
+            forced: Some(true),
+            ..
+        } => format!("{} отлетает прочь.", who(actor)),
         EventKind::Moved { actor, anchor, .. } => match anchor.as_deref().filter(|a| !a.is_empty())
         {
             Some(anchor) => format!(
@@ -1296,18 +1598,19 @@ fn body_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
             format!(
                 "{}: действует {}.",
                 who(target),
-                lower(&n.thing(effect, name))
+                lower(&n.effect(effect, name))
             )
         }
         EventKind::EffectEnded {
             target,
             effect,
             name,
+            ..
         } => {
             format!(
                 "{}: больше не действует {}.",
                 who(target),
-                lower(&n.thing(effect, name))
+                lower(&n.effect(effect, name))
             )
         }
         EventKind::LifeState { target, state } => life_ru(&who(target), *state),
@@ -1726,6 +2029,16 @@ fn roll_ru(roll: &Roll, n: &SeatNames, human: Option<&str>) -> String {
                 format!("Последний заряд истрачен, и {thing} {crumbles} в прах. На кости {total}.")
             }
         }
+        // The attack's line above names whose images they are.
+        RollKind::MirrorImage if roll.outcome == RollOutcome::Success => {
+            format!("Но это был лишь двойник, и он исчезает. Ему выпало {total}, этого хватило.")
+        }
+        RollKind::MirrorImage if image_dice(roll) > 1 => {
+            format!("Двойники никого не обманули: им выпало самое большее {total}, этого мало.")
+        }
+        RollKind::MirrorImage => {
+            format!("Последний двойник никого не обманул: ему выпало {total}, этого мало.")
+        }
         // The recharge rolls are DM only and never reach a seat (CON-71, API-94); the line is for
         // a DM reader only.
         RollKind::Table | RollKind::Recharge | RollKind::ItemRecharge => {
@@ -2014,6 +2327,235 @@ fn in_hand(item: &str) -> bool {
 mod tests {
     use super::*;
 
+    /// Kit's Thaumaturgy as the engine logs it, with the words it leaves to the Narrator.
+    fn thaumaturgy(narrated: Option<&str>) -> Event {
+        serde_json::from_value(serde_json::json!({
+            "seq": 5, "scene": "yard", "visibility": {"scope": "public"},
+            "text": "kit uses Thaumaturgy: Invisible Hand.", "kind": "action", "actor": "kit",
+            "option_id": "cast/thaumaturgy", "name": "Thaumaturgy: Invisible Hand",
+            "targets": ["kit"], "narrated": narrated,
+        }))
+        .expect("an event")
+    }
+
+    /// CON-112: the Narrator reads what a cast does under its line, and a seat whose Narrator
+    /// failed prints the same words, in its own language.
+    #[test]
+    fn what_the_engine_leaves_to_the_narrator_is_told_in_its_words() {
+        let words = "A minor wonder within 30 feet.";
+        let names = |language| SeatNames::new(language, Vec::new(), PeopleBook::default());
+        let cast = thaumaturgy(Some(words));
+        assert_eq!(
+            told_line(&cast),
+            "kit uses Thaumaturgy: Invisible Hand.\n  narrated: A minor wonder within 30 feet."
+        );
+        assert_eq!(
+            narrated_words(&cast, &names(Language::En)).as_deref(),
+            Some("The rule says: “A minor wonder within 30 feet.”")
+        );
+        let ru = narrated_words(&cast, &names(Language::Ru)).expect("Russian words");
+        let named = ru.starts_with("Правило говорит: «") && ru.ends_with('»');
+        assert!(named, "{ru}");
+        assert!(!ru.contains(|c: char| c.is_ascii_alphabetic()), "{ru}");
+        let names_ru = names(Language::Ru);
+        let ctx = SeatContext {
+            names: &names_ru,
+            human: None,
+            site: SeatSite::Seat,
+            party: None,
+            card: None,
+        };
+        let line = seat_line(&cast, &ctx).unwrap_or_default();
+        assert!(
+            line.ends_with(": чудотворство, хлопнувшая дверь."),
+            "{line}"
+        );
+        // Two acts of one item share an option id: the English words say which it was (CON-112).
+        let whistle = "Break the whistle: a large flock of birds comes to surround you.";
+        let mut broken = thaumaturgy(Some(whistle));
+        if let EventKind::Action {
+            option_id, name, ..
+        } = &mut broken.kind
+        {
+            option_id.0 = "use/birdsong_whistle".into();
+            *name = "Birdsong Whistle".into();
+        }
+        let ru = narrated_words(&broken, &names_ru).expect("Russian words");
+        assert!(ru.contains("Сломать свисток"), "{ru}");
+        let card = names_ru.summary("use/birdsong_whistle/0", Some(whistle));
+        assert!(card.is_some_and(|c| c.starts_with("Сломать свисток")));
+        let resolved = thaumaturgy(None);
+        assert_eq!(told_line(&resolved), event_line(&resolved));
+        assert_eq!(narrated_words(&resolved, &names(Language::En)), None);
+    }
+
+    /// A Ritual is named apart from the same spell cast from a slot (ENG-83).
+    #[test]
+    fn a_ritual_says_so_in_russian() {
+        let names = SeatNames::new(Language::Ru, Vec::new(), PeopleBook::default());
+        let slot = names.option("cast/unseen_servant/1", "Unseen Servant");
+        let ritual = names.option("cast/unseen_servant/1/ritual", "Unseen Servant (Ritual)");
+        assert_eq!(ritual, format!("{slot} (ритуал)"));
+    }
+
+    /// What a weapon's own way did to a foe is told in plain words, at the seat of whoever struck
+    /// too, and a spell's effect goes by the spell's Russian name (CON-112).
+    #[test]
+    fn an_effect_laid_on_a_foe_is_told_in_plain_words() {
+        let line = |language, kind: &str, effect: &str, human: Option<&str>| {
+            let names = SeatNames::new(language, Vec::new(), PeopleBook::default());
+            let event: Event = serde_json::from_value(serde_json::json!({
+                "seq": 1, "scene": "yard", "text": "the engine's own line", "kind": kind,
+                "visibility": {"scope": "owner", "handle": "goblin", "also": "bren"},
+                "target": "goblin", "effect": effect, "name": "Sap", "source": "bren",
+            }))
+            .expect("an event");
+            let ctx = SeatContext {
+                names: &names,
+                human,
+                site: SeatSite::Seat,
+                party: None,
+                card: None,
+            };
+            seat_line(&event, &ctx).unwrap_or_default()
+        };
+        for effect in ["mastery/sap", "mastery/slow", "mastery/vex"] {
+            for kind in ["effect_started", "effect_ended"] {
+                let ru = line(Language::Ru, kind, effect, Some("bren"));
+                assert!(!ru.contains(|c: char| c.is_ascii_alphabetic()), "{ru}");
+                let en = line(Language::En, kind, effect, Some("bren"));
+                assert!(en.starts_with("Goblin "), "{en}");
+            }
+        }
+        let vex = |human| line(Language::En, "effect_started", "mastery/vex", human);
+        assert!(vex(Some("bren")).contains("your next attack"));
+        assert!(vex(None).contains("Bren's next attack"));
+        let bane = line(Language::Ru, "effect_started", "spell/bane", None);
+        assert!(!bane.contains("Sap"), "{bane}");
+    }
+
+    /// An attack with any SRD weapon reads in Russian, and with a line that explains it; only six
+    /// weapons have a phrase of their own (API-83).
+    #[test]
+    fn every_weapon_attack_reads_in_russian() {
+        let names = SeatNames::new(Language::Ru, Vec::new(), PeopleBook::default());
+        let pushes = ["greatclub", "pike", "warhammer", "heavy_crossbow"];
+        let mut read = 0;
+        for weapon in [
+            "battleaxe",
+            "blowgun",
+            "club",
+            "dagger",
+            "dart",
+            "flail",
+            "glaive",
+            "greataxe",
+            "greatclub",
+            "greatsword",
+            "halberd",
+            "hand_crossbow",
+            "handaxe",
+            "heavy_crossbow",
+            "javelin",
+            "lance",
+            "light_crossbow",
+            "light_hammer",
+            "longbow",
+            "longsword",
+            "mace",
+            "maul",
+            "morningstar",
+            "musket",
+            "pike",
+            "pistol",
+            "quarterstaff",
+            "rapier",
+            "scimitar",
+            "shortbow",
+            "shortsword",
+            "sickle",
+            "sling",
+            "spear",
+            "trident",
+            "war_pick",
+            "warhammer",
+            "whip",
+        ] {
+            for attack in [
+                "melee_attack",
+                "ranged_attack",
+                "melee_push_attack",
+                "cleave",
+            ] {
+                if attack == "melee_push_attack" && !pushes.contains(&weapon) {
+                    continue;
+                }
+                let id = format!("{attack}/{weapon}");
+                let name = names.option(&id, "English attack");
+                let line = names.summary(&id, None).unwrap_or_default();
+                for words in [&name, &line] {
+                    assert!(!words.is_empty(), "{id}");
+                    assert!(
+                        !words.contains(|c: char| c.is_ascii_alphabetic()),
+                        "{id}: {words}"
+                    );
+                }
+                read += 1;
+            }
+        }
+        assert_eq!(read, 38 * 3 + 4);
+        let name = |id| names.option(id, "English attack");
+        assert_eq!(name("ranged_attack/longbow"), "Выстрел (длинный лук)");
+        assert_eq!(name("ranged_attack/javelin"), "Бросок (метательное копьё)");
+        assert_eq!(
+            name("melee_push_attack/warhammer"),
+            "Удар с отбрасыванием (боевой молот)"
+        );
+        assert_eq!(name("cleave/greataxe"), "Тем же взмахом (секира)");
+        // Nobody's weapon by that name: the engine's own name stays.
+        assert_eq!(name("melee_attack/dire_wolf_bite"), "English attack");
+    }
+
+    /// A goblin a blow knocks away didn't walk: the seat says so, and so does the fact the Narrator
+    /// reads (CON-127). It was told that nobody moved.
+    #[test]
+    fn a_shove_is_no_step_of_ones_own() {
+        let mover = |who: &str, forced: bool| -> Event {
+            let at = serde_json::json!({"x_ft": 0.0, "y_ft": 0.0, "z_ft": 0.0});
+            let mut event = serde_json::json!({
+                "seq": 1, "scene": "yard", "text": "goblin is sent flying.", "kind": "moved",
+                "visibility": {"scope": "public"}, "actor": who, "from": at, "to": at,
+            });
+            if forced {
+                event["forced"] = true.into();
+            }
+            serde_json::from_value(event).expect("an event")
+        };
+        let line = |language| {
+            let names = SeatNames::new(language, Vec::new(), PeopleBook::default());
+            let ctx = SeatContext {
+                names: &names,
+                human: None,
+                site: SeatSite::Seat,
+                party: None,
+                card: None,
+            };
+            seat_line(&mover("goblin", true), &ctx).unwrap_or_default()
+        };
+        assert_eq!(line(Language::Ru), "Гоблин отлетает прочь.");
+        assert_eq!(line(Language::En), "Goblin is sent flying.");
+        let fact = crate::table_loop::moved_line;
+        let shoved = fact(&[mover("goblin", true)]);
+        assert!(shoved.starts_with("Shoved out of their place by a blow or a spell"));
+        assert!(
+            shoved.contains("goblin. Nobody else changed place"),
+            "{shoved}"
+        );
+        let both = fact(&[mover("goblin", true), mover("bren", false)]);
+        assert!(both.contains("Moved in these lines: bren."), "{both}");
+        assert!(fact(&[]).starts_with("Nobody moved"));
+    }
+
     /// A thing used up is told by what it is for: a flask is thrown, a scroll read, a potion drunk
     /// or held out to someone (CON-117). Before, all but a light were drunk.
     #[test]
@@ -2077,6 +2619,77 @@ mod tests {
         assert_eq!(name("cast/healing_word/1"), Some("Целебное слово"));
         assert_eq!(name("cast/healing_word/1/1"), Some("Целебное слово"));
         assert_eq!(name("cast/healing_word/x"), None);
+    }
+
+    /// A spell picked at a level-up is called the same when it is cast.
+    #[test]
+    fn a_spell_with_no_option_entry_reads_as_on_the_level_up_page() {
+        let names = SeatNames::new(Language::Ru, Vec::new(), PeopleBook::default());
+        assert_eq!(names.option("cast/bane/1", "Bane"), "Порча");
+        assert_eq!(
+            names.summary("cast/bane/2", Some("English")),
+            names.level_up_line("bane", None)
+        );
+        // Cast with a weapon in hand, one option for each
+        assert_eq!(
+            names.option("cast/true_strike", "True Strike (Longsword)"),
+            "Верный удар (длинный меч)"
+        );
+        assert_eq!(
+            names.option("cast/true_strike", "True Strike (Light Crossbow)"),
+            "Верный удар (лёгкий арбалет)"
+        );
+        assert_eq!(names.variant("chromatic_orb/cold", "Cold"), "холод");
+        assert_eq!(names.variant("hex/strength", "Strength"), "сила");
+        // Its own entry wins, and an option that casts nothing keeps the engine's name
+        assert_eq!(names.option("cast/guidance", "Guidance"), "Напутствие");
+        assert_eq!(names.option("bane", "Bane"), "Bane");
+    }
+
+    /// Every choice the recorded level-ups offer has its Russian name and line, so a core pin that
+    /// adds spells brings their words (Codex on table #986).
+    #[test]
+    fn every_recorded_level_up_choice_reads_in_russian() {
+        let words = ru_dictionary();
+        let mut offered = 0;
+        let fixtures = concat!(
+            include_str!("../../../contract/fixtures/level_up.jsonl"),
+            include_str!("../../../contract/fixtures/level_four.jsonl"),
+        );
+        for line in fixtures.lines() {
+            let line: serde_json::Value = serde_json::from_str(line).expect("a fixture line");
+            let options = line.pointer("/response/result/choice/options");
+            for option in options.and_then(|o| o.as_array()).into_iter().flatten() {
+                let id = option["id"].as_str().expect("an option id");
+                assert!(words.things.contains_key(id), "{id} has no Russian name");
+                assert!(words.level_up.contains_key(id), "{id} has no Russian line");
+                let summary = option["summary"].as_str().unwrap_or_default();
+                assert!(
+                    !summary.contains(" after: ") || score_ru(summary).is_some(),
+                    "{id}: {summary}"
+                );
+                offered += 1;
+            }
+        }
+        assert!(offered > 0);
+    }
+
+    #[test]
+    fn an_ability_point_says_the_score_before_and_after_in_russian() {
+        assert_eq!(
+            score_ru("Words and presence. 17 now, 18 after: +4 to its rolls, up from +3.")
+                .as_deref(),
+            Some("Сейчас 17, станет 18: к броскам +4 вместо +3.")
+        );
+        assert_eq!(
+            score_ru("Force and lifting. 8 now, 9 after: its rolls stay at -1 until 10.")
+                .as_deref(),
+            Some("Сейчас 8, станет 9: к броскам по-прежнему -1, пока не дойдёт до 10.")
+        );
+        assert_eq!(
+            score_ru("You move first. Your next attack hits harder."),
+            None
+        );
     }
 
     #[test]
@@ -2251,6 +2864,58 @@ mod tests {
         let gone = serde_json::json!({"kind": "item_destroyed", "actor": "bren", "item": "cloak"});
         assert_eq!(line(Language::En, gone.clone()), None);
         assert_eq!(line(Language::Ru, gone), None);
+    }
+
+    /// A hit that lands on an image (CON-126) is told as that, not as a roll that worked; one
+    /// that no image took says so (ENG-94).
+    #[test]
+    fn a_hit_on_an_image_or_past_it_reads_in_both_languages() {
+        let line = |language, outcome: &str, results: &[u32]| {
+            let names = SeatNames::new(language, Vec::new(), PeopleBook::default());
+            let event: Event = serde_json::from_value(serde_json::json!({
+                "seq": 7, "text": "", "visibility": {"scope": "public"}, "kind": "roll",
+                "roll": {
+                    "view": "player", "id": "r7", "kind": "mirror_image", "roller": "ilsa",
+                    "label": "for an image to take the hit", "advantage": "normal",
+                    "total": results.iter().max(), "outcome": outcome,
+                    "dice": [{"source": "Mirror Image", "dice": format!("{}d6", results.len()),
+                        "kept": results.iter().max(), "results": results}]
+                }
+            }))
+            .expect("an event");
+            let ctx = SeatContext {
+                names: &names,
+                human: Some("bren"),
+                site: SeatSite::Seat,
+                party: None,
+                card: None,
+            };
+            seat_line(&event, &ctx).expect("a line")
+        };
+        let cases = [
+            (
+                "success",
+                &[4, 5][..],
+                "But it was only an image of Ilsa, and it vanishes. Its die shows 5, enough to draw the blow.",
+                "Но это был лишь двойник, и он исчезает. Ему выпало 5, этого хватило.",
+            ),
+            (
+                "failure",
+                &[1, 2][..],
+                "The images fool nobody this time: their best die shows 2, too low to draw the blow.",
+                "Двойники никого не обманули: им выпало самое большее 2, этого мало.",
+            ),
+            (
+                "failure",
+                &[1][..],
+                "The last image fools nobody this time: its die shows 1, too low to draw the blow.",
+                "Последний двойник никого не обманул: ему выпало 1, этого мало.",
+            ),
+        ];
+        for (outcome, results, en, ru) in cases {
+            assert_eq!(line(Language::En, outcome, results), en);
+            assert_eq!(line(Language::Ru, outcome, results), ru);
+        }
     }
 
     /// The held, stuck and afraid lines (CON-72): a grapple ends as "breaks free" whoever

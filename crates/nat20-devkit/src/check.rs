@@ -37,7 +37,7 @@ const STORY_SPACE: &str = include_str!("dina/story-space.md");
 /// The header of the world's people on a batch's first line; a batch without it has no people.
 const PEOPLE_FULL: &str = "The world's people (every form of each name):";
 /// What a flag may be about. `invented_on_card` belonged to the card check and is never kept.
-const KINDS: [&str; 12] = [
+const KINDS: [&str; 13] = [
     "hp",
     "death",
     "position",
@@ -48,6 +48,7 @@ const KINDS: [&str; 12] = [
     "identity",
     "story_space",
     "not_in_fight",
+    "narrated",
     "unknown_person",
     "invented_on_card",
 ];

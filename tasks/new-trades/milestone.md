@@ -37,7 +37,7 @@ Scope `docs/scope/new-trades-scope.md`, design `docs/design/new-trades-design.md
 
 - Rules and kits (core, serial): DAT-6 seeds, ENG-50 and ENG-51 (level 4), ENG-77 Light extra attack, ENG-78 Weapon Mastery, ENG-79 Unconscious and Deafened, ENG-80 Invisible, ENG-81 after the roll, ENG-82 Wild Shape, ENG-83 narrated record, ENG-84 class kit, ENG-85 Metamagic, ENG-92 a feat's cantrip swap at a level.
 - Classes (core): CHR-20 Ranger and CHR-21 Sorcerer (pilots), ENG-76 Paladin levels 3 and 4, CHR-22 Warlock, CHR-23 the old four's gaps, CHR-31 the Evoker's Evocation Savant, CHR-24 Bard, CHR-25 Druid, CHR-26 Monk, CHR-27 Rogue, ENG-86 mastery on Things' weapons. The Bard, Druid, Monk and Rogue wait on Things' first core PR (scope §7).
-- Spells (core, serial): DAT-7 cantrips, DAT-8 level 1 data, DAT-9 level 2 data, DAT-10 level 1 narrated, DAT-11 level 2 narrated.
+- Spells (core, serial): DAT-7 cantrips, DAT-8 level 1 data, DAT-9 level 2 data, DAT-10 level 1 narrated, DAT-11 level 2 narrated; ENG-94 those of Mirror Image that let a hit through; CON-126 the dice of Mirror Image on the wire.
 - Table, studio, app (serial): API-83 pin after the rules and the bench, API-84 level 4, CON-112 costs and effects, API-85 policy and conditions, AGT-191 twelve trades in the book, API-86 pin first four, CON-113 what a feature reveals, CHR-28 first four templates and figures, API-87 lock first four, API-88 pin last four, CON-114 Wild Shape on the wire, CHR-29 last four templates and figures, API-89 lock and live scenes, CON-115 the phone's sheet.
 - Done ahead, for Kit (decision 0151): ENG-74, ENG-75.
 

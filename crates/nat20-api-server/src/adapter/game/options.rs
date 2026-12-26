@@ -7,6 +7,7 @@ use nat20_core::components::actions::action::ActionContext;
 use super::*;
 
 /// What an option may be taken on or aimed at.
+#[derive(Clone)]
 struct Surroundings {
     /// Every creature of the scene: handle, entity and side.
     creatures: Vec<(String, Entity, Side)>,
@@ -256,6 +257,17 @@ impl Game {
     /// Every option `entity` can take now, with the engine action and context behind each id.
     pub(super) fn options(&mut self, entity: Entity) -> Vec<OptionEntry> {
         let around = self.surroundings(entity);
+        // Out of a fight nobody lays a hold on the party (protocol §4.22): it is a hero's turns
+        // that a hold takes, and there are none.
+        let past_the_party = self.running_encounter().is_none().then(|| Surroundings {
+            creatures: around
+                .creatures
+                .iter()
+                .filter(|(_, _, side)| *side != Side::Party)
+                .cloned()
+                .collect(),
+            ..around.clone()
+        });
         let engine = &mut self.engine;
         let actions = match ActionBuilder::available(engine, entity).state() {
             Ok(ActionBuilderState::Action { actions }) => actions.clone(),
@@ -272,9 +284,13 @@ impl Game {
                     context,
                     index,
                 };
+                let around = past_the_party
+                    .as_ref()
+                    .filter(|_| compelled::compels(action_id, context))
+                    .unwrap_or(&around);
                 let mut reach = Reach::default();
                 for variant in &variants {
-                    start.add_variant(engine, variant.as_ref(), &around, &mut reach);
+                    start.add_variant(engine, variant.as_ref(), around, &mut reach);
                 }
                 let Some(mut entry) = start.entry(engine, action_cost(cost), reach) else {
                     continue;
@@ -360,10 +376,12 @@ impl Start<'_> {
                 item: names::option_item(engine, self.entity, self.context),
                 area: reach.area,
                 items: reach.items,
+                takes_words: compelled::takes_words(self.action_id, self.context),
             },
             action_id: self.action_id.clone(),
             context: self.index,
             variants,
+            compels: compelled::compels(self.action_id, self.context),
         })
     }
 }

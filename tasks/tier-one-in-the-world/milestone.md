@@ -45,11 +45,11 @@ One row per piece of design §13. Its PR 5, the lock bumps, has no row: a conten
 - The persons wave (studio, PR 12): MAP-86.
 - In another box: CHR-32, the playable fish-folk (`tasks/own-hero/`, after Water). Command follows decision 0157 in `tasks/the-godmother/` (ENG-65, CON-83).
 
-30 rows here: 2 done, 1 partial, 27 todo. Sizes are Yan's; the design gives none.
+30 rows here: 7 done, 23 todo. Sizes are Yan's; the design gives none.
 
 # Status
 
-open, no number. 2026-12-25: scope, design and decisions 0155 and 0157 accepted on Stas's `/lgtm` (table #906, merged 22:30Z); rows filed the same day. DAT-14 is done (2026-12-25). Can start now: API-98, MON-28, and ENG-64 in The Godmother, which the casters, the Green Hag and the whole of compulsion wait on. MAP-68 waits for Stas's merge.
+open, no number. 2026-12-25: scope, design and decisions 0155 and 0157 accepted on Stas's `/lgtm` (table #906, merged 22:30Z); rows filed the same day. Can start now: DAT-14 and CON-124.
 
 Open, found while filing:
 

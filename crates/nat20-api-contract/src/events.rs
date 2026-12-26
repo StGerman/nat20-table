@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Ability, AdvantageState, CardCame, CardChoiceView, CardDecided, CardTarget, CardWhen,
-    ClockView, Condition, DamageType, DeedDm, Handle, LegView, LifeState, Mode, NightView,
-    OfferedCard, OptionId, PointFt, RollId, Side, Skill, state::CombatOverReason,
+    ClockView, Compelled, CompelledKind, Condition, DamageType, DeedDm, Handle, LegView, LifeState,
+    Mode, NightView, OfferedCard, OptionId, PointFt, RollId, Side, Skill, state::CombatOverReason,
 };
 
 /// One log entry.
@@ -41,10 +41,13 @@ pub enum Visibility {
     Public,
     /// The DM only.
     Dm,
-    /// The DM and the player of one creature.
+    /// The DM and the player of one creature, or of two.
     Owner {
         /// The creature whose player may see it.
         handle: Handle,
+        /// A second creature whose player may see it: whoever laid an effect on the first.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        also: Option<Handle>,
     },
 }
 
@@ -132,6 +135,12 @@ pub enum EventKind {
         name: String,
         /// Its targets.
         targets: Vec<Handle>,
+        /// What the option does that the engine records and does not resolve (a disguise, a sound,
+        /// a lock that opens), for whoever tells the story: the option's `summary`
+        /// (protocol §4.4), or the chosen variant's own rule. Absent when the engine resolves all
+        /// of it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        narrated: Option<String>,
     },
     /// A creature walked to reach the target of the option it submitted (one whose target was out
     /// of reach or sight, protocol §4.4) and did not get to take it: an Opportunity Attack the walk
@@ -212,6 +221,16 @@ pub enum EventKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source: Option<String>,
     },
+    /// A condition a creature tried to lay on another did not take, because the target is immune to
+    /// it, by its nature or by an effect on it. DM only: an immunity is stat-block data.
+    ConditionImmune {
+        /// Who is as they were.
+        target: Handle,
+        /// The condition that did not take.
+        condition: Condition,
+        /// The creature that tried to lay it.
+        source: Handle,
+    },
     /// A caster started concentrating on a spell. Public: a caster visibly maintains a spell.
     ConcentrationStarted {
         /// The caster.
@@ -228,8 +247,9 @@ pub enum EventKind {
         /// Why it ended.
         reason: ConcentrationEndReason,
     },
-    /// A lasting effect began on a creature (Bless, a Help's Advantage, Rage). Owner and DM
-    /// only: the table hears the spell or action, not its numbers.
+    /// A lasting effect began on a creature (Bless, a Help's Advantage, Rage). For the DM,
+    /// the target's owner and the source's: the table hears the spell or action, not its numbers. Public
+    /// when it compels the creature (`compelled`).
     EffectStarted {
         /// On whom.
         target: Handle,
@@ -239,9 +259,14 @@ pub enum EventKind {
         name: String,
         /// The creature whose action put it there.
         source: Handle,
+        /// Present when the effect compels the creature: `source` is whoever compels it
+        /// (CON-124).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        compelled: Option<Compelled>,
     },
     /// A lasting effect on a creature ended: it ran out, was used, or its Concentration ended.
-    /// Owner and DM only.
+    /// For the DM, the target's owner and the owner of whoever laid it; public
+    /// when it compelled the creature (`reason`).
     EffectEnded {
         /// On whom.
         target: Handle,
@@ -249,6 +274,26 @@ pub enum EventKind {
         effect: String,
         /// Its display name.
         name: String,
+        /// The roll that used it up (a sapped creature's next attack), when one did.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        roll: Option<RollId>,
+        /// Why it let go, for an effect that compelled the creature (CON-124).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<CompulsionEndReason>,
+    },
+    /// A creature's turn is not its own (protocol §4.22): it is compelled and has not shaken it
+    /// off. What the body does follows as ordinary events. Public.
+    TurnDriven {
+        /// Whose turn.
+        actor: Handle,
+        /// Whoever laid the effect that drives it.
+        by: Handle,
+        /// What kind of hold it is.
+        hold: CompelledKind,
+        /// True when the hold takes this one turn only (Command). Left out when the creature may
+        /// try again to shake it off on its next turn.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        one_turn: bool,
     },
     /// A creature used up a carried item, e.g. drank a Potion of Healing or gave it to someone.
     /// Public: it is seen at the table. Logged right after the `action` that used it.
@@ -358,7 +403,8 @@ pub enum EventKind {
     },
     /// A creature moved: by a `move`, or on its own on the way to an option's target (a
     /// `submit` on a target out of reach, a scripted monster's approach), logged once it stopped
-    /// and before the `action` it walked for (protocol §4.1).
+    /// and before the `action` it walked for (protocol §4.1). Also when a blow or a spell
+    /// shoved it (`forced`), after what is said of the blow.
     Moved {
         /// Who.
         actor: Handle,
@@ -369,6 +415,10 @@ pub enum EventKind {
         /// The anchor it moved to, when it moved to one and got there.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         anchor: Option<String>,
+        /// True when it did not go by itself: a blow or a spell pushed or pulled it. Absent
+        /// otherwise.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        forced: Option<bool>,
     },
     /// A check resolved. DM only: `check_id` is scenario data.
     CheckResolved {
@@ -768,6 +818,10 @@ pub enum RollKind {
     /// The d20 rolled when an item's last charge is spent, where the item says it may be destroyed
     /// (SRD 5.2.1, Charges): a `failure` destroys it. Public.
     LastCharge,
+    /// The d6s rolled for a creature's images when an attack roll hits it (SRD 5.2.1, Mirror
+    /// Image), one for each image. `success`: a 3 or higher sent the hit into an image, which is
+    /// destroyed. `failure`: none did, and the hit stands. Public.
+    MirrorImage,
     /// The d6 a monster rolls at the start of its turn for a spent Recharge X–Y action (SRD
     /// 5.2.1, Parts of a Stat Block). DM only: whether an ability is back is stat-block data.
     Recharge,
@@ -914,6 +968,28 @@ pub enum DcSource {
     SpellSaveDc,
     /// The target's passive score, as core computes it: passive Perception against a theft.
     Passive,
+}
+
+/// Why an effect that compelled a creature ended (decision 0157; protocol §4.22).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CompulsionEndReason {
+    /// The creature resisted: its save succeeded.
+    Resisted,
+    /// The creature dropped to 0 Hit Points.
+    ZeroHitPoints,
+    /// The fight ended.
+    FightOver,
+    /// Whoever was in the body is dead or gone.
+    SourceGone,
+    /// Whoever compelled it, or a friend of theirs, hurt it (Suggestion).
+    HurtBySource,
+    /// It did what it was told to (`release`).
+    Completed,
+    /// It was let go: whoever compelled it left (`release`), or nobody else of the party stands.
+    Released,
+    /// Its time, or its caster's Concentration, ran out.
+    RanOut,
 }
 
 /// Why concentration ended (SRD 5.2.1, Concentration).

@@ -10,7 +10,7 @@ use nat20_core::{
         items::{equipment::slots::EquipmentSlot, inventory::ItemContainer},
         spells::{concentration::ConcentrationInstance, spell::SpellFlag},
     },
-    engine::engine_state::EngineState,
+    engine::{action_prompt::ActionData, engine_state::EngineState},
     registry::registry::{ActionsRegistry, ItemsRegistry, SpellsRegistry},
     systems,
 };
@@ -19,8 +19,15 @@ use nat20_core::{
 /// `fighter/second_wind`.
 pub fn option_stem(id: &ActionId) -> String {
     let id = id.id();
-    id.strip_prefix("action.").unwrap_or(id).replace('.', "/")
+    let tail = id.strip_prefix("action.").unwrap_or(id);
+    tail.strip_prefix(COMPELLED)
+        .unwrap_or(tail)
+        .replace('.', "/")
 }
+
+/// The folder of what only a compelling effect gives (protocol §4.22): `resist`, `drop` and
+/// `grovel` go by their own word.
+const COMPELLED: &str = "compelled.";
 
 /// The wire id of an action variant: `nat20_core::variant.help.sleight_of_hand` becomes
 /// `help/sleight_of_hand`.
@@ -58,6 +65,7 @@ pub fn action_words(id: &ActionId) -> String {
     let id = id.id();
     let tail = id.strip_prefix("action.").unwrap_or(id);
     let tail = tail.strip_prefix("item.").unwrap_or(tail);
+    let tail = tail.strip_prefix(COMPELLED).unwrap_or(tail);
     tail.replace(['.', '_'], " ")
 }
 
@@ -88,7 +96,9 @@ pub fn option_id_and_name(action_id: &ActionId, weapon: Option<&str>) -> (String
 }
 
 /// The option id and display name of an action taken in `context`: a spell is
-/// `cast/<spell>/<slot level>` (a cantrip `cast/<spell>`) named after the spell; an item used
+/// `cast/<spell>/<slot level>` (a cantrip `cast/<spell>`) named after the spell, and after the
+/// weapon it is cast with, if any ("True Strike (Longsword)"), and its cast as a Ritual is
+/// `cast/<spell>/<level>/ritual` ("Unseen Servant (Ritual)"); an item used
 /// from the pack or worn (a potion, the Periapt of Health) is `use/<item>` named after the item; anything else is [`option_id_and_name`] with the weapon
 /// the context uses, and an action made with an attack that is more than the attack (Reckless
 /// Attack, an Opportunity Attack) is named after itself and what it attacks with, e.g.
@@ -106,8 +116,16 @@ pub fn option_for(
         Some(spell) => {
             let id = spell.id.id();
             let word = id.strip_prefix("spell.").unwrap_or(id);
-            let name = title(&word.replace('_', " "));
+            let mut name = title(&word.replace('_', " "));
+            // A spell cast with a weapon (True Strike) is offered once for each in hand
+            if let Some(weapon) = weapon_of(engine, entity, context) {
+                name = format!("{name} ({})", title(&weapon.replace('_', " ")));
+            }
             match spell.level {
+                level if spell.ritual => (
+                    format!("cast/{word}/{level}/ritual"),
+                    format!("{name} (Ritual)"),
+                ),
                 0 => (format!("cast/{word}"), name),
                 level => (format!("cast/{word}/{level}"), name),
             }
@@ -119,6 +137,15 @@ pub fn option_for(
                 // Anything else made with an attack keeps its own name and says what it attacks
                 // with, so Reckless Attack with a greataxe doesn't read like a plain "Greataxe
                 // attack", and its Unarmed Strike doesn't read like the greataxe swing.
+                // The second form of a Push weapon's attack, beside the plain one.
+                Some(_) if PUSH_ATTACKS.contains(&option_stem(action_id).as_str()) => {
+                    (option_id, format!("{name} with a push"))
+                }
+                // Cleave's second hit, which the engine makes by itself.
+                Some(_) if option_stem(action_id) == "cleave" => {
+                    let weapon = name.strip_suffix(" attack").unwrap_or(&name);
+                    (option_id, format!("{weapon} follow-through"))
+                }
                 Some(attack) if !PLAIN_ATTACKS.contains(&option_stem(action_id).as_str()) => {
                     let with = match (&weapon, &attack.kind) {
                         (Some(weapon), _) => title(&weapon.replace('_', " ")),
@@ -139,6 +166,9 @@ pub fn option_for(
 /// The actions that are nothing but an attack: their options are named after the weapon
 /// ("Longsword attack") or "Unarmed Attack".
 const PLAIN_ATTACKS: [&str; 3] = ["melee_attack", "ranged_attack", "unarmed_attack"];
+
+/// The attacks with a Push weapon that shove whoever they hit ("Warhammer attack with a push").
+const PUSH_ATTACKS: [&str; 2] = ["melee_push_attack", "ranged_push_attack"];
 
 /// An item's id word, as on the sheet: `nat20_core::item.potion_of_healing` becomes
 /// `potion_of_healing`.
@@ -167,7 +197,6 @@ pub fn option_item(
     })
 }
 
-/// The spell a context casts, for an option's `spell`.
 /// The rule's own short text for an option: the spell's for a cast, the action's otherwise (a
 /// potion's is its drinking action's). `None` when core has no summary; never the long
 /// `description`, which carries DCs and dice (Rule 3).
@@ -178,6 +207,26 @@ pub fn option_summary(action_id: &ActionId, context: &ActionContext) -> Option<S
     }
 }
 
+/// The words of what an action does that core only records and somebody tells, when a phase it
+/// runs is marked `narrated`: its variant's own text, else its short text, so that a caster who
+/// slams a door isn't told with every wonder of Thaumaturgy. `None` when core resolves all of it.
+pub fn narrated(action: &ActionData) -> Option<String> {
+    let act = match &action.context.spell {
+        Some(spell) => SpellsRegistry::get(&spell.id)?.action(),
+        None => ActionsRegistry::get(&action.action_id)?,
+    };
+    let variant = action.variant.as_ref();
+    let phases = act.kind.phases(variant);
+    if !phases.iter().any(|phase| phase.payload.is_narrated()) {
+        return None;
+    }
+    match variant.and_then(|v| act.kind.variant(v)) {
+        Some(variant) => Some(variant.description.clone()),
+        None => act.summary.clone(),
+    }
+}
+
+/// The spell a context casts, for an option's `spell`.
 pub fn option_spell(context: &ActionContext) -> Option<OptionSpell> {
     let spell = context.spell.as_ref()?;
     let id = spell.id.id();
@@ -186,6 +235,7 @@ pub fn option_spell(context: &ActionContext) -> Option<OptionSpell> {
         level: spell.level,
         concentration: SpellsRegistry::get(&spell.id)
             .is_some_and(|s| s.has_flag(SpellFlag::Concentration)),
+        ritual: spell.ritual,
     })
 }
 
@@ -280,6 +330,48 @@ mod tests {
         let name = |id: &str| spell_variant_name("Command", &id.parse().unwrap());
         assert_eq!(name("nat20_core::variant.command.flee"), "Command: Flee");
         assert_eq!(name("nat20_core::variant.command.halt"), "Command: Halt");
+    }
+
+    /// What a narrated act says is public (contract `action.narrated`): every one has words, and
+    /// none gives a DC (Rule 3).
+    #[test]
+    fn a_narrated_act_has_words_with_no_dc() {
+        use nat20_core::components::actions::action::ActionKind;
+
+        // A Russian seat prints the words too (AGENTS.md): a spell's by its id, and any other act's
+        // by the English ones, since two acts of one item share an option id.
+        let russian: serde_json::Value =
+            serde_json::from_str(include_str!("../../../nat20-table/src/ru/narrated.json"))
+                .expect("the Russian words");
+        let russian = russian["words"].as_object().expect("a map");
+        let spells = SpellsRegistry::values().map(|s| (true, s.action()));
+        let acts = ActionsRegistry::values().map(|a| (false, a));
+        let mut told = 0;
+        for (spell, act) in spells.chain(acts) {
+            let variants: Vec<Option<&ActionVariantId>> = match &act.kind {
+                ActionKind::Variant { variants, .. } => variants.iter().map(Some).collect(),
+                _ => vec![None],
+            };
+            for variant in variants {
+                let phases = act.kind.phases(variant);
+                if !phases.iter().any(|p| p.payload.is_narrated()) {
+                    continue;
+                }
+                let words = match variant.and_then(|v| act.kind.variant(v)) {
+                    Some(variant) => variant.description.clone(),
+                    None => act.summary.clone().unwrap_or_default(),
+                };
+                assert!(!words.is_empty(), "{:?} says nothing", act.id);
+                assert!(!words.contains("DC"), "{:?}: {words}", act.id);
+                assert!(
+                    spell || russian.contains_key(&words),
+                    "{:?} has no Russian words: {words}",
+                    act.id
+                );
+                told += 1;
+            }
+        }
+        assert!(told > 100, "{told}");
     }
 
     /// An amount of healing and a cure say what they do, not `One` or `Poisoned`.

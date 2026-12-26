@@ -71,10 +71,6 @@ impl TableLoop {
     /// The human's combat turn: numbers act directly, words go to the DM to map (D5).
     pub(super) async fn human_turn(self: &Arc<Self>) -> Result<(), WakeError> {
         let human = self.human()?;
-        self.narrate_new(None).await?;
-        if !self.is_turn_of(&human) {
-            return Ok(());
-        }
         self.show(TableEvent::Status {
             text: self.words().your_turn().into(),
         });
