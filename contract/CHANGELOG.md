@@ -3,22 +3,27 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
-## 1.0.0-dev.97: a compelled creature on the wire (CON-124, 2026-12-26)
+## 1.0.0-dev.98: a compelled creature on the wire (CON-124, 2026-12-26)
 - New (protocol §4.22, decision 0157), all additive. An effect that compels a creature has `compelled{kind, words?, one_turn?}` on its line in `effects` and on `effect_started`; `effect_ended` gives its `reason`. These are public, and another player's view of a creature gains `effects` with such lines only. New event `turn_driven{actor, by, hold, one_turn?}`. `legal_actions` gains `driven{by, kind, words?, one_turn?, walk_to?}`. An option may say `takes_words`, and `submit` takes `words`. New command `release{actor, why}`. New reject reason `resist_first`.
 - Behaviour: a turn of a creature that a hold keeps from turn to turn opens with the option `resist` and nothing else. On a failed save, and on a turn under Command, only `dm` decides for the creature, and `give`, `steal`, `loot`, `drop`, `equip` and `unequip` by it are refused.
 - Behaviour: out of a fight an option that compels never lists a creature of the party's side among its targets. A fight with no foe left goes on while a standing hero is held.
 - Behaviour: the options of Command's words are `drop` and `grovel`, and a scripted creature under a word follows it, where it stood still.
 - New fixture `compelled.jsonl` (scene `word_yard`): a Command that drops a sword, a Suggestion resisted on its second turn, and one the DM releases. `errors.jsonl` line 3 lists the new command.
 
-## Engine contract unchanged, the core pin with Compelled (ENG-65, ENG-93, API-99, 2026-12-26)
-- No wire type changes and no fixture changes. The core pin moves to fork `master` 7a11b8b8, which brings core #261 and #262 (decision 0157): one effect, Compelled, by which a creature's turn is not its own. Command lays it for one turn, and Suggestion, Dominate Person, a possession and a lycanthrope's curse until it is resisted or ends.
+## Engine contract unchanged, the core pin with Compelled (ENG-65, ENG-93, MON-28, API-99, 2026-12-26)
+- No wire type changes and no fixture changes. The core pin moves to fork `master` 68470061, which brings core #261 to #263. #261 and #262 (decision 0157): one effect, Compelled, by which a creature's turn is not its own. Command lays it for one turn, and Suggestion, Dominate Person, a possession and a lycanthrope's curse until it is resisted or ends.
 - Behaviour: Command's five words are five effects, `spell/command/approach` and so on, where one narrated `spell/command` stood. A creature a word holds is offered only what the word allows. A scripted one stands still on that turn, and a party member is offered `compelled/drop`, `compelled/grovel` or `compelled/resist` by its core name, until the wire has its own part of this (CON-124).
+- New content: the four lycanthropes as `monster`s, `werewolf`, `wererat`, `wereboar` and `weretiger`, each with its three forms as Bonus Actions and the bite that lays the curse.
 
 ## Engine contract unchanged, the core pin with the spells of levels 0 to 2 (DAT-7 to DAT-11, 2026-12-25)
 - No wire type changes. The core pin moves to fork `master` 6fb2cbf, which brings New trades' core #251, #257, #258 and #259: core has 119 of the SRD's 141 spells of levels 0 to 2, each on its classes' lists. The other 22 wait for rules core lacks (`tasks/new-trades/DAT-11.md`). It also brings core #260, monster spellcasting with the Cultist Fanatic (ENG-64), which no scene uses yet.
 - Behaviour: a spell cast with a weapon in hand names it: True Strike is one option for each weapon, "True Strike (Longsword)". Option ids keep their shape.
 - Behaviour: `break_ensnaring_vines`, an action every creature has, is offered only while the vines of Ensnaring Strike hold somebody in reach, the actor included, and is never listed as unavailable.
 - Burning Hands from a level 1 slot deals 3d6, as the SRD says; core had 4d6. Fixtures re-recorded at their seeds: `area.jsonl` and `m4_party.jsonl` roll one die fewer, so the rolls after it move. In `m4_party.jsonl` Ilsa now sends all three of her Magic Missile's darts at the last goblin, which ends the fight on the same line, and Maren spends a Hit Point Die in the short rest too, so that her save to keep Concentration still fails. `level_up.jsonl` and `roster.jsonl` list the new spells among the choices.
+
+## 1.0.0-dev.97, a scene's variants of who stands in it (API-98, 2026-12-25)
+- New optional `SceneFile.stands`: one to three plain ids, DM only. Loading such a scene logs a d6 (`roll`, roller `world`, DM only) and the new event `scene_stands{variant, roll}` (DM only) right after `scene_loaded`. A scene without it loads as before and logs neither.
+- Fixture `scene_stands.jsonl`: two different picks from one seed, and a player's `events` with neither the roll nor the variant.
 
 ## Engine contract unchanged, the core pin with the Bard, Druid, Monk and Rogue (CHR-24 to CHR-27, 2026-12-25)
 - No wire type changes and no fixture changes. The core pin moves to fork `master` 70731ca, which brings New trades' core #245, #246, #248 and #249: four new classes, levels 1 to 4, with the College of Lore, the Circle of the Land, the Warrior of the Open Hand and the Thief. A pregen file may name any of the twelve SRD classes; no pregen, pack or hero template does yet for these four.

@@ -66,6 +66,15 @@ pub enum EventKind {
         /// The mode the scene starts in.
         mode: Mode,
     },
+    /// The variant of the scene this visit has (API-98), right after `scene_loaded` and the
+    /// world roll that picked it, in a scene whose file lists `stands`. DM only: the players
+    /// never learn that the scene could have been met another way.
+    SceneStands {
+        /// The variant's id, one of the scene file's `stands`.
+        variant: String,
+        /// The roll that picked it.
+        roll: RollId,
+    },
     /// Initiative was rolled; combat started.
     CombatStarted {
         /// Every creature in the fight, in initiative order.

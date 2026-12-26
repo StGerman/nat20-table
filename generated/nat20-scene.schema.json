@@ -92,6 +92,13 @@
       "items": {
         "$ref": "#/$defs/Spawn"
       }
+    },
+    "stands": {
+      "description": "The variants of who stands here (API-98): one to three plain ids, written by the pack's\ngenerator from a text scene's header. When the scene loads the engine rolls which one\nthis visit has and names it in `scene_stands`; who stands in it is the table's text, and\nthe engine places nobody for it. Empty for a scene with one way to be met. DM-only.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
     }
   },
   "additionalProperties": false,
@@ -101,7 +108,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.97"
+    "version": "1.0.0-dev.98"
   },
   "$defs": {
     "Ability": {

@@ -16,4 +16,4 @@ Lowest layer (decision 0080): a test with no model (`pack load`, `pack deeds`, t
 
 ## Status
 
-todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 10 (table #906). Waits on: DAT-14, API-98, AGT-199, Wings and the long tail (no rows yet). Where the quest opens on the map is open (`milestone.md`, Status).
+todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 10 (table #906). Waits on: DAT-14, API-98, AGT-199, Wings and the long tail (no rows yet). Waits on MAP-87 too: the quest opens at `dancers_cape` (decision 0163). The ghost asks his small favour before any fight, and Rufus's debt stays in the quest, or `refused_rufus_his_due` and `gave_rufus_back_his_coin` lose their reader.

@@ -1167,6 +1167,8 @@ pub struct TextSceneTerms {
     pub on_end: Vec<Value>,
     /// What the table calls each of those people, by id, in the run's language.
     pub names: HashMap<String, String>,
+    /// Who is here in each of its variants, by the id the engine names (API-98).
+    pub stands: HashMap<String, String>,
 }
 
 /// Checks the DM's terms of an improvised fight and gives the surrender's triggers. `Err` says why
@@ -1375,6 +1377,8 @@ struct DmInner {
     played: HashSet<String>,
     /// The body the running `drive` wake plays (AGT-199).
     driving: Option<Driving>,
+    /// Who is here in the variant the engine rolled, and the scene it is of (API-98).
+    who_here: Option<(String, String)>,
 }
 
 /// A body the Narrator plays on a turn that is not its owner's (protocol §4.22, decision 0157).
@@ -1540,6 +1544,25 @@ impl DmTools {
                 .and_then(|p| p.current.as_ref())
                 .and_then(|c| c())
         })
+    }
+
+    /// Who is here in the scene's `variant`, as its text says it (API-98).
+    pub(crate) fn who_stands(&self, scene: &str, variant: &str) -> Option<String> {
+        let scenes = &self.passes.as_ref()?.text_scenes;
+        scenes.get(scene)?.stands.get(variant).cloned()
+    }
+
+    /// `scene` opens, and `who` is here in the variant it has this time, if it has any (API-98).
+    pub(crate) fn opens_with(&self, scene: &str, who: Option<&str>) {
+        self.with(|d| d.who_here = who.map(|w| (scene.into(), w.into())));
+    }
+
+    /// Who is here in the scene being played, once it has opened: a new session's to know, since
+    /// the prompt leaves the variants out (API-98).
+    pub(crate) fn who_here(&self) -> Option<String> {
+        let scene = self.current()?;
+        self.with(|d| d.who_here.clone())
+            .and_then(|(of, who)| (of == scene).then_some(who))
     }
 
     /// The text scene being played (MAP-45), if the scene loaded last is one.

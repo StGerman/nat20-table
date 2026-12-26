@@ -1484,8 +1484,9 @@ impl ModelDm {
         config
     }
 
-    /// A new session's first lines: the scene as it stands, the story so far, and its memory.
-    pub fn seed(&self, state: &ToolOutcome) -> String {
+    /// A new session's first lines: the scene as it stands, who its variant stands here (`who`),
+    /// the story so far, and its memory.
+    pub fn seed(&self, state: &ToolOutcome, who: Option<&str>) -> String {
         let mut lines = vec![
             "The scene now:".to_string(),
             if state.ok {
@@ -1494,6 +1495,11 @@ impl ModelDm {
                 "(call get_state)".into()
             },
         ];
+        if let Some(who) = who {
+            lines.push(String::new());
+            lines.push("Who this visit to the scene stands here, besides the people its header lists under here. Whoever of them the state above doesn't have was never placed, or has left:".into());
+            lines.push(who.into());
+        }
         let summaries = lock(&self.summaries).clone();
         if !summaries.is_empty() {
             lines.push(String::new());
@@ -1515,7 +1521,9 @@ impl ModelDm {
         let seed = if has_session {
             None
         } else {
-            Some(self.seed(&tools.get_state().await?))
+            // A briefing that says who is here needs no second telling.
+            let who = tools.who_here().filter(|who| !briefing.contains(who));
+            Some(self.seed(&tools.get_state().await?, who.as_deref()))
         };
         let open_now = lock(&self.seat.session).clone();
         let session = match open_now {
@@ -1884,6 +1892,7 @@ mod tests {
                 .expect("loaded")
                 .ok
         );
+        tools.opens_with("m3_s1_green", Some("Two carters (`carter`)."));
         tools.start_wake();
         let fake = Arc::new(FakeTransport::new(|_, n| match n {
             1 => call("narrate", r#"{"audience": 5}"#),
@@ -1923,7 +1932,10 @@ mod tests {
         );
         assert_eq!(tools.last_line().as_deref(), Some("The green is quiet."));
         // Nobody chose a voice, so the Narrator hears of none.
-        assert!(!bodies[0]["input"].to_string().contains("voice from now on"));
+        let first = bodies[0]["input"].to_string();
+        assert!(!first.contains("voice from now on"));
+        // A new session hears who the scene's variant stands here (API-98).
+        assert!(first.contains("Two carters (`carter`)."), "{first}");
         dm.close().await;
     }
 

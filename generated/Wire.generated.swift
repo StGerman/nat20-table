@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "99120ab828766a06edd34150920c8bb5b27efec2974e8c6b12de8297b677fccf"
+    public static let hash = "60cf73274b2e86d2e6138cad24fc86bf4d62cc2abe9d87f94151b3c2914e67de"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -1672,6 +1672,10 @@ public enum Wire {
         case sessionStarted(SessionStartedBody)
         /// A scene loaded.
         case sceneLoaded(SceneLoadedBody)
+        /// The variant of the scene this visit has (API-98), right after `scene_loaded` and the
+        /// world roll that picked it, in a scene whose file lists `stands`. DM only: the players
+        /// never learn that the scene could have been met another way.
+        case sceneStands(SceneStandsBody)
         /// Initiative was rolled; combat started.
         case combatStarted(CombatStartedBody)
         /// Creatures surrendered: the DM called the surrender while their encounter allowed it. They
@@ -1893,6 +1897,21 @@ public enum Wire {
             private enum CodingKeys: String, CodingKey {
                 case mode
                 case sceneId = "scene_id"
+            }
+        }
+
+        /// The variant of the scene this visit has (API-98), right after `scene_loaded` and the
+        /// world roll that picked it, in a scene whose file lists `stands`. DM only: the players
+        /// never learn that the scene could have been met another way.
+        public struct SceneStandsBody: Equatable, Sendable, Codable {
+            /// The roll that picked it.
+            public let roll: RollId
+            /// The variant's id, one of the scene file's `stands`.
+            public let variant: String
+
+            public init(roll: RollId, variant: String) {
+                self.roll = roll
+                self.variant = variant
             }
         }
 
@@ -2995,6 +3014,7 @@ public enum Wire {
             switch tag {
             case "session_started": self = .sessionStarted(try SessionStartedBody(from: decoder))
             case "scene_loaded": self = .sceneLoaded(try SceneLoadedBody(from: decoder))
+            case "scene_stands": self = .sceneStands(try SceneStandsBody(from: decoder))
             case "combat_started": self = .combatStarted(try CombatStartedBody(from: decoder))
             case "surrendered": self = .surrendered(try SurrenderedBody(from: decoder))
             case "turned_hostile": self = .turnedHostile(try TurnedHostileBody(from: decoder))
@@ -3071,6 +3091,9 @@ public enum Wire {
                 try body.encode(to: encoder)
             case .sceneLoaded(let body):
                 try container.encode("scene_loaded", forKey: .kind)
+                try body.encode(to: encoder)
+            case .sceneStands(let body):
+                try container.encode("scene_stands", forKey: .kind)
                 try body.encode(to: encoder)
             case .combatStarted(let body):
                 try container.encode("combat_started", forKey: .kind)
