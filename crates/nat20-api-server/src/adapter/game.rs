@@ -3919,7 +3919,8 @@ impl Game {
     /// Its conditions come before all of it (rule T4, API-85): turned, it only flees
     /// (`follow_turning`); charmed, it goes for anyone but the charmer (`targets_of`);
     /// Frightened, it walks to nobody closer to the source of its fear (`choose_attack`); a target
-    /// Invisible to it comes after one it sees. Core skips the turn of an Incapacitated one.
+    /// Invisible to it comes after one it sees. An Incapacitated one stays where
+    /// it is and ends its turn, though it could walk; core skips the turn of one with a Speed of 0.
     fn scripted_action(&mut self, actor: Entity) {
         if self.follow_order(actor) {
             return;
