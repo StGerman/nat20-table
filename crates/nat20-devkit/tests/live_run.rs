@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-use nat20_devkit::{audit, digest};
+use nat20_devkit::{audit, digest, suggestions};
 use nat20_seat_contract::Language;
 use nat20_table::{
     live::{LiveOptions, cast, play},
@@ -202,6 +202,10 @@ async fn a_human_s_mill_run_suggests_moves_and_passes_the_audit() {
     assert_eq!(read[1]["ask"], first.ask);
     let message = read[1]["text"].as_str().expect("a message");
     assert!(message.contains("Who Bren is, from the character's card:"));
+    // `nat20-dev suggestions` finds the question's message and the prompt to ask it again with.
+    let asked = suggestions::read(&dir).expect("the record");
+    assert_eq!(asked.questions[0].message.as_deref(), Some(message));
+    assert_eq!(asked.prompt.as_deref(), read[0]["text"].as_str());
     let pack = nat20_table::pack::studio_of(&repo()).join("scenarios/the_silent_mill");
     let audited = audit(Ok(&pack), &dir).expect("the audit reads the folder");
     assert!(audited.passed, "{:#?}", audited.lines);
