@@ -167,7 +167,7 @@ impl AgentWire {
     }
 
     /// The same, with each finished turn told to `traces`: one thought here as its session had it,
-    /// one thought on a device as the table heard it ([`HeardTurn`]).
+    /// one thought on a device as the table heard it (`HeardTurn`).
     pub fn here_traced(transport: SharedTransport, traces: Option<TurnTraces>) -> Self {
         let wire = AgentWire::traced(traces.clone());
         wire.run_here(transport, traces);
@@ -776,9 +776,10 @@ impl WakeRun {
             tokio::select! {
                 biased;
                 end = &mut ended => {
+                    // Traced first: whoever waits for a game's last turn may then end the game.
                     let end = end.unwrap_or(TurnEnd::Cancelled);
-                    self.ended(end.clone());
-                    break end;
+                    self.close(&wake, turn, end.clone());
+                    return self.ended(end);
                 }
                 () = self.cut.token().cancelled() => {
                     self.stop(&wake, &mut inbox, &mut held).await;
@@ -795,7 +796,12 @@ impl WakeRun {
                 },
             }
         };
-        let over = lock(&self.wire.state).wakes.remove(&wake);
+        self.close(&wake, turn, end);
+    }
+
+    /// Nobody hears of the wake any more, and its `turn` is traced.
+    fn close(&self, wake: &str, turn: Option<Arc<HeardTurn>>, end: TurnEnd) {
+        let over = lock(&self.wire.state).wakes.remove(wake);
         if let (Some(turn), Some(traces)) = (turn, &self.wire.traces) {
             traces(turn.over(end, over.and_then(|open| open.usage)));
         }
