@@ -360,7 +360,8 @@ public enum Admin {
     /// A table and the link a phone sits at it with: answers `new` and `qr`.
     public struct TableOpened: Equatable, Sendable, Codable {
         /// `fineprint://table?host=…&port=…&token=…&table=…`, the relay's token added when the table
-        /// makes model calls. The command line prints it and its QR code as it is.
+        /// makes model calls, and `peer=…&via=…&pass=…` when the server is started to be reached from
+        /// any network (CON-101). The command line prints it and its QR code as it is.
         public let link: String
         /// The table.
         public let table: TableInfo
