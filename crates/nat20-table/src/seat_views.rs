@@ -136,6 +136,9 @@ pub fn sheet_ru(sheet: &Sheet, names: &SeatNames) -> String {
             sheet.death_saves.failures
         ));
     }
+    if let Some(form) = &sheet.form {
+        lines.push(crate::beasts::sheet_line(form, names.language));
+    }
     let status = status_ru(sheet, names);
     if !status.is_empty() {
         lines.push(status.join(" · "));

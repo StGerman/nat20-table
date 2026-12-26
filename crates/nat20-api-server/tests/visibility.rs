@@ -278,3 +278,63 @@ fn no_company_line_shows_before_its_deed() {
     }
     assert!(company_lines > 0, "the fixture never shows a company line");
 }
+
+/// T2 of the new trades design (CON-114): while a creature is in a Beast's shape every view of it
+/// says so, and no view but its owner's and the DM's carries a number of the shape.
+#[test]
+fn a_beasts_shape_is_in_every_view_and_its_numbers_in_none() {
+    let path = fixtures()
+        .into_iter()
+        .find(|path| path.file_stem().is_some_and(|stem| stem == "beast_shape"))
+        .expect("contract/fixtures/beast_shape.jsonl");
+    let mut server = Server::new();
+    let mut steps_as_a_wolf = 0;
+    for (index, request) in requests(&path).iter().enumerate() {
+        server.handle_line(request);
+        let mut seen_by = |viewer: &str| {
+            let state = call(
+                &mut server,
+                json!({"v": 1, "id": format!("shape-{index}-{viewer}"), "viewer": viewer, "cmd": "get_state"}),
+            );
+            let state = &state["result"]["state"];
+            ["creatures", "others"]
+                .iter()
+                .filter_map(|key| state[key].as_array())
+                .flatten()
+                .chain([&state["me"]])
+                .find(|c| c["handle"] == "teasel")
+                .cloned()
+        };
+        let Some(dm) = seen_by("dm") else {
+            continue;
+        };
+        for viewer in ["teasel", "bren"] {
+            let seen = seen_by(viewer).expect("the scene is open to the party");
+            assert_eq!(seen["form"], dm["form"], "step {}: {viewer}", index + 1);
+        }
+        if dm["form"].is_null() {
+            continue;
+        }
+        steps_as_a_wolf += 1;
+        assert_eq!(dm["form"], json!({"id": "wolf", "name": "Wolf"}));
+        let bren = seen_by("bren").unwrap();
+        let shown: BTreeSet<&str> = bren
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        let allowed = BTreeSet::from([
+            "handle",
+            "name",
+            "side",
+            "position_ft",
+            "distance_ft",
+            "health",
+            "conditions",
+            "form",
+        ]);
+        assert!(shown.is_subset(&allowed), "step {}: {shown:?}", index + 1);
+    }
+    assert!(steps_as_a_wolf > 0, "the fixture never shows a wolf");
+}

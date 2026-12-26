@@ -1021,6 +1021,10 @@ fn refused(reason: RejectReason) -> (&'static str, &'static str) {
             "Your condition won't let you do this now.",
             "Твоё состояние сейчас не даёт это сделать.",
         ),
+        R::InBeastShape => (
+            "Not in a beast's shape. Return to your own shape first.",
+            "В зверином облике так не выйдет. Сначала верни свой облик.",
+        ),
         R::ResistFirst => (
             "Your body isn't yours yet: try to break free first.",
             "Тело пока не твоё: сначала попробуй вырваться.",
@@ -1057,26 +1061,17 @@ fn refused(reason: RejectReason) -> (&'static str, &'static str) {
             "You see no free space there. Nothing is spent: pick another place.",
             "Свободного места там не видно. Ничего не потрачено: выбери другое.",
         ),
-        R::NotCarried => ("You don't have it with you.", "У тебя этого нет с собой."),
-        R::InsufficientFunds => ("Not enough money.", "Не хватает денег."),
+        R::NotCarried
+        | R::InsufficientFunds
+        | R::CannotEquip
+        | R::AttunementFull
+        | R::CannotAttune
+        | R::NothingCarried
+        | R::NoRoom => refused_over_things(reason),
         R::NotFallen => (
             "They haven't fallen: not like that.",
             "Он не упал: так нельзя.",
         ),
-        R::CannotEquip => (
-            "You can't wear that, or wield it.",
-            "Это не наденешь и в бой не возьмёшь.",
-        ),
-        R::AttunementFull => (
-            "Three things serve you already, and there can be no more. Let one go at a rest first.",
-            "Тебе уже служат три вещи, больше нельзя. Сначала отпусти одну на привале.",
-        ),
-        R::CannotAttune => (
-            "This thing has no more to give you. Use it as it is.",
-            "Больше эта вещь тебе ничего не откроет. Пользуйся ею как есть.",
-        ),
-        R::NothingCarried => ("They carry nothing.", "У него ничего нет."),
-        R::NoRoom => ("There isn't room.", "Места не хватит."),
         R::PersonDead
         | R::NotDriver
         | R::NoRoad
@@ -1098,6 +1093,30 @@ fn refused(reason: RejectReason) -> (&'static str, &'static str) {
         | R::BadPicks
         | R::OwnMoveTaken
         | R::BadOwnMove => refused_on_road(reason),
+    }
+}
+
+/// The lines of the reasons about things: what is carried, worn, paid for and attuned to.
+fn refused_over_things(reason: RejectReason) -> (&'static str, &'static str) {
+    use RejectReason as R;
+    match reason {
+        R::NotCarried => ("You don't have it with you.", "У тебя этого нет с собой."),
+        R::InsufficientFunds => ("Not enough money.", "Не хватает денег."),
+        R::CannotEquip => (
+            "You can't wear that, or wield it.",
+            "Это не наденешь и в бой не возьмёшь.",
+        ),
+        R::AttunementFull => (
+            "Three things serve you already, and there can be no more. Let one go at a rest first.",
+            "Тебе уже служат три вещи, больше нельзя. Сначала отпусти одну на привале.",
+        ),
+        R::CannotAttune => (
+            "This thing has no more to give you. Use it as it is.",
+            "Больше эта вещь тебе ничего не откроет. Пользуйся ею как есть.",
+        ),
+        R::NothingCarried => ("They carry nothing.", "У него ничего нет."),
+        R::NoRoom => ("There isn't room.", "Места не хватит."),
+        _ => refused_on_road(reason),
     }
 }
 

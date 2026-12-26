@@ -529,7 +529,7 @@ fn spent(state: &mut State, record: &UsageRecord) {
         usage(record.clone());
     }
     let mine = |open: &&mut OpenWake| open.agent == record.agent && open.usage.is_none();
-    let open = state.wakes.iter_mut().filter(|(_, open)| mine(&open));
+    let open = state.wakes.iter_mut().filter(|(_, open)| mine(open));
     if let Some((_, open)) = open.min_by_key(|(wake, _)| wake_number(wake)) {
         open.usage = Some(record.clone());
     }

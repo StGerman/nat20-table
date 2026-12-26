@@ -9,8 +9,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Ability, AdvantageState, CardCame, CardChoiceView, CardDecided, CardTarget, CardWhen,
-    ClockView, Compelled, CompelledKind, Condition, DamageType, DeedDm, Handle, LegView, LifeState,
-    Mode, NightView, OfferedCard, OptionId, PointFt, RollId, Side, Skill, state::CombatOverReason,
+    ClockView, Compelled, CompelledKind, Condition, DamageType, DeedDm, Form, Handle, LegView,
+    LifeState, Mode, NightView, OfferedCard, OptionId, PointFt, RollId, Side, Skill,
+    state::CombatOverReason,
 };
 
 /// One log entry.
@@ -195,6 +196,20 @@ pub enum EventKind {
         hp_max: u32,
         /// Temporary Hit Points.
         temp_hp: u32,
+    },
+    /// A creature took the shape of a Beast, went from one to another, or is itself again
+    /// (Wild Shape; CON-114). Everyone sees it.
+    FormChanged {
+        /// Who.
+        actor: Handle,
+        /// The shape it is in now; absent when it is itself again.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        form: Option<Form>,
+        /// The shape it was in; absent when it was itself.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        was: Option<Form>,
+        /// Why.
+        reason: FormReason,
     },
     /// A condition started.
     ConditionAdded {
@@ -990,6 +1005,20 @@ pub enum CompulsionEndReason {
     Released,
     /// Its time, or its caster's Concentration, ran out.
     RanOut,
+}
+
+/// Why a creature's shape changed (SRD 5.2.1, Druid, Wild Shape).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FormReason {
+    /// It took a Beast's shape.
+    Taken,
+    /// It chose to be itself again.
+    Left,
+    /// The shape's hours ran out.
+    Expired,
+    /// It is Incapacitated or dead, so the shape fell away.
+    Dropped,
 }
 
 /// Why concentration ended (SRD 5.2.1, Concentration).
