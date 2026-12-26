@@ -375,3 +375,358 @@ impl Game {
 
 /// One turn that was not its creature's: the round, the creature and the hold.
 pub(super) type DrivenTurn = (Option<u32>, Entity, EffectInstanceId);
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use nat20_core::components::{
+        ability::Ability,
+        actions::action::ActionConditionResolution,
+        d20::D20CheckDC,
+        effects::effect::{EffectInstanceTemplate, EffectLifetimeTemplate},
+        modifier::ModifierMap,
+        saving_throw::SavingThrowKind,
+    };
+
+    use super::*;
+
+    const POSSESSION: &str = "effect.monster.possession";
+    const CURSE: &str = "effect.monster.lycanthropy";
+    const SUGGESTION: &str = "effect.spell.suggestion";
+    const APPROACH: &str = "effect.spell.command.approach";
+
+    /// A save nobody makes, and one nobody fails.
+    const NEVER: i32 = 60;
+    const ALWAYS: i32 = -20;
+
+    /// The word yard, its fight just begun: Bren, Maren and Ilsa against a Cultist Fanatic and a
+    /// scripted goblin.
+    fn yard() -> Game {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let scene = scene::read(&data, "word_yard").unwrap();
+        crate::adapter::seed_dice(3);
+        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+            panic!("word_yard loads");
+        };
+        game.start_combat("yard").unwrap();
+        game.take_entries();
+        game
+    }
+
+    /// Lays core's `effect` on `target` from `by`, by a failed Wisdom save repeated against `dc`.
+    fn lay(game: &mut Game, by: &str, target: &str, effect: &str, dc: i32) {
+        let (by, target) = (game.entity(by).unwrap(), game.entity(target).unwrap());
+        let dc = D20CheckDC::SavingThrow {
+            saving_throw: SavingThrowKind::Ability(Ability::Wisdom),
+            dc: ModifierMap::from(ModifierSource::Custom("Test".into()), dc).evaluate(),
+        };
+        let result = systems::d20::check_no_event(&game.engine, target, &dc, None);
+        systems::effects::add_effect_template(
+            &mut game.engine,
+            by,
+            target,
+            ModifierSource::Custom("Test".into()),
+            &EffectInstanceTemplate {
+                effect_id: EffectId::new("nat20_core", effect),
+                lifetime: EffectLifetimeTemplate::Permanent,
+                end_condition: None,
+                grapple: None,
+            },
+            None,
+            ActionConditionResolution::Conditional { dc, result },
+        );
+        game.drain();
+        game.log_unseen_changes();
+    }
+
+    /// Ends turns, and lets reactions pass, until `handle` is asked to act; what was logged.
+    fn until(game: &mut Game, handle: &str) -> Vec<Pending> {
+        let mut entries = game.take_entries();
+        for _ in 0..40 {
+            match game.awaiting() {
+                Awaiting::Action { actor } => {
+                    let who = game.handle_of(actor);
+                    if who == handle {
+                        return entries;
+                    }
+                    if game.owes_resist(&who) {
+                        game.submit(&who, "resist", &[], With::default()).unwrap();
+                    } else {
+                        game.end_turn(&who).unwrap();
+                    }
+                }
+                Awaiting::Reaction { reactor, .. } => {
+                    let who = game.handle_of(reactor);
+                    game.react(&who, None).unwrap();
+                }
+                other => panic!("the fight stops at {other:?} before {handle}'s turn"),
+            }
+            entries.extend(game.take_entries());
+        }
+        panic!("{handle}'s turn never comes");
+    }
+
+    fn ids(game: &mut Game, actor: &str) -> Vec<String> {
+        let (options, _) = game.legal_actions(actor).unwrap();
+        options.into_iter().map(|o| o.option_id.0).collect()
+    }
+
+    /// Why holds ended in `entries`, by creature.
+    fn ends(entries: &[Pending]) -> Vec<(String, CompulsionEndReason)> {
+        entries
+            .iter()
+            .filter_map(|e| match &e.kind {
+                EventKind::EffectEnded {
+                    target,
+                    reason: Some(reason),
+                    ..
+                } => Some((target.0.clone(), *reason)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Takes every Hit Point `handle` has.
+    fn fall(game: &mut Game, handle: &str) {
+        let entity = game.entity(handle).unwrap();
+        let (hp, ..) = hit_points(&game.engine, entity);
+        systems::health::lose_hit_points(&mut game.engine, entity, hp);
+        game.drain();
+    }
+
+    /// Rules C3, C5 and C6: a possessed hero's turn opens with the save and nothing else. Failed,
+    /// the turn is the possessor's, with the body's own blows and nothing that is used up; and so
+    /// again on the next turn.
+    #[test]
+    fn a_possessed_heros_turn_opens_with_the_save_and_is_driven_when_it_fails() {
+        let mut game = yard();
+        lay(&mut game, "fanatic", "bren", POSSESSION, NEVER);
+        for turn in 1..=2 {
+            until(&mut game, "bren");
+            assert_eq!(ids(&mut game, "bren"), ["resist"], "turn {turn}");
+            assert!(game.owes_resist("bren") && game.driven("bren").is_none());
+            let refused = [
+                game.end_turn("bren").unwrap_err(),
+                game.submit("bren", "dodge", &[], With::default())
+                    .unwrap_err(),
+            ];
+            for refusal in refused {
+                assert_eq!(refusal.reason, Some(RejectReason::ResistFirst));
+            }
+
+            game.submit("bren", "resist", &[], With::default()).unwrap();
+            let driven = game.driven("bren").unwrap();
+            assert_eq!(driven.by.0, "fanatic");
+            assert_eq!(driven.kind, CompelledKind::Possession);
+            let told: Vec<EventKind> = game.take_entries().into_iter().map(|e| e.kind).collect();
+            let drives = told
+                .iter()
+                .filter(|k| matches!(k, EventKind::TurnDriven { .. }));
+            assert_eq!(drives.count(), 1, "{told:?}");
+
+            let offered = ids(&mut game, "bren");
+            assert!(
+                offered.contains(&"melee_attack/longsword".to_owned()),
+                "{offered:?}"
+            );
+            for spent in ["use/", "fighter/", "pick_up", "cast/", "resist"] {
+                assert!(
+                    !offered.iter().any(|id| id.starts_with(spent)),
+                    "{spent} is offered: {offered:?}"
+                );
+            }
+            let held = game.refuse_while_held("bren").unwrap_err();
+            assert_eq!(held.reason, Some(RejectReason::ConditionPrevents));
+            game.end_turn("bren").unwrap();
+        }
+    }
+
+    /// Rule C4: the save made ends the hold, and the whole turn is the hero's own.
+    #[test]
+    fn a_hero_who_resists_has_the_whole_turn() {
+        let mut game = yard();
+        lay(&mut game, "fanatic", "bren", POSSESSION, ALWAYS);
+        until(&mut game, "bren");
+        game.submit("bren", "resist", &[], With::default()).unwrap();
+        let entries = game.take_entries();
+        assert_eq!(
+            ends(&entries),
+            [("bren".to_owned(), CompulsionEndReason::Resisted)]
+        );
+        assert!(
+            !entries
+                .iter()
+                .any(|e| matches!(e.kind, EventKind::TurnDriven { .. }))
+        );
+        assert!(game.driven("bren").is_none());
+        assert_eq!(game.turn_budget("bren").unwrap().action, 1);
+        assert!(ids(&mut game, "bren").contains(&"fighter/second_wind".to_owned()));
+    }
+
+    /// The curse at 0 Hit Points: the bitten hero stands up at 10 with the curse in the body, and
+    /// everyone sees it.
+    #[test]
+    fn a_bitten_hero_who_falls_stands_up_cursed() {
+        let mut game = yard();
+        lay(&mut game, "fanatic", "bren", CURSE, NEVER);
+        game.take_entries();
+        fall(&mut game, "bren");
+        let entries = game.take_entries();
+        let bren = game.entity("bren").unwrap();
+        assert_eq!(hit_points(&game.engine, bren).0, 10);
+        let hold = entries.iter().find_map(|e| match &e.kind {
+            EventKind::EffectStarted {
+                target,
+                compelled: Some(compelled),
+                ..
+            } => Some((target.0.clone(), compelled.kind, e.visibility.clone())),
+            _ => None,
+        });
+        assert_eq!(
+            hold,
+            Some(("bren".to_owned(), CompelledKind::Curse, Visibility::Public))
+        );
+    }
+
+    /// Rule C8 and design §16: when the others are down, the last hero standing is let go and
+    /// fights on.
+    #[test]
+    fn the_last_hero_standing_is_let_go() {
+        let mut game = yard();
+        lay(&mut game, "fanatic", "bren", POSSESSION, NEVER);
+        until(&mut game, "bren");
+        fall(&mut game, "ilsa");
+        assert!(!game.check_combat_over());
+        assert!(ends(&game.take_entries()).is_empty(), "Maren still stands");
+        fall(&mut game, "maren");
+        assert!(!game.check_combat_over(), "Bren fights on");
+        assert_eq!(
+            ends(&game.take_entries()),
+            [("bren".to_owned(), CompulsionEndReason::Released)]
+        );
+        assert!(!game.owes_resist("bren"));
+    }
+
+    /// Rule C8: with no foe left the fight goes on while a hero is held, and is won once the hero
+    /// is free.
+    #[test]
+    fn a_fight_goes_on_while_a_hero_is_held() {
+        let mut game = yard();
+        lay(&mut game, "ilsa", "bren", SUGGESTION, ALWAYS);
+        until(&mut game, "bren");
+        for foe in ["fanatic", "goblin"] {
+            fall(&mut game, foe);
+        }
+        assert!(!game.check_combat_over(), "Bren is not his own yet");
+        game.submit("bren", "resist", &[], With::default()).unwrap();
+        assert_eq!(game.winner, Some(Some(Side::Party)));
+    }
+
+    /// Rule C8: a hold is over before the fight is.
+    #[test]
+    fn a_hold_ends_before_the_fight_does() {
+        let mut game = yard();
+        lay(&mut game, "fanatic", "bren", POSSESSION, NEVER);
+        game.take_entries();
+        game.end_combat(EndCombatReason::Scenario).unwrap();
+        let entries = game.take_entries();
+        assert_eq!(
+            ends(&entries),
+            [("bren".to_owned(), CompulsionEndReason::FightOver)]
+        );
+        let at = |wanted: fn(&EventKind) -> bool| entries.iter().position(|e| wanted(&e.kind));
+        let freed = at(|k| matches!(k, EventKind::EffectEnded { .. }));
+        let over = at(|k| matches!(k, EventKind::CombatOver { .. }));
+        assert!(freed < over, "{entries:?}");
+    }
+
+    /// A scripted creature does what the word says and no more.
+    #[test]
+    fn a_scripted_creature_follows_the_word() {
+        let mut game = yard();
+        lay(&mut game, "maren", "goblin", APPROACH, NEVER);
+        let place = |game: &Game, who: &str| {
+            let entity = game.entity(who).unwrap();
+            systems::geometry::get_foot_position(&game.engine.world, entity).unwrap()
+        };
+        let (maren, before) = (place(&game, "maren"), place(&game, "goblin"));
+        let mut entries = Vec::new();
+        for _ in 0..12 {
+            if entries.iter().any(
+                |e: &Pending| matches!(&e.kind, EventKind::TurnEnd { actor } if actor.0 == "goblin"),
+            ) {
+                break;
+            }
+            match game.awaiting() {
+                Awaiting::Action { actor } => {
+                    let who = game.handle_of(actor);
+                    game.end_turn(&who).unwrap();
+                }
+                Awaiting::Reaction { reactor, .. } => {
+                    let who = game.handle_of(reactor);
+                    game.react(&who, None).unwrap();
+                }
+                _ => panic!("nobody is asked to act"),
+            }
+            entries.extend(game.take_entries());
+        }
+        assert!((place(&game, "goblin") - maren).norm() < (before - maren).norm());
+        assert!(
+            !entries
+                .iter()
+                .any(|e| matches!(&e.kind, EventKind::Action { actor, .. } if actor.0 == "goblin")),
+            "{entries:?}"
+        );
+    }
+
+    /// `release` lets go of what holds from turn to turn, and of nothing else.
+    #[test]
+    fn a_hold_is_released_and_a_command_is_not() {
+        let mut game = yard();
+        lay(&mut game, "fanatic", "maren", APPROACH, NEVER);
+        for free in ["maren", "ilsa"] {
+            let refusal = game.release(free, ReleaseWhy::Released).unwrap_err();
+            assert_eq!(refusal.reason, Some(RejectReason::ConditionNotMet));
+        }
+        lay(&mut game, "fanatic", "bren", POSSESSION, NEVER);
+        game.take_entries();
+        game.release("bren", ReleaseWhy::Released).unwrap();
+        assert_eq!(
+            ends(&game.take_entries()),
+            [("bren".to_owned(), CompulsionEndReason::Released)]
+        );
+    }
+
+    /// Rule C2: out of a fight a Suggestion is never offered against the party; in one it is.
+    #[test]
+    fn a_hold_is_laid_on_the_party_only_in_a_fight() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let scene = scene::read(&data, "word_yard").unwrap();
+        crate::adapter::seed_dice(3);
+        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+            panic!("word_yard loads");
+        };
+        let ilsa = game.entity("ilsa").unwrap();
+        let scroll = ItemId::new("nat20_core", "item.spell_scroll_suggestion");
+        systems::inventory::add_item(&mut game.engine.world, ilsa, scroll);
+        let party = ["bren", "maren", "ilsa"];
+        let at = |options: Vec<ActionOption>| -> Vec<String> {
+            let scroll = options
+                .into_iter()
+                .find(|o| o.option_id.0 == "use/spell_scroll_suggestion")
+                .expect("the scroll is offered");
+            assert!(scroll.takes_words);
+            scroll.targets.into_iter().map(|t| t.handle.0).collect()
+        };
+        let peace = at(game.explore_legal_actions("ilsa").unwrap().0);
+        assert!(
+            !peace.iter().any(|t| party.contains(&t.as_str())),
+            "{peace:?}"
+        );
+        game.start_combat("yard").unwrap();
+        until(&mut game, "ilsa");
+        let fight = at(game.legal_actions("ilsa").unwrap().0);
+        assert!(fight.contains(&"bren".to_owned()), "{fight:?}");
+    }
+}

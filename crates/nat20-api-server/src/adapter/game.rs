@@ -3200,6 +3200,9 @@ impl Game {
             .into_iter()
             .find(|o| o.option.option_id.0 == option_id)
             .ok_or_else(|| {
+                if let Err(owed) = self.require_resisted(entity, actor) {
+                    return owed;
+                }
                 if let Some(name) = self.item_left_none(entity, option_id) {
                     return rejected(
                         RejectReason::NoItemLeft,

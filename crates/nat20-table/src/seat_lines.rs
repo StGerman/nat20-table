@@ -1118,10 +1118,14 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         | K::ConcentrationEnded { .. }
         | K::EffectStarted { .. }
         | K::EffectEnded { .. }
-        | K::TurnDriven { .. }
         | K::LifeState { .. }
         | K::XpAwarded { .. }
         | K::LeveledUp { .. } => body_ru(event, ctx),
+        K::TurnDriven { actor, by, .. } => Some(format!(
+            "{}: этот ход не свой, телом правит {}.",
+            ctx.names.person(&actor.0),
+            ctx.names.person(&by.0)
+        )),
         K::ItemUsed { .. }
         | K::ItemDropped { .. }
         | K::ItemPlaced { .. }
@@ -1315,13 +1319,6 @@ fn body_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
                 "{}: действует {}.",
                 who(target),
                 lower(&n.thing(effect, name))
-            )
-        }
-        EventKind::TurnDriven { actor, by, .. } => {
-            format!(
-                "{}: этот ход не свой, телом правит {}.",
-                who(actor),
-                who(by)
             )
         }
         EventKind::EffectEnded {

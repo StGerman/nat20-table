@@ -129,3 +129,101 @@ impl Session {
         Vec::new()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use nat20_api_contract::{CombatOverReason, CompulsionEndReason, Handle, OptionId};
+
+    use super::*;
+
+    /// The word yard as the DM loads it: Bren, Maren and Ilsa, a Cultist Fanatic and a goblin.
+    fn yard() -> Session {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let mut session = Session::new(data, "test", 3, None, None);
+        session
+            .load_scene("word_yard", &[], &[], &Viewer::Dm)
+            .unwrap();
+        session
+    }
+
+    fn drives(actor: &str, by: &str) -> EventKind {
+        EventKind::TurnDriven {
+            actor: Handle(actor.to_owned()),
+            by: Handle(by.to_owned()),
+            hold: CompelledKind::Possession,
+        }
+    }
+
+    fn over() -> EventKind {
+        EventKind::CombatOver {
+            winner: None,
+            reason: CombatOverReason::Scenario,
+        }
+    }
+
+    /// Design §16: the end of a fight writes who drove a hero, for the people who saw it. Nobody
+    /// there, or no hero driven, and there is no deed.
+    #[test]
+    fn the_deed_of_a_driven_hero_is_its_drivers_and_needs_a_witness() {
+        for (driven, witness, wanted) in [
+            (
+                "bren",
+                true,
+                vec![(
+                    "compelled_possession".to_owned(),
+                    vec!["fanatic".to_owned()],
+                )],
+            ),
+            ("bren", false, Vec::new()),
+            ("goblin", true, Vec::new()),
+        ] {
+            let mut session = yard();
+            if witness {
+                session.npcs_here.push("miller".to_owned());
+            }
+            for _ in 0..2 {
+                assert!(session.follow_driven(&drives(driven, "fanatic")).is_empty());
+            }
+            assert_eq!(
+                session.follow_driven(&over()),
+                wanted,
+                "{driven}, {witness}"
+            );
+            assert!(session.follow_driven(&over()).is_empty(), "told once");
+        }
+    }
+
+    /// Rule C9: what a driven body does is in its driver's name, until the turn ends or the hold
+    /// does.
+    #[test]
+    fn a_driven_blow_is_the_drivers() {
+        let ends = [
+            EventKind::TurnEnd {
+                actor: Handle("bren".to_owned()),
+            },
+            EventKind::EffectEnded {
+                target: Handle("bren".to_owned()),
+                effect: "monster/possession".to_owned(),
+                name: "Possession".to_owned(),
+                reason: Some(CompulsionEndReason::Released),
+            },
+        ];
+        for end in ends {
+            let mut session = yard();
+            let blow = EventKind::Action {
+                actor: Handle("bren".to_owned()),
+                option_id: OptionId("melee_attack/longsword".to_owned()),
+                name: "Longsword attack".to_owned(),
+                targets: vec![Handle("ilsa".to_owned())],
+            };
+            session.follow_driven(&drives("bren", "fanatic"));
+            session.follow_blows(&blow);
+            assert_eq!(session.last_actor.as_deref(), Some("fanatic"));
+            session.follow_driven(&end);
+            session.follow_blows(&blow);
+            assert_eq!(session.last_actor.as_deref(), Some("bren"), "{end:?}");
+        }
+    }
+}

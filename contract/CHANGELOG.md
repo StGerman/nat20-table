@@ -3,6 +3,13 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.97: a compelled creature on the wire (CON-124, 2026-12-26)
+- New (protocol §4.22, decision 0157), all additive. An effect that compels a creature has `compelled{kind, words?}` on its line in `effects` and on `effect_started`; `effect_ended` gives its `reason`. These are public, and another player's view of a creature gains `effects` with such lines only. New event `turn_driven{actor, by, hold}`. `legal_actions` gains `driven{by, kind, walk_to?}`. An option may say `takes_words`, and `submit` takes `words`. New command `release{actor, why}`. New reject reason `resist_first`.
+- Behaviour: a turn of a creature that a hold keeps from turn to turn opens with the option `resist` and nothing else. On a failed save, and on a turn under Command, only `dm` decides for the creature, and `give`, `steal`, `loot`, `drop`, `equip` and `unequip` by it are refused.
+- Behaviour: out of a fight an option that compels never lists a creature of the party's side among its targets. A fight with no foe left goes on while a standing hero is held.
+- Behaviour: the options of Command's words are `drop` and `grovel`, and a scripted creature under a word follows it, where it stood still.
+- New fixture `compelled.jsonl` (scene `word_yard`): a Command that drops a sword, a Suggestion resisted on its second turn, and one the DM releases. `errors.jsonl` line 3 lists the new command.
+
 ## Engine contract unchanged, the core pin with Compelled (ENG-65, ENG-93, API-99, 2026-12-26)
 - No wire type changes and no fixture changes. The core pin moves to fork `master` 7a11b8b8, which brings core #261 and #262 (decision 0157): one effect, Compelled, by which a creature's turn is not its own. Command lays it for one turn, and Suggestion, Dominate Person, a possession and a lycanthrope's curse until it is resisted or ends.
 - Behaviour: Command's five words are five effects, `spell/command/approach` and so on, where one narrated `spell/command` stood. A creature a word holds is offered only what the word allows. A scripted one stands still on that turn, and a party member is offered `compelled/drop`, `compelled/grovel` or `compelled/resist` by its core name, until the wire has its own part of this (CON-124).
