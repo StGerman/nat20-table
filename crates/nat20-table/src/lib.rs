@@ -57,6 +57,7 @@ pub mod agents;
 pub mod arrivals;
 pub mod art;
 pub mod awake;
+pub mod beasts;
 pub mod briefing;
 pub mod choices;
 pub mod engine;

@@ -249,6 +249,20 @@ pub struct CreatureFull {
     /// The spell it is concentrating on, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub concentration: Option<SheetConcentration>,
+    /// The Beast whose shape it is in (Wild Shape), if any: its Armor Class and Speed above are
+    /// the Beast's, its Hit Points its own (CON-114).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<Form>,
+}
+
+/// The shape of a Beast a creature is in (Wild Shape). Everyone sees what it looks like; the
+/// numbers the shape gives are its owner's and the DM's alone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Form {
+    /// The Beast's id (`wolf`).
+    pub id: String,
+    /// The Beast's name ("Wolf").
+    pub name: String,
 }
 
 /// A creature as another player perceives it. Has no Hit Points, Armor Class or stat block, by design.
@@ -276,6 +290,9 @@ pub struct CreatureObserved {
     /// effects are its owner's and the DM's.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<EffectLine>,
+    /// The Beast whose shape it is in, if any (CON-114).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<Form>,
 }
 
 /// A creature's full sheet. Only its owner and the DM receive it.
@@ -298,6 +315,10 @@ pub struct Sheet {
     pub subclass: Option<String>,
     /// Species id for characters, creature type for monsters.
     pub species: String,
+    /// The Beast whose shape it is in, if any (CON-114). While it lasts the Armor Class, Speed,
+    /// Strength, Dexterity, Constitution, attacks and gear here are the Beast's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<Form>,
     /// Proficiency Bonus.
     pub proficiency_bonus: u8,
     /// The six abilities with their saving throws, Strength to Charisma.

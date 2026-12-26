@@ -84,9 +84,14 @@ fn by_option<'a, T>(map: &'a HashMap<String, T>, id: &str) -> Option<&'a T> {
 
 /// A weapon's attack with no line of its own, in Russian: what it is, then the weapon, which the
 /// lines of things name (`melee_push_attack/warhammer` is «Удар с отбрасыванием (боевой молот)»).
-/// None for a weapon they don't know, such as a beast's bite, and for any other option.
+/// A beast a Druid turned into strikes with what it has («Укус волка»). None for a weapon nobody
+/// knows, such as a dire wolf's bite, and for any other option.
 fn weapon_attack_ru(id: &str) -> Option<String> {
     let (attack, weapon) = id.rsplit_once('/')?;
+    let beasts = crate::beasts::blow_ru(weapon);
+    if let ("melee_attack" | "ranged_attack", Some((blow, _))) = (attack, &beasts) {
+        return Some(blow.clone());
+    }
     let act = match attack {
         "melee_attack" => "Удар",
         "melee_push_attack" => "Удар с отбрасыванием",
@@ -98,7 +103,10 @@ fn weapon_attack_ru(id: &str) -> Option<String> {
         "barbarian/reckless_attack" => "Безрассудный удар",
         _ => return None,
     };
-    let weapon = crate::things::name_of(weapon, Language::Ru)?.to_lowercase();
+    let weapon = match beasts {
+        Some((_, part)) => part.to_owned(),
+        None => crate::things::name_of(weapon, Language::Ru)?.to_lowercase(),
+    };
     Some(format!("{act} ({weapon})"))
 }
 
@@ -475,6 +483,12 @@ impl SeatNames {
             .then(|| ru_dictionary().things.get(id).cloned())
             .flatten()
             .or_else(|| crate::things::name_of(id, self.language))
+            .or_else(|| {
+                self.ru()
+                    .then(|| crate::beasts::blow_ru(id))
+                    .flatten()
+                    .map(|b| b.0)
+            })
             .unwrap_or_else(|| name.into())
     }
 
@@ -520,7 +534,11 @@ impl SeatNames {
                 })
                 .unwrap_or_else(|| name.into())
         } else {
-            name.into()
+            match id {
+                "druid/wild_shape" => "Beast shape".into(),
+                "druid/leave_wild_shape" => "Return to your own shape".into(),
+                _ => name.into(),
+            }
         }
     }
 
@@ -532,6 +550,9 @@ impl SeatNames {
         }
         if let Some(word) = ru_dictionary().variants.get(id) {
             return word.clone();
+        }
+        if let Some(beast) = id.strip_prefix("wild_shape/") {
+            return self.thing(beast, name).to_lowercase();
         }
         let last = serde_json::Value::from(id.rsplit('/').next().unwrap_or(id));
         if let Ok(damage) = serde_json::from_value::<DamageType>(last.clone()) {
@@ -620,6 +641,7 @@ pub struct SeatContext<'a> {
 pub fn seat_line(event: &Event, ctx: &SeatContext) -> Option<String> {
     match ctx.names.language {
         _ if ctx.site != SeatSite::Log && is_of_a_hold(&event.kind) => None,
+        _ if ctx.site != SeatSite::Log && is_of_a_shape(&event.kind) => None,
         Language::En => en_line(event, ctx),
         Language::Ru => ru_line(event, ctx),
     }
@@ -1083,6 +1105,7 @@ fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         | EventKind::ItemPickedUp { .. } => thing_en(event, ctx),
         EventKind::Attuned { .. } | EventKind::AttunementEnded { .. } => serves_en(event, ctx),
         EventKind::Roll { roll } => Some(roll_en(event, &Roll::of(roll), ctx)),
+        EventKind::FormChanged { .. } if ctx.site == SeatSite::Seat => shape_line(event, ctx),
         EventKind::EffectStarted { .. } | EventKind::EffectEnded { .. }
             if ctx.site == SeatSite::Seat =>
         {
@@ -1344,6 +1367,32 @@ fn is_of_a_hold(kind: &EventKind) -> bool {
     )
 }
 
+/// Whether the event is the option that takes or leaves a Beast's shape: `form_changed` tells it.
+fn is_of_a_shape(kind: &EventKind) -> bool {
+    matches!(kind, EventKind::Action { option_id, .. }
+        if matches!(option_id.0.as_str(), "druid/wild_shape" | "druid/leave_wild_shape"))
+}
+
+/// A Beast's shape taken or gone, in the seat's language.
+fn shape_line(event: &Event, ctx: &SeatContext) -> Option<String> {
+    let EventKind::FormChanged {
+        actor,
+        form,
+        was,
+        reason,
+    } = &event.kind
+    else {
+        return None;
+    };
+    crate::beasts::line(
+        &ctx.names.person(&actor.0),
+        form.as_ref(),
+        was.as_ref(),
+        *reason,
+        ctx.names.language,
+    )
+}
+
 /// An event's line in Russian; `None` when the seat is told nothing, or the Narrator tells it.
 fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
     use EventKind as K;
@@ -1391,6 +1440,7 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         K::EffectStarted { .. } | K::EffectEnded { .. } => {
             mastery_line(event, ctx).or_else(|| body_ru(event, ctx))
         }
+        K::FormChanged { .. } => shape_line(event, ctx),
         K::TurnDriven { actor, by, .. } => Some(format!(
             "{}: этот ход не свой, телом правит {}.",
             ctx.names.person(&actor.0),

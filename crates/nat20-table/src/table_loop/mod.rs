@@ -1363,7 +1363,8 @@ impl TableLoop {
         lines.push(BriefingLine::OpenScene {
             scene: scene_id.into(),
         });
-        let who = self.st(|st| st.who_stands.take());
+        let variant = self.st(|st| st.who_stands.take());
+        let who = self.dm_tools.who_opens(variant).await?;
         self.dm_tools.opens_with(scene_id, who.as_deref());
         self.st(|st| st.who_untold = who);
         if let Some(shows) = shows {
@@ -2380,6 +2381,7 @@ mod variant_tests {
         lo.text_scenes = HashMap::from([(
             "den_variants".to_string(),
             TextSceneTerms {
+                here: vec!["hild".into(), "odo".into()],
                 stands: stands.into(),
                 ..TextSceneTerms::default()
             },
@@ -2414,6 +2416,8 @@ mod variant_tests {
                 "{opening}"
             );
             assert_eq!(opening.matches("The part of ").count(), 1, "{opening}");
+            // The people whose absence would have the opening refused are named before it is tried.
+            assert!(opening.contains("- Persons: hild, odo\n"), "{opening}");
             met.insert(variant);
         }
         assert_eq!(met.len(), 3, "{met:?}");
@@ -2433,6 +2437,7 @@ mod variant_tests {
         }
         let heard: Vec<bool> = told.briefings().iter().map(|b| b.contains(&part)).collect();
         assert_eq!(heard, [true, true, false]);
-        assert_eq!(table.dm_tools.who_here(), Some(part));
+        let who = format!("- Persons: hild, odo\n{part}");
+        assert_eq!(table.dm_tools.who_here(), Some(who));
     }
 }

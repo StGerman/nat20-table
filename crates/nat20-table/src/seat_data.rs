@@ -127,6 +127,8 @@ pub fn unavailable_of(
     };
     unavailable
         .iter()
+        // A beast is not told of every spell it can't cast: its sheet says whose shape it is in.
+        .filter(|u| u.reason != RejectReason::InBeastShape)
         .map(|u| SeatUnavailable {
             option: u.option_id.0.clone(),
             name: names.option(&u.option_id.0, &u.name),
@@ -199,6 +201,9 @@ pub fn sheet_data(sheet: &Sheet, names: &SeatNames, taken: &BTreeMap<String, Str
         .chain(sheet.effects.iter().map(|x| (&x.id, &x.name)));
     for (id, name) in things {
         shown.insert(id.clone(), names.thing(id, name));
+    }
+    if let Some(form) = &sheet.form {
+        shown.insert(form.id.clone(), crate::beasts::name(form, names.language));
     }
     for known in &sheet.revealed {
         shown.insert(known.about.0.clone(), names.person(&known.about.0));
