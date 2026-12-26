@@ -453,6 +453,8 @@ pub struct TableState {
     dm_lines: Vec<Event>,
     dm_shown_to: i64,
     unnarrated: bool,
+    /// The Narrator's wake ran out of time after it had told something.
+    cut_short: bool,
     /// The words of what the engine did not resolve and no narration has told yet, for the seat
     /// when the Narrator fails to (CON-112).
     unspoken: Vec<(u64, String)>,
@@ -553,6 +555,7 @@ impl GameState {
             dm_lines: Vec::new(),
             dm_shown_to: -1,
             unnarrated: false,
+            cut_short: false,
             unspoken: Vec::new(),
             screen_turn: None,
             holds: Holds::default(),
@@ -1293,26 +1296,33 @@ impl TableState {
                 false,
             );
         }
-        if self.unnarrated {
-            self.unnarrated = false;
-            for (seq, text) in std::mem::take(&mut self.unspoken) {
-                self.show(
-                    TableEvent::Engine {
-                        text,
-                        seq,
-                        roll: None,
-                        own: None,
-                        event: None,
-                        names: None,
-                    },
-                    false,
-                );
-            }
+        let unnarrated = std::mem::take(&mut self.unnarrated);
+        if std::mem::take(&mut self.cut_short) || unnarrated {
+            self.speak_unspoken();
+        }
+        if unnarrated {
             // The seat shows the held lines as they are: no later narration tells their rolls.
             self.untold.clear();
             if self.seated {
                 let _ = self.out.send(Emit::Unnarrated);
             }
+        }
+    }
+
+    /// Shows the seat the words of what nobody told (CON-112), once.
+    fn speak_unspoken(&mut self) {
+        for (seq, text) in std::mem::take(&mut self.unspoken) {
+            self.show(
+                TableEvent::Engine {
+                    text,
+                    seq,
+                    roll: None,
+                    own: None,
+                    event: None,
+                    names: None,
+                },
+                false,
+            );
         }
     }
 
@@ -1750,9 +1760,14 @@ impl TableState {
         line.wake = about.wake;
         line.narrated = about.narrated;
         self.transcript.add(line);
-        // A wake cut after its narration was shown is not one the table told nothing for.
-        if kind == RecordKind::Fallback && speaker == "dm" && !cut {
-            self.unnarrated = true;
+        // A wake cut after its narration was shown is not one the table told nothing for. What it
+        // did after that narration is still untold (CON-112).
+        if kind == RecordKind::Fallback && speaker == "dm" {
+            if cut {
+                self.cut_short = true;
+            } else {
+                self.unnarrated = true;
+            }
         }
     }
 }
@@ -2056,6 +2071,57 @@ mod tests {
         fails();
         game.flush().await.expect("flushed");
         assert_eq!(words(&mut emits), ["unnarrated"]);
+    }
+
+    /// CON-112: a wake that tells something, does one more wonder and runs out of time still leaves
+    /// that wonder's words with the player; the seat is not told that the wake said nothing.
+    #[tokio::test]
+    async fn a_wonder_after_the_last_narration_is_told_when_the_wake_is_cut() {
+        let cast: Event = serde_json::from_value(serde_json::json!({
+            "seq": 5, "scene": "yard", "visibility": {"scope": "public"},
+            "text": "ilsa uses Disguise Self.", "kind": "action", "actor": "ilsa",
+            "option_id": "cast/disguise_self/1", "name": "Disguise Self", "targets": ["ilsa"],
+            "narrated": "For 1 hour you look different.",
+        }))
+        .expect("an event");
+        let (game, mut emits) = table();
+        let mut told = || -> Vec<String> {
+            std::iter::from_fn(|| emits.try_recv().ok())
+                .filter_map(|emit| match emit {
+                    Emit::Show(TableEvent::Engine {
+                        text, event: None, ..
+                    }) => Some(text),
+                    Emit::Unnarrated => Some("unnarrated".into()),
+                    _ => None,
+                })
+                .collect()
+        };
+        let cut = || {
+            let about = About {
+                cause: Some(FallbackCause::CutAfterNarration),
+                ..About::default()
+            };
+            game.with(|s| s.log(RecordKind::Fallback, "out of time", "dm", about));
+        };
+        game.narrate("The yard is still.", None)
+            .await
+            .expect("narrated");
+        game.with(|s| s.screen.push(cast.clone()));
+        cut();
+        game.flush().await.expect("flushed");
+        assert_eq!(
+            told(),
+            ["The rule says: “For 1 hour you look different.”"],
+            "the words, once"
+        );
+        // A wonder told before the cut has nothing left to say.
+        game.with(|s| s.screen.push(cast));
+        game.narrate("Ilsa's face is a stranger's.", None)
+            .await
+            .expect("narrated");
+        cut();
+        game.flush().await.expect("flushed");
+        assert!(told().is_empty());
     }
 
     /// A turn that timed out while the engine lines went out: its line never shows in the next wake.
