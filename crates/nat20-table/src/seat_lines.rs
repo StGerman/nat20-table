@@ -1072,6 +1072,7 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         | K::HazardTriggered { .. }
         | K::Spawned { .. }
         | K::CreaturePlaced { .. }
+        | K::SceneStands { .. }
         | K::CardsOffered { .. }
         | K::CardPicked { .. }
         | K::CardShown { .. }

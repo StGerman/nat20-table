@@ -163,6 +163,29 @@ pub fn read_text_scenes(dir: &Path) -> Result<IndexMap<String, TextScene>, Strin
     Ok(text_scene::expand(dir, &read_json::<Json>(&file)?).scenes)
 }
 
+/// The world's party as the Narrator's prompt carries it, each without its AI player's card.
+fn party_lines(adventure: &Adventure) -> Vec<String> {
+    let party: Vec<serde_json::Value> = adventure
+        .party
+        .iter()
+        .map(|p| {
+            let mut v = serde_json::to_value(p).unwrap_or_default();
+            if let Some(map) = v.as_object_mut() {
+                map.remove("card");
+            }
+            v
+        })
+        .collect();
+    vec![
+        "## The party (the world's table, from `characters/`)".into(),
+        String::new(),
+        "```json".into(),
+        serde_json::to_string_pretty(&party).unwrap_or_default(),
+        "```".into(),
+        String::new(),
+    ]
+}
+
 /// Reads the pack in `dir` whole, as the Narrator's prompt carries it.
 pub fn read_pack(dir: &Path) -> Result<PackText, String> {
     read_pack_seated(dir, None)
@@ -213,25 +236,7 @@ pub fn read_pack_seated(
         .get("party")
         .is_some_and(|p| matches!(p, Json::Array(_)))
     {
-        let party: Vec<serde_json::Value> = adventure
-            .party
-            .iter()
-            .map(|p| {
-                let mut v = serde_json::to_value(p).unwrap_or_default();
-                if let Some(map) = v.as_object_mut() {
-                    map.remove("card");
-                }
-                v
-            })
-            .collect();
-        lines.extend([
-            "## The party (the world's table, from `characters/`)".into(),
-            String::new(),
-            "```json".into(),
-            serde_json::to_string_pretty(&party).unwrap_or_default(),
-            "```".into(),
-            String::new(),
-        ]);
+        lines.extend(party_lines(&adventure));
     }
     lines.extend(["## The adventure".into(), String::new()]);
     for prose in &adventure.prose {
@@ -249,7 +254,11 @@ pub fn read_pack_seated(
             String::new(),
             format!("### Scene {}: {} ({})", i + 1, scene.title, scene.id),
             String::new(),
-            file(&scene.prose)?,
+            if text_scenes.contains_key(&scene.id) {
+                text_scene::told(&file(&scene.prose)?)
+            } else {
+                file(&scene.prose)?
+            },
         ]);
     }
     lines.extend([String::new(), "## NPCs".into()]);
