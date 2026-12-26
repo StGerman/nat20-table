@@ -12,7 +12,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use indexmap::IndexMap;
+use nat20_runtime::template::{fill, prompt_parts, variables};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -154,61 +154,6 @@ pub fn read_prompt_file(name: PromptName, dir: &Path) -> Result<Prompt, String> 
     Ok(parse_prompt_file(name, &raw))
 }
 
-/// A heading line `# <part>`: the part's name. A line may end in `\r`, as the TS pattern's `$`
-/// matches before one.
-fn heading(line: &str) -> Option<&str> {
-    let line = line.strip_suffix('\r').unwrap_or(line);
-    let rest = line.strip_prefix("# ")?;
-    let name = rest.trim_end_matches([' ', '\t']);
-    (!name.is_empty() && !name.contains(char::is_whitespace)).then_some(name)
-}
-
-/// A prompt's parts by name, in file order, each trimmed. A part named twice is an error: the
-/// second would drop the first.
-pub fn prompt_parts(text: &str) -> Result<IndexMap<String, String>, String> {
-    let mut heads: Vec<(usize, usize, &str)> = Vec::new();
-    let mut at = 0;
-    for line in text.split('\n') {
-        if let Some(name) = heading(line) {
-            heads.push((at, at + line.len(), name));
-        }
-        at += line.len() + 1;
-    }
-    let mut parts = IndexMap::new();
-    for (i, (_, end, name)) in heads.iter().enumerate() {
-        if parts.contains_key(*name) {
-            return Err(format!("a prompt has two parts \"# {name}\""));
-        }
-        let next = heads.get(i + 1).map_or(text.len(), |h| h.0);
-        parts.insert(name.to_string(), text[*end..next].trim().to_string());
-    }
-    Ok(parts)
-}
-
-/// Every `{{key}}` in a part, a key being letters, digits and `_`.
-fn variables(body: &str) -> Vec<(usize, usize, &str)> {
-    let mut found = Vec::new();
-    let mut from = 0;
-    while let Some(open) = body[from..].find("{{").map(|i| from + i) {
-        let key_start = open + 2;
-        let key_len = body[key_start..]
-            .bytes()
-            .take_while(|b| b.is_ascii_alphanumeric() || *b == b'_')
-            .count();
-        if key_len > 0 && body[key_start + key_len..].starts_with("}}") {
-            found.push((
-                open,
-                key_start + key_len + 2,
-                &body[key_start..key_start + key_len],
-            ));
-            from = key_start + key_len + 2;
-        } else {
-            from = open + 1;
-        }
-    }
-    found
-}
-
 /// What is wrong with `prompt`: a part missing, a part it may not have, or a variable the code
 /// doesn't fill.
 pub fn check_prompt(prompt: &Prompt) -> Result<(), String> {
@@ -325,19 +270,11 @@ impl Prompts {
         let body = parts
             .get(part)
             .ok_or_else(|| format!("prompt {n} has no part \"# {part}\""))?;
-        let mut out = String::new();
-        let mut last = 0;
-        for (start, end, key) in variables(body) {
-            let value = vars
-                .iter()
-                .find(|(k, _)| *k == key)
-                .ok_or_else(|| format!("prompt {n}, part {part}: no value for {{{{{key}}}}}"))?;
-            out.push_str(&body[last..start]);
-            out.push_str(value.1);
-            last = end;
-        }
-        out.push_str(&body[last..]);
-        Ok(out)
+        fill(body, |key| {
+            let var = vars.iter().find(|(k, _)| *k == key)?;
+            Some(var.1.to_string())
+        })
+        .map_err(|key| format!("prompt {n}, part {part}: no value for {{{{{key}}}}}"))
     }
 
     /// The parts' names in file order.

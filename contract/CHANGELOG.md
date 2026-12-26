@@ -3,6 +3,12 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Agent wire 2, a wake says facts (CON-97, 2026-12-26; engine contract unchanged)
+- `wake` gains `context`: `BriefingLine`s, 114 kinds, each a name and its values. The sentences the table wrote into every briefing are templates of the same names in `prompts/briefing.md`, which the agent's runtime fills (protocol §10). New `WakeKind` `drive`, the Narrator playing a held hero's body, which the wire lacked.
+- The seat and relay wires, their hashes and the generated Swift are unchanged. No device speaks the agent wire yet.
+- Behaviour: none. While the agents run on the table, the table fills the same templates, and every briefing reads as it did.
+- Fixture `contract/seat/agent/turn.jsonl`: the first wake carries a `context`.
+
 ## Engine contract unchanged, a Druid's forms and a Ranger's prey say what they do (API-103, 2026-12-26)
 - No wire type changes. At a level-up the Hunter's Prey options and the lands of the Circle of the Land had no `summary`, and a form of Wild Shape had "You know the form of a Rat for your Wild Shape." Each now has a line of ours, in no numbers of the stat block.
 - Pregen files: `skill_choices` answers the Expertise a class asks for (the Rogue's at level 1, the Bard's at level 2), by the class's id as `source`. It took the file's class skills for that answer, and core refused it.

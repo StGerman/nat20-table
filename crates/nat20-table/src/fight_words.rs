@@ -9,6 +9,8 @@
 //! Lengths and the five-letter cut count UTF-16 units, as the TS's do, so a key is a `Vec<u16>`.
 
 use std::collections::HashSet;
+
+use crate::briefing::BriefingLine;
 use std::sync::LazyLock;
 
 use indexmap::IndexMap;
@@ -199,15 +201,12 @@ pub fn repeated_words(
 
 /// The line a fight's narrate wake carries when its earlier lines repeat words; empty when none do
 /// (TS `usedWordsLine`).
-pub fn used_words_line(lines: &[impl AsRef<str>], names: &[impl AsRef<str>]) -> Vec<String> {
+pub fn used_words_line(
+    lines: &[impl AsRef<str>],
+    names: &[impl AsRef<str>],
+) -> Option<BriefingLine> {
     let words = repeated_words(lines, names, 15);
-    if words.is_empty() {
-        return Vec::new();
-    }
-    vec![format!(
-        "Words your lines in this fight have already used more than once: {}. Keep the names of people, places and things; find other verbs and other pictures.",
-        words.join(", ")
-    )]
+    (!words.is_empty()).then_some(BriefingLine::UsedWords { words })
 }
 
 #[cfg(test)]
@@ -228,6 +227,6 @@ mod tests {
             "Клинок звенит.",
         ];
         assert_eq!(repeated_words(&lines, &["волк"], 15), ["кровь", "клинок"]);
-        assert!(used_words_line(&lines[..1], &[] as &[&str]).is_empty());
+        assert!(used_words_line(&lines[..1], &[] as &[&str]).is_none());
     }
 }

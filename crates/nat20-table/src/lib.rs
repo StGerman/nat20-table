@@ -54,6 +54,7 @@ pub mod admin_lists;
 pub mod agents;
 pub mod arrivals;
 pub mod art;
+pub mod briefing;
 pub mod choices;
 pub mod engine;
 pub mod fight_words;

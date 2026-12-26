@@ -30,6 +30,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
 use crate::agents::Seat;
+use crate::briefing::BriefingLine;
 use crate::floor::Address;
 use crate::hold_lines::{HoldSeat, HoldTold, Holds};
 use crate::mentions::{RosterNames, named_in};
@@ -1031,19 +1032,13 @@ impl TableState {
     }
 
     /// Who is away and where, for the DM's brief; none when the company is whole.
-    pub fn away_line(&self) -> Option<String> {
-        if self.away.is_empty() {
-            return None;
-        }
+    pub fn away_line(&self) -> Option<BriefingLine> {
         let who: Vec<String> = self
             .away
             .iter()
             .map(|(h, a)| format!("{} ({}; {})", h.0, a.place, a.doing))
             .collect();
-        Some(format!(
-            "Away from the company, out of sight and hearing: {}.",
-            who.join(", ")
-        ))
+        (!who.is_empty()).then_some(BriefingLine::Away { who })
     }
 
     /// Whether a fight is running: the engine waits on a combat decision.
@@ -1958,10 +1953,10 @@ mod tests {
                 .ok
         );
         assert_eq!(
-            game.with(|s| s.away_line()).as_deref(),
-            Some(
-                "Away from the company, out of sight and hearing: ilsa (the ford; to look at the water)."
-            )
+            game.with(|s| s.away_line()),
+            Some(BriefingLine::Away {
+                who: vec!["ilsa (the ford; to look at the water)".into()]
+            })
         );
         game.narrate("The alehouse is warm.", None)
             .await

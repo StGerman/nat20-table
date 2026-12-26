@@ -15,8 +15,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use nat20_seat_contract::{
-    AgentToolCall, AgentToolResult, CallRefusal, RefereeMessage, RuntimeMessage, TurnFailure,
-    WakeKind,
+    AgentToolCall, AgentToolResult, BriefingLine, CallRefusal, RefereeMessage, RuntimeMessage,
+    TurnFailure, WakeKind,
 };
 use serde_json::Value;
 use tokio::sync::watch;
@@ -36,6 +36,8 @@ pub struct WakeSpec {
     pub kind: WakeKind,
     /// The engine events it is about.
     pub events: Vec<u64>,
+    /// What it tells the agent.
+    pub context: Vec<BriefingLine>,
     /// The tools it may call.
     pub tools: Vec<String>,
     /// How many calls it may make.
@@ -176,6 +178,7 @@ impl Referee {
                 kind: spec.kind,
                 revision,
                 events: spec.events,
+                context: spec.context,
                 tools: spec.tools,
                 budget: spec.budget,
                 deadline_ms: u64::try_from(spec.deadline.as_millis()).unwrap_or(u64::MAX),
@@ -573,6 +576,7 @@ mod tests {
             agent: "dm".into(),
             kind: WakeKind::Narrate,
             events: Vec::new(),
+            context: Vec::new(),
             tools: vec!["slow".into(), "quick".into()],
             budget,
             deadline: Duration::from_secs(600),
@@ -1118,6 +1122,8 @@ mod tests {
             agent: spec["agent"].as_str().expect("agent").into(),
             kind: serde_json::from_value(spec["kind"].clone()).expect("kind"),
             events: list("events").filter_map(Value::as_u64).collect(),
+            context: serde_json::from_value(Value::Array(list("context").cloned().collect()))
+                .expect("context"),
             tools: list("tools")
                 .filter_map(|s| s.as_str().map(str::to_string))
                 .collect(),
