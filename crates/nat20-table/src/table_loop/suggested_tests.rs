@@ -406,9 +406,16 @@ async fn rows_that_come_too_late_are_none() {
     let (says, mut call) = mpsc::unbounded_channel();
     let bench = Bench::new(Arc::new(Never(says))).await;
     let words = json!({"kind": "text", "text": "I wait."});
-    bench.asked(&[("none", answer("a1", words, None))]).await;
-    assert_eq!(call.recv().await, Some("posted"));
-    assert_eq!(call.recv().await, Some("cut"));
+    // The call is out before the question, so the five seconds run on a call that is there to cut.
+    let turn = async {
+        bench.narrates("The wheel has stopped.").await;
+        assert_eq!(call.recv().await, Some("posted"));
+        bench.asked(&[("none", answer("a1", words, None))]).await;
+        assert_eq!(call.recv().await, Some("cut"));
+    };
+    tokio::time::timeout(Duration::from_secs(60), bench.table.with_moves_ahead(turn))
+        .await
+        .expect("the call goes out and is cut");
     let log = bench.log();
     assert_eq!(log[0].none, Some(NoRows::Timeout));
     assert!(u128::from(log[0].answer_ms) >= LIMIT.as_millis());
