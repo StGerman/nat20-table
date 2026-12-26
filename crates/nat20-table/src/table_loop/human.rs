@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 
 use super::{ListData, LoopState, TableLoop};
 use crate::agents::{PlayerWake, WakeError};
+use crate::briefing::BriefingLine;
 use crate::choices::{
     Listing, SeatTalk, about_id, blank, build_choices, choice_lines, condition_refusal,
     mark_strong_side, road_choices,
@@ -338,15 +339,13 @@ impl TableLoop {
             text: words.into(),
             address_only: false,
         };
-        let ask = format!(
-            "{named} would surrender, and the answer (above) names you. If it leaves the decision to you, the decision is yours: say your line with say if you have one, then answer SPARE to accept the surrender or FIGHT to fight on. If you were only spoken of or asked what you think, say your line if you have one and answer PASS."
-        );
+        let ask = BriefingLine::SurrenderLeftToYou { foes: named.into() };
         for companion in named_in(&[line], &players, &self.names) {
             if !self.is_up(&companion).await? {
                 continue;
             }
             self.table(|s| s.reset_retries(&companion.0));
-            let briefing = self.player_briefing(&companion, &[&ask]).await?;
+            let briefing = self.player_briefing(&companion, [ask.clone()]).await?;
             let agent = self.agent(&companion).expect("a seat");
             let answer = self
                 .wake_player(agent, PlayerWake::Declare, &briefing, None)
@@ -440,22 +439,17 @@ impl TableLoop {
         let human = self.human()?;
         self.game.declare(&human.0, text).await?;
         let (acted, answered, narrated) = self.table(|s| (s.acted, s.dm_to_human, s.narrated_to));
-        let h = &human.0;
         let options = self.st(|st| st.last_options.clone()).map_or_else(
             || "(call legal_actions)".to_string(),
             |o| format_options(&o.options, o.budget.as_ref(), o.can_end_turn, None),
         );
-        let lines = [
-            format!("It is {h}'s turn, and the human playing {h} said what {h} does (above)."),
-            format!(
-                "Map it to {h}'s options with legal_actions, submit, move and end_turn, then narrate only what the engine did. If it can't be done, or a move is refused, say so in narration."
-            ),
-            format!("{h}'s options:"),
+        let lines = vec![BriefingLine::MapCombat {
+            human: human.0.clone(),
             options,
-        ];
+        }];
         // The DM's narration in this wake is about this turn: what follows waits for its own.
         self.table(|s| s.hold = Some(turn_over(&human)));
-        let woke = self.wake_dm(DmWake::MapCombat, None, &lines).await;
+        let woke = self.wake_dm(DmWake::MapCombat, None, lines).await;
         self.table(|s| s.hold = None);
         woke?;
         self.game.flush_holding(Some(turn_over(&human))).await?;
@@ -481,7 +475,7 @@ impl TableLoop {
                     decision: Some(decision),
                     ..About::default()
                 };
-                let line = format!("the DM didn't map {h}'s words; back to the human");
+                let line = format!("the DM didn't map {}'s words; back to the human", human.0);
                 s.log(RecordKind::Fallback, &line, "dm", about);
             });
             let w = self.words();
@@ -650,17 +644,11 @@ impl TableLoop {
                             o.words = true;
                         }
                     });
-                    let lines = [
-                        format!(
-                            "You offered {h} the surrender of {named}, and the human playing {h} answered in words (above)."
-                        ),
-                        format!(
-                            "If they accept it, call end_combat with surrender. Otherwise answer in fiction with narrate: the offer stays open until {h} accepts it or fights on."
-                        ),
-                    ];
-                    let woke = self
-                        .wake_dm_once(DmWake::SurrenderWords, None, &lines)
-                        .await;
+                    let lines = vec![BriefingLine::SurrenderAnswered {
+                        human: h.to_string(),
+                        foes: named.clone(),
+                    }];
+                    let woke = self.wake_dm_once(DmWake::SurrenderWords, None, lines).await;
                     self.table(|s| {
                         if let Some(o) = s.surrender.as_mut() {
                             o.words = false;
