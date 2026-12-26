@@ -228,7 +228,7 @@ impl TurnTrace<'_> {
             a.push(attr("langfuse.observation.level", string("WARNING")));
             a.push(attr(
                 "langfuse.observation.status_message",
-                string(u.outcome.as_str()),
+                string(nat20_runtime::outcome_name(u.outcome)),
             ));
         }
         let input = match &t.system_prompt {
@@ -244,7 +244,7 @@ impl TurnTrace<'_> {
         let mut metadata = vec![
             ("seat", quoted(&t.seat)),
             ("session_turn", u.session_turn.to_string()),
-            ("outcome", quoted(u.outcome.as_str())),
+            ("outcome", quoted(nat20_runtime::outcome_name(u.outcome))),
             ("effort", quoted(&u.effort)),
         ];
         if u.settled_early == Some(true) {

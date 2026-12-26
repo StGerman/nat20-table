@@ -43,13 +43,13 @@ impl DmAgent for Drives {
     fn wake<'a>(
         &'a self,
         wake: DmWake,
-        briefing: &'a str,
+        briefing: &'a [BriefingLine],
         tools: &'a Arc<DmTools>,
     ) -> BoxFuture<'a, WakeResult> {
         Box::pin(async move {
             match wake {
                 DmWake::Drive => {
-                    self.drive.lock().unwrap().push(briefing.into());
+                    self.drive.lock().unwrap().push(render(briefing));
                     let steps = {
                         let mut wakes = self.steps.lock().unwrap();
                         if wakes.is_empty() {
@@ -67,7 +67,7 @@ impl DmAgent for Drives {
                     }
                 }
                 DmWake::Narrate => {
-                    self.narrate.lock().unwrap().push(briefing.into());
+                    self.narrate.lock().unwrap().push(render(briefing));
                     tools.narrate("The yard moves on.", None).await?;
                 }
                 _ => {}
@@ -88,7 +88,7 @@ impl PlayerAgent for Unwoken {
     fn wake<'a>(
         &'a self,
         wake: PlayerWake,
-        _briefing: &'a str,
+        _briefing: &'a [BriefingLine],
         _tools: &'a Arc<PlayerTools>,
     ) -> BoxFuture<'a, WakeResult> {
         Box::pin(async move { panic!("{} was woken: {wake:?}", self.0.0) })

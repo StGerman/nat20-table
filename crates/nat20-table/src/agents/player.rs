@@ -4,8 +4,8 @@
 //! One session per scene: at a scene change it closes the session, and the next one starts from its
 //! sheet, its own notes and the summaries it wrote, so its context stays bounded by one scene.
 
-use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use nat20_api_contract::Handle;
@@ -15,9 +15,11 @@ use serde_json::{Map, Value, json};
 
 use super::schema::{Prop, Shape, ToolDef, array, boolean, int, one_of, string, tool};
 use super::{BoxFuture, PlayerAgent, PlayerWake, WakeError, WakeResult};
+use crate::agent_wire::{AgentSession, AgentWire};
+use crate::briefing::{BriefingLine, data};
 use crate::prompts::{CLASS_PARTS, PromptName, Prompts};
 use crate::responses::{
-    FunctionTool, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture, TurnError,
+    AgentSetup, FunctionTool, SessionConfig, ToolResult, ToolSet, ToolsFuture, TurnError,
 };
 use crate::state::{NOTE_KINDS, ToolOutcome};
 use crate::tools::{PlayerTools, TurnState};
@@ -31,10 +33,6 @@ const PLAYER_LONG_WAKES: [PlayerWake; 2] = [PlayerWake::CombatTurn, PlayerWake::
 /// How much of its notes a new session is seeded with, in UTF-16 units; older notes live on in
 /// the summaries.
 const NOTES_BUDGET: usize = 2_000;
-
-/// What opens an agent's session: a [`SessionHandle`] over the run's transport, with the run's
-/// usage log and tracer filled in.
-pub type OpenSession = Arc<dyn Fn(SessionConfig, Arc<dyn ToolSet>) -> SessionHandle + Send + Sync>;
 
 /// Who plays the other characters (TS `boolean | Handle`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -280,8 +278,8 @@ pub struct ModelPlayerConfig {
     pub turn_timeout_ms: Option<u64>,
     /// Whether the pack runs the living world (M9, AGT-80): the road and level-up tools join.
     pub living_world: bool,
-    /// Opens the seat's session; with none, a wake is a bug (a dry run reads prompt and tools).
-    pub open: Option<OpenSession>,
+    /// Where its sessions are opened; with none, a wake is a bug (a dry run reads prompt and tools).
+    pub wire: Option<AgentWire>,
     /// The run's language, which the prompt names (CON-82).
     pub speech: Speech,
 }
@@ -299,7 +297,7 @@ impl ModelPlayerConfig {
             class: class.into(),
             turn_timeout_ms: None,
             living_world: false,
-            open: None,
+            wire: None,
             speech: Speech::default(),
         }
     }
@@ -549,7 +547,7 @@ pub(super) fn engine_failed(engine: &Mutex<Option<String>>, name: &str, e: Strin
 
 /// Closes a seat's session; the next one hasn't read any option's summary yet.
 pub(super) async fn close_session(
-    session: &Mutex<Option<Arc<SessionHandle>>>,
+    session: &Mutex<Option<Arc<AgentSession>>>,
     described: &Mutex<HashSet<String>>,
 ) {
     let session = lock(session).take();
@@ -558,6 +556,9 @@ pub(super) async fn close_session(
         session.close().await;
     }
 }
+
+/// How often one wake is given to a new session when the device that held its session is gone.
+pub(super) const SESSIONS_A_WAKE: usize = 3;
 
 /// A tool's outcome, and whether the call ended the fight turn.
 struct Done {
@@ -583,38 +584,30 @@ pub(super) fn refused(text: &str) -> ToolOutcome {
     }
 }
 
-/// The seat's tools as the session runs them: each acts through the tools of the wake running.
+/// What a player's seat keeps from wake to wake.
 struct PlayerSeat {
     defs: Vec<ToolDef>,
-    /// The bound tools while a wake runs; a call outside a wake (after a timeout) does nothing.
-    current: Mutex<Option<Arc<PlayerTools>>>,
-    session: Mutex<Option<Arc<SessionHandle>>>,
+    session: Mutex<Option<Arc<AgentSession>>>,
     /// The actions whose summary this session has read.
     described: Mutex<HashSet<String>>,
     /// Its notes, in order (spec §3.6): kind and text.
     notes: Mutex<Vec<(String, String)>>,
-    /// The engine's failure a tool met in this wake: the wake fails with it.
+}
+
+/// One wake's calls: they act through that wake's tools, whenever they come.
+struct PlayerCalls {
+    seat: Arc<PlayerSeat>,
+    tools: Arc<PlayerTools>,
+    wake: PlayerWake,
+    /// The fight turn ended: a call after it must not act.
+    over: AtomicBool,
+    /// The engine's failure a tool met: the wake fails with it.
     engine: Mutex<Option<String>>,
 }
 
 impl PlayerSeat {
-    async fn bound(&self, name: &str, args: Value) -> ToolResult {
-        let Some(tools) = lock(&self.current).clone() else {
-            return reply("not now: the table isn't waiting on you", true);
-        };
-        // A call from a turn that timed out, or one the player already ended, must not act in the
-        // wake after it.
-        if lock(&self.session).as_ref().is_some_and(|s| s.settling()) {
-            return reply("not now: that turn is over", true);
-        }
-        match self.call(&tools, name, &args).await {
-            Ok(done) => ToolResult {
-                text: done.outcome.text,
-                is_error: !done.outcome.ok,
-                settles_as: done.ended.then(|| "end_turn".to_string()),
-            },
-            Err(e) => engine_failed(&self.engine, name, e),
-        }
+    fn tools(&self) -> Vec<FunctionTool> {
+        self.defs.iter().map(ToolDef::function_tool).collect()
     }
 
     async fn call(&self, t: &PlayerTools, name: &str, args: &Value) -> Result<Done, String> {
@@ -718,13 +711,35 @@ async fn decide(t: &PlayerTools, args: &Value) -> Result<Done, String> {
     })
 }
 
-impl ToolSet for PlayerSeat {
+impl PlayerCalls {
+    async fn bound(&self, name: &str, args: Value) -> ToolResult {
+        if self.over.load(Ordering::SeqCst) {
+            return reply("not now: that turn is over", true);
+        }
+        match self.seat.call(&self.tools, name, &args).await {
+            Ok(done) => {
+                let ok = done.outcome.ok;
+                let settles =
+                    self.wake == PlayerWake::CombatTurn && ok && (done.ended || name == "end_turn");
+                self.over.fetch_or(settles, Ordering::SeqCst);
+                ToolResult {
+                    text: done.outcome.text,
+                    is_error: !ok,
+                    settles_as: settles.then(|| "end_turn".to_string()),
+                }
+            }
+            Err(e) => engine_failed(&self.engine, name, e),
+        }
+    }
+}
+
+impl ToolSet for PlayerCalls {
     fn tools(&self) -> Vec<FunctionTool> {
-        self.defs.iter().map(ToolDef::function_tool).collect()
+        self.seat.tools()
     }
 
     fn run<'a>(&'a self, name: &'a str, args: Value) -> ToolsFuture<'a> {
-        Box::pin(run_tool(&self.defs, name, args, |parsed| {
+        Box::pin(run_tool(&self.seat.defs, name, args, |parsed| {
             self.bound(name, parsed)
         }))
     }
@@ -777,11 +792,9 @@ impl ModelPlayer {
             system_prompt,
             seat: Arc::new(PlayerSeat {
                 defs: defs(config.living_world),
-                current: Mutex::new(None),
                 session: Mutex::new(None),
                 described: Mutex::new(HashSet::new()),
                 notes: Mutex::new(Vec::new()),
-                engine: Mutex::new(None),
             }),
             config,
             summaries: Mutex::new(Vec::new()),
@@ -812,8 +825,6 @@ impl ModelPlayer {
         let mut config =
             SessionConfig::new(&self.handle.0, &c.model, &c.effort, &self.system_prompt);
         config.role = Some("player".into());
-        config.settle_on =
-            HashMap::from([("combat_turn".to_string(), vec!["end_turn".to_string()])]);
         config.turn_timeout_ms = Some(c.turn_timeout_ms.unwrap_or(PLAYER_TURN_TIMEOUT_MS));
         if c.turn_timeout_ms.is_none() {
             config.turn_timeouts_ms = PLAYER_LONG_WAKES
@@ -865,29 +876,79 @@ impl ModelPlayer {
         lines.join("\n")
     }
 
-    fn open_session(&self) -> Result<Arc<SessionHandle>, WakeError> {
-        let Some(open) = &self.config.open else {
+    fn open_session(&self) -> Result<Arc<AgentSession>, WakeError> {
+        let Some(wire) = &self.config.wire else {
             return Err(WakeError::Failed(format!(
-                "{}: no session was opened for this agent (the run passes one)",
+                "{}: no session was opened for this agent (the run passes a wire)",
                 self.handle.0
             )));
         };
-        let tools: Arc<dyn ToolSet> = self.seat.clone();
-        Ok(Arc::new(open(self.session_config(), tools)))
+        Ok(Arc::new(wire.open(AgentSetup {
+            config: self.session_config(),
+            tools: self.seat.tools(),
+            read_early: Vec::new(),
+        })))
     }
 
+    /// One wake, given to a new session when the device that held this one's is gone.
     async fn run_wake(
         &self,
         id: u64,
         wake: PlayerWake,
-        briefing: &str,
-        tools: &PlayerTools,
+        briefing: &[BriefingLine],
+        tools: &Arc<PlayerTools>,
     ) -> WakeResult {
-        let has_session = lock(&self.seat.session).is_some();
-        let seed = if has_session {
-            None
-        } else {
-            Some(self.seed(&tools.sheet().await?))
+        let mut lost = WakeError::Lost(format!("{}: its session is gone", self.handle.0));
+        for _ in 0..SESSIONS_A_WAKE {
+            let (session, seed) = self.session(id, tools).await?;
+            let calls = Arc::new(PlayerCalls {
+                seat: self.seat.clone(),
+                tools: tools.clone(),
+                wake,
+                over: AtomicBool::new(false),
+                engine: Mutex::new(None),
+            });
+            let mut context: Vec<BriefingLine> = Vec::new();
+            if let Some(seed) = seed {
+                tools.record(&seed);
+                context.extend([data(seed), data("")]);
+            }
+            context.extend_from_slice(briefing);
+            let said = session.wake(wake.kind(), context, calls.clone()).await;
+            if let Some(e) = lock(&calls.engine).take() {
+                return Err(WakeError::Engine(e));
+            }
+            match said {
+                Ok(text) => {
+                    return Ok(match wake {
+                        PlayerWake::Declare => declaration(&text),
+                        PlayerWake::Hand | PlayerWake::Summary | PlayerWake::Bark => Some(text),
+                        _ => None,
+                    });
+                }
+                Err(e @ TurnError::ConnectionLost(_)) if session.lost() => {
+                    self.close_session().await;
+                    lost = wake_error(e);
+                }
+                Err(e) => return Err(wake_error(e)),
+            }
+        }
+        Err(lost)
+    }
+
+    /// The open session, or a new one with the first lines it is to hear.
+    async fn session(
+        &self,
+        id: u64,
+        tools: &PlayerTools,
+    ) -> Result<(Arc<AgentSession>, Option<String>), WakeError> {
+        let open = lock(&self.seat.session).clone().filter(|s| !s.lost());
+        let seed = match open {
+            Some(_) => None,
+            None => {
+                self.close_session().await;
+                Some(self.seed(&tools.sheet().await?))
+            }
         };
         // Cancelled while its sheet came: the loop has moved on, maybe to this player's next wake.
         if lock(&self.cancelled).remove(&id) {
@@ -896,33 +957,13 @@ impl ModelPlayer {
                 self.handle.0
             )));
         }
-        let open_now = lock(&self.seat.session).clone();
-        let session = match open_now {
-            Some(session) => session,
-            None => {
-                tools.record(&self.system_prompt);
-                let session = self.open_session()?;
-                *lock(&self.seat.session) = Some(session.clone());
-                session
-            }
-        };
-        let message = match &seed {
-            Some(seed) => {
-                tools.record(seed);
-                format!("{seed}\n\n{briefing}")
-            }
-            None => briefing.to_string(),
-        };
-        let result = session.turn(&message, wake.name()).await;
-        if let Some(e) = lock(&self.seat.engine).take() {
-            return Err(WakeError::Engine(e));
+        if let Some(session) = open {
+            return Ok((session, None));
         }
-        let result = result.map_err(wake_error)?;
-        Ok(match wake {
-            PlayerWake::Declare => declaration(&result.final_text),
-            PlayerWake::Hand | PlayerWake::Summary | PlayerWake::Bark => Some(result.final_text),
-            _ => None,
-        })
+        tools.record(&self.system_prompt);
+        let session = self.open_session()?;
+        *lock(&self.seat.session) = Some(session.clone());
+        Ok((session, seed))
     }
 
     async fn close_session(&self) {
@@ -946,13 +987,12 @@ impl PlayerAgent for ModelPlayer {
     fn wake<'a>(
         &'a self,
         wake: PlayerWake,
-        briefing: &'a str,
+        briefing: &'a [BriefingLine],
         tools: &'a Arc<PlayerTools>,
     ) -> BoxFuture<'a, WakeResult> {
         Box::pin(async move {
             let id = self.wakes.fetch_add(1, Ordering::SeqCst);
             *lock(&self.running) = Some(id);
-            *lock(&self.seat.current) = Some(tools.clone());
             let result = self.run_wake(id, wake, briefing, tools).await;
             // A timed-out session goes on, and a plan limit stops the run. After any other failure
             // the session may be dead, so the next wake starts a fresh one from the seed.
@@ -960,13 +1000,6 @@ impl PlayerAgent for ModelPlayer {
                 && !matches!(e, WakeError::Timeout(_) | WakeError::UsageLimit(_))
             {
                 self.close_session().await;
-            }
-            // A cancelled wake ends after the loop may have started the next one, whose tools stay.
-            {
-                let mut current = lock(&self.seat.current);
-                if current.as_ref().is_some_and(|c| Arc::ptr_eq(c, tools)) {
-                    *current = None;
-                }
             }
             let mut running = lock(&self.running);
             if *running == Some(id) {

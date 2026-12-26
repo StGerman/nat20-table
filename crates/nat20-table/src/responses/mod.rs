@@ -9,10 +9,10 @@ mod relayed;
 
 pub use direct::{DirectTransport, SIGN_IN_FIX, TokenFile, expired, read_token_file, reset_of};
 pub use nat20_runtime::{
-    CallEnd, CallItem, FakeTransport, FunctionTool, NOT_RUN, RETRY_DELAYS_MS, ResponsesCall,
-    STOP_CODES, ScriptedAnswer, SessionConfig, SessionHandle, SharedTransport, ToolResult, ToolSet,
-    ToolsFuture, Transport, TurnError, TurnResult, Written, ended_call, error_of, outcome_of,
-    retryable, so_far, whole_sentences,
+    AgentSetup, CallEnd, CallItem, FakeTransport, FunctionTool, NOT_RUN, RETRY_DELAYS_MS,
+    ResponsesCall, STOP_CODES, ScriptedAnswer, SessionConfig, SessionHandle, SharedTransport,
+    ToolResult, ToolSet, ToolsFuture, Transport, TurnError, TurnResult, Written, ended_call,
+    error_of, outcome_of, retryable, so_far, whole_sentences,
 };
 pub use record::{
     RecordedCall, RecordingTransport, ReplayReport, ReplayTransport, read_recording, replay_line,

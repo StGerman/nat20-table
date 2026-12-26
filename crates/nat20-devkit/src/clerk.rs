@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use nat20_api_server::template::Fitted;
 use nat20_table::agents::clerk::ModelClerk;
-use nat20_table::agents::player::OpenSession;
+use nat20_table::agents::clerk::OpenSession;
 use nat20_table::arrivals::{Answer, Book, Lang, Made, script};
 use nat20_table::live::MODEL;
 use nat20_table::made_hero::fitted;

@@ -5,7 +5,8 @@
 //! per scene: the next one starts from the scene's state, its memory and its summaries, with the
 //! same system prompt, so the prompt stays cached.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
 use nat20_seat_contract::{Language, NarratorVoice};
@@ -15,20 +16,22 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use super::player::{
-    OpenSession, close_session, decision, engine_failed, given, handle_prop, lock, refused, reply,
-    run_tool, str_arg, strings, wake_error,
+    SESSIONS_A_WAKE, close_session, decision, engine_failed, given, handle_prop, lock, refused,
+    reply, run_tool, str_arg, strings, wake_error,
 };
 use super::schema::{
     Prop, Shape, ToolDef, array, boolean, int, nonnegative_int, number, object, one_of,
     positive_int, string, tool,
 };
-use super::{BoxFuture, DmAgent, WakeError, WakeResult, dm_wake_name, language};
-use crate::briefing::BriefingLine;
+use super::{BoxFuture, DmAgent, WakeError, WakeResult, dm_wake_kind, dm_wake_name, language};
+use crate::agent_wire::{AgentSession, AgentWire};
+use crate::briefing::{BriefingLine, data};
 use crate::pack::adventure::{GOODS_SINCE, PartyMember, StatBlock};
 use crate::pack::read::PackText;
 use crate::prompts::{PromptName, Prompts};
 use crate::responses::{
-    FunctionTool, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture, Written, so_far,
+    AgentSetup, FunctionTool, SessionConfig, ToolResult, ToolSet, ToolsFuture, TurnError, Written,
+    so_far,
 };
 use crate::state::{RoadStep, ToolOutcome};
 use crate::tools::{DmTools, DriveStep, FightTerms, OwnMoveSpec, SurrenderTerms};
@@ -49,6 +52,9 @@ const DM_LONG_WAKES: [&str; 6] = [
 ];
 /// A player's words on a card (AGT-99): a refused own move and its retry rewrite the narration.
 const DM_CARD_WORDS_TIMEOUT_MS: u64 = 30_000;
+
+/// The tool that tells the story, whose words the table shows while they are written.
+const NARRATE: &str = "narrate";
 
 /// What a `drive` call that leaves nothing to decide settles as: any other one goes on.
 const DROVE: &str = "drove";
@@ -1208,55 +1214,64 @@ async fn propose_road(t: &DmTools, a: &Value) -> Outcome {
     t.propose_road(step).await
 }
 
-/// The DM's tools as the session runs them: each acts through the tools of the wake running.
+/// What the DM's seat keeps from wake to wake.
 struct DmSeat {
     defs: Vec<ToolDef>,
-    current: Mutex<Option<Arc<DmTools>>>,
-    /// The tools of the last wake, while that wake ended with its turn answered: `remember` writes
-    /// through them after a settling tool ended the turn.
-    last_tools: Mutex<Option<Arc<DmTools>>>,
-    session: Mutex<Option<Arc<SessionHandle>>>,
+    session: Mutex<Option<Arc<AgentSession>>>,
     described: Mutex<HashSet<String>>,
     /// What it established in fiction (spec §3.6), in order.
     memory: Mutex<Vec<String>>,
+}
+
+/// One wake's calls: they act through that wake's tools, whenever they come.
+struct DmCalls {
+    seat: Arc<DmSeat>,
+    tools: Arc<DmTools>,
+    wake: DmWake,
+    /// The wake's settling call was made: after it only `remember` still acts.
+    over: AtomicBool,
+    /// The engine's failure a tool met: the wake fails with it.
     engine: Mutex<Option<String>>,
 }
 
-impl DmSeat {
+impl DmCalls {
     async fn bound(&self, name: &str, args: Value) -> ToolResult {
         if name == "remember" {
-            let tools = lock(&self.current)
-                .clone()
-                .or_else(|| lock(&self.last_tools).clone());
-            let Some(t) = tools else {
-                return reply("not now: nothing is waiting on you", true);
-            };
             let fact = str_arg(&args, "fact").unwrap_or("");
-            let outcome = t.remember(fact);
+            let outcome = self.tools.remember(fact);
             if outcome.ok {
-                lock(&self.memory).push(fact.into());
+                lock(&self.seat.memory).push(fact.into());
             }
             return reply(&outcome.text, !outcome.ok);
         }
-        let Some(tools) = lock(&self.current).clone() else {
-            return reply("not now: nothing is waiting on you", true);
-        };
-        if lock(&self.session).as_ref().is_some_and(|s| s.settling()) {
+        if self.over.load(Ordering::SeqCst) {
             return reply("not now: that wake is over", true);
         }
-        if name == "drive" {
-            return match tools.drive(&drive_step(&args)).await {
-                Ok((outcome, over)) => ToolResult {
-                    settles_as: over.then(|| DROVE.into()),
+        let done = if name == "drive" {
+            let drove = self.tools.drive(&drive_step(&args)).await;
+            drove.map(|(outcome, over)| (outcome, if over { DROVE } else { name }))
+        } else {
+            let outcome = self.seat.call(&self.tools, name, &args).await;
+            outcome.map(|outcome| (outcome, name))
+        };
+        match done {
+            Ok((outcome, counts_as)) => {
+                let settling = (dm_wake_name(self.wake), counts_as);
+                let settles = outcome.ok && DM_SETTLE_ON.contains(&settling);
+                self.over.fetch_or(settles, Ordering::SeqCst);
+                ToolResult {
+                    settles_as: settles.then(|| counts_as.to_string()),
                     ..reply(&outcome.text, !outcome.ok)
-                },
-                Err(e) => engine_failed(&self.engine, name, e),
-            };
-        }
-        match self.call(&tools, name, &args).await {
-            Ok(outcome) => reply(&outcome.text, !outcome.ok),
+                }
+            }
             Err(e) => engine_failed(&self.engine, name, e),
         }
+    }
+}
+
+impl DmSeat {
+    fn tools(&self) -> Vec<FunctionTool> {
+        self.defs.iter().map(ToolDef::function_tool).collect()
     }
 
     /// Runs one tool: the scene, its fights, the road and what the table hears here, the rest in
@@ -1331,13 +1346,13 @@ impl DmSeat {
     }
 }
 
-impl ToolSet for DmSeat {
+impl ToolSet for DmCalls {
     fn tools(&self) -> Vec<FunctionTool> {
-        self.defs.iter().map(ToolDef::function_tool).collect()
+        self.seat.tools()
     }
 
     fn run<'a>(&'a self, name: &'a str, args: Value) -> ToolsFuture<'a> {
-        Box::pin(run_tool(&self.defs, name, args, |parsed| {
+        Box::pin(run_tool(&self.seat.defs, name, args, |parsed| {
             self.bound(name, parsed)
         }))
     }
@@ -1347,17 +1362,15 @@ impl ToolSet for DmSeat {
     fn writing<'a>(&'a self, call: Written<'a>, turn: &'a CancellationToken) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             let first = call.after.iter().all(|name| name == "remember");
-            let settling = lock(&self.session).as_ref().is_some_and(|s| s.settling());
-            if call.name != "narrate" || !first || settling {
+            if call.name != NARRATE || !first || self.over.load(Ordering::SeqCst) {
                 return;
             }
-            let tools = lock(&self.current).clone();
-            let (Some(tools), Some(args)) = (tools, so_far(call.args)) else {
+            let Some(args) = so_far(call.args) else {
                 return;
             };
             if text(&args, "audience") == "table" {
                 // An engine that is gone is the finished call's to report.
-                let _ = tools.writes(text(&args, "text"), turn).await;
+                let _ = self.tools.writes(text(&args, "text"), turn).await;
             }
         })
     }
@@ -1382,8 +1395,8 @@ pub struct ModelDmConfig {
     pub seat_ended: Option<tokio_util::sync::CancellationToken>,
     /// Every wake's limit: default [`DM_TURN_TIMEOUT_MS`], and the long one for the long wakes.
     pub turn_timeout_ms: Option<u64>,
-    /// Opens the seat's session; with none, a wake is a bug.
-    pub open: Option<OpenSession>,
+    /// Where its sessions are opened; with none, a wake is a bug.
+    pub wire: Option<AgentWire>,
     /// Whether the pack runs the living world (M9, AGT-80).
     pub living_world: bool,
     /// The run's language, which the prompt names (CON-82).
@@ -1401,7 +1414,7 @@ impl ModelDmConfig {
             voice: None,
             seat_ended: None,
             turn_timeout_ms: None,
-            open: None,
+            wire: None,
             living_world: false,
             language: Language::En,
         }
@@ -1451,12 +1464,9 @@ impl ModelDm {
             system_prompt,
             seat: Arc::new(DmSeat {
                 defs,
-                current: Mutex::new(None),
-                last_tools: Mutex::new(None),
                 session: Mutex::new(None),
                 described: Mutex::new(HashSet::new()),
                 memory: Mutex::new(Vec::new()),
-                engine: Mutex::new(None),
             }),
             config,
             summaries: Mutex::new(Vec::new()),
@@ -1501,14 +1511,10 @@ impl ModelDm {
         };
         let mut config = SessionConfig::new("dm", &c.model, &c.effort, &instructions);
         config.role = Some("dm".into());
-        let map = |pairs: &[(&str, &str)]| -> HashMap<String, Vec<String>> {
-            pairs
-                .iter()
-                .map(|(w, t)| (w.to_string(), vec![t.to_string()]))
-                .collect()
-        };
-        config.settle_on = map(&DM_SETTLE_ON);
-        config.stop_on = map(&DM_STOP_ON);
+        config.stop_on = DM_STOP_ON
+            .iter()
+            .map(|(wake, tool)| (wake.to_string(), vec![tool.to_string()]))
+            .collect();
         config.turn_timeout_ms = Some(c.turn_timeout_ms.unwrap_or(DM_TURN_TIMEOUT_MS));
         if c.turn_timeout_ms.is_none() {
             config.turn_timeouts_ms = DM_LONG_WAKES
@@ -1551,62 +1557,95 @@ impl ModelDm {
         lines.join("\n")
     }
 
-    async fn run_wake(&self, wake: DmWake, briefing: &str, tools: &Arc<DmTools>) -> WakeResult {
+    /// One wake, given to a new session when the device that held this one's is gone.
+    async fn run_wake(
+        &self,
+        wake: DmWake,
+        briefing: &[BriefingLine],
+        tools: &Arc<DmTools>,
+    ) -> WakeResult {
         let chosen = self.chosen_voice().await?;
-        let has_session = lock(&self.seat.session).is_some();
-        let seed = if has_session {
-            None
-        } else {
-            // A briefing that says who is here needs no second telling.
-            let who = tools.who_here().filter(|who| !briefing.contains(who));
-            Some(self.seed(&tools.get_state().await?, who.as_deref()))
-        };
-        let open_now = lock(&self.seat.session).clone();
-        let session = match open_now {
-            Some(session) => session,
-            None => {
-                let Some(open) = &self.config.open else {
-                    return Err(WakeError::Failed(
-                        "dm: no session was opened for this agent (the run passes one)".into(),
-                    ));
-                };
-                let set: Arc<dyn ToolSet> = self.seat.clone();
-                // A new session hears the chosen voice in its instructions (AGT-184).
-                *lock(&self.told_voice) = chosen.unwrap_or_default();
-                *lock(&self.voice_unsure) = false;
-                let session = Arc::new(open(self.session_config(), set));
-                *lock(&self.seat.session) = Some(session.clone());
-                session
+        let mut lost = WakeError::Lost("dm: its session is gone".into());
+        for _ in 0..SESSIONS_A_WAKE {
+            let (session, seed) = self.session(chosen, briefing, tools).await?;
+            let mut context: Vec<BriefingLine> = Vec::new();
+            // Marked as told only once the turn that carries it has ended well: a wake that timed
+            // out behind another may never have delivered it.
+            let changed = self.new_voice(chosen);
+            if let Some(voice) = changed {
+                let line = voice_line(voice, &voice_section(&self.voice_craft, voice));
+                context.extend([data(line), data("")]);
             }
-        };
-        let message = match &seed {
-            Some(seed) => format!("{seed}\n\n{briefing}"),
-            None => briefing.to_string(),
-        };
-        // Marked as told only once the turn that carries it has ended well: a wake that timed out
-        // behind another may never have delivered it.
-        let changed = self.new_voice(chosen);
-        let message = match changed {
-            Some(voice) => format!(
-                "{}\n\n{message}",
-                voice_line(voice, &voice_section(&self.voice_craft, voice))
-            ),
-            None => message,
-        };
-        let result = session.turn(&message, dm_wake_name(wake)).await;
-        if changed.is_some() && result.is_err() {
-            *lock(&self.voice_unsure) = true;
+            if let Some(seed) = seed {
+                context.extend([data(seed), data("")]);
+            }
+            context.extend_from_slice(briefing);
+            let calls = Arc::new(DmCalls {
+                seat: self.seat.clone(),
+                tools: tools.clone(),
+                wake,
+                over: AtomicBool::new(false),
+                engine: Mutex::new(None),
+            });
+            let said = session
+                .wake(dm_wake_kind(wake), context, calls.clone())
+                .await;
+            if changed.is_some() {
+                *lock(&self.voice_unsure) = said.is_err();
+            }
+            if let Some(e) = lock(&calls.engine).take() {
+                return Err(WakeError::Engine(e));
+            }
+            match said {
+                Ok(text) => {
+                    if let Some(voice) = changed {
+                        *lock(&self.told_voice) = voice;
+                    }
+                    return Ok(matches!(wake, DmWake::Summary | DmWake::Suggest).then_some(text));
+                }
+                Err(e @ TurnError::ConnectionLost(_)) if session.lost() => {
+                    self.close_session().await;
+                    lost = wake_error(e);
+                }
+                Err(e) => return Err(wake_error(e)),
+            }
         }
-        if let Some(e) = lock(&self.seat.engine).take() {
-            return Err(WakeError::Engine(e));
+        Err(lost)
+    }
+
+    /// The open session, or a new one with the first lines it is to hear.
+    async fn session(
+        &self,
+        chosen: Option<NarratorVoice>,
+        briefing: &[BriefingLine],
+        tools: &DmTools,
+    ) -> Result<(Arc<AgentSession>, Option<String>), WakeError> {
+        let open = lock(&self.seat.session).clone().filter(|s| !s.lost());
+        if let Some(session) = open {
+            return Ok((session, None));
         }
-        let result = result.map_err(wake_error)?;
-        if let Some(voice) = changed {
-            *lock(&self.told_voice) = voice;
-            *lock(&self.voice_unsure) = false;
-        }
-        *lock(&self.seat.last_tools) = Some(tools.clone());
-        Ok(matches!(wake, DmWake::Summary | DmWake::Suggest).then_some(result.final_text))
+        let Some(wire) = &self.config.wire else {
+            return Err(WakeError::Failed(
+                "dm: no session was opened for this agent (the run passes a wire)".into(),
+            ));
+        };
+        self.close_session().await;
+        // A briefing that says who is here needs no second telling.
+        let told = |who: &String| {
+            let line = BriefingLine::WhoIsHere { who: who.clone() };
+            briefing.contains(&line)
+        };
+        let who = tools.who_here().filter(|who| !told(who));
+        let seed = self.seed(&tools.get_state().await?, who.as_deref());
+        // A new session hears the chosen voice in its instructions (AGT-184).
+        *lock(&self.told_voice) = chosen.unwrap_or_default();
+        let session = Arc::new(wire.open(AgentSetup {
+            config: self.session_config(),
+            tools: self.seat.tools(),
+            read_early: vec![NARRATE.into()],
+        }));
+        *lock(&self.seat.session) = Some(session.clone());
+        Ok((session, Some(seed)))
     }
 
     /// The chosen voice, when the open session has not been told it yet.
@@ -1650,20 +1689,16 @@ impl DmAgent for ModelDm {
     fn wake<'a>(
         &'a self,
         wake: DmWake,
-        briefing: &'a str,
+        briefing: &'a [BriefingLine],
         tools: &'a Arc<DmTools>,
     ) -> BoxFuture<'a, WakeResult> {
         Box::pin(async move {
-            *lock(&self.seat.current) = Some(tools.clone());
-            // Only the wake that just ended well keeps its tools for a late `remember`.
-            *lock(&self.seat.last_tools) = None;
             let result = self.run_wake(wake, briefing, tools).await;
             if let Err(e) = &result
                 && !matches!(e, WakeError::Timeout(_) | WakeError::UsageLimit(_))
             {
                 self.close_session().await;
             }
-            *lock(&self.seat.current) = None;
             result
         })
     }
@@ -1924,8 +1959,8 @@ mod tests {
     /// refusal, a narration reaches the table through the tool, and the wake settles on it.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_dm_wake_narrates_through_its_tool() {
-        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
-        let engine = GameEngine::start("agents", &data, Some(1))
+        let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        let engine = GameEngine::start("agents", &content, Some(1))
             .await
             .expect("the engine");
         let options = TableOptions::new(
@@ -1956,15 +1991,15 @@ mod tests {
         let pack =
             read_pack(&crate::pack::studio().join("scenarios/the_silent_mill")).expect("the pack");
         let mut config = ModelDmConfig::new(Some("bren"), &["maren".into()], "m", "medium");
-        let transport = fake.clone();
-        config.open = Some(Arc::new(move |mut c: SessionConfig, set| {
-            c.retry_delays_ms = [0, 0, 0];
-            SessionHandle::open(c, transport.clone(), set)
-        }));
+        config.wire = Some(AgentWire::here(fake.clone()));
         let dm = ModelDm::new(config, &pack, &prompts()).expect("the DM");
         let said = tokio::time::timeout(
             std::time::Duration::from_secs(10),
-            dm.wake(DmWake::Narrate, "Narrate these events: nothing.", &tools),
+            dm.wake(
+                DmWake::Narrate,
+                &[data("Narrate these events: nothing.")],
+                &tools,
+            ),
         )
         .await
         .expect("the wake ends");
@@ -2020,8 +2055,8 @@ mod tests {
     /// character's alone or a call before it may still change what is true.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_narration_shows_while_it_is_written() {
-        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
-        let engine = GameEngine::start("agents", &data, Some(1))
+        let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        let engine = GameEngine::start("agents", &content, Some(1))
             .await
             .expect("the engine");
         let bren = Some(nat20_api_contract::Handle("bren".into()));
@@ -2054,13 +2089,11 @@ mod tests {
         ] {
             let fake = Arc::new(FakeTransport::new(move |_, _| written(&calls)));
             let mut config = ModelDmConfig::new(Some("bren"), &[], "m", "medium");
-            config.open = Some(Arc::new(move |c: SessionConfig, set| {
-                SessionHandle::open(c, fake.clone(), set)
-            }));
+            config.wire = Some(AgentWire::here(fake));
             let dm = ModelDm::new(config, &pack, &prompts()).expect("the DM");
             tools.start_wake();
             game.with(|s| s.dm_wake = Some(DmWake::Narrate));
-            dm.wake(DmWake::Narrate, "Narrate it.", &tools)
+            dm.wake(DmWake::Narrate, &[data("Narrate it.")], &tools)
                 .await
                 .expect("a wake");
             dm.close().await;
@@ -2263,8 +2296,8 @@ mod tests {
     /// decision, never an engine failure that stops the game.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_command_the_wire_cannot_carry_is_refused() {
-        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
-        let engine = GameEngine::start("agents", &data, Some(1))
+        let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        let engine = GameEngine::start("agents", &content, Some(1))
             .await
             .expect("the engine");
         let options = TableOptions::new(
@@ -2296,8 +2329,8 @@ mod tests {
     /// loses the hand word, and the new session was seeded with its sheet.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_player_speaks_through_say_and_declares() {
-        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
-        let engine = GameEngine::start("agents", &data, Some(1))
+        let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        let engine = GameEngine::start("agents", &content, Some(1))
             .await
             .expect("the engine");
         let options = TableOptions::new(
@@ -2318,18 +2351,14 @@ mod tests {
             .expect("the card")
             .card;
         let mut config = ModelPlayerConfig::new("maren", &card, "cleric", "m", "low");
-        let transport = fake.clone();
-        config.open = Some(Arc::new(move |mut c: SessionConfig, set| {
-            c.retry_delays_ms = [0, 0, 0];
-            SessionHandle::open(c, transport.clone(), set)
-        }));
+        config.wire = Some(AgentWire::here(fake.clone()));
         let player = ModelPlayer::new(config, &prompts()).expect("the player");
         let said = tokio::time::timeout(
             std::time::Duration::from_secs(20),
             crate::agents::PlayerAgent::wake(
                 &player,
                 crate::agents::PlayerWake::Declare,
-                "Do you raise your hand?",
+                &[data("Do you raise your hand?")],
                 &tools,
             ),
         )

@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -32,19 +32,19 @@ use crate::body::{FunctionTool, RETRY_DELAYS_MS, TurnError, error_of, retryable}
 use crate::clock::{now_iso, now_ms};
 use crate::traced::{TracedCall, TracedTool, TracedTurn, TurnTraces};
 use crate::transport::SharedTransport;
-use crate::usage::{ApiCallTiming, Outcome, UsageLog, UsageRecord, api_equivalent_usd};
+use crate::usage::{ApiCallTiming, Outcome, UsageRecord, api_equivalent_usd};
 use crate::wire::{ModelWire, read_payloads};
 use crate::writing::Written;
 
-/// A tool's answer: text for the model, flagged when the call was refused; `settles_as` names the
-/// tool the call counts as for `settle_on` and `stop_on`.
+/// A tool's answer: text for the model, flagged when the call was refused. `settles_as` is set when
+/// the agent's move counts as made by this call, and names the tool it counts as.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ToolResult {
     /// What the model reads.
     pub text: String,
     /// Whether the call was refused.
     pub is_error: bool,
-    /// The tool the call counts as, when not its own.
+    /// The tool the agent's move counts as made by, when this call makes it.
     pub settles_as: Option<String>,
 }
 
@@ -71,6 +71,9 @@ pub trait ToolSet: Send + Sync {
     }
 }
 
+/// Where usage records go.
+pub type UsageSink = Arc<dyn Fn(UsageRecord) + Send + Sync>;
+
 /// A session's config (TS `SessionConfig` and `ResponsesConfig`).
 #[derive(Clone)]
 pub struct SessionConfig {
@@ -88,12 +91,11 @@ pub struct SessionConfig {
     pub turn_timeout_ms: Option<u64>,
     /// A longer or shorter limit for turns of some purposes.
     pub turn_timeouts_ms: HashMap<String, u64>,
-    /// Per purpose, the tools whose successful call answers the caller at once; the loop drains.
-    pub settle_on: HashMap<String, Vec<String>>,
-    /// Per purpose, the tools whose successful call also ends the loop with no further call.
+    /// Per purpose, the tools whose successful call ends the loop with no further call, by the name
+    /// the call settles as when it settles.
     pub stop_on: HashMap<String, Vec<String>>,
-    /// Where usage records go.
-    pub usage: Option<Arc<Mutex<UsageLog>>>,
+    /// Where a turn's usage record goes, once its loop is over.
+    pub usage: Option<UsageSink>,
     /// Where turns are traced.
     pub tracer: Option<TurnTraces>,
     /// Waits before each try again; a test sets them to 0.
@@ -101,7 +103,7 @@ pub struct SessionConfig {
 }
 
 impl SessionConfig {
-    /// A config with no limits, settles, usage log or tracer.
+    /// A config with no limits, stops, usage log or tracer.
     pub fn new(agent: &str, model: &str, effort: &str, system_prompt: &str) -> Self {
         SessionConfig {
             agent: agent.into(),
@@ -111,7 +113,6 @@ impl SessionConfig {
             system_prompt: system_prompt.into(),
             turn_timeout_ms: None,
             turn_timeouts_ms: HashMap::new(),
-            settle_on: HashMap::new(),
             stop_on: HashMap::new(),
             usage: None,
             tracer: None,
@@ -119,8 +120,9 @@ impl SessionConfig {
         }
     }
 
-    fn lists(map: &HashMap<String, Vec<String>>, purpose: &str, tool: &str) -> bool {
-        map.get(purpose)
+    fn stops(&self, purpose: &str, tool: &str) -> bool {
+        self.stop_on
+            .get(purpose)
             .is_some_and(|tools| tools.iter().any(|t| t == tool))
     }
 }
@@ -140,8 +142,8 @@ pub struct TurnResult {
 }
 
 /// How a loop that failed is recorded: a settled turn's was a drain, whatever cut it.
-pub fn outcome_of(error: &TurnError, answered: bool) -> Outcome {
-    if answered {
+pub fn outcome_of(error: &TurnError, settled: bool) -> Outcome {
+    if settled {
         return Outcome::Drained;
     }
     match error {
@@ -152,32 +154,52 @@ pub fn outcome_of(error: &TurnError, answered: bool) -> Outcome {
     }
 }
 
-/// Why a turn was cut: set once, by its clock or a cancel, before its token is cancelled.
-type Reason = Arc<Mutex<Option<TurnError>>>;
-
-fn cut_with(token: &CancellationToken, reason: &Reason, why: TurnError) {
-    let mut slot = reason.lock().unwrap_or_else(|e| e.into_inner());
-    if slot.is_none() {
-        *slot = Some(why);
-    }
-    drop(slot);
-    token.cancel();
+/// What cuts a turn short: why, set once by its clock or a cancel, then its token cancelled.
+#[derive(Clone, Default)]
+pub struct Cut {
+    token: CancellationToken,
+    why: Arc<Mutex<Option<TurnError>>>,
 }
 
-fn reason_of(reason: &Reason, agent: &str) -> TurnError {
-    reason
-        .lock()
-        .ok()
-        .and_then(|r| r.clone())
-        .unwrap_or_else(|| TurnError::Cancelled(format!("{agent}: turn cancelled")))
+impl Cut {
+    /// Cancelled once the turn is cut.
+    pub fn token(&self) -> &CancellationToken {
+        &self.token
+    }
+
+    /// Cuts the turn; the first reason stays.
+    pub fn with(&self, why: TurnError) {
+        self.lock().get_or_insert(why);
+        self.token.cancel();
+    }
+
+    /// Why it was cut, if it was.
+    pub fn why(&self) -> Option<TurnError> {
+        self.lock().clone()
+    }
+
+    /// Does `f` unless the turn is cut, and holds a cut back while it runs: a cut that came first
+    /// wins, and one that comes now finds `f` done.
+    pub fn unless_cut<T>(&self, f: impl FnOnce() -> T) -> Option<T> {
+        let why = self.lock();
+        why.is_none().then(f)
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Option<TurnError>> {
+        self.why.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn reason(&self, agent: &str) -> TurnError {
+        self.why()
+            .unwrap_or_else(|| TurnError::Cancelled(format!("{agent}: turn cancelled")))
+    }
 }
 
 struct Turn {
     number: u64,
     message: String,
     purpose: String,
-    token: CancellationToken,
-    reason: Reason,
+    cut: Cut,
     answer: oneshot::Sender<Result<TurnResult, TurnError>>,
     clock: CancellationToken,
     sent_at: Instant,
@@ -191,10 +213,9 @@ pub struct SessionHandle {
     transport: SharedTransport,
     tx: Mutex<Option<mpsc::UnboundedSender<Turn>>>,
     task: Mutex<Option<JoinHandle<()>>>,
-    latest: Mutex<Option<(CancellationToken, Reason)>>,
+    latest: Mutex<Option<Cut>>,
     turns: AtomicU64,
     closed: AtomicBool,
-    settling: Arc<AtomicBool>,
 }
 
 impl SessionHandle {
@@ -205,8 +226,7 @@ impl SessionHandle {
         tools: Arc<dyn ToolSet>,
     ) -> Self {
         let (tx, rx) = mpsc::unbounded_channel();
-        let settling = Arc::new(AtomicBool::new(false));
-        let worker = Worker::new(config.clone(), transport.clone(), tools, settling.clone());
+        let worker = Worker::new(config.clone(), transport.clone(), tools);
         let task = tokio::spawn(worker.run(rx));
         SessionHandle {
             agent: config.agent.clone(),
@@ -217,89 +237,84 @@ impl SessionHandle {
             latest: Mutex::new(None),
             turns: AtomicU64::new(0),
             closed: AtomicBool::new(false),
-            settling,
         }
     }
 
-    /// A settled turn's loop still runs (it drains), so a tool call now is that turn's.
-    pub fn settling(&self) -> bool {
-        self.settling.load(Ordering::SeqCst)
-    }
-
-    /// Asks for a turn. The answer comes early when a settling tool succeeds; a timeout or a cancel
-    /// answers at once, and the loop stops at its next step.
+    /// Asks for a turn within the config's time for its purpose. A timeout or a cancel answers at
+    /// once, and the loop stops at its next step.
     pub fn turn(
         &self,
         message: &str,
         purpose: &str,
     ) -> impl Future<Output = Result<TurnResult, TurnError>> + Send + 'static {
-        let closed = TurnError::Failed(format!("{}: the session is closed", self.agent));
-        let sender = self.tx.lock().ok().and_then(|tx| tx.clone());
-        let token = CancellationToken::new();
-        let reason: Reason = Arc::new(Mutex::new(None));
-        let (answer, answered) = oneshot::channel();
-        let clock = CancellationToken::new();
-        let sent = match sender {
-            Some(sender) if !self.closed.load(Ordering::SeqCst) => {
-                let number = self.turns.fetch_add(1, Ordering::SeqCst) + 1;
-                if let Ok(mut latest) = self.latest.lock() {
-                    *latest = Some((token.clone(), reason.clone()));
-                }
-                let limit = self
-                    .config
-                    .turn_timeouts_ms
-                    .get(purpose)
-                    .copied()
-                    .or(self.config.turn_timeout_ms)
-                    .filter(|ms| *ms > 0);
-                if let Some(limit) = limit {
-                    let why = TurnError::Timeout(format!(
-                        "{}: turn timed out after {limit} ms, time without the phone not counted",
-                        self.agent
-                    ));
-                    tokio::spawn(turn_clock(
-                        Duration::from_millis(limit),
-                        self.transport.held(),
-                        clock.clone(),
-                        token.clone(),
-                        reason.clone(),
-                        why,
-                    ));
-                }
-                sender
-                    .send(Turn {
-                        number,
-                        message: message.into(),
-                        purpose: purpose.into(),
-                        token: token.clone(),
-                        reason: reason.clone(),
-                        answer,
-                        clock,
-                        sent_at: Instant::now(),
-                        sent_epoch: now_ms(),
-                    })
-                    .is_ok()
-            }
-            _ => false,
-        };
+        let limit = self
+            .config
+            .turn_timeouts_ms
+            .get(purpose)
+            .copied()
+            .or(self.config.turn_timeout_ms)
+            .filter(|ms| *ms > 0)
+            .map(Duration::from_millis);
+        let cut = Cut::default();
+        let ended = self.turn_to_end(message, purpose, limit, cut.clone());
         let agent = self.agent.clone();
         async move {
-            if !sent {
-                return Err(closed);
-            }
             tokio::select! {
                 biased;
-                answer = answered => answer.unwrap_or(Err(closed)),
-                () = token.cancelled() => Err(reason_of(&reason, &agent)),
+                answer = ended => answer,
+                () = cut.token.cancelled() => Err(cut.reason(&agent)),
             }
         }
     }
 
+    /// Asks for a turn that `cut` cuts short, and answers once its loop is over, cut or not.
+    pub fn turn_to_end(
+        &self,
+        message: &str,
+        purpose: &str,
+        limit: Option<Duration>,
+        cut: Cut,
+    ) -> impl Future<Output = Result<TurnResult, TurnError>> + Send + 'static {
+        let closed = TurnError::Failed(format!("{}: the session is closed", self.agent));
+        let sender = self.tx.lock().ok().and_then(|tx| tx.clone());
+        let (answer, answered) = oneshot::channel();
+        if let Some(sender) = sender.filter(|_| !self.closed.load(Ordering::SeqCst)) {
+            let number = self.turns.fetch_add(1, Ordering::SeqCst) + 1;
+            if let Ok(mut latest) = self.latest.lock() {
+                *latest = Some(cut.clone());
+            }
+            let clock = CancellationToken::new();
+            if let Some(limit) = limit {
+                tokio::spawn(turn_clock(
+                    limit,
+                    self.transport.held(),
+                    clock.clone(),
+                    cut.clone(),
+                    out_of_time(&self.agent, limit),
+                ));
+            }
+            // A send that fails drops the answer, which reads as a closed session.
+            let _ = sender.send(Turn {
+                number,
+                message: message.into(),
+                purpose: purpose.into(),
+                cut,
+                answer,
+                clock,
+                sent_at: Instant::now(),
+                sent_epoch: now_ms(),
+            });
+        }
+        async move { answered.await.unwrap_or(Err(closed)) }
+    }
+
     /// Interrupts the latest turn, which fails with a cancel; a draining one just stops.
     pub fn cancel(&self) {
-        if let Some((token, reason)) = self.latest.lock().ok().and_then(|l| l.clone()) {
-            let why = TurnError::Cancelled(format!("{}: turn cancelled", self.agent));
-            cut_with(&token, &reason, why);
+        if let Some(cut) = self.latest.lock().ok().and_then(|l| l.clone()) {
+            cut.with(TurnError::Cancelled(format!(
+                "{}: turn cancelled",
+                self.agent
+            )));
         }
     }
 
@@ -317,15 +332,22 @@ impl SessionHandle {
     }
 }
 
+/// A turn that ran past its limit.
+pub fn out_of_time(agent: &str, limit: Duration) -> TurnError {
+    TurnError::Timeout(format!(
+        "{agent}: turn timed out after {} ms, time without the phone not counted",
+        limit.as_millis()
+    ))
+}
+
 /// A turn's clock (TS `TurnClock`): cuts the turn once `limit` is out. While the transport holds
 /// its calls the clock stands still, and when they go out again it starts over, so a locked phone
 /// is a pause, never a timeout. It ends when `done` is cancelled.
-async fn turn_clock(
+pub async fn turn_clock(
     limit: Duration,
     held: Option<watch::Receiver<bool>>,
     done: CancellationToken,
-    token: CancellationToken,
-    reason: Reason,
+    cut: Cut,
     why: TurnError,
 ) {
     let mut held = held;
@@ -366,7 +388,7 @@ async fn turn_clock(
             }
             // After a hold that came at the same moment, so the clock stands still instead.
             () = sleep => {
-                cut_with(&token, &reason, why);
+                cut.with(why);
                 return;
             }
         }
@@ -382,7 +404,6 @@ struct Worker {
     config: SessionConfig,
     transport: SharedTransport,
     history: Vec<Arc<Message>>,
-    settling: Arc<AtomicBool>,
 }
 
 /// The table's effort names in rig's: `max` and `xhigh` have no higher step than `high`.
@@ -453,12 +474,7 @@ fn not_json(name: &str) -> String {
 }
 
 impl Worker {
-    fn new(
-        config: SessionConfig,
-        transport: SharedTransport,
-        tools: Arc<dyn ToolSet>,
-        settling: Arc<AtomicBool>,
-    ) -> Self {
+    fn new(config: SessionConfig, transport: SharedTransport, tools: Arc<dyn ToolSet>) -> Self {
         let tool_list = tools.tools();
         let definitions = tool_list.iter().filter_map(definition).collect();
         let mut spec = RunSpec::new();
@@ -474,7 +490,6 @@ impl Worker {
             config,
             transport,
             history: Vec::new(),
-            settling,
         }
     }
 
@@ -490,8 +505,7 @@ impl Worker {
             number,
             message,
             purpose,
-            token,
-            reason,
+            cut,
             answer,
             clock,
             sent_at,
@@ -510,62 +524,35 @@ impl Worker {
             settled_at: None,
             calls: Vec::new(),
         };
-        let mut answer = Some(answer);
-        let looped = self.turn_loop(&mut run, &token, &reason, &mut answer).await;
-        let answered = answer.is_none();
-        let cut = !answered && token.is_cancelled();
-        // A cut turn's caller has heard why already, unless the answer wins the race to it: then
-        // the answer says the same.
-        let told = match looped {
-            Ok(()) => {
-                let outcome = if answered {
-                    Outcome::Drained
-                } else if cut {
-                    outcome_of(&reason_of(&reason, &self.config.agent), false)
-                } else {
-                    Outcome::Ok
-                };
-                let result = self.finish(&run, outcome);
-                if cut {
-                    Err(reason_of(&reason, &self.config.agent))
-                } else {
-                    Ok(result)
-                }
-            }
-            Err(error) => {
-                self.finish(&run, outcome_of(&error, answered));
-                if cut {
-                    Err(reason_of(&reason, &self.config.agent))
-                } else {
-                    Err(error)
-                }
-            }
+        let looped = self.turn_loop(&mut run, &cut).await;
+        // The agent's move counts once it settled, whatever cut the drain after it.
+        let settled = run.settled_at.is_some();
+        let error = cut.why().or(looped.err());
+        let outcome = match &error {
+            Some(error) => outcome_of(error, settled),
+            None if settled => Outcome::Drained,
+            None => Outcome::Ok,
         };
-        if let Some(answer) = answer.take() {
-            let _ = answer.send(told);
-        }
+        let result = self.finish(&run, outcome);
+        let _ = answer.send(match error {
+            Some(error) if !settled => Err(error),
+            _ => Ok(result),
+        });
         clock.cancel();
-        self.settling.store(false, Ordering::SeqCst);
     }
 
     /// The loop of one turn on its own [`AgentRun`]: call, run the tools it asked for, call again,
     /// until the model stops. However it ends, the run's history, every call answered, is the
     /// session's history for the next turn.
-    async fn turn_loop(
-        &mut self,
-        run: &mut TurnRun,
-        token: &CancellationToken,
-        reason: &Reason,
-        answer: &mut Option<oneshot::Sender<Result<TurnResult, TurnError>>>,
-    ) -> Result<(), TurnError> {
+    async fn turn_loop(&mut self, run: &mut TurnRun, cut: &Cut) -> Result<(), TurnError> {
         // A turn cut while it waited behind a drain never starts.
-        if token.is_cancelled() {
-            return Err(reason_of(reason, &self.config.agent));
+        if cut.token.is_cancelled() {
+            return Err(cut.reason(&self.config.agent));
         }
         let mut agent = AgentRun::new(Message::user(run.message.clone()))
             .with_history(self.history.clone())
             .max_turns(usize::MAX);
-        let looped = self.drive(&mut agent, run, token, reason, answer).await;
+        let looped = self.drive(&mut agent, run, cut).await;
         self.history = agent.full_history().into_iter().map(Arc::new).collect();
         looped
     }
@@ -575,9 +562,7 @@ impl Worker {
         &self,
         agent: &mut AgentRun,
         run: &mut TurnRun,
-        token: &CancellationToken,
-        reason: &Reason,
-        answer: &mut Option<oneshot::Sender<Result<TurnResult, TurnError>>>,
+        cut: &Cut,
     ) -> Result<(), TurnError> {
         let name = &self.config.agent;
         loop {
@@ -595,7 +580,7 @@ impl Worker {
                         None,
                     )
                     .map_err(|e| TurnError::Failed(format!("{name}: {e}")))?;
-                    let response = self.call(run, &prepared.request, token, reason).await?;
+                    let response = self.call(run, &prepared.request, cut).await?;
                     run.texts.extend(texts_of(&response));
                     let valid_beside = calls_a_tool(&response, &self.definitions);
                     let turn = ModelTurn::from_policy(&response, prepared.policy);
@@ -626,10 +611,7 @@ impl Worker {
                     }
                 }
                 AgentRunStep::CallTools { calls } => {
-                    if self
-                        .run_calls(agent, run, calls, token, reason, answer)
-                        .await?
-                    {
+                    if self.run_calls(agent, run, calls, cut).await? {
                         return Ok(());
                     }
                 }
@@ -653,9 +635,7 @@ impl Worker {
         agent: &mut AgentRun,
         run: &mut TurnRun,
         calls: Vec<PendingToolCall>,
-        token: &CancellationToken,
-        reason: &Reason,
-        answer: &mut Option<oneshot::Sender<Result<TurnResult, TurnError>>>,
+        cut: &Cut,
     ) -> Result<bool, TurnError> {
         let agent_name = &self.config.agent;
         let mut stop = false;
@@ -663,12 +643,12 @@ impl Worker {
         while let Some(call) = calls.next() {
             // A turn cut by its limit or a cancel runs none of its remaining tools. Each still gets
             // an output in the history: a call with none makes the API refuse every later call.
-            if token.is_cancelled() {
+            if cut.token.is_cancelled() {
                 let unrun = std::iter::once(call).chain(calls).filter_map(not_run);
                 agent
                     .answer_all(unrun)
                     .map_err(|e| broken(agent_name, &e))?;
-                return Err(reason_of(reason, agent_name));
+                return Err(cut.reason(agent_name));
             }
             let exec = match call {
                 PendingToolCall::Execute(exec) => exec,
@@ -714,24 +694,11 @@ impl Worker {
             if result.is_error {
                 continue;
             }
-            let settles = result.settles_as.clone().unwrap_or(name);
-            if SessionConfig::lists(&self.config.stop_on, &run.purpose, &settles) {
-                stop = true;
-            }
-            if run.settled_at.is_none()
-                && SessionConfig::lists(&self.config.settle_on, &run.purpose, &settles)
-            {
-                // Under the lock a cut takes: a cut that came while the tool ran wins, and one
-                // that comes now finds the turn already answered.
-                let cut = reason.lock().unwrap_or_else(|e| e.into_inner());
-                if cut.is_none() {
-                    run.settled_at = Some(Instant::now());
-                    self.settling.store(true, Ordering::SeqCst);
-                    let result = self.result(run, Outcome::Ok);
-                    if let Some(answer) = answer.take() {
-                        let _ = answer.send(Ok(result));
-                    }
-                }
+            let settles = result.settles_as.is_some();
+            let counts_as = result.settles_as.unwrap_or(name);
+            stop |= self.config.stops(&run.purpose, &counts_as);
+            if settles && run.settled_at.is_none() {
+                run.settled_at = cut.unless_cut(Instant::now);
             }
         }
         Ok(stop)
@@ -742,8 +709,7 @@ impl Worker {
         &self,
         run: &mut TurnRun,
         request: &CompletionRequest,
-        token: &CancellationToken,
-        reason: &Reason,
+        cut: &Cut,
     ) -> Result<CompletionResponse, TurnError> {
         let agent = &self.config.agent;
         let body = self
@@ -752,14 +718,14 @@ impl Worker {
             .map_err(|e| TurnError::Failed(format!("{agent}: {e}")))?;
         for attempt in 0.. {
             // A turn cut while its last tool ran posts nothing more.
-            if token.is_cancelled() {
-                return Err(reason_of(reason, agent));
+            if cut.token.is_cancelled() {
+                return Err(cut.reason(agent));
             }
             let started = run.next_start();
-            let call = self.transport.post(&body, token.clone());
-            let payloads = read_payloads(call, token, self.tools.as_ref())
+            let call = self.transport.post(&body, cut.token.clone());
+            let payloads = read_payloads(call, &cut.token, self.tools.as_ref())
                 .await
-                .ok_or_else(|| reason_of(reason, agent))?;
+                .ok_or_else(|| cut.reason(agent))?;
             let first_at = payloads.first_at;
             let replied = if payloads.end.status == 200 {
                 self.wire.reply(request, payloads.data)
@@ -780,11 +746,11 @@ impl Worker {
             }
             tokio::select! {
                 biased;
-                () = token.cancelled() => return Err(reason_of(reason, agent)),
+                () = cut.token.cancelled() => return Err(cut.reason(agent)),
                 () = tokio::time::sleep(Duration::from_millis(delays[attempt])) => {}
             }
-            if token.is_cancelled() {
-                return Err(reason_of(reason, agent));
+            if cut.token.is_cancelled() {
+                return Err(cut.reason(agent));
             }
         }
         unreachable!("the loop returns")
@@ -809,13 +775,7 @@ impl Worker {
     fn finish(&self, run: &TurnRun, outcome: Outcome) -> TurnResult {
         let result = self.result(run, outcome);
         if let Some(usage) = &self.config.usage {
-            let added = usage
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .add(result.usage.clone());
-            if let Err(e) = added {
-                eprintln!("usage: {e}");
-            }
+            usage(result.usage.clone());
         }
         if let Some(tracer) = &self.config.tracer {
             tracer(run.trace(&self.config, &result));
@@ -1421,7 +1381,10 @@ mod tests {
             Box::pin(async move {
                 self.started.notify_one();
                 self.go.notified().await;
-                Say.run(name, args).await
+                ToolResult {
+                    settles_as: Some("say".into()),
+                    ..Say.run(name, args).await
+                }
             })
         }
     }
@@ -1436,10 +1399,7 @@ mod tests {
             )],
             end: None,
         }));
-        let mut config = SessionConfig::new("dm", "gpt-6.1-terra", "medium", "x");
-        config
-            .settle_on
-            .insert("narrate".into(), vec!["say".into()]);
+        let config = SessionConfig::new("dm", "gpt-6.1-terra", "medium", "x");
         let gate = Arc::new(Gate {
             started: tokio::sync::Notify::new(),
             go: tokio::sync::Notify::new(),

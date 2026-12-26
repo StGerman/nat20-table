@@ -636,7 +636,7 @@ impl TableLoop {
         tokio::sync::oneshot::Receiver<Option<&'static str>>,
     ) {
         let agent = self.agent(handle).expect("a seat");
-        let briefing = render(briefing);
+        let briefing = briefing.to_vec();
         // Why it was cut, and whether it is over: both under one lock, so a cut either cancels
         // this wake before its end is published or does nothing. A cut that let go between the
         // two could cancel the player's next wake instead.
@@ -658,7 +658,7 @@ impl TableLoop {
                 stopped.notify_one();
             })
         };
-        self.table(|s| s.record_input(&handle.0, &briefing, false));
+        self.table(|s| s.record_input(&handle.0, &render(&briefing), false));
         let (finished, done) = tokio::sync::oneshot::channel();
         let (watch_tx, watch_rx) = watch::channel(false);
         self.barks().insert(

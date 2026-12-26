@@ -13,7 +13,7 @@ Done: `docs/design/agents-on-device-design.md` §1, §3, §7 and §9 step 4, in 
 
 ## Status
 
-partial, 2026-12-26: the crate is `crates/nat20-runtime`: an agent's session and turns, the Responses wire, retries, usage records and the trait a transport implements. It names no engine, no table and no HTTP client, and it type-checks for `aarch64-apple-ios`. The table runs its agents on it and keeps the transports only a table has (relay, developer's sign-in, recording and replay). Left: the wakes rendered from the pack, the checkpoint, the bridge to Swift and its spike, the app.
+partial, 2026-12-26: the crate is `crates/nat20-runtime`: an agent's session and turns, the Responses wire, retries, usage records and the trait a transport implements. It names no engine, no table and no HTTP client, and it type-checks for `aarch64-apple-ios`. The table runs its agents on it and keeps the transports only a table has (relay, developer's sign-in, recording and replay). `AgentRuntime` keeps one table's agents on a device: their sessions, the briefings from the templates, calls sent again after a lost connection. Left: the wakes rendered from the pack, the checkpoint, the bridge to Swift and its spike, the app.
 
 Written 2026-12-15 from `docs/design/agents-on-device-design.md`, decision 0140 (accepted by Stas, 2026-12-14). Builds on CON-96 and CON-97.
 
