@@ -412,7 +412,7 @@ fn read_scene(pack: &Path, entry: &Value, out: &mut Placed) -> Result<Vec<String
     Ok(vec![])
 }
 
-/// Reads a pack: its deck, its wagons' teams, and who stands in the scenes it lists. An entry of
+/// Reads a pack: its deck, its caravan's owner and teams, and who stands in the scenes it lists. An entry of
 /// `stat_blocks` counts only when a scene names it.
 fn read_pack(root: &Path, pack: &Path, out: &mut Placed) -> Result<(), String> {
     let skeleton = json(&read::skeleton_file(pack))?;
@@ -420,7 +420,11 @@ fn read_pack(root: &Path, pack: &Path, out: &mut Placed) -> Result<(), String> {
     for scene in list(&skeleton["scenes"]) {
         met.extend(read_scene(pack, scene, out)?);
     }
-    for wagon in list(&skeleton["world"]["caravan"]["wagons"]) {
+    // The caravan's owner rides with the party the whole way (ENG-48).
+    let caravan = &skeleton["world"]["caravan"];
+    let owner = caravan["owner"].as_str();
+    met.extend(owner.and_then(|o| o.strip_prefix("npc:")).map(String::from));
+    for wagon in list(&caravan["wagons"]) {
         for animal in list(&wagon["team"]) {
             if let Some(animal) = animal["animal"].as_str() {
                 out.add(Kind::Monster, animal);

@@ -72,12 +72,15 @@ fn valley() -> Tree {
         json!({"coins": {"cp": 3}, "items": [{"item": "bag_of_holding", "quantity": 1}]});
     let mut talked_of = person("baron", "knight");
     talked_of["heard"] = json!("They say a mummy walks with him.");
+    let mut dealer = person("dealer", "tough");
+    dealer["carries"] = json!({"items": [{"item": "dust_of_dryness", "quantity": 1}]});
     let people = [
         miller,
         talked_of,
         person("cutpurse", "spy"),
         person("boy", "noble"),
         person("reeve", "scout"),
+        dealer,
     ];
     tree.json("worlds/vale/npcs.json", &json!({"npcs": people}))
         .json(
@@ -120,7 +123,7 @@ fn valley() -> Tree {
                     {"id": "yard_boar", "monster": "boar"},
                     {"id": "unused", "monster": "ogre"},
                 ],
-                "world": {"map": "vale", "caravan": {"wagons": [{"team": [{"animal": "mule"}]}]}},
+                "world": {"map": "vale", "caravan": {"owner": "npc:dealer", "wagons": [{"team": [{"animal": "mule"}]}]}},
             }),
         )
         .text(
@@ -161,12 +164,18 @@ fn placed_is_what_a_party_can_be_put_in_front_of() {
             "noble",
             "scout",
             "spy",
+            "tough",
             "wolf",
         ]
     );
     assert_eq!(
         ids(&placed, Kind::Item),
-        ["bag_of_holding", "hat_of_disguise", "wand_of_secrets"]
+        [
+            "bag_of_holding",
+            "dust_of_dryness",
+            "hat_of_disguise",
+            "wand_of_secrets"
+        ]
     );
     assert_eq!(ids(&placed, Kind::Spell), ["shield"]);
     assert_eq!(placed.classes, BTreeSet::from([WIZARD.to_string()]));

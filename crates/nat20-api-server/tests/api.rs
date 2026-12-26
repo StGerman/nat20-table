@@ -1505,10 +1505,10 @@ fn a_submit_that_provokes_logs_the_walk_the_reaction_answers_and_swings_after_it
 }
 
 /// A yard with Bren in it and a person of our own stat block (MON-27) at the well, out of a fight.
-fn caster_yard(block: &str) -> (Api, PathBuf) {
+fn caster_yard(test: &str, block: &str) -> (Api, PathBuf) {
     let yard = json!({ "id": "yard", "anchors": [anchor("well", 5.0)],
         "creatures": [creature("bren", ("pregen", "fighter_l2"), "party", 0.0)] });
-    let dir = data_dir(block, &[("yard", yard)]);
+    let dir = data_dir(&format!("{test}_{block}"), &[("yard", yard)]);
     let server = Server::with_data_dir(dir.clone());
     let mut api = Api::start(server, json!({ "cmd": "new_session", "seed": 1 }));
     for request in [
@@ -1535,7 +1535,7 @@ fn every_caster_of_ours_has_its_spells_to_cast() {
     for id in ours {
         let spells = registered(Registered::BlockSpells(&id));
         assert!((1..=3).contains(&spells.len()), "{id} casts {spells:?}");
-        let (mut api, dir) = caster_yard(id.rsplit('.').next().unwrap());
+        let (mut api, dir) = caster_yard("spells", id.rsplit('.').next().unwrap());
         let legal = json!({ "cmd": "legal_actions", "actor": "caster" });
         let legal = api.call("dm", legal).to_string();
         std::fs::remove_dir_all(dir).ok();
@@ -1558,7 +1558,7 @@ fn a_caster_of_ours_casts_the_spell_a_hit_sets_off() {
         ("clause_debtor", "cast/hellish_rebuke/1"),
         ("soup_sister", "cast/divine_smite/1"),
     ] {
-        let (mut api, dir) = caster_yard(block);
+        let (mut api, dir) = caster_yard("after_a_hit", block);
         let fight = json!({ "cmd": "start_fight", "participants": ["bren", "caster"] });
         let mut last = api.call("dm", fight);
         let mut cast = false;
