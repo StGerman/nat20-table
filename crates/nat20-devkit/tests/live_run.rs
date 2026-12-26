@@ -9,12 +9,14 @@ use std::{
 };
 
 use nat20_devkit::{audit, digest};
-use nat20_runtime::{CallItem, FakeTransport, Outcome, ScriptedAnswer, UsageRecord};
+use nat20_runtime::{
+    CallItem, FakeTransport, OUTBOX, Outcome, Outgoing, ScriptedAnswer, UsageRecord,
+};
 use nat20_seat_contract::Language;
 use nat20_table::{
     agent_wire::AgentWire,
     live::{LiveOptions, cast, play},
-    seat::{OUTBOX, Outgoing, SeatConfig, SeatHandle},
+    seat::{SeatConfig, SeatHandle},
     suggest::{Suggestion, instructions},
 };
 use serde_json::{Value, json};

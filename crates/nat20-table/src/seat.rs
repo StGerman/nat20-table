@@ -27,7 +27,8 @@ use serde_json::Value;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
-use crate::{art::ArtGate, wire};
+use crate::art::ArtGate;
+use nat20_runtime::{Outbox, Outgoing, wires};
 
 /// The largest frame a window may send: a bigger one drops the window, not the table.
 pub const MAX_FRAME: usize = 64 * 1024;
@@ -58,25 +59,6 @@ pub struct SeatConfig {
 
 /// The run folder's tape of the seat wire.
 pub const SEAT_WIRE_JSONL: &str = "seat-wire.jsonl";
-
-/// How many messages may wait for one socket. A window that reads slower than that is dropped (its
-/// log stays for its resume), so a stalled reader cannot grow the server's memory.
-pub const OUTBOX: usize = 1024;
-
-/// Where an actor writes to one socket.
-pub type Outbox = mpsc::Sender<Outgoing>;
-
-/// What a connection writes to its socket.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Outgoing {
-    /// One message, as JSON text.
-    Text(String),
-    /// Several messages in order, taking one place in the outbox: a resume, however long the
-    /// game's log.
-    Batch(Vec<String>),
-    /// Close the socket with this code and reason.
-    Close(u16, &'static str),
-}
 
 /// Whether a window is at the seat now, and whether one ever sat.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -528,7 +510,7 @@ impl Seat {
         for waiting in self.waiting_for_seat.drain(..) {
             let _ = waiting.send(());
         }
-        let wire = wire::seat();
+        let wire = wires::seat();
         self.send(&HostMessage::Hello {
             wire: wire.version,
             hash: wire.hash,
@@ -802,6 +784,7 @@ impl SeatLog {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nat20_runtime::OUTBOX;
 
     fn line(text: impl Into<String>) -> TableEvent {
         TableEvent::Narration {

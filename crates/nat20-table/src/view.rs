@@ -20,6 +20,7 @@ use nat20_api_contract::{
 use regex::Regex;
 use serde::Serialize;
 
+use crate::revealed_lines;
 use crate::words::titled;
 
 /// A value as the wire writes it: an enum's name, `"short_rest"`, `"critical_hit"`.
@@ -981,6 +982,10 @@ pub fn format_sheet(sheet: &Sheet) -> String {
     if !status.is_empty() {
         lines.push(status.join(" · "));
     }
+    lines.extend(sheet.revealed.iter().map(|known| {
+        let name = titled(&known.about.0);
+        revealed_lines::sheet_line(known, &name, nat20_seat_contract::Language::En)
+    }));
     lines.extend(skill_lines(sheet));
     lines.extend(spell_lines(sheet));
     lines.extend(kit_lines(sheet));

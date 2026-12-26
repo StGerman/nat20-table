@@ -9,7 +9,8 @@ use std::time::Duration;
 use futures_util::FutureExt;
 use nat20_api_contract::Handle;
 use nat20_runtime::{
-    CallEnd, CallItem, FakeTransport, ResponsesCall, ScriptedAnswer, SharedTransport, Transport,
+    CallEnd, CallItem, FakeTransport, OUTBOX, Outgoing, ResponsesCall, ScriptedAnswer,
+    SharedTransport, Transport,
 };
 use nat20_seat_contract::{HumanPrompt, Language, PlayerIntent};
 use serde_json::{Value, json};
@@ -22,7 +23,7 @@ use crate::agents::Seat;
 use crate::engine::GameEngine;
 use crate::prompts::{PromptName, Prompts, prompts_dir};
 use crate::scripted::TrailDm;
-use crate::seat::{OUTBOX, Outgoing, SeatConfig, SeatHandle};
+use crate::seat::{SeatConfig, SeatHandle};
 use crate::state::{GameState, TableOptions, write_out};
 use crate::suggest::{LIMIT, LOG_FILE, NoRows, Suggester, SuggesterConfig, Suggestion};
 
