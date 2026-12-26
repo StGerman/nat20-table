@@ -42,6 +42,10 @@ exceptions = [
     # feature to drop it). Allowed by CLAUDE.md Rule 7 only for an unmodified third-party crate;
     # any other MPL crate needs its own exception here, reviewed in its PR.
     { crate = "smartstring", allow = ["MPL-2.0"] },
+    # Mozilla's list of root certificates, data under a permissive data licence, reached through
+    # iroh -> iroh-relay. Allowed by Stas, 2026-12-26 (CON-101); an app that ships it carries the
+    # licence's text.
+    { crate = "webpki-roots", allow = ["CDLA-Permissive-2.0"] },
 ]
 
 # Upstream nat20 is MIT (LICENSE at its repo root) but core/Cargo.toml has no `license` field.

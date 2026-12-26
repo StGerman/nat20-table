@@ -80,6 +80,7 @@ async fn the_seat_fetches_only_what_it_was_shown_and_only_with_its_token() {
         repo: root.clone(),
         runs: root.join("runs"),
         token_file: None,
+        remote: None,
     })
     .await
     .unwrap();

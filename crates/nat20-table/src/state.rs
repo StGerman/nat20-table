@@ -39,9 +39,7 @@ use crate::seat_lines::{
     CardOnSeat, SeatContext, SeatNames, SeatSite, event_line, narrated_words, roll_of, seat_line,
     your_line,
 };
-use crate::transcript::{
-    DmWake, Entry, FallbackCause, RecordKind, Transcript, cited_rolls, now_iso,
-};
+use crate::transcript::{DmWake, Entry, FallbackCause, RecordKind, Transcript, cited_rolls};
 use crate::view::{Deaths, tellable};
 use crate::words::Ui;
 
@@ -494,7 +492,9 @@ impl GameState {
                 let _ = sink.send(Emit::Transcript(line.into()));
             })),
             move || head.log_head(),
-            options.clock.unwrap_or_else(|| Box::new(now_iso)),
+            options
+                .clock
+                .unwrap_or_else(|| Box::new(nat20_runtime::now_iso)),
         );
         let players = options.players;
         let state = TableState {

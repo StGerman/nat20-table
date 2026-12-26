@@ -9,6 +9,9 @@
 //! - `{"page": message}`: what the window sends;
 //! - `{"host": message}`: the next message the window must get, exactly.
 //!
+//! A first line `{"server": {"remote": true}}` starts the server to be reached from any network, with
+//! the key and the relay below; nothing dials it (`tests/remote.rs` does).
+//!
 //! `$TAPE` is the fixture's tape (`<name>-tape.jsonl`), `$PORT` the server's port, `$TOKEN` the
 //! seat token of the last table opened, `$SEAT_HASH` the seat wire's hash.
 
@@ -18,11 +21,24 @@ use std::{
 };
 
 use futures_util::{SinkExt, StreamExt};
-use nat20_table::{server, wire};
+use nat20_table::{
+    remote::{self, RemoteConfig},
+    server, wire,
+};
 use serde_json::Value;
 use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest, http::HeaderValue};
 
 const ADMIN: &str = "0123456789abcdef0123456789abcdef";
+
+/// The server's key and relay in a fixture that asks for them: made up, so its link is always the
+/// same.
+fn made_up_remote() -> RemoteConfig {
+    RemoteConfig {
+        key: iroh::SecretKey::from_bytes(&[7; 32]),
+        relay: remote::RELAY.parse().unwrap(),
+        pass: "the-relay-pass".into(),
+    }
+}
 
 fn fixtures() -> Vec<PathBuf> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../contract/seat");
@@ -160,6 +176,8 @@ async fn connected(
 
 async fn replay(path: &Path) {
     let name = path.file_stem().unwrap().to_string_lossy().to_string();
+    let text = std::fs::read_to_string(path).unwrap();
+    let remote = text.starts_with(r#"{"server":{"remote":true}}"#);
     let running = server::start(server::ServerConfig {
         bind: [127, 0, 0, 1].into(),
         port: 0,
@@ -171,6 +189,7 @@ async fn replay(path: &Path) {
         repo: std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
         runs: std::env::temp_dir().join(format!("nat20-seat-fixtures-{}", std::process::id())),
         token_file: None,
+        remote: remote.then(made_up_remote),
     })
     .await
     .unwrap();
@@ -184,7 +203,6 @@ async fn replay(path: &Path) {
         relay: String::new(),
     };
     let mut socket: Option<Socket> = None;
-    let text = std::fs::read_to_string(path).unwrap();
     for (index, line) in text
         .lines()
         .enumerate()
@@ -192,7 +210,9 @@ async fn replay(path: &Path) {
     {
         let at = format!("{name}:{}", index + 1);
         let step: Value = serde_json::from_str(line).unwrap();
-        if let Some(call) = step.get("admin") {
+        if step.get("server").is_some() {
+            // Read before the server started.
+        } else if let Some(call) = step.get("admin") {
             answered(&mut vars, call, &step["answer"], &at).await;
         } else if let Some(connect) = step.get("connect") {
             if let Some(ws) = connected(&vars, connect, step.get("status"), &at).await {
@@ -241,6 +261,7 @@ async fn a_second_window_replaces_the_first() {
         repo: std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
         runs: std::env::temp_dir().join(format!("nat20-seat-fixtures-{}", std::process::id())),
         token_file: None,
+        remote: None,
     })
     .await
     .unwrap();

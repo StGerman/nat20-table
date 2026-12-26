@@ -1687,9 +1687,9 @@ mod tests {
     use crate::agents::player::{Human, ModelPlayer, ModelPlayerConfig, ROAD_PROMPT};
     use crate::engine::GameEngine;
     use crate::pack::read::read_pack;
-    use crate::relay::CallItem;
     use crate::responses::{FakeTransport, ScriptedAnswer};
     use crate::state::{Emit, GameState, TableOptions};
+    use nat20_runtime::CallItem;
 
     fn repo() -> &'static Path {
         Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))

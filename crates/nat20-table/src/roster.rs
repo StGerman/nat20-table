@@ -320,7 +320,7 @@ pub fn write_roster(
         SAVES.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     ));
     let entry =
-        serde_json::json!({"run_id": run_id, "sha256": hash, "at": crate::transcript::now_iso()});
+        serde_json::json!({"run_id": run_id, "sha256": hash, "at": nat20_runtime::now_iso()});
     let saved = std::fs::write(&tmp, &text)
         .map_err(|e| format!("{}: {e}", tmp.display()))
         .and_then(|()| {

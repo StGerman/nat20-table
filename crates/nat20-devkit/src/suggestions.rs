@@ -16,9 +16,10 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
+use nat20_runtime::{SessionConfig, SessionHandle, SharedTransport};
 use nat20_table::agents::player::OpenSession;
 use nat20_table::prompts::{PromptName, parse_prompt_file};
-use nat20_table::responses::{DirectTransport, SessionConfig, SessionHandle, SharedTransport};
+use nat20_table::responses::DirectTransport;
 use nat20_table::suggest::{LOG_FILE, NoRows, Suggestion, ask_rows, last_heard, seat_of};
 use serde::Deserialize;
 
@@ -399,8 +400,7 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
 
-    use nat20_table::relay::CallItem;
-    use nat20_table::responses::{FakeTransport, ScriptedAnswer};
+    use nat20_runtime::{CallItem, FakeTransport, ScriptedAnswer};
     use serde_json::{Value, json};
 
     const STORY: &str = "The table waits for the player's words. Three moves:";

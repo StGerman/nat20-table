@@ -9,14 +9,12 @@ use std::{
 };
 
 use nat20_devkit::{audit, digest, suggestions};
+use nat20_runtime::{CallItem, FakeTransport, Outcome, ScriptedAnswer, UsageRecord};
 use nat20_seat_contract::Language;
 use nat20_table::{
     live::{LiveOptions, cast, play},
-    relay::CallItem,
-    responses::{FakeTransport, ScriptedAnswer},
     seat::{OUTBOX, Outgoing, SeatConfig, SeatHandle},
     suggest::Suggestion,
-    usage::{Outcome, UsageRecord},
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
