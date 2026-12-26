@@ -8965,6 +8965,11 @@
           "const": "last_charge"
         },
         {
+          "description": "The d6s rolled for a creature's images when an attack roll hits it (SRD 5.2.1, Mirror\nImage), one for each image: logged when a 3 or higher sends the hit into an image, which\nis destroyed. Public.",
+          "type": "string",
+          "const": "mirror_image"
+        },
+        {
           "description": "The d6 a monster rolls at the start of its turn for a spent Recharge X–Y action (SRD\n5.2.1, Parts of a Stat Block). DM only: whether an ability is back is stat-block data.",
           "type": "string",
           "const": "recharge"

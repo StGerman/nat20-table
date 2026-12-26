@@ -2,7 +2,7 @@
     "id": "word_yard",
     "description": "Test scene for a compelled hero (fixture compelled.jsonl, CON-124): Bren, Maren and Ilsa against a Cultist Fanatic, who has Command and whom the DM plays, and a scripted goblin. An anchor beside Ilsa takes the scroll of Suggestion she reads.",
     "anchors": [
-        { "id": "bench", "name": "the bench", "position_ft": { "x_ft": 0.0, "y_ft": 0.0, "z_ft": 25.0 } }
+        { "id": "bench", "name": "the bench", "position_ft": { "x_ft": 0.0, "y_ft": 20.0, "z_ft": 0.0 } }
     ],
     "creatures": [
         {
@@ -17,7 +17,7 @@
             "pregen": "cleric_l2",
             "side": "party",
             "control": "client",
-            "at": { "kind": "point", "point": { "x_ft": 0.0, "y_ft": 0.0, "z_ft": 10.0 } }
+            "at": { "kind": "point", "point": { "x_ft": 0.0, "y_ft": 5.0, "z_ft": 0.0 } }
         },
         {
             "handle": "fanatic",
@@ -31,14 +31,14 @@
             "pregen": "wizard_l2",
             "side": "party",
             "control": "client",
-            "at": { "kind": "point", "point": { "x_ft": 0.0, "y_ft": 0.0, "z_ft": 20.0 } }
+            "at": { "kind": "point", "point": { "x_ft": 0.0, "y_ft": 15.0, "z_ft": 0.0 } }
         },
         {
             "handle": "goblin",
             "monster": "goblin_warrior",
             "side": "hostile",
             "control": "scripted",
-            "at": { "kind": "point", "point": { "x_ft": 30.0, "y_ft": 0.0, "z_ft": 20.0 } }
+            "at": { "kind": "point", "point": { "x_ft": 30.0, "y_ft": 15.0, "z_ft": 0.0 } }
         }
     ],
     "encounters": [
