@@ -43,8 +43,10 @@ fn usage_is_written(dir: &Path) {
 /// A model that writes `rows` for the suggester and "All is quiet." for everyone else.
 fn quiet_model(rows: &'static str) -> Arc<FakeTransport> {
     Arc::new(FakeTransport::new(move |body, _| {
-        let instructions = body["instructions"].as_str().unwrap_or_default();
-        let suggests = instructions.contains("You offer three short moves");
+        // The suggester's message ends so, whatever its prompt says.
+        let suggests = body["input"]
+            .to_string()
+            .contains("The table waits for the player's words.");
         let text = if suggests { rows } else { "All is quiet." };
         let item = json!({"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": text}]});
         ScriptedAnswer {

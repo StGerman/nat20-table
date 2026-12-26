@@ -44,13 +44,16 @@ pub const ROWS: usize = 3;
 const REMEMBERED: usize = 3;
 /// The longest row, in characters: it stands on the phone in one line or two.
 pub const MAX_ROW: usize = 60;
+/// The whole answer of a suggester that offers nothing: chosen silence, told apart from an answer
+/// that went wrong.
+const SILENCE: [&str; 3] = ["-", "–", "—"];
 /// Rows that are not there this long after the question are not shown: nobody waits for a hint.
 pub const LIMIT: Duration = Duration::from_secs(5);
 /// The run's record of what was suggested and what was sent.
 pub const LOG_FILE: &str = "suggestions.jsonl";
 
 /// The last line of every message.
-const CLOSING: &str = "The table waits for the player's words. Three moves:";
+const CLOSING: &str = "The table waits for the player's words.";
 
 /// What a suggester's seat is called in `inputs.jsonl` and `usage.jsonl`, before its hero.
 const SEAT: &str = "suggest:";
@@ -62,7 +65,7 @@ pub fn seat_of(hero: &str) -> String {
 
 /// The last story line a saved message holds: what the player had just read when the question came.
 pub fn last_heard(message: &str) -> Option<&str> {
-    let story = message.strip_suffix(CLOSING)?;
+    let (story, _) = message.rsplit_once(CLOSING)?;
     story.lines().rev().find(|line| !line.trim().is_empty())
 }
 
@@ -116,6 +119,8 @@ pub enum NoRows {
     Unusable,
     /// The player had answered.
     Late,
+    /// The suggester chose to offer nothing at this moment: its whole answer was a dash.
+    Quiet,
 }
 
 /// The session has no tools: the suggester only writes (Rule 4).
@@ -339,7 +344,7 @@ pub async fn ask_rows(wire: &AgentWire, agent: &str, message: &str) -> Rows {
         Err(_) => return Err(NoRows::Error),
         Ok(answer) => answer,
     };
-    rows_of(&answer).ok_or(NoRows::Unusable)
+    rows_of(&answer)
 }
 
 /// What every message of a run begins with.
@@ -370,9 +375,12 @@ fn head(config: &SuggesterConfig) -> String {
 }
 
 /// The rows of a model's answer: exactly [`ROWS`] different lines, a number, a bullet and a last
-/// full stop taken off each. None when they are fewer or more, when one is longer than
-/// [`MAX_ROW`], or when one would read as a command.
-pub fn rows_of(answer: &str) -> Option<Vec<String>> {
+/// full stop taken off each. [`NoRows::Quiet`] when it is [`SILENCE`]; unusable when they are fewer
+/// or more, when one is longer than [`MAX_ROW`], or when one would read as a command.
+pub fn rows_of(answer: &str) -> Rows {
+    if SILENCE.contains(&answer.trim()) {
+        return Err(NoRows::Quiet);
+    }
     let rows: Vec<String> = answer
         .lines()
         .map(bare)
@@ -383,7 +391,11 @@ pub fn rows_of(answer: &str) -> Option<Vec<String>> {
     let mut different: Vec<String> = rows.iter().map(|row| row.to_lowercase()).collect();
     different.sort();
     different.dedup();
-    (rows.len() == ROWS && different.len() == ROWS && rows.iter().all(fits)).then_some(rows)
+    if rows.len() == ROWS && different.len() == ROWS && rows.iter().all(fits) {
+        Ok(rows)
+    } else {
+        Err(NoRows::Unusable)
+    }
 }
 
 /// A row without the list mark a model puts before it (`1.`, `2)`, `-`, `•`) and the full stop
@@ -508,11 +520,11 @@ mod tests {
         let rows = |answer: &str| rows_of(answer).map(|rows| rows.join("|"));
         assert_eq!(
             rows("1. Look over the wheel.\n\n2) Ask the reeve\n- Wait...\n").as_deref(),
-            Some("Look over the wheel|Ask the reeve|Wait...")
+            Ok("Look over the wheel|Ask the reeve|Wait...")
         );
         assert_eq!(
             rows("«Кто видел его последним?»\nОсмотреть колесо\n3 монеты на стол").as_deref(),
-            Some("«Кто видел его последним?»|Осмотреть колесо|3 монеты на стол")
+            Ok("«Кто видел его последним?»|Осмотреть колесо|3 монеты на стол")
         );
         for bad in [
             "",
@@ -521,12 +533,15 @@ mod tests {
             "Look\nAsk\nlook",
             "Look\nAsk\n/quit",
         ] {
-            assert_eq!(rows(bad), None, "{bad:?}");
+            assert_eq!(rows(bad), Err(NoRows::Unusable), "{bad:?}");
+        }
+        for silence in ["-", " —\n"] {
+            assert_eq!(rows(silence), Err(NoRows::Quiet), "{silence:?}");
         }
         // Sixty characters, not bytes: a Russian line has as much room as an English one.
         let line = |n: usize| format!("Ждать\nСпросить\n{}", "я".repeat(n));
-        assert!(rows(&line(MAX_ROW)).is_some());
-        assert_eq!(rows(&line(MAX_ROW + 1)), None);
+        assert!(rows(&line(MAX_ROW)).is_ok());
+        assert_eq!(rows(&line(MAX_ROW + 1)), Err(NoRows::Unusable));
     }
 
     fn suggester(language: Language) -> Suggester {

@@ -354,6 +354,25 @@ async fn a_question_without_rows_says_why() {
     assert!(bench.log().iter().all(|line| line.rows.is_none()));
 }
 
+/// Chosen silence is recorded as such, and holds for its moment: the same one asked again costs no
+/// second call.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_moment_left_quiet_stays_quiet() {
+    let fake = Arc::new(FakeTransport::new(|_, _| says("-")));
+    let bench = Bench::new(fake.clone()).await;
+    for ask in ["a1", "a2"] {
+        let back = answer(ask, json!({"kind": "back"}), None);
+        bench.asked(&[("none", back)]).await;
+    }
+    let log = bench.log();
+    assert_eq!(
+        [log[0].none, log[1].none],
+        [Some(NoRows::Quiet), Some(NoRows::Quiet)]
+    );
+    assert_eq!(log[1].rows_from.as_deref(), Some("a1"));
+    assert_eq!(fake.bodies().len(), 1);
+}
+
 /// The player who answers first is not kept waiting, and the call is cut.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_answer_before_the_rows_cuts_the_call() {

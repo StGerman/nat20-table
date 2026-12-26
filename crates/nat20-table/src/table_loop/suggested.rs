@@ -79,7 +79,8 @@ impl TableLoop {
         if first.is_some() {
             question.none = Some(NoRows::Late);
         }
-        if question.rows.is_none() {
+        // Chosen silence stands for its moment as rows do: asked again, it costs no call.
+        if question.rows.is_none() && question.none != Some(NoRows::Quiet) {
             self.put_down(suggester).await;
         }
         let answer = match first {
