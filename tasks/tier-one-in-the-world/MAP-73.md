@@ -16,4 +16,4 @@ Lowest layer (decision 0080): a test with no model (`pack load`, `pack deeds`, t
 
 ## Status
 
-todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 9 (table #906). Waits on: DAT-14. 51 of the 56 are at the table's pin 70731ca; the last 5 on ITM-14. A record's `carries.items` exists today, so persons can start; a find has no data form (`milestone.md`, Status).
+todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 9 (table #906). Waits on: DAT-14. All 56 are at the table's pin (the last 5 with ITM-14, 2026-12-26). A record's `carries.items` exists today, so persons can start; a find has no data form (`milestone.md`, Status).
