@@ -1573,7 +1573,20 @@ impl DmTools {
         scenes.get(scene)?.stands.get(variant).cloned()
     }
 
-    /// `scene` opens, and `who` is here in the variant it has this time, if it has any (API-98).
+    /// Who is to be placed as the text scene being played opens: the people of its `here` who
+    /// don't stand in it yet, then the part of its `variant`, if it has one. The narration of an
+    /// opening is refused until those people stand, so the Narrator hears of them first (MAP-71).
+    pub(crate) async fn who_opens(
+        &self,
+        variant: Option<String>,
+    ) -> Result<Option<String>, String> {
+        let people = self.unstood().await?;
+        let people = (!people.is_empty()).then(|| format!("- Persons: {}", people.join(", ")));
+        let lines: Vec<String> = people.into_iter().chain(variant).collect();
+        Ok((!lines.is_empty()).then(|| lines.join("\n")))
+    }
+
+    /// `scene` opens, and `who` is here this time, if anyone is to be placed (API-98).
     pub(crate) fn opens_with(&self, scene: &str, who: Option<&str>) {
         self.with(|d| d.who_here = who.map(|w| (scene.into(), w.into())));
     }
