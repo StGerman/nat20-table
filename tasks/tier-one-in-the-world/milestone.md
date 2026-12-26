@@ -38,6 +38,7 @@ One row per piece of design §13. Its PR 5, the lock bumps, has no row: a conten
 - Compulsion, in order: ENG-64 and ENG-65 (`tasks/the-godmother/`), ENG-93 core (PR 6), API-99 the pin, CON-124 contract and server (PR 7), AGT-199 the driven turn (PR 8), AGT-200 Dina's check and the live fight (PR 11).
 - Blocks: MON-28 the four lycanthropes (core), DAT-15 what the Godmother's rows left out (core), MON-27 the casters' overlay blocks (PR 9).
 - Bible (studio): MAP-68 (PR 1).
+- What a person remembers (table): API-107, a neighbour's death and what they were told; the people pass needs it.
 - Wave 0 (studio): MAP-69 the zone sets, MAP-70 the people pass (PR 4); MAP-71 «Жёлтый флаг» and MAP-72 «Полный пансион» (PR 10, open in Wave 0).
 - A wave per box (studio, PR 9): MAP-73 Things, MAP-74 New trades, MAP-75 Wings, MAP-76 Water, MAP-77 Summons, MAP-78 the long tail.
 - The map (studio): MAP-87, the nine places; MAP-88, their drawing.
@@ -46,7 +47,7 @@ One row per piece of design §13. Its PR 5, the lock bumps, has no row: a conten
 - The persons wave (studio, PR 12): MAP-86.
 - In another box: CHR-32, the playable fish-folk (`tasks/own-hero/`, after Water). Command follows decision 0157 in `tasks/the-godmother/` (ENG-65, CON-83).
 
-33 rows here: 11 done, 1 partial, 21 todo. Sizes are Yan's; the design gives none.
+34 rows here: 12 done, 1 partial, 21 todo. Sizes are Yan's; the design gives none.
 
 # Status
 

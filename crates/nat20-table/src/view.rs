@@ -12,10 +12,10 @@ use std::sync::LazyLock;
 
 use nat20_api_contract::{
     ActionOption, Aim, Attunement, CaravanView, CardDm, CardPlayer, CardTarget, CheckTest,
-    CheckView, ClockView, EncounterView, EscortView, Event, EventKind, Handle, ItemLine, LifeState,
-    NpcDm, PlaceKnown, ProficiencyLevel, ReachView, RoadKnown, RoadUnexplored, Sheet, SkillLine,
-    SpawnView, Spot, State, Targeting, TripLegView, TurnBudget, WorldDm, WorldPlayer,
-    WorldPosition,
+    CheckView, ClockView, DeedDm, EncounterView, EscortView, Event, EventKind, Handle, ItemLine,
+    LifeState, NpcDm, NpcRemembers, PlaceKnown, ProficiencyLevel, ReachView, RoadKnown,
+    RoadUnexplored, Sheet, SkillLine, SpawnView, Spot, State, Targeting, TripLegView, TurnBudget,
+    WorldDm, WorldPlayer, WorldPosition,
 };
 use regex::Regex;
 use serde::Serialize;
@@ -1415,7 +1415,11 @@ pub fn dm_world_lines(world: &WorldDm) -> Vec<String> {
             coin_words(e.purse_cp)
         ));
     }
-    lines.extend(npc_lines(&world.npcs, &named));
+    let here = match &world.at {
+        WorldPosition::At { place } => Some(place.as_str()),
+        WorldPosition::OnRoad { .. } => None,
+    };
+    lines.extend(npc_lines(&world.npcs, &world.deeds, here, &named));
     lines
 }
 
@@ -1442,7 +1446,15 @@ fn dm_card_line(c: &CardDm) -> String {
 }
 
 /// Every place NPC, then who each one is, from the world file: the DM plays them from these notes.
-fn npc_lines(npcs: &[NpcDm], named: &impl Fn(&str) -> String) -> Vec<String> {
+/// Somebody who lives in another place than `here` is named without the notes, which the DM gets
+/// on arrival: they are met nowhere else, and every state would carry the whole valley's. What a
+/// person remembers of the party (rule N6) stands beside their notes, as their player reads it.
+fn npc_lines(
+    npcs: &[NpcDm],
+    deeds: &[DeedDm],
+    here: Option<&str>,
+    named: &impl Fn(&str) -> String,
+) -> Vec<String> {
     if npcs.is_empty() {
         return Vec::new();
     }
@@ -1466,12 +1478,29 @@ fn npc_lines(npcs: &[NpcDm], named: &impl Fn(&str) -> String) -> Vec<String> {
         })
         .collect();
     let mut lines = vec![format!("Place NPCs: {}.", list.join("; "))];
-    for n in npcs {
+    let elsewhere = |n: &NpcDm| {
+        let home = n.place.as_deref().filter(|p| !p.is_empty());
+        home.is_some() && home != here
+    };
+    for n in npcs.iter().filter(|n| !elsewhere(n)) {
         if let Some(notes) = n.notes.as_deref().filter(|s| !s.is_empty()) {
             lines.push(format!("{} ({}): {notes}", n.name, n.id));
         }
+        lines.extend(remembers_line(n, deeds));
     }
     lines
+}
+
+/// What a living person remembers of the party: a line for each deed they saw or were told of.
+fn remembers_line(n: &NpcDm, deeds: &[DeedDm]) -> Option<String> {
+    let line = |r: &NpcRemembers| {
+        let saw = |d: &&DeedDm| d.deed == r.deed && d.saw.contains(&n.id);
+        let deed = deeds.iter().find(saw)?;
+        Some(format!("{} (by {})", r.company, handles(&deed.by)))
+    };
+    let lines: Vec<String> = n.remembers.iter().filter_map(line).collect();
+    (n.alive && !lines.is_empty())
+        .then(|| format!("{} remembers of the party: {}", n.id, lines.join(" ")))
 }
 
 /// The creature a reaction answers, from the engine's trigger sentence ("bren may react to
@@ -1591,6 +1620,60 @@ pub fn offered_line(c: &nat20_api_contract::OfferedCard, n: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The notes of who lives here or nowhere are the DM's; somebody in another place is a name.
+    #[test]
+    fn the_notes_of_a_person_who_lives_elsewhere_wait_for_the_arrival() {
+        let person = |id: &str, place: Option<&str>| -> NpcDm {
+            serde_json::from_value(serde_json::json!({
+                "id": id, "name": id, "monster": "commoner", "attitude": "friendly",
+                "alive": true, "met": false, "place": place, "notes": format!("{id}'s notes"),
+            }))
+            .expect("a person")
+        };
+        let npcs = [
+            person("gwyn", Some("highsteads")),
+            person("osric", Some("wendford")),
+            person("fenn", None),
+        ];
+        let told = |here| npc_lines(&npcs, &[], here, &|id: &str| id.to_owned());
+        let at_home = told(Some("wendford"));
+        assert!(at_home[0].contains("gwyn (gwyn, commoner, friendly) of highsteads"));
+        assert_eq!(
+            at_home[1..],
+            ["osric (osric): osric's notes", "fenn (fenn): fenn's notes"]
+        );
+        assert_eq!(told(None)[1..], ["fenn (fenn): fenn's notes"]);
+    }
+
+    #[test]
+    fn a_person_here_remembers_the_deeds_they_know_of() {
+        let gwyn: NpcDm = serde_json::from_value(serde_json::json!({
+            "id": "gwyn", "name": "Gwyn", "monster": "commoner", "attitude": "friendly",
+            "alive": true, "met": true, "remembers": [
+                {"deed": "fed_dog", "you": "You fed her dog.", "company": "Your company fed her dog."},
+                {"deed": "sang", "you": "You sang.", "company": "Your company sang."},
+            ],
+        }))
+        .expect("a person");
+        let deed = |id: &str, saw: &[&str]| -> DeedDm {
+            serde_json::from_value(serde_json::json!({
+                "deed": id, "by": ["bren"], "day": 2, "contract": 1, "saw": saw,
+            }))
+            .expect("a deed")
+        };
+        let deeds = [deed("fed_dog", &["gwyn"]), deed("sang", &["tam"])];
+        assert_eq!(
+            remembers_line(&gwyn, &deeds).as_deref(),
+            Some("gwyn remembers of the party: Your company fed her dog. (by bren)")
+        );
+        assert_eq!(remembers_line(&gwyn, &deeds[1..]), None);
+        let dead = NpcDm {
+            alive: false,
+            ..gwyn
+        };
+        assert_eq!(remembers_line(&dead, &deeds), None);
+    }
 
     #[test]
     fn an_option_that_goes_to_a_free_space_lists_the_spaces() {
