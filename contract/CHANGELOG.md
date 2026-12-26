@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.104, a shove is told (CON-127, 2026-12-26)
+- New optional `moved.forced`: true when a blow or a spell pushed or pulled the creature. Absent on a walk. Additive.
+- Behaviour: a creature shoved by a Push weapon, Thunderwave or a monster's kick logs a `moved`, after the damage. The engine moved it and the log said nothing, so a view of the map kept it where it had stood and the Narrator was told that nobody moved.
+- Fixture `shoved.jsonl`: Bren picks up a Warhammer and hits a goblin with its Push attack; every view has the goblin's `moved`, 10 feet back.
+
 ## Engine contract unchanged, a scripted creature minds its conditions (API-85, 2026-12-26)
 - No wire type changes and no fixture changes. Behaviour: a scripted creature turned by Turn Undead walks away from the Cleric; a charmed one goes for anyone but its charmer, where it did nothing or roared at the charmer; a Frightened one strikes whom it can from where it stands; a target Invisible to it comes last (protocol §4.4).
 

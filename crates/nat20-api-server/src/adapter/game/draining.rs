@@ -119,6 +119,7 @@ impl Game {
         self.find_dropped(dropper, round, &mut entries);
         self.take_off_the_ground(&takers, round, &mut entries);
         self.log_walks(held, round, &mut entries);
+        self.log_shoves(round, &mut entries);
         self.log_dropped_option(round, &mut entries);
         put_rounds_in_order(&mut entries);
         self.agree_on_hit_points(round, &mut entries);
@@ -208,6 +209,7 @@ impl Game {
                             .anchor
                             .filter(|(_, end)| (landed - end).norm() < 0.05)
                             .map(|(anchor, _)| anchor),
+                        forced: None,
                     },
                 ),
             );

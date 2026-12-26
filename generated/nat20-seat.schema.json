@@ -3104,7 +3104,7 @@
           ]
         },
         {
-          "description": "A creature moved: by a `move`, or on its own on the way to an option's target (a\n`submit` on a target out of reach, a scripted monster's approach), logged once it stopped\nand before the `action` it walked for (protocol §4.1).",
+          "description": "A creature moved: by a `move`, or on its own on the way to an option's target (a\n`submit` on a target out of reach, a scripted monster's approach), logged once it stopped\nand before the `action` it walked for (protocol §4.1). Also when a blow or a spell\nshoved it (`forced`), after what is said of the blow.",
           "type": "object",
           "properties": {
             "actor": {
@@ -3115,6 +3115,13 @@
               "description": "The anchor it moved to, when it moved to one and got there.",
               "type": [
                 "string",
+                "null"
+              ]
+            },
+            "forced": {
+              "description": "True when it did not go by itself: a blow or a spell pushed or pulled it. Absent\notherwise.",
+              "type": [
+                "boolean",
                 "null"
               ]
             },

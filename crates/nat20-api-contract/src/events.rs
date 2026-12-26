@@ -403,7 +403,8 @@ pub enum EventKind {
     },
     /// A creature moved: by a `move`, or on its own on the way to an option's target (a
     /// `submit` on a target out of reach, a scripted monster's approach), logged once it stopped
-    /// and before the `action` it walked for (protocol §4.1).
+    /// and before the `action` it walked for (protocol §4.1). Also when a blow or a spell
+    /// shoved it (`forced`), after what is said of the blow.
     Moved {
         /// Who.
         actor: Handle,
@@ -414,6 +415,10 @@ pub enum EventKind {
         /// The anchor it moved to, when it moved to one and got there.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         anchor: Option<String>,
+        /// True when it did not go by itself: a blow or a spell pushed or pulled it. Absent
+        /// otherwise.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        forced: Option<bool>,
     },
     /// A check resolved. DM only: `check_id` is scenario data.
     CheckResolved {
