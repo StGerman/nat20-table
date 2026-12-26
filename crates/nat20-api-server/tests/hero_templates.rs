@@ -198,7 +198,13 @@ fn open_picks(t: &HeroTemplate, human: &SpeciesDefaults) -> Vec<template::Picks>
     }
     let skills = &t.open.skills;
     let hero = template::compose(t, human, None, "hero", "Hero").unwrap();
-    let of_the_species: Vec<_> = hero.skill_choices.iter().flat_map(|c| &c.skills).collect();
+    // The Rogue's Expertise doubles a skill of the class: that one stays the clerk's to pick.
+    let of_the_species: Vec<_> = hero
+        .skill_choices
+        .iter()
+        .filter(|c| !t.level_one_skills.contains_key(&c.source))
+        .flat_map(|c| &c.skills)
+        .collect();
     for start in 0..skills.from.len() {
         let chosen: Vec<_> = (0..skills.count)
             .map(|i| skills.from[(start + i) % skills.from.len()])
