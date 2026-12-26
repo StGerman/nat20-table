@@ -23,6 +23,7 @@ use super::schema::{
     positive_int, string, tool,
 };
 use super::{BoxFuture, DmAgent, WakeError, WakeResult, dm_wake_name, language};
+use crate::briefing::BriefingLine;
 use crate::pack::adventure::{GOODS_SINCE, PartyMember, StatBlock};
 use crate::pack::read::PackText;
 use crate::prompts::{PromptName, Prompts};
@@ -30,7 +31,7 @@ use crate::responses::{
     FunctionTool, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture, Written, so_far,
 };
 use crate::state::{RoadStep, ToolOutcome};
-use crate::tools::{DmTools, DriveStep, FightTerms, OWN_MOVE_RULE, OwnMoveSpec, SurrenderTerms};
+use crate::tools::{DmTools, DriveStep, FightTerms, OwnMoveSpec, SurrenderTerms};
 use crate::transcript::DmWake;
 
 /// A DM turn that runs longer falls back to the engine lines alone (spec §6).
@@ -463,7 +464,10 @@ pub fn dm_road_prompt() -> String {
         "- \"A road card is on the table\": a card came with no pick. Open it in two to four sentences, on what the people in it do and want. Do not retell the card's words, which the table shows next; do not decide it or tell how a choice turns out.",
         "- Make every other call (propose_road, start_fight, place_creature, pass_time) before you narrate; narrate last.",
         "- The scout: a Hired Blade may walk ahead of the caravan. When a road card comes, the engine rolls the scout's look first (scout_looked). If they saw it, open the card on what the scout saw, ahead of the others, and let the scout speak first; if they missed it, the card meets the whole party at once. Never say the roll or the skill.",
-        &format!("- \"A player's words on the road card\": {OWN_MOVE_RULE}"),
+        &format!(
+            "- \"A player's words on the road card\": {}",
+            crate::briefing::render(&[BriefingLine::OwnMoveRule])
+        ),
         "- \"The night passed\": the night and the morning in one to three sentences, as the engine says: who slept well, who went hungry. Hunger and weariness are told as what shows.",
         "- \"The caravan reached ... and the merchant paid the Blades\": the arrival and the pay as a scene, with the merchant's own words. Name an amount only as the engine's lines give it, never a sum of your own. When the merchant is dead, nobody speaks for them and nobody pays but the purse the Blades carried, or nobody at all.",
         "- Time in a place: the journey and the nights move the clock, and nothing else does. When the party spends time where they are (a meal, a long talk, a search, a wait), call pass_time once for it, with the span the story took: short_while, hour, or watch (until the next part of the day). Time in a place shortens the day's road. Never past midnight: the night is the players' call.",

@@ -2544,7 +2544,8 @@ mod tests {
         };
         assert_eq!(line(Language::Ru), "Гоблин отлетает прочь.");
         assert_eq!(line(Language::En), "Goblin is sent flying.");
-        let fact = crate::table_loop::moved_line;
+        let fact =
+            |events: &[Event]| crate::briefing::render(&[crate::table_loop::moved_line(events)]);
         let shoved = fact(&[mover("goblin", true)]);
         assert!(shoved.starts_with("Shoved out of their place by a blow or a spell"));
         assert!(

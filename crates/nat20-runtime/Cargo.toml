@@ -17,9 +17,12 @@ getrandom = { workspace = true }
 http-body-util = "0.1.5"
 hyper = { version = "1.13", default-features = false, features = ["client", "http1"] }
 hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"] }
+indexmap = { workspace = true }
 # The phone's way to a table by its key (CON-102, decision 0142).
 iroh = { workspace = true }
 jiff = { workspace = true }
+# The agent wire's types: what a wake says.
+nat20-seat-contract = { workspace = true }
 # Agent turns (decision 0123, agent harness design §3, step R2): `rig-agent`'s sans-I/O `AgentRun`
 # steps each turn, and `rig-core`'s Responses wire in the ChatGPT dialect writes and reads every
 # call. Pinned to one 0.x minor (design §6); default features off, so neither brings an HTTP client
@@ -33,6 +36,7 @@ tokio-tungstenite = { workspace = true }
 tokio-util = { workspace = true }
 
 [dev-dependencies]
+schemars = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
