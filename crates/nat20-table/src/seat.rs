@@ -16,7 +16,7 @@ use std::{
 
 use nat20_seat_contract::{
     CLOSE_REPLACED, HostMessage, HumanPrompt, Language, NarratorVoice, PageCommand, PageMessage,
-    PlayerIntent, SeatCommand, SuggestState, TableEvent,
+    PlayerIntent, SeatCommand, SuggestState, SuggestionsMet, TableEvent,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -98,7 +98,7 @@ enum SeatMsg {
     Show(TableEvent),
     Ask {
         prompt: HumanPrompt,
-        reply: oneshot::Sender<PlayerIntent>,
+        reply: oneshot::Sender<Answer>,
     },
     Busy(Waits),
     Preview(Option<String>),
@@ -152,11 +152,30 @@ pub struct SeatHandle {
     ended: CancellationToken,
 }
 
-/// The intent a stopped seat answers every ask with.
-fn quit() -> PlayerIntent {
+/// How an ask closed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Answer {
+    /// What the human answered.
+    pub intent: PlayerIntent,
+    /// What became of the ask's suggestions, when the window said.
+    pub suggestions: Option<SuggestionsMet>,
+}
+
+impl From<PlayerIntent> for Answer {
+    fn from(intent: PlayerIntent) -> Self {
+        Answer {
+            intent,
+            suggestions: None,
+        }
+    }
+}
+
+/// What a stopped seat answers every ask with.
+fn quit() -> Answer {
     PlayerIntent::Command {
         name: SeatCommand::Quit,
     }
+    .into()
 }
 
 impl SeatHandle {
@@ -295,18 +314,23 @@ impl SeatHandle {
 }
 
 /// An ask the human has not answered yet.
-pub struct Asked(oneshot::Receiver<PlayerIntent>);
+pub struct Asked(oneshot::Receiver<Answer>);
 
 impl Asked {
     /// The human's answer; `quit` once the window quit or the table stopped.
     pub async fn wait(self) -> PlayerIntent {
+        self.answer().await.intent
+    }
+
+    /// The answer with what the window said of the ask's suggestions.
+    pub async fn answer(self) -> Answer {
         self.0.await.unwrap_or_else(|_| quit())
     }
 }
 
 struct OpenAsk {
     id: String,
-    reply: oneshot::Sender<PlayerIntent>,
+    reply: oneshot::Sender<Answer>,
 }
 
 /// One line of `seat-wire.jsonl`, in the TS table's key order.
@@ -518,10 +542,17 @@ impl Seat {
                 let texts = self.log.resume(seq).iter().map(to_text).collect();
                 self.put(Outgoing::Batch(texts));
             }
-            PageMessage::Intent { id, intent } => match self.open.take() {
+            PageMessage::Intent {
+                id,
+                intent,
+                suggestions,
+            } => match self.open.take() {
                 Some(open) if open.id == id => {
                     self.log.closed();
-                    let _ = open.reply.send(intent);
+                    let _ = open.reply.send(Answer {
+                        intent,
+                        suggestions,
+                    });
                 }
                 other => {
                     self.open = other;
@@ -611,9 +642,20 @@ fn to_text(message: &HostMessage) -> String {
 
 /// The checks a schema does not make: a text of 1 to 2000 characters, numbers from 1.
 fn well_formed(message: &PageMessage) -> bool {
-    let PageMessage::Intent { intent, .. } = message else {
+    let PageMessage::Intent {
+        intent,
+        suggestions,
+        ..
+    } = message
+    else {
         return true;
     };
+    if suggestions
+        .as_ref()
+        .is_some_and(|met| met.tapped.contains(&0))
+    {
+        return false;
+    }
     match intent {
         PlayerIntent::Text { text, suggestion } => {
             // Counted as the TS wire counts: UTF-16 units.
@@ -773,8 +815,8 @@ mod tests {
         tokio::time::timeout(std::time::Duration::from_secs(5), seat.ended().cancelled())
             .await
             .expect("the seat's end is told when the table stops asking");
-        assert_eq!(open.wait().await, quit());
-        assert_eq!(seat.ask(HumanPrompt::Explore {}).await, quit());
+        assert_eq!(open.answer().await, quit());
+        assert_eq!(seat.ask(HumanPrompt::Explore {}).await, quit().intent);
     }
 
     /// The table waits on the human while an ask is open or no window is at the seat (AGT-196).
@@ -842,7 +884,55 @@ mod tests {
         tokio::time::timeout(std::time::Duration::from_secs(5), seat.quit_asked())
             .await
             .expect("the quit is heard");
-        assert_eq!(seat.ask(HumanPrompt::Explore {}).await, quit());
+        assert_eq!(seat.ask(HumanPrompt::Explore {}).await, quit().intent);
+    }
+
+    /// What the window says of the ask's suggestions comes with the answer, whatever the answer
+    /// is, and one that says nothing of them is taken as before (AGT-181).
+    #[tokio::test]
+    async fn an_answer_says_what_became_of_the_suggestions() {
+        let seat = SeatHandle::spawn(
+            SeatConfig {
+                run: "r".into(),
+                language: Language::En,
+                handle: "bren".into(),
+                title: String::new(),
+                names: None,
+                tape: None,
+            },
+            CancellationToken::new(),
+        );
+        let (out, _rx) = mpsc::channel(OUTBOX);
+        seat.connect(1, out).await;
+        let open = seat.ask_open(HumanPrompt::Explore {}).await;
+        // No row is numbered 0, so this one is refused and the ask stays open.
+        seat.frame(
+            1,
+            r#"{"type":"intent","id":"a1","intent":{"kind":"back"},"suggestions":{"seen":true,"tapped":[0]}}"#.into(),
+        )
+        .await;
+        seat.frame(
+            1,
+            r#"{"type":"intent","id":"a1","intent":{"kind":"option","number":2},"suggestions":{"seen":true,"tapped":[2,1,2]}}"#.into(),
+        )
+        .await;
+        assert_eq!(
+            open.answer().await,
+            Answer {
+                intent: PlayerIntent::Option { number: 2 },
+                suggestions: Some(SuggestionsMet {
+                    seen: true,
+                    tapped: vec![2, 1, 2],
+                }),
+            }
+        );
+        let open = seat.ask_open(HumanPrompt::Explore {}).await;
+        seat.frame(
+            1,
+            r#"{"type":"intent","id":"a2","intent":{"kind":"back"}}"#.into(),
+        )
+        .await;
+        assert_eq!(open.answer().await.suggestions, None);
     }
 
     #[tokio::test]

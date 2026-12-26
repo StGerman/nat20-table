@@ -29,6 +29,14 @@ Stas answered §9 in the thread. Where the sections below still say otherwise, t
 
 Still open after the answers: Zoya's per-entry rows (question 4); possession and forced action (her choice 1: forced action such as Suggestion, Dominate and possession never targets the human or a companion, and amendment 2 narrows to Charmed; choice 2: possession on NPCs only); the peoples' names; the quest names; Bald Hill (may The Fires say why the fires were lit); her amendment 4 ("a celestial or fiend appears as a person with someone who profits from it, never as a power's messenger"); and the `barrow_lights` card's `look` choice, which writes no deed.
 
+## Stas's answers, round 7 (2026-12-26, 08:33Z, on the winter and Yetta)
+
+It wins over round 6 where they differ.
+
+- No change of season in v1; the question waits for v2: «Я вообще не уверен что мы хотим сейчас влезать в смену сезонов» (decision 0164). «Ягнятопад» plays in late autumn, at the count, and the second visit to the coast happens the same autumn.
+- Yetta may say anything in the hero's voice. The word-for-word condition is gone: «Кажется что ты усложняешь, нет?».
+- The arc about whose name gets used stays, as writing rules and one change in code: `docs/design/nine-quests-arc-design.md`.
+
 ## Stas's answers, round 6 (2026-12-25, 22:42Z and 23:26Z, on the nine quests)
 
 An editor reviewed the nine quests, Zoya answered it, and Stas decided point by point. Texts: `review-nine-quests-hero-journey-2026-12-26.ru.md` and `zoya-on-the-review-2026-12-26.md` in `srd-coverage/tier1-in-the-world/`, the project's shared files.
