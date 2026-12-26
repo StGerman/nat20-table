@@ -13,4 +13,4 @@ Done: the items the scope held for another box whose rule core has now, each wit
 
 ## Status
 
-done 2026-12-26: core #278 and #279, pinned here; `core/tests/items_whose_box_landed.rs` and `item_spells_srd.rs` play each. New small rules: a worn hook or claw makes an Unarmed Strike 1d6 Piercing, and an item's spell can be cast from it once a day apart from its other spells (`once_a_day`). Left out by name: the bracelet's Produce Flame (it lowers the Hit Point maximum by a roll) and drinking the Fizzy Lifter (Levitate). What the helm cast today is not in a saved campaign yet: API-106.
+done 2026-12-26: core #278 and #279, pinned here; `core/tests/items_whose_box_landed.rs` and `item_spells_srd.rs` play each. New small rules: a worn hook or claw makes an Unarmed Strike 1d6 Piercing, and an item's spell can be cast from it once a day apart from its other spells (`once_a_day`). Left out by name: the bracelet's Produce Flame (it lowers the Hit Point maximum by a roll) and drinking the Fizzy Lifter (Levitate). A saved campaign keeps what the helm cast today: API-106.
