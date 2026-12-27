@@ -29,8 +29,8 @@ Option B was played first: a Mill of 14 minutes with no human and every AI on So
 - Con: a call more in each round with two hands up, and a model that judges the players' words.
 
 ### D. The round's first line is heard as written, the others take the floor (chosen)
-- Pro: the wait for the first line is gone, and everyone after it hears it before they speak, as in A. In the replay of 32 recorded rounds it keeps about two thirds of B's gain: 1.4 s of idle time a round instead of 2.2 s. The second speaker thinks while the first one's line is still being written on the page.
-- Con: a round with three speakers still has two calls in a row.
+- Pro: the wait for the first line is gone, and everyone after it hears it before they speak, as in A. In the replay of 32 recorded rounds it keeps about two thirds of B's gain: 1.4 s of idle time a round instead of 2.2 s. The second speaker thinks while the first one's line is still being written on the page. Played on a second Mill with no human (`the_silent_mill-2026-12-27T00-22-35-296Z`, 63 talk rounds): no two players said the same thing, 40 hands of a hundred went up to speak until the party ran out of road, and in a round where somebody spoke the page had written every line and the next question after 17.0 s, where the same round with a floor wake for its first line would have taken 20.5 s.
+- Con: a round with three speakers still has two calls in a row. In that game 17 of the 40 hands that waited for the floor then said nothing: they had heard their line from somebody else, or had no more use for it.
 
 ## Decision
 
