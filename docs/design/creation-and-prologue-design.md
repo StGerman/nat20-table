@@ -562,6 +562,8 @@ The hero starts alone. **The one who shares the hero's trade left the company th
 
 Kit is a Paladin, not a Cleric; he took Maren's seat as the healer (CHR-19), so a made Cleric takes his.
 
+How the table seats the company scene by scene, who the one who left is in the scenes, and how the table passes to the Mill: `prologue-party-and-handoff-design.md` (Proposed, decision 0169).
+
 One balanced party of four for the Mill, every time, with no new companion to write. **Bren played by the table is "he"** (Stas, card, 2026-12-19): the card for AI play carries the pronoun, and a human playing Bren still chooses. **The companions learn their part from their cards** (Stas, card, 2026-12-24): each companion's card gets a short prologue note for each route (who left, the show, the paper, the gate), in the card's voice. A scene gives a companion a situation and a want, never a line or a memory; the Narrator never speaks for one. Owed: three cards say "Bren's call" and become "the company's call"; the Mill seats the human as `bren` in `adventure.json` and Scene 6 says "Bren, else the first living character".
 
 ### 6.3 The people of the Halfway
