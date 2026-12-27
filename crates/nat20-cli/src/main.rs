@@ -468,7 +468,7 @@ fn print_opened(opened: &TableOpened) {
     let table = &opened.table;
     println!("Table {} ({}): {}", table.id, table.title, opened.link);
     println!("Point the iPhone's camera at this code to sit at the table in Fine Print:");
-    for line in qr::qr_lines(&opened.link) {
+    for line in qr::qr_lines(&link::code(&opened.link)) {
         println!("{line}");
     }
 }

@@ -311,6 +311,40 @@
       "carries": {
         "en": "Carries: {things}.",
         "ru": "При себе: {things}."
+      },
+      "carries_counted": [
+        {
+          "thing": "handaxe",
+          "n": 4,
+          "says": {
+            "en": "four handaxes",
+            "ru": "четыре топорика"
+          }
+        },
+        {
+          "thing": "javelin",
+          "n": 4,
+          "says": {
+            "en": "four javelins",
+            "ru": "четыре метательных копья"
+          }
+        },
+        {
+          "thing": "dagger",
+          "n": 2,
+          "says": {
+            "en": "two daggers",
+            "ru": "два кинжала"
+          }
+        }
+      ],
+      "carries_many": {
+        "en": "{thing} ({n})",
+        "ru": "{thing} ({n} шт.)"
+      },
+      "carries_nothing": {
+        "en": "nothing",
+        "ru": "ничего"
       }
     }
   ],

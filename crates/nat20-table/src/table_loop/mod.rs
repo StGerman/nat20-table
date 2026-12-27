@@ -16,6 +16,8 @@ mod driven_tests;
 mod fight;
 mod human;
 mod lost_turns;
+#[cfg(test)]
+mod morning_tests;
 mod place;
 #[cfg(test)]
 mod revealed_tests;
@@ -393,6 +395,8 @@ struct LoopState {
     player_turns: Vec<PlayerTurn>,
     talk_rounds: Vec<TalkRound>,
     carried: Vec<(Handle, Vec<Handle>)>,
+    /// The AI players who have had no floor since the night (API-111).
+    slept: HashSet<Handle>,
     busy: HashSet<Handle>,
     reactions: Vec<Arc<Mutex<FightReaction>>>,
     reacted_in: Option<String>,

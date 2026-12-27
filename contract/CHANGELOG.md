@@ -3,6 +3,40 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, the sheet's limited uses are uses (CON-115, 2026-12-27)
+- No type changes. `resources` no longer lists what core counts for itself and no rest brings back: how many kinds of weapon a mastery covers, a change of them earned, a Monk's second strike in a Flurry of Blows. They read as "Weapon Mastery 3 of 3 (doesn't recharge)" among the limited uses, though nobody spends them. A thing with one use for good keeps its line, `recharge: "never"`.
+- Every fixture with the sheet of a hero who has Weapon Mastery is recorded again, and `monk.jsonl`: those entries are gone, nothing else moves.
+
+## Engine contract unchanged, the log has a mark's die and a shape's Temporary Hit Points (API-112, API-113, 2026-12-27)
+- No type changes. The 1d6 of Hunter's Mark and of Hex is a `roll` of its own ("reed rolls force damage: 1d6 (4) = 4."), logged before the `damage_taken` it counts in. Until now that damage was more than the roll above it and cited nothing (Rule 4).
+- `hit_points` is logged when Temporary Hit Points alone change, to the owner and the DM. Until now a Druid who took a shape had them on the sheet and not in the log, until the first blow.
+- New fixture `marked_quarry.jsonl`: Reed marks a skeleton and hits it. `beast_shape.jsonl` and `rest_hour.jsonl` are recorded again for the new `hit_points`, which stands after the shape it came with.
+
+## 1.0.0-dev.114, a pull is told as a pull (API-108, 2026-12-27)
+- Additive (protocol §4.4): `moved` has `pulled: true` beside `forced` when the creature was dragged toward whoever moved it; its text is "… is dragged closer." where it was "… is sent flying.". Absent when it was driven away, which reads as before.
+- A scripted creature takes an action of its stat block that only moves its target (the Ettercap's Reel), at a creature that isn't beside it yet. Until now it left Reel unused, so nothing at a table pulled anyone.
+- New fixture `pulled.jsonl`: an Ettercap's web holds Bren and it reels him in, 20 feet. No other fixture moves.
+- Seat wire: it carries the engine's events, so its hash changes with them.
+
+## 1.0.0-dev.113, the spells to have ready, changed in the morning (API-111, 2026-12-27)
+- Additive (protocol §4.23, decision 0168): `prepare_spells{actor}` with the result `prepare_spells{choice?, state}`, the event `spells_prepared{actor}` (owner and DM), the reason `not_after_a_rest`, `can_change_spells` on a sheet and `after_a_rest` in `LevelUpChoice`, both left out when false. The choice is a level-up's and is answered with `answer_level_up`.
+- A roster keeps each change under `choice.morning_spells` or `choice.morning_cantrip`. One without them loads as before.
+- New fixture `morning_spells.jsonl`: a Wizard changes a spell and a cantrip, a Cleric two spells, a Ranger one and not a second; a leg of the road and a fight end the morning; a roster keeps what was changed. `level_up.jsonl` is recorded again for `can_change_spells` in the sheets after a night, `errors.jsonl` for the list of commands in one message.
+- Seat wire: `ChoiceAct::prepare_spells` and the agent wire's `BriefingLine::morning_spells` are new, so its hash changes: the app and the table are updated together. A `level_up` options list asks for the spells to have ready too.
+
+## Seat wire unchanged, a table's QR code holds its link in a short form (CON-102, 2026-12-27)
+- No wire type changes and no wire's hash moves; the link the server returns is the same. The code `nat20 new` and `nat20 qr` draw says it as `FINEPRINT://T/…` (protocol §10), which Fine Print reads from nat20-app #154 on. An older app reads only the long form: paste the printed link there.
+
+## Engine contract unchanged, a Wizard has a spellbook (CHR-31, ENG-101, API-110, 2026-12-27)
+- No wire type changes. The core pin moves to 47c6df23 (core #286, #287, #288). A Wizard's level asks what to write into the book (`choice.spellbook`, and `choice.evocation_savant` for an Evoker at level 3) before what to have ready (`choice.spells`, from the book); protocol §4.14.
+- A Wizard's sheet lists the whole book, so it has spells with `prepared: false`, and a Ritual among them is offered in `legal_actions`. `area.jsonl`, `cast.jsonl`, `compelled.jsonl`, `m4_party.jsonl` and `pregens.jsonl` are recorded again for that and nothing else.
+- A pregen file and a roster of before the book load as they are.
+- New fixture `spellbook.jsonl`: Ilsa's level 3, a spell that isn't in the book refused, and a roster that answers only `choice.spells`.
+- Core can also change prepared spells after a Long Rest (ENG-101); no command asks for it yet (API-111).
+
+## Seat wire unchanged, the arrivals book's description names what the hero carries (CON-89, 2026-12-27)
+- Behaviour, no type changed (own-hero design §4.6, §4.9, protocol §10): the clerk's description ends on a third line, "Carries: …" / «При себе: …», written by code from the set of arms chosen for the hero. It comes as one more `narration` before "That you?", and as the last entry of `BookPage.description`. `contract/seat/arrivals.jsonl` is recorded again: the halfling wizard carries a quarterstaff, and every `seq` after that line moves by one.
+
 ## Engine contract unchanged, a creature the engine plays follows its own hit (MON-27, 2026-12-26)
 - No wire type changes. A scripted creature takes the reaction its own action offers it (a block that casts Divine Smite smites on a hit); until now it declined every reaction an enemy had not set off.
 - Six stat blocks of ours are in the overlay, `nat20_demo::monster.<id>`: `bog_wife`, `tooth_puller`, `council_surveyor`, `clause_debtor`, `soup_sister`, `firework_mage`, each with up to three spells, for `place_creature`, a scene file and a world's people.

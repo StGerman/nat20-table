@@ -618,7 +618,17 @@ impl SeatNames {
         }
         if let Some(spell) = label.strip_prefix("What to learn instead of ") {
             let id = option_id(spell);
-            return format!("что выучить вместо заклинания «{}»", self.thing(&id, spell));
+            return format!(
+                "что выучить вместо заклинания «{}»",
+                self.learned(&id, spell)
+            );
+        }
+        if let Some(spell) = label.strip_prefix("What to have ready instead of ") {
+            let id = option_id(spell);
+            return format!(
+                "что держать наготове вместо заклинания «{}»",
+                self.learned(&id, spell)
+            );
         }
         if let Some((id, feat)) = feat_to_change(label) {
             return format!("на что сменить «{}»", self.thing(&id, feat));
@@ -633,6 +643,29 @@ impl SeatNames {
             format!("Оставить «{}»", self.thing(feat, name))
         } else {
             name.into()
+        }
+    }
+
+    /// The option that keeps what is ready in the morning (API-111): `name` is the engine's "Keep
+    /// them all", "Keep the rest" or "Keep Shield".
+    pub fn kept_ready(&self, name: &str) -> String {
+        if !self.ru() {
+            return name.into();
+        }
+        match name.strip_prefix("Keep ") {
+            Some("the rest") => "Остальное не менять".into(),
+            Some("them all") | None => self.thing("keep", name),
+            Some(spell) => format!("Оставить «{}»", self.learned(&option_id(spell), spell)),
+        }
+    }
+
+    /// What a level-up or a morning offers, by its option's id: never an item, so the spell Shield
+    /// is not called as the shield is.
+    pub fn learned(&self, id: &str, name: &str) -> String {
+        let spell = ru_dictionary().things.get(&format!("spell/{id}"));
+        match spell.filter(|_| self.ru()) {
+            Some(spell) => spell.clone(),
+            None => self.thing(id, name),
         }
     }
 
@@ -1551,7 +1584,8 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         | K::ConcentrationEnded { .. }
         | K::LifeState { .. }
         | K::XpAwarded { .. }
-        | K::LeveledUp { .. } => body_ru(event, ctx),
+        | K::LeveledUp { .. }
+        | K::SpellsPrepared { .. } => body_ru(event, ctx),
         K::EffectStarted { .. } | K::EffectEnded { .. } => {
             mastery_line(event, ctx).or_else(|| body_ru(event, ctx))
         }
@@ -1662,6 +1696,11 @@ fn fight_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
                 lower(&n.option(&option_id.0, name))
             )
         }
+        EventKind::Moved {
+            actor,
+            pulled: Some(true),
+            ..
+        } => format!("{} скользит по земле, всё ближе к врагу.", who(actor)),
         EventKind::Moved {
             actor,
             forced: Some(true),
@@ -1797,6 +1836,8 @@ fn body_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
         EventKind::LeveledUp { actor, level } => {
             format!("{} достигает {level}-го уровня.", who(actor))
         }
+        // Nobody but the hero's own player hears of it.
+        EventKind::SpellsPrepared { .. } => "У тебя наготове другие заклинания.".into(),
         _ => return None,
     };
     Some(line)
@@ -2688,7 +2729,7 @@ mod tests {
     /// reads (CON-127). It was told that nobody moved.
     #[test]
     fn a_shove_is_no_step_of_ones_own() {
-        let mover = |who: &str, forced: bool| -> Event {
+        let mover = |who: &str, forced: bool, pulled: bool| -> Event {
             let at = serde_json::json!({"x_ft": 0.0, "y_ft": 0.0, "z_ft": 0.0});
             let mut event = serde_json::json!({
                 "seq": 1, "scene": "yard", "text": "goblin is sent flying.", "kind": "moved",
@@ -2697,9 +2738,13 @@ mod tests {
             if forced {
                 event["forced"] = true.into();
             }
+            if pulled {
+                event["pulled"] = true.into();
+                event["text"] = "goblin is dragged closer.".into();
+            }
             serde_json::from_value(event).expect("an event")
         };
-        let line = |language| {
+        let line = |language, pulled| {
             let names = SeatNames::new(language, Vec::new(), PeopleBook::default());
             let ctx = SeatContext {
                 names: &names,
@@ -2708,19 +2753,24 @@ mod tests {
                 party: None,
                 card: None,
             };
-            seat_line(&mover("goblin", true), &ctx).unwrap_or_default()
+            seat_line(&mover("goblin", true, pulled), &ctx).unwrap_or_default()
         };
-        assert_eq!(line(Language::Ru), "Гоблин отлетает прочь.");
-        assert_eq!(line(Language::En), "Goblin is sent flying.");
+        assert_eq!(line(Language::Ru, false), "Гоблин отлетает прочь.");
+        assert_eq!(line(Language::En, false), "Goblin is sent flying.");
+        assert_eq!(
+            line(Language::Ru, true),
+            "Гоблин скользит по земле, всё ближе к врагу."
+        );
+        assert_eq!(line(Language::En, true), "Goblin is dragged closer.");
         let fact =
             |events: &[Event]| crate::briefing::render(&[crate::table_loop::moved_line(events)]);
-        let shoved = fact(&[mover("goblin", true)]);
-        assert!(shoved.starts_with("Shoved out of their place by a blow or a spell"));
+        let shoved = fact(&[mover("goblin", true, false)]);
+        assert!(shoved.starts_with("Driven or dragged out of their place"));
         assert!(
             shoved.contains("goblin. Nobody else changed place"),
             "{shoved}"
         );
-        let both = fact(&[mover("goblin", true), mover("bren", false)]);
+        let both = fact(&[mover("goblin", true, false), mover("bren", false, false)]);
         assert!(both.contains("Moved in these lines: bren."), "{both}");
         assert!(fact(&[]).starts_with("Nobody moved"));
     }
@@ -2877,6 +2927,8 @@ mod tests {
             include_str!("../../../contract/fixtures/spell_swap.jsonl"),
             include_str!("../../../contract/fixtures/feat_swap.jsonl"),
             include_str!("../../../contract/fixtures/invocation_swap.jsonl"),
+            include_str!("../../../contract/fixtures/spellbook.jsonl"),
+            include_str!("../../../contract/fixtures/morning_spells.jsonl"),
         );
         let names = SeatNames::new(Language::Ru, Vec::new(), PeopleBook::default());
         for line in fixtures.lines() {

@@ -734,10 +734,10 @@ impl Session {
                 "A fight is running; the caravan moves on once it is over.",
             ));
         }
-        if let Some((handle, _)) = game.open_level_up() {
+        if let Some(open) = game.open_choice() {
             return Err(rejected(
                 RejectReason::LevelUpOpen,
-                format!("{handle}'s level-up is open; {command} waits until it is answered."),
+                format!("{open} is open; {command} waits until it is answered."),
             ));
         }
         if let Some(missing) = campaign.party.iter().find(|h| !game.has_creature(&h.0)) {
@@ -946,10 +946,10 @@ impl Session {
                 "A fight is running; inside it time goes by turns.",
             ));
         }
-        if let Some((handle, _)) = game.open_level_up() {
+        if let Some(open) = game.open_choice() {
             return Err(rejected(
                 RejectReason::LevelUpOpen,
-                format!("{handle}'s level-up is open; pass_time waits until it is answered."),
+                format!("{open} is open; pass_time waits until it is answered."),
             ));
         }
         // Time passes for the whole party or not at all, as on travel and rest_night (Copilot on
@@ -1010,6 +1010,7 @@ impl Session {
             .flatten();
         self.campaign = Some(moved);
         if let Some(game) = self.game.as_mut() {
+            game.morning_over();
             game.pass_minutes(on_the_way);
         }
         self.push_entries();

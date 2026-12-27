@@ -439,6 +439,9 @@ pub struct Game {
     next_turn: bool,
     /// The level-up in progress, if any (API-44); one character levels up at a time.
     level_up: Option<level_up::OpenLevelUp>,
+    /// Who may still change the spells they have ready: they finished the last night's Long Rest,
+    /// and the party has not travelled or fought since (API-111, rules M2 and M3).
+    mornings: HashSet<String>,
     /// Level-up choices asked this session, for their prompt ids (`l1`, `l2`, ...).
     level_up_prompts: u32,
     /// The level-up choices each character made in play, by handle, kept for the roster.
@@ -506,6 +509,7 @@ impl Game {
             listed: None,
             next_turn: false,
             level_up: None,
+            mornings: HashSet::new(),
             level_up_prompts: 0,
             history: HashMap::new(),
             roster: Vec::new(),
@@ -634,6 +638,7 @@ impl Game {
                             to: paused_at,
                             anchor: paused_anchor @ None,
                             forced: None,
+                            pulled: None,
                             ..
                         },
                     ..
@@ -644,6 +649,7 @@ impl Game {
                     to,
                     anchor,
                     forced: None,
+                    pulled: None,
                 },
             ) = (entries.last_mut(), &entry.kind)
                 && walker == actor
@@ -1003,13 +1009,9 @@ impl Game {
             .iter()
             .find(|c| c.entity == entity)
             .map_or(Side::Neutral, |c| c.side);
-        Ok(sheet::sheet(
-            &self.engine,
-            entity,
-            handle,
-            side,
-            &self.scene.handles,
-        ))
+        let mut sheet = sheet::sheet(&self.engine, entity, handle, side, &self.scene.handles);
+        sheet.can_change_spells = self.morning_of(handle, entity).is_some();
+        Ok(sheet)
     }
 
     /// The scene's anchors, in scene file order.
@@ -1682,6 +1684,7 @@ impl Game {
                 to: from_core_point(landed),
                 anchor: anchor.filter(|_| arrived),
                 forced: None,
+                pulled: None,
             },
         ));
         self.drain();
@@ -1967,6 +1970,7 @@ impl Game {
         }
         // Whatever happened before this fight is already in the log.
         self.drain();
+        self.morning_over();
         entities.extend(self.place(&arriving)?);
         let surprised: HashSet<Entity> = entities
             .iter()
@@ -4057,10 +4061,11 @@ impl Game {
     /// hostile is one the engine accepts as a target, not already under the condition, not held
     /// by this monster and not immune to it by its block, read here from core's components and
     /// never through a view (Rule 3). A Recharge action that lays no condition needs only a
-    /// hostile in range. An area is aimed at the nearest fitting hostile. The engine alone says
-    /// what the action costs and whether it is offered: the policy counts no attacks and rolls
-    /// nothing (Rule 4). Returns whether one was taken; the caller then attacks with whatever the
-    /// engine still offers.
+    /// hostile in range. An action that only moves its target (the Ettercap's Reel) is taken too,
+    /// on a hostile that isn't beside the monster yet (API-108). An area is aimed at the nearest
+    /// fitting hostile. The engine alone says what the action costs and whether it is offered: the
+    /// policy counts no attacks and rolls nothing (Rule 4). Returns whether one was taken; the
+    /// caller then attacks with whatever the engine still offers.
     fn block_action(&mut self, actor: Entity, round: usize) -> bool {
         let Some(block) = self
             .scene
@@ -4121,7 +4126,8 @@ impl Game {
                 }
                 let laid = laid_conditions(action);
                 let recharge = matches!(action.cooldown, Some(RechargeRule::Roll(_)));
-                if laid.is_empty() && !recharge {
+                let reel = laid.is_empty() && !recharge && only_moves_its_target(action);
+                if laid.is_empty() && !recharge && !reel {
                     continue;
                 }
                 let Some(contexts) = available.get(action_id).map(|c| c.len()) else {
@@ -4131,6 +4137,7 @@ impl Game {
                 let fitting: Vec<Entity> = hostiles
                     .iter()
                     .copied()
+                    .filter(|t| !reel || distance_m(engine, actor, *t).is_some_and(|d| d > REACH_M))
                     .filter(|t| {
                         laid.is_empty()
                             || (!conditions::held_by(engine, *t, actor)
@@ -4360,6 +4367,7 @@ impl Game {
                 to: from_core_point(landed),
                 anchor: None,
                 forced: None,
+                pulled: None,
             },
         ));
         self.drain();
@@ -5253,6 +5261,19 @@ fn laid_conditions(action: &nat20_core::components::actions::action::Action) -> 
         }
     }
     out
+}
+
+/// Whether all an action does is move the creature it targets (the Ettercap's Reel). Core keeps
+/// what the move is, a push or a pull, to itself until it happens; Reel is the only one there is.
+fn only_moves_its_target(action: &nat20_core::components::actions::action::Action) -> bool {
+    let mut components = action
+        .kind
+        .phases(None)
+        .into_iter()
+        .flat_map(|phase| phase.payload.components())
+        .peekable();
+    components.peek().is_some()
+        && components.all(|c| matches!(c, ActionPayloadComponent::Displacement(_)))
 }
 
 /// What an option spends: action economy, a spell slot (a Warlock's Pact Magic slot is one), and

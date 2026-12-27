@@ -21,10 +21,11 @@ use nat20_core::{
 
 use super::{names, sheet};
 
+pub mod book;
 mod feat_swaps;
 mod forms;
 mod gifts;
-mod swaps;
+pub mod swaps;
 
 /// The id a skill prompt goes by, which core asks without one.
 pub const SKILLS_PROMPT: &str = "choice.skills";
@@ -71,6 +72,18 @@ pub struct Steps {
     settled: usize,
     /// The feat given up, while its replacement is asked.
     feat: Option<FeatId>,
+    /// The swap is the one a Long Rest allows, not a new level's.
+    after_a_rest: bool,
+}
+
+impl Steps {
+    /// The steps of the change of ready spells a Long Rest allows.
+    pub fn after_a_rest() -> Self {
+        Self {
+            after_a_rest: true,
+            ..Self::default()
+        }
+    }
 }
 
 /// A prompt the player answers: its id, label, how many picks, and its options in wire order
@@ -80,6 +93,21 @@ pub struct Offer {
     pub label: String,
     pub picks: u8,
     pub options: Vec<(LevelUpOption, Item)>,
+}
+
+impl Offer {
+    /// The options' ids, in wire order.
+    pub fn ids(&self) -> Vec<String> {
+        self.options.iter().map(|(o, _)| o.id.clone()).collect()
+    }
+
+    /// What the choice asks of the hero's spellbook, if anything.
+    pub fn asks_of_the_book(&self) -> Option<book::Asks> {
+        let Item::Choice(item) = &self.options.first()?.1 else {
+            return None;
+        };
+        book::asks(&self.id, std::slice::from_ref(item))
+    }
 }
 
 /// The answer to a prompt that has only one (the class it already has, a choice with no more
@@ -176,7 +204,7 @@ pub fn offer(world: &World, entity: Entity, prompt: &LevelUpPrompt, steps: &Step
         match prompt {
             LevelUpPrompt::Choice(spec) => (
                 spec.id.clone(),
-                spec.label.clone(),
+                book::label(&spec.id, &spec.options).map_or_else(|| spec.label.clone(), Into::into),
                 spec.picks,
                 spec.options
                     .iter()

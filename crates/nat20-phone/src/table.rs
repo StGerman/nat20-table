@@ -118,6 +118,12 @@ impl PhoneTable {
         self.line.rest();
     }
 
+    /// Why the last dial did not reach the table's server, for whoever looks for the fault. Empty
+    /// when it did.
+    pub fn trouble(&self) -> String {
+        self.line.trouble()
+    }
+
     /// Opens the seat's wire.
     pub async fn seat(&self) -> Result<TableWindow, LineError> {
         self.line.window(&self.seat).await

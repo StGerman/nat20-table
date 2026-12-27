@@ -171,7 +171,7 @@ async fn drive(
     say(&format!("Table {id} ({}) is playing.", opened.table.title));
     if options.seat == TableSeat::Phone {
         say(&format!("Sit at it in Fine Print: {}", opened.link));
-        for line in qr::qr_lines(&opened.link) {
+        for line in qr::qr_lines(&link::code(&opened.link)) {
             say(&line);
         }
     }

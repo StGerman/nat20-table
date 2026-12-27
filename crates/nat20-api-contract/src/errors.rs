@@ -209,8 +209,13 @@ pub enum RejectReason {
     NotEnoughXp,
     /// `level_up` while another character's level-up is open (one levels up at a time), a
     /// `load_scene` that leaves the open level-up's character behind, or a `travel` or
-    /// `rest_night` while a level-up is open.
+    /// `rest_night` while a level-up is open. The same while a change of ready spells is
+    /// (`prepare_spells`).
     LevelUpOpen,
+    /// `prepare_spells` with no finished Long Rest that lets the actor change a spell now: they did
+    /// not take it, the party has travelled or fought since, they have changed their spells
+    /// already, or they have none to change.
+    NotAfterARest,
     /// `answer_level_up` with no level-up open for the actor.
     NoLevelUp,
     /// `pass_time` or `short_rest` that would run past midnight: the day ends with `rest_night` (API-50).

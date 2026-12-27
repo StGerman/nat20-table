@@ -40,7 +40,7 @@ pub const AI_FALLS_MAX: u32 = 2;
 // 0124).
 
 /// Commands that change the session. The rest only read it.
-const CHANGES: [&str; 31] = [
+const CHANGES: [&str; 32] = [
     "submit",
     "move",
     "end_turn",
@@ -70,6 +70,7 @@ const CHANGES: [&str; 31] = [
     "choose_card",
     "own_move",
     "level_up",
+    "prepare_spells",
     "answer_level_up",
     "scout",
 ];
@@ -451,9 +452,13 @@ pub fn duration(minutes: f64) -> String {
 /// recommended ones marked.
 pub fn format_level_up_choice(choice: &Value) -> String {
     let recommended = strs(&choice["recommended"]);
+    let when = if choice["after_a_rest"] == true {
+        "This morning".into()
+    } else {
+        format!("Level {}", choice["level"])
+    };
     let mut lines = vec![format!(
-        "Level {}: {} (pick {}).",
-        choice["level"],
+        "{when}: {} (pick {}).",
         str_of(&choice["label"]),
         choice["picks"]
     )];
@@ -1189,7 +1194,19 @@ impl PlayerTools {
         self.send(cmd, |r| level_up_text(r, "level_up")).await
     }
 
-    /// Answers the open level-up choice with the ids picked.
+    /// Opens the morning's change of ready spells when the sheet says there is one (API-111).
+    pub async fn prepare_spells(&self) -> Outcome {
+        if let Some(held) = self.held(true, true) {
+            return Ok(held);
+        }
+        if self.in_combat() {
+            return Ok(self.answer(not_now("spells are changed in the morning, not in a fight")));
+        }
+        let cmd = json!({"cmd": "prepare_spells", "actor": self.me});
+        self.send(cmd, |r| level_up_text(r, "prepare_spells")).await
+    }
+
+    /// Answers the open level-up choice, or that of the ready spells, with the ids picked.
     pub async fn answer_level_up(&self, picks: &[String]) -> Outcome {
         if let Some(held) = self.held(true, true) {
             return Ok(held);
@@ -1201,7 +1218,9 @@ impl PlayerTools {
             _ => None,
         });
         let Some(prompt) = prompt else {
-            return Ok(self.answer(not_now("you have no level-up choice open; call level_up")));
+            return Ok(self.answer(not_now(
+                "you have no choice open; call level_up or prepare_spells",
+            )));
         };
         let cmd = json!({"cmd": "answer_level_up", "actor": self.me, "prompt_id": prompt, "picks": picks});
         self.send(cmd, |r| level_up_text(r, "answer_level_up"))
@@ -1226,7 +1245,7 @@ fn level_up_text(r: &Response, cmd: &str) -> String {
     if res["choice"].is_object() {
         format_level_up_choice(&res["choice"])
     } else {
-        "level up done".into()
+        "done: my_sheet has it".into()
     }
 }
 

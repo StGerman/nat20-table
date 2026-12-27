@@ -167,6 +167,22 @@ impl TableLoop {
         self.show(list);
     }
 
+    /// Opens a level-up or a morning's change of spells for the human, and keeps its first choice.
+    async fn open_choice(
+        &self,
+        h: &str,
+        cmd: &str,
+        text: &'static str,
+    ) -> Result<ToolOutcome, WakeError> {
+        let v = json!({"cmd": cmd, "actor": h});
+        let outcome = send(&self.game, h, v, |_| text.into(), None, None).await?;
+        if outcome.ok {
+            let choice = super::road::choice_of(&outcome);
+            self.st(|st| st.level_choice = choice);
+        }
+        Ok(outcome)
+    }
+
     /// Sends what a number stands for, as the human's own viewer.
     pub(super) async fn human_act(&self, act: &ChoiceAct) -> Result<ToolOutcome, WakeError> {
         let human = self.human()?;
@@ -239,14 +255,12 @@ impl TableLoop {
                 send(game, h, v, |_| text.into(), None, None).await?
             }
             ChoiceAct::LevelUp {} => {
-                let v = json!({"cmd": "level_up", "actor": h});
-                let outcome =
-                    send(game, h, v, |_| "the new level starts".into(), None, None).await?;
-                if outcome.ok {
-                    let choice = super::road::choice_of(&outcome);
-                    self.st(|st| st.level_choice = choice);
-                }
-                outcome
+                self.open_choice(h, "level_up", "the new level starts")
+                    .await?
+            }
+            ChoiceAct::PrepareSpells {} => {
+                let text = "you think over the spells you have ready";
+                self.open_choice(h, "prepare_spells", text).await?
             }
             ChoiceAct::AcceptSurrender { handles } => self.accept_surrender(h, handles).await?,
             // The arrivals book's own acts: its visit reads the number, never a game.
@@ -993,6 +1007,7 @@ impl TableLoop {
             self.offer_to_spare(&mut top).await?;
         } else {
             top.extend(self.level_up_choice(sheet.as_ref(), top.len() + 1));
+            top.extend(self.prepare_spells_choice(sheet.as_ref(), top.len() + 1));
         }
         let data = self.table(|s| {
             let unavailable = unavailable_of(
@@ -1118,6 +1133,20 @@ impl TableLoop {
         })
     }
 
+    /// The line that opens the morning's change of ready spells, numbered `number`, while the sheet
+    /// says there is one (API-111).
+    fn prepare_spells_choice(&self, sheet: Option<&Sheet>, number: usize) -> Option<Choice> {
+        sheet.filter(|s| s.can_change_spells)?;
+        Some(Choice {
+            act: Some(ChoiceAct::PrepareSpells {}),
+            about: Some(about_id("prepare_spells")),
+            ..choice(
+                u32::try_from(number).unwrap_or(u32::MAX),
+                self.words().prepare_spells_line().into(),
+            )
+        })
+    }
+
     /// The creatures the running fight's surrender would spare now, from the DM view.
     async fn surrendering(&self) -> Result<Vec<Handle>, WakeError> {
         let Some(State::Dm { encounters, .. }) = self.dm_state().await? else {
@@ -1174,7 +1203,7 @@ impl OpenPick {
 }
 
 /// The sheet in a `get_sheet` result.
-fn sheet_of(result: Option<CommandResult>) -> Option<Sheet> {
+pub(super) fn sheet_of(result: Option<CommandResult>) -> Option<Sheet> {
     match result {
         Some(CommandResult::GetSheet { sheet }) => Some(sheet),
         _ => None,

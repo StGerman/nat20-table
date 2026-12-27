@@ -69,7 +69,8 @@ fn model(line: impl Fn(&str) -> (String, &'static str) + Send + Sync + 'static) 
                     "order": ["strength", "constitution", "dexterity", "wisdom", "charisma", "intelligence"],
                     "plus_2": "strength",
                     "plus_1": "constitution",
-                    "arms": "greatsword",
+                    // The arms were chosen with the description: the build cannot change them.
+                    "arms": "bow",
                     "because": {"order": "I stand in front and hold the line."},
                 }),
             )
@@ -80,7 +81,7 @@ fn model(line: impl Fn(&str) -> (String, &'static str) + Send + Sync + 'static) 
         } else if text.contains("call `describe`") {
             call(
                 "describe",
-                json!({"body": "Narrow in the shoulder.", "mark": "Salt in the hems."}),
+                json!({"body": "Narrow in the shoulder.", "mark": "Salt in the hems.", "arms": "greatsword"}),
             )
         } else {
             let (said, kind) = line(&text);
@@ -222,9 +223,33 @@ async fn the_models_clerk_keeps_a_whole_visit() {
             .any(|m| m.contains("the player took one of the answers you wrote: \"I stand where the trouble is.\" (the book writes fighter)")),
         "{asked:#?}"
     );
-    // His build: a fighter (his first answer for the trade) on a greatsword, Strength first.
+    // His build: a fighter (his first answer for the trade), Strength first, on the greatsword
+    // he chose with the description from the trade's sets: the carried line names that set, and
+    // the build's own word on arms changes nothing.
     assert_eq!(made.trade, "fighter");
+    assert!(
+        asked
+            .iter()
+            .any(|m| m.contains("call `describe`")
+                && m.contains("greatsword (chain mail, greatsword)")),
+        "{asked:#?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|l| l == "Carries: chain mail, greatsword."),
+        "{lines:#?}"
+    );
+    assert!(
+        entry.contains("Carries: chain mail, greatsword."),
+        "{entry}"
+    );
     assert_eq!(made.picks.arms.as_deref(), Some("greatsword"));
+    assert!(
+        asked.iter().any(|m| m.contains("Call `build`")
+            && m.contains("The arms are chosen already and stay: greatsword")),
+        "{asked:#?}"
+    );
     let fitted = nat20_table::made_hero::fitted(&made, "ann").expect("the build");
     assert!(fitted.refused.is_empty(), "{:?}", fitted.refused);
     assert_eq!(fitted.hero.ability_scores.strength, 15);

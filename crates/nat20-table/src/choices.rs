@@ -512,7 +512,8 @@ pub fn level_up_choices(
         let option = choice.options.iter().rfind(|o| o.id == id)?;
         match &to_change {
             Some((feat, _)) if id == "keep" => Some(talk.names.kept(feat, &option.name)),
-            _ => Some(talk.names.thing(id, &option.name)),
+            _ if choice.after_a_rest && id == "keep" => Some(talk.names.kept_ready(&option.name)),
+            _ => Some(talk.names.learned(id, &option.name)),
         }
     };
     let recommended = choice
@@ -532,7 +533,14 @@ pub fn level_up_choices(
         // A line the dictionary lacks stays off a Russian seat rather than read in English. A feat
         // that may be kept or changed is told by its own, and one the hero has by what goes with it.
         let kept = to_change.as_ref().filter(|_| o.id == "keep");
-        let told = kept.map_or(o.id.as_str(), |(id, _)| id);
+        let told = match kept {
+            Some((id, _)) => id,
+            None if choice.after_a_rest && o.id == "keep" => match o.summary {
+                Some(_) => "keep_this_morning",
+                None => "",
+            },
+            None => &o.id,
+        };
         let held = o.id == "keep" || gives_up(&choice.label);
         let summary = held
             .then(|| talk.names.level_up_line(&format!("{told}_held"), None))

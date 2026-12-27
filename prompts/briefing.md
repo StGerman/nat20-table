@@ -93,11 +93,11 @@ Moved in these lines: {{movers}}. Nobody else changed place: no one else backs a
 
 # shoved
 
-Shoved out of their place by a blow or a spell, not by a step of their own: {{shoved}}. Nobody else changed place: no one backs away, flees, ducks behind something or closes in.
+Driven or dragged out of their place, not by a step of their own: {{shoved}}. Nobody else changed place: no one backs away, flees, ducks behind something or closes in.
 
 # shoved_and_moved
 
-Shoved out of their place by a blow or a spell, not by a step of their own: {{shoved}}. Moved in these lines: {{movers}}. Nobody else changed place: no one else backs away, flees, ducks behind something or closes in.
+Driven or dragged out of their place, not by a step of their own: {{shoved}}. Moved in these lines: {{movers}}. Nobody else changed place: no one else backs away, flees, ducks behind something or closes in.
 
 # who_is_here
 
@@ -163,6 +163,10 @@ The DM asked you by name (above), and the table waits for your answer. Say your 
 # floor_raised
 
 You have the floor: you raised your hand. Say your line with say if it still needs saying, and answer with what you set out to do in one sentence, or PASS.
+
+# morning_spells
+
+You have slept, and this morning you may have other spells ready: call prepare_spells before the party moves on, if your character wants to.
 
 # floor_spoken_to
 

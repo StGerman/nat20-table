@@ -1388,6 +1388,19 @@
           ]
         },
         {
+          "description": "A player's first floor after a night, before the line that gives it: the morning lets it\nchange the spells it has ready (API-111).",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "morning_spells"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
           "description": "A player has the floor: a companion spoke to it.",
           "type": "object",
           "properties": {
@@ -3258,6 +3271,19 @@
             "kind": {
               "type": "string",
               "const": "level_up"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "Change the spells the hero has ready, in the morning (API-111).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "prepare_spells"
             }
           },
           "required": [
@@ -5326,6 +5352,13 @@
               "type": "string",
               "const": "moved"
             },
+            "pulled": {
+              "description": "True when it was drawn toward whoever moved it (an Ettercap's Reel), beside `forced`.\nAbsent when it was driven away.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
             "to": {
               "description": "To, in feet.",
               "$ref": "#/$defs/PointFt"
@@ -5680,6 +5713,24 @@
             "kind",
             "actor",
             "level"
+          ]
+        },
+        {
+          "description": "A character changed the spells they have ready after a night (`prepare_spells`). Owner and\nDM: what a companion has ready is on that companion's own sheet only.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "The character.",
+              "$ref": "#/$defs/Handle"
+            },
+            "kind": {
+              "type": "string",
+              "const": "spells_prepared"
+            }
+          },
+          "required": [
+            "kind",
+            "actor"
           ]
         },
         {
@@ -6811,7 +6862,7 @@
           ]
         },
         {
-          "description": "A choice for the human's new level (AGT-80).",
+          "description": "A choice for the human's new level (AGT-80), or of the spells to have ready (API-111).",
           "type": "object",
           "properties": {
             "kind": {
@@ -10176,6 +10227,10 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "can_change_spells": {
+          "description": "Whether `prepare_spells` is open to it now: it finished a Long Rest that lets its class\nchange ready spells, and the party has not travelled or fought since. Left out when not.",
+          "type": "boolean"
         },
         "class": {
           "description": "Class id, e.g. `fighter`. Absent for monsters.",

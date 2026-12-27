@@ -434,6 +434,10 @@ pub enum EventKind {
         /// otherwise.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         forced: Option<bool>,
+        /// True when it was drawn toward whoever moved it (an Ettercap's Reel), beside `forced`.
+        /// Absent when it was driven away.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pulled: Option<bool>,
     },
     /// A check resolved. DM only: `check_id` is scenario data.
     CheckResolved {
@@ -546,6 +550,12 @@ pub enum EventKind {
         actor: Handle,
         /// The level it reached.
         level: u8,
+    },
+    /// A character changed the spells they have ready after a night (`prepare_spells`). Owner and
+    /// DM: what a companion has ready is on that companion's own sheet only.
+    SpellsPrepared {
+        /// The character.
+        actor: Handle,
     },
     /// A road card cost the party time: the clock moved on and the day's travel shrank.
     /// Public.

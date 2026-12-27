@@ -7,6 +7,7 @@ use std::time::Instant;
 
 use nat20_api_contract::Handle;
 use nat20_seat_contract::{HumanPrompt, PlayerIntent};
+use serde_json::json;
 
 use super::{TableLoop, TalkRound, Woke, hand_kind, ms_since, waiting_line};
 use crate::agents::player::declaration;
@@ -146,13 +147,15 @@ impl TableLoop {
                         );
                         s.tell_dm(&format!("{h} took an option: {label}"));
                     });
-                    // The road's own lines move the day on; a level-up asks its own choices next.
+                    // The road's own lines move the day on; a level-up and a change of
+                    // spells ask their own choices next.
                     use nat20_seat_contract::ChoiceAct;
                     if matches!(
                         act,
                         ChoiceAct::Travel { .. }
                             | ChoiceAct::RestNight { .. }
                             | ChoiceAct::LevelUp {}
+                            | ChoiceAct::PrepareSpells {}
                     ) {
                         return Ok(());
                     }
@@ -497,9 +500,25 @@ impl TableLoop {
         self.take_floor(handle, ask).await
     }
 
+    /// Whether this is an AI player's first floor since the night, and the morning lets them change
+    /// the spells they have ready: they are told so once (API-111).
+    pub(super) async fn may_change_spells(&self, handle: &Handle) -> Result<bool, WakeError> {
+        if !self.st(|st| st.slept.remove(handle)) {
+            return Ok(false);
+        }
+        let read = self
+            .request(&handle.0, json!({"cmd": "get_sheet", "actor": handle}))
+            .await?;
+        Ok(super::human::sheet_of(read.result).is_some_and(|sheet| sheet.can_change_spells))
+    }
+
     /// An AI player has the floor: one declare wake, its line heard at once, its intent declared.
     async fn take_floor(&self, handle: &Handle, ask: BriefingLine) -> Result<(), WakeError> {
-        let briefing = self.player_briefing(handle, [ask]).await?;
+        let morning = self.may_change_spells(handle).await?;
+        let lines = morning.then_some(BriefingLine::MorningSpells);
+        let briefing = self
+            .player_briefing(handle, lines.into_iter().chain([ask]))
+            .await?;
         let agent = self.agent(handle).expect("a seat");
         let declared = self
             .wake_player(agent, PlayerWake::Declare, &briefing, None)

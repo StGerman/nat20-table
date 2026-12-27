@@ -17,6 +17,7 @@ use nat20_api_contract::{
 };
 use serde::{Deserialize, Serialize};
 
+pub use crate::adapter::choices::book::{BOOK_CHOICE, SPELLS_CHOICE};
 use crate::adapter::choices::{self, SKILLS_PROMPT};
 use crate::adapter::pregen::{expertise_picks, trains_in};
 
@@ -263,20 +264,35 @@ pub fn fit(
         }
     }
 
+    fit_choices(&mut hero, open, picks, &mut refused);
+    double_skills(&mut hero, template, &template.level_one_skills);
+
+    Ok(Fitted { hero, refused })
+}
+
+/// The clerk's answers to the open choice prompts, each checked against its list.
+fn fit_choices(hero: &mut PregenFile, open: &OpenPicks, picks: &Picks, refused: &mut Vec<String>) {
+    let mut wrote = false;
+    // By prompt id, so the book comes before what of it is ready.
     for (prompt, chosen) in &picks.choices {
         let Some(list) = open.choices.get(prompt) else {
             refused.push(format!("{prompt}: not a choice the clerk makes"));
             continue;
         };
         // A spell the template's other answers (Magic Initiate) already give is not picked again.
-        let taken: Vec<String> = hero
-            .choices
-            .iter()
-            .filter(|c| &c.prompt_id != prompt)
-            .flat_map(|c| c.picks.iter().cloned())
-            .collect();
-        match legal(chosen, list, &taken) {
+        let taken = elsewhere(hero, prompt);
+        let outside = |book: &[String]| chosen.iter().find(|s| !book.contains(s)).cloned();
+        let unwritten = match picks_of(hero, BOOK_CHOICE) {
+            Some(book) if wrote && prompt == SPELLS_CHOICE => outside(book),
+            _ => None,
+        };
+        let checked = legal(chosen, list, &taken).and_then(|()| match unwritten {
+            Some(spell) => Err(format!("{spell:?} is not in the book he wrote")),
+            None => Ok(()),
+        });
+        match checked {
             Ok(()) => {
+                wrote |= prompt == BOOK_CHOICE;
                 if let Some(c) = hero.choices.iter_mut().find(|c| &c.prompt_id == prompt) {
                     c.picks = chosen.clone();
                 }
@@ -284,9 +300,57 @@ pub fn fit(
             Err(why) => refused.push(format!("{prompt} {chosen:?}: {why}")),
         }
     }
-    double_skills(&mut hero, template, &template.level_one_skills);
+    agree_with_the_book(hero, wrote);
+}
 
-    Ok(Fitted { hero, refused })
+/// What a hero answers to `prompt`, the first time it is asked.
+fn picks_of<'a>(hero: &'a PregenFile, prompt: &str) -> Option<&'a Vec<String>> {
+    let answer = hero.choices.iter().find(|c| c.prompt_id == prompt)?;
+    Some(&answer.picks)
+}
+
+/// The spells and cantrips the hero has from other answers than `prompt`. What is written into a
+/// spellbook and what of it is ready are the same spells, so neither counts against the other.
+fn elsewhere(hero: &PregenFile, prompt: &str) -> Vec<String> {
+    let book = [BOOK_CHOICE, SPELLS_CHOICE];
+    hero.choices
+        .iter()
+        .filter(|c| c.prompt_id != prompt)
+        .filter(|c| !(book.contains(&prompt) && book.contains(&c.prompt_id.as_str())))
+        .flat_map(|c| c.picks.iter().cloned())
+        .collect()
+}
+
+/// Only a spell written in the book can be ready. Where the clerk `wrote` the book, the hero has
+/// its first spells ready in place of the template's that aren't in it; where he only said what is
+/// ready, the book takes that in place of the last spells the template writes.
+fn agree_with_the_book(hero: &mut PregenFile, wrote: bool) {
+    let (Some(book), Some(ready)) = (
+        picks_of(hero, BOOK_CHOICE).cloned(),
+        picks_of(hero, SPELLS_CHOICE).cloned(),
+    ) else {
+        return;
+    };
+    if ready.iter().all(|s| book.contains(s)) {
+        return;
+    }
+    let first = |these: Vec<&String>, others: &[String], count: usize| -> Vec<String> {
+        let rest = others.iter().filter(|s| !these.contains(s));
+        let rest: Vec<&String> = rest.collect();
+        these.into_iter().chain(rest).take(count).cloned().collect()
+    };
+    let (prompt, picks) = if wrote {
+        let written = ready.iter().filter(|s| book.contains(s)).collect();
+        (SPELLS_CHOICE, first(written, &book, ready.len()))
+    } else {
+        (
+            BOOK_CHOICE,
+            first(ready.iter().collect(), &book, book.len()),
+        )
+    };
+    if let Some(answer) = hero.choices.iter_mut().find(|c| c.prompt_id == prompt) {
+        answer.picks = picks;
+    }
 }
 
 /// The clerk's order of the scores and his background bonus. Each is checked on its own, then the
@@ -546,10 +610,10 @@ pub fn with_background(
     // (its picks of the trade's own class) and lose every spell the new background's gives.
     let class = hero.class.rsplit('.').next().unwrap_or_default().to_owned();
     for c in &old.choices {
-        let Some(list) = magic_initiate_list(&c.prompt_id, &class) else {
-            continue;
-        };
-        if let Some(list) = t.open.choices.get_mut(list) {
+        for list in magic_initiate_lists(&c.prompt_id, &class) {
+            let Some(list) = t.open.choices.get_mut(*list) else {
+                continue;
+            };
             for p in &c.picks {
                 if !list.from.contains(p) {
                     list.from.push(p.clone());
@@ -634,20 +698,17 @@ fn swap_gear(hero: &mut PregenFile, old: &Background, new: &Background) -> Resul
     Ok(())
 }
 
-/// The class's own list a Magic Initiate prompt of `class` adds to (`choice.magic_initiate.
-/// cleric.cantrips` to a cleric's `choice.cantrips`); `None` for another class's or another
-/// prompt.
-fn magic_initiate_list(prompt: &str, class: &str) -> Option<&'static str> {
-    let (of, kind) = prompt
-        .strip_prefix("choice.magic_initiate.")?
-        .split_once('.')?;
-    if of != class {
-        return None;
-    }
-    match kind {
-        "cantrips" => Some("choice.cantrips"),
-        "spell" => Some("choice.spells"),
-        _ => None,
+/// The class's own lists a Magic Initiate prompt of `class` adds to (`choice.magic_initiate.
+/// cleric.cantrips` to a cleric's `choice.cantrips`), the spellbook's too; none for another
+/// class's or another prompt.
+fn magic_initiate_lists(prompt: &str, class: &str) -> &'static [&'static str] {
+    let asked = prompt
+        .strip_prefix("choice.magic_initiate.")
+        .and_then(|rest| rest.split_once('.'));
+    match asked {
+        Some((of, "cantrips")) if of == class => &["choice.cantrips"],
+        Some((of, "spell")) if of == class => &[SPELLS_CHOICE, BOOK_CHOICE],
+        _ => &[],
     }
 }
 
@@ -804,13 +865,21 @@ pub fn at_level_two(template: &HeroTemplate, hero: &PregenFile) -> PregenFile {
     };
     // A skill pick is answered below, by what asks for it, not by its prompt's id.
     let level_two = |r: &&PregenRecommendation| r.level == 2 && r.prompt_id != SKILLS_PROMPT;
-    for r in template.hero.recommended.iter().filter(level_two) {
-        let list = template.open.choices.get(&r.prompt_id);
-        let mut held: Vec<String> = out.choices.iter().flat_map(|c| c.picks.clone()).collect();
+    let mut asked: Vec<&PregenRecommendation> =
+        template.hero.recommended.iter().filter(level_two).collect();
+    // What goes into the spellbook is asked before what of it is ready.
+    asked.sort_by_key(|r| r.prompt_id != BOOK_CHOICE);
+    for r in asked {
+        let book = from_the_book(&out, &r.prompt_id);
+        let list = book
+            .as_ref()
+            .or_else(|| template.open.choices.get(&r.prompt_id));
+        let mut held = held_against(&out, &r.prompt_id);
         let wanted: Vec<String> = r.picks.iter().map(|p| full(p, list)).collect();
         let mut picks: Vec<String> = Vec::new();
         for want in &wanted {
-            let pick = if held.contains(want) {
+            let unwritten = book.as_ref().is_some_and(|b| !b.from.contains(want));
+            let pick = if held.contains(want) || unwritten {
                 // Neither held yet nor another of the picks recommended here.
                 list.and_then(|l| {
                     l.from
@@ -833,6 +902,30 @@ pub fn at_level_two(template: &HeroTemplate, hero: &PregenFile) -> PregenFile {
     double_skills(&mut out, template, &template.level_two_skills);
     out.recommended.retain(|r| r.level > 2);
     out
+}
+
+/// What a hero with a spellbook may have ready: every spell in it, the last written first. `None`
+/// for another prompt, and for a hero whose file names no book.
+fn from_the_book(hero: &PregenFile, prompt: &str) -> Option<PickList<String>> {
+    let written = |c: &&PregenChoice| c.prompt_id == BOOK_CHOICE;
+    let mut from: Vec<String> = hero
+        .choices
+        .iter()
+        .filter(written)
+        .flat_map(|c| c.picks.clone())
+        .collect();
+    from.reverse();
+    (prompt == SPELLS_CHOICE && !from.is_empty()).then_some(PickList { count: 1, from })
+}
+
+/// The picks a new answer to `prompt` may not repeat: a spell the book holds can still be made
+/// ready.
+fn held_against(hero: &PregenFile, prompt: &str) -> Vec<String> {
+    hero.choices
+        .iter()
+        .filter(|c| !(prompt == SPELLS_CHOICE && c.prompt_id == BOOK_CHOICE))
+        .flat_map(|c| c.picks.clone())
+        .collect()
 }
 
 #[cfg(test)]
@@ -909,6 +1002,125 @@ mod tests {
         let mut on = with_background(&t, &all, "criminal").unwrap();
         on.hero.skills = vec![Skill::Medicine, Skill::Investigation];
         assert_eq!(scholar(&on), [Skill::Investigation]);
+    }
+
+    fn spells<const N: usize>(ids: [&str; N]) -> Vec<String> {
+        ids.map(|id| format!("nat20_core::spell.{id}")).into()
+    }
+
+    /// The Wizard's template with six spells in the book, four of them ready, and two more to
+    /// write at level 2 (API-110).
+    fn wizard_with_a_book() -> HeroTemplate {
+        let mut t = read("wizard").unwrap();
+        let ready = ["burning_hands", "magic_missile", "shield", "thunderwave"];
+        let ready = spells(ready);
+        let mut book = ready.clone();
+        book.extend(spells(["ice_knife", "longstrider"]));
+        let answer = |prompt_id: &str, picks: Vec<String>| PregenChoice {
+            comment: None,
+            prompt_id: prompt_id.into(),
+            picks,
+        };
+        let both = [BOOK_CHOICE, SPELLS_CHOICE];
+        t.hero
+            .choices
+            .retain(|c| !both.contains(&c.prompt_id.as_str()));
+        t.hero.choices.push(answer(BOOK_CHOICE, book));
+        t.hero.choices.push(answer(SPELLS_CHOICE, ready));
+        let from = t.open.choices[SPELLS_CHOICE].from.clone();
+        let list = PickList { count: 6, from };
+        t.open.choices.insert(BOOK_CHOICE.into(), list);
+        t.hero.recommended.retain(|r| r.prompt_id != BOOK_CHOICE);
+        t.hero.recommended.push(PregenRecommendation {
+            comment: None,
+            level: 2,
+            prompt_id: BOOK_CHOICE.into(),
+            picks: vec!["ray_of_sickness".into(), "expeditious_retreat".into()],
+        });
+        t
+    }
+
+    /// The clerk's hero from these answers: the book, what is ready, and what was refused.
+    fn clerks(answers: &[(&str, Vec<String>)]) -> (Vec<String>, Vec<String>, Vec<String>) {
+        let t = wizard_with_a_book();
+        let human = read_species().unwrap().species;
+        let human = human.iter().find(|s| s.species.ends_with(".human"));
+        let picks = Picks {
+            choices: answers
+                .iter()
+                .map(|(prompt, picks)| ((*prompt).to_owned(), picks.clone()))
+                .collect(),
+            ..Picks::default()
+        };
+        let made = fit(&t, human.unwrap(), &picks, "hero", "Hero").unwrap();
+        let of = |prompt| picks_of(&made.hero, prompt).unwrap().clone();
+        (of(BOOK_CHOICE), of(SPELLS_CHOICE), made.refused)
+    }
+
+    #[test]
+    fn the_clerk_writes_six_spells_and_readies_four_of_them() {
+        let six = spells([
+            "ice_knife",
+            "ray_of_sickness",
+            "shield",
+            "longstrider",
+            "thunderwave",
+            "expeditious_retreat",
+        ]);
+        let four = spells(["ice_knife", "shield", "longstrider", "expeditious_retreat"]);
+        let both = [(SPELLS_CHOICE, four.clone()), (BOOK_CHOICE, six.clone())];
+        assert_eq!(clerks(&both), (six.clone(), four, Vec::new()));
+
+        // Only the book: the template's spells that are in it stay ready, and its first ones.
+        let (book, ready, refused) = clerks(&[(BOOK_CHOICE, six.clone())]);
+        assert_eq!((book, refused.len()), (six.clone(), 0));
+        let kept = ["shield", "thunderwave", "ice_knife", "ray_of_sickness"];
+        assert_eq!(ready, spells(kept));
+
+        // Only what is ready: it goes into the template's book.
+        let four = spells([
+            "ray_of_sickness",
+            "shield",
+            "longstrider",
+            "expeditious_retreat",
+        ]);
+        let (book, ready, refused) = clerks(&[(SPELLS_CHOICE, four.clone())]);
+        assert_eq!((ready, refused.len()), (four.clone(), 0));
+        assert_eq!(book.len(), 6);
+        assert!(four.iter().all(|s| book.contains(s)), "{book:?}");
+
+        // A spell he didn't write can't be ready.
+        let four = spells(["burning_hands", "shield", "longstrider", "ice_knife"]);
+        let (book, ready, refused) = clerks(&[(BOOK_CHOICE, six.clone()), (SPELLS_CHOICE, four)]);
+        assert_eq!(book, six);
+        assert_eq!(ready, spells(kept));
+        assert!(refused[0].contains("not in the book"), "{refused:?}");
+    }
+
+    #[test]
+    fn a_wizard_made_at_level_two_writes_two_more_and_readies_one() {
+        let t = wizard_with_a_book();
+        let two = at_level_two(&t, &t.hero);
+        let last = |prompt: &str| {
+            let mut answers = two.choices.iter().filter(|c| c.prompt_id == prompt);
+            answers.next_back().unwrap().picks.clone()
+        };
+        let written = spells(["ray_of_sickness", "expeditious_retreat"]);
+        assert_eq!(last(BOOK_CHOICE), written);
+        // The template's own: Ice Knife, in the book since level 1.
+        assert_eq!(last(SPELLS_CHOICE), spells(["ice_knife"]));
+
+        // A clerk who readied it already leaves the hero what level 2 wrote.
+        let mut hero = t.hero.clone();
+        let mut ready = hero.choices.iter_mut();
+        let ready = ready.rfind(|c| c.prompt_id == SPELLS_CHOICE);
+        ready.unwrap().picks[0] = "nat20_core::spell.ice_knife".into();
+        let two = at_level_two(&t, &hero);
+        let mut answers = two.choices.iter().filter(|c| c.prompt_id == SPELLS_CHOICE);
+        assert_eq!(
+            answers.next_back().unwrap().picks,
+            spells(["expeditious_retreat"])
+        );
     }
 
     #[test]

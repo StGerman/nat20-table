@@ -3242,6 +3242,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "data-encoding",
  "flate2",
  "form_urlencoded",
  "futures-util",
@@ -3282,7 +3283,7 @@ dependencies = [
 [[package]]
 name = "nat20_core"
 version = "0.1.0"
-source = "git+https://github.com/StGerman/nat20?rev=b4fd08c3e44a36c92d70c36d8e3d8227f1ea4690#b4fd08c3e44a36c92d70c36d8e3d8227f1ea4690"
+source = "git+https://github.com/StGerman/nat20?rev=47c6df23007efa62969fe3f97664303eeb88e22b#47c6df23007efa62969fe3f97664303eeb88e22b"
 dependencies = [
  "enum-iterator",
  "enum_dispatch",

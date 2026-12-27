@@ -568,6 +568,21 @@ impl Seat {
             format!("Level up to level {level}")
         }
     }
+    /// The line that opens the morning's change of ready spells (API-111).
+    pub fn prepare_spells_line(self) -> &'static str {
+        self.pick(
+            "Change the spells you have ready",
+            "Сменить заклинания, которые держишь наготове",
+        )
+    }
+    /// The title of the list of ready spells to change.
+    pub fn ready_spells(self) -> &'static str {
+        self.pick("Your spells this morning", "Твои заклинания этим утром")
+    }
+    /// The title of one step of that change.
+    pub fn morning_title(self, label: &str) -> String {
+        format!("{}: {label}", self.ready_spells())
+    }
     /// A pick from 1 to `count`.
     pub fn pick_range(self, count: i64) -> String {
         if self.ru() {
@@ -1089,6 +1104,7 @@ fn refused(reason: RejectReason) -> (&'static str, &'static str) {
         | R::NotEnoughXp
         | R::LevelUpOpen
         | R::NoLevelUp
+        | R::NotAfterARest
         | R::NightFalls
         | R::BadPicks
         | R::OwnMoveTaken
@@ -1165,6 +1181,10 @@ fn refused_on_road(reason: RejectReason) -> (&'static str, &'static str) {
             "Сначала закончи выбор нового уровня.",
         ),
         R::NoLevelUp => ("There is no new level now.", "Сейчас нового уровня нет."),
+        R::NotAfterARest => (
+            "You can change your spells in the morning, after a night's sleep.",
+            "Сменить заклинания можно утром, после ночного сна.",
+        ),
         R::NightFalls => (
             "It is getting dark: time to make camp.",
             "Темнеет: пора вставать на ночлег.",

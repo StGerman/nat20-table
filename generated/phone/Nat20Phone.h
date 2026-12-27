@@ -209,6 +209,7 @@ void* __swift_bridge__$Vec_AppTable$as_ptr(void* vec_ptr);
 void* __swift_bridge__$app_table(struct __swift_bridge__$LinkParts link, void* leaving);
 void __swift_bridge__$AppTable$start(void* self);
 void __swift_bridge__$AppTable$rest(void* self);
+void* __swift_bridge__$AppTable$trouble(void* self);
 void* __swift_bridge__$AppTable$seat(void* self, void* ear);
 void* __swift_bridge__$AppTable$calls(void* self, void* ear);
 void* __swift_bridge__$AppTable$picture(void* self, void* path, void* etag, void* basket);

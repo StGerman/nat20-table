@@ -102,6 +102,26 @@ impl RollKeys {
             })
             .map(|(_, key)| key.clone())
     }
+
+    /// The key of the newest logged damage roll that `roll` grew from, and what was added to it
+    /// since. An effect on the target adds its damage once the blow has landed, after core said
+    /// what the blow rolled (Hunter's Mark, Hex, a coat of oil), so the log knows only the first
+    /// part (API-112).
+    fn grown_from(&self, roll: &DamageRollResult) -> Option<(String, DamageRollResult)> {
+        let (logged, key) = self
+            .damage
+            .iter()
+            .rev()
+            .filter(|(logged, _)| !logged.components.is_empty())
+            .find(|(logged, _)| roll.components.starts_with(&logged.components))?;
+        let mut added = DamageRollResult {
+            components: roll.components[logged.components.len()..].to_vec(),
+            total: 0,
+            crit: roll.crit,
+        };
+        added.recalculate_total();
+        Some((key.clone(), added))
+    }
 }
 
 /// The modifier core adds to a copy of a damage roll that a successful save halves.
@@ -294,6 +314,7 @@ impl LogWriter<'_> {
                     to: from_core_point(to),
                     anchor: None,
                     forced: None,
+                    pulled: None,
                 })
             })
             .collect()
@@ -863,20 +884,21 @@ impl LogWriter<'_> {
         // target: its roll is logged, the target's Hit Points are not touched.
         let on_web = action.is_some_and(web::attacks_web);
         let target = (result.target.id(), self.who(&result.target));
-        // Whoever acted rolls the healing; only an actor-less effect falls back to the target.
-        let healer = actor.map_or_else(|| target.1.clone(), |a| self.who(a));
+        // Whoever acted rolls the healing and the damage; only an actor-less effect falls back to
+        // the target.
+        let roller = actor.map_or_else(|| target.1.clone(), |a| self.who(a));
         let mut entries = Vec::new();
         entries.extend(actor.and_then(|caster| self.concentration_started(caster, result)));
         for component in &result.components {
             let new_life_state = match component {
                 ActionResultComponent::Damage(damage) => {
                     if !on_web {
-                        entries.extend(self.damage_taken(damage, &target));
+                        entries.extend(self.damage_taken(damage, &target, &roller));
                     }
                     &damage.new_life_state
                 }
                 ActionResultComponent::Healing(healing) => {
-                    entries.extend(self.healed(healing, &target, &healer));
+                    entries.extend(self.healed(healing, &target, &roller));
                     // Nothing was regained, so nothing changed.
                     if healing.prevented {
                         continue;
@@ -924,31 +946,45 @@ impl LogWriter<'_> {
     }
 
     /// The damage a target took and its owner's Hit Points after it. Damage with no roll (a fixed
-    /// amount) cites nothing.
-    fn damage_taken(&mut self, damage: &DamageResult, target: &(Entity, String)) -> Vec<Pending> {
+    /// amount) cites nothing. Dice an effect on the target added to the blow are a roll of their
+    /// own, logged first; the damage cites the blow's.
+    fn damage_taken(
+        &mut self,
+        damage: &DamageResult,
+        target: &(Entity, String),
+        roller: &str,
+    ) -> Vec<Pending> {
         let Some(taken) = &damage.damage_taken else {
             return Vec::new();
         };
-        let source_roll = damage
-            .damage_roll
-            .as_ref()
-            .and_then(|r| self.keys.damage_key(r))
-            .map(RollId);
+        let mut entries = Vec::new();
+        let source_roll = damage.damage_roll.as_ref().and_then(|roll| {
+            self.keys.damage_key(roll).or_else(|| {
+                let (key, added) = self.keys.grown_from(roll)?;
+                let added = damage_roll(roller.to_owned(), &added);
+                if matches!(&added, RollView::Full { dice, .. } if !dice.is_empty()) {
+                    let own = self.keys.key();
+                    entries.push(self.public(EventKind::Roll {
+                        roll: keyed(added, &own),
+                    }));
+                }
+                Some(key)
+            })
+        });
         let damage_type = taken
             .components
             .first()
             .map(|c| names::damage_type(&c.damage_type))
             .unwrap_or(nat20_api_contract::DamageType::Slashing);
         let (entity, handle) = target;
-        vec![
-            self.public(EventKind::DamageTaken {
-                target: Handle(handle.clone()),
-                amount: taken.total.max(0) as u32,
-                damage_type,
-                source_roll,
-            }),
-            self.hit_points(*entity, handle, -taken.total),
-        ]
+        entries.push(self.public(EventKind::DamageTaken {
+            target: Handle(handle.clone()),
+            amount: taken.total.max(0) as u32,
+            damage_type,
+            source_roll: source_roll.map(RollId),
+        }));
+        entries.push(self.hit_points(*entity, handle, -taken.total));
+        entries
     }
 
     /// The healing roll, what the target regained by it and its owner's Hit Points after.
@@ -1680,6 +1716,40 @@ mod tests {
         assert_eq!(apply_hp((20, 20, 5), -3), (20, 20, 2));
         assert_eq!(apply_hp((4, 20, 0), -9), (0, 20, 0));
         assert_eq!(apply_hp((15, 20, 3), 10), (20, 20, 3));
+    }
+
+    /// An effect on the target adds its dice once the blow has landed (Hunter's Mark): the roll
+    /// the damage carries is the logged one and more. The log finds the blow's roll and what was
+    /// added; a roll that shares nothing with a logged one grew from none (API-112).
+    #[test]
+    fn a_roll_with_dice_added_later_is_told_apart_from_the_blow() {
+        use nat20_core::components::{
+            damage::{DamageComponent, DamageModifiable, DamageRoll, DamageType},
+            modifier::{ModifierKind, ModifierMap, ModifierSource},
+        };
+
+        let of = |dice: &str| {
+            ModifierMap::from(
+                ModifierSource::Base,
+                ModifierKind::Dice(dice.parse().unwrap()),
+            )
+        };
+        let blow = DamageRoll::new(of("1d8"), DamageType::Piercing).roll(true);
+        let mut keys = RollKeys::default();
+        let key = keys.key();
+        keys.damage.push((blow.clone(), key.clone()));
+
+        let mut marked = blow.clone();
+        marked.add_damage_component(DamageComponent::new(of("1d6"), DamageType::Force));
+        assert_eq!(keys.damage_key(&marked), None);
+        let (from, added) = keys.grown_from(&marked).expect("the blow's roll");
+        assert_eq!(from, key);
+        assert_eq!(added.components, marked.components[1..]);
+        assert_eq!(added.total, added.components[0].result.total());
+        assert!(added.crit);
+
+        let other = DamageRoll::new(of("9d6"), DamageType::Cold).roll(false);
+        assert_eq!(keys.grown_from(&other), None);
     }
 
     /// Core #157's Death Burst logs its roll once and halves a copy of it for each creature that
