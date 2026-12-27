@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat wire unchanged, a table's QR code holds its link in a short form (CON-102, 2026-12-27)
+- No wire type changes and no wire's hash moves; the link the server returns is the same. The code `nat20 new` and `nat20 qr` draw says it as `FINEPRINT://T/…` (protocol §10), which Fine Print reads from nat20-app #154 on. An older app reads only the long form: paste the printed link there.
+
 ## Engine contract unchanged, a Wizard has a spellbook (CHR-31, ENG-101, API-110, 2026-12-27)
 - No wire type changes. The core pin moves to 47c6df23 (core #286, #287, #288). A Wizard's level asks what to write into the book (`choice.spellbook`, and `choice.evocation_savant` for an Evoker at level 3) before what to have ready (`choice.spells`, from the book); protocol §4.14.
 - A Wizard's sheet lists the whole book, so it has spells with `prepared: false`, and a Ritual among them is offered in `legal_actions`. `area.jsonl`, `cast.jsonl`, `compelled.jsonl`, `m4_party.jsonl` and `pregens.jsonl` are recorded again for that and nothing else.
