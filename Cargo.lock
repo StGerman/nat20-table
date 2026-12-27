@@ -3242,6 +3242,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "data-encoding",
  "flate2",
  "form_urlencoded",
  "futures-util",
