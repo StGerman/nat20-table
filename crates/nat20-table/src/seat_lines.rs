@@ -618,7 +618,17 @@ impl SeatNames {
         }
         if let Some(spell) = label.strip_prefix("What to learn instead of ") {
             let id = option_id(spell);
-            return format!("что выучить вместо заклинания «{}»", self.thing(&id, spell));
+            return format!(
+                "что выучить вместо заклинания «{}»",
+                self.learned(&id, spell)
+            );
+        }
+        if let Some(spell) = label.strip_prefix("What to have ready instead of ") {
+            let id = option_id(spell);
+            return format!(
+                "что держать наготове вместо заклинания «{}»",
+                self.learned(&id, spell)
+            );
         }
         if let Some((id, feat)) = feat_to_change(label) {
             return format!("на что сменить «{}»", self.thing(&id, feat));
@@ -633,6 +643,29 @@ impl SeatNames {
             format!("Оставить «{}»", self.thing(feat, name))
         } else {
             name.into()
+        }
+    }
+
+    /// The option that keeps what is ready in the morning (API-111): `name` is the engine's "Keep
+    /// them all", "Keep the rest" or "Keep Shield".
+    pub fn kept_ready(&self, name: &str) -> String {
+        if !self.ru() {
+            return name.into();
+        }
+        match name.strip_prefix("Keep ") {
+            Some("the rest") => "Остальное не менять".into(),
+            Some("them all") | None => self.thing("keep", name),
+            Some(spell) => format!("Оставить «{}»", self.learned(&option_id(spell), spell)),
+        }
+    }
+
+    /// What a level-up or a morning offers, by its option's id: never an item, so the spell Shield
+    /// is not called as the shield is.
+    pub fn learned(&self, id: &str, name: &str) -> String {
+        let spell = ru_dictionary().things.get(&format!("spell/{id}"));
+        match spell.filter(|_| self.ru()) {
+            Some(spell) => spell.clone(),
+            None => self.thing(id, name),
         }
     }
 
@@ -1551,7 +1584,8 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         | K::ConcentrationEnded { .. }
         | K::LifeState { .. }
         | K::XpAwarded { .. }
-        | K::LeveledUp { .. } => body_ru(event, ctx),
+        | K::LeveledUp { .. }
+        | K::SpellsPrepared { .. } => body_ru(event, ctx),
         K::EffectStarted { .. } | K::EffectEnded { .. } => {
             mastery_line(event, ctx).or_else(|| body_ru(event, ctx))
         }
@@ -1797,6 +1831,8 @@ fn body_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
         EventKind::LeveledUp { actor, level } => {
             format!("{} достигает {level}-го уровня.", who(actor))
         }
+        // Nobody but the hero's own player hears of it.
+        EventKind::SpellsPrepared { .. } => "У тебя наготове другие заклинания.".into(),
         _ => return None,
     };
     Some(line)
@@ -2878,6 +2914,7 @@ mod tests {
             include_str!("../../../contract/fixtures/feat_swap.jsonl"),
             include_str!("../../../contract/fixtures/invocation_swap.jsonl"),
             include_str!("../../../contract/fixtures/spellbook.jsonl"),
+            include_str!("../../../contract/fixtures/morning_spells.jsonl"),
         );
         let names = SeatNames::new(Language::Ru, Vec::new(), PeopleBook::default());
         for line in fixtures.lines() {

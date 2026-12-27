@@ -164,6 +164,10 @@ The DM asked you by name (above), and the table waits for your answer. Say your 
 
 You have the floor: you raised your hand. Say your line with say if it still needs saying, and answer with what you set out to do in one sentence, or PASS.
 
+# morning_spells
+
+You have slept, and this morning you may have other spells ready: call prepare_spells before the party moves on, if your character wants to.
+
 # floor_spoken_to
 
 You have the floor: {{by}} spoke to you. Say your line with say if it still needs saying, and answer with what you set out to do in one sentence, or PASS.

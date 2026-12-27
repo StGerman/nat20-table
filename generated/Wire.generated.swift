@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "83b920464f206e7b12eb1ff5607752b7d407c52e3b84ea90043745b3c12738d9"
+    public static let hash = "34b7323ab82c60c2c9689eb99a9cf4362d5b305f798caa4892c39658d27d4c50"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -764,6 +764,8 @@ public enum Wire {
         case scout
         /// Start the next level (AGT-80).
         case levelUp
+        /// Change the spells the hero has ready, in the morning (API-111).
+        case prepareSpells
         /// Accept the surrender the foes offer (AGT-30).
         case acceptSurrender(AcceptSurrenderBody)
         /// The arrivals book (CON-88): the screen opens a field for the player's own words, sent as a
@@ -875,6 +877,7 @@ public enum Wire {
             case "rest_night": self = .restNight(try RestNightBody(from: decoder))
             case "scout": self = .scout
             case "level_up": self = .levelUp
+            case "prepare_spells": self = .prepareSpells
             case "accept_surrender": self = .acceptSurrender(try AcceptSurrenderBody(from: decoder))
             case "own_words": self = .ownWords
             case "strike": self = .strike(try StrikeBody(from: decoder))
@@ -906,6 +909,7 @@ public enum Wire {
                 try body.encode(to: encoder)
             case .scout: try container.encode("scout", forKey: .kind)
             case .levelUp: try container.encode("level_up", forKey: .kind)
+            case .prepareSpells: try container.encode("prepare_spells", forKey: .kind)
             case .acceptSurrender(let body):
                 try container.encode("accept_surrender", forKey: .kind)
                 try body.encode(to: encoder)
@@ -1820,6 +1824,9 @@ public enum Wire {
         case xpAwarded(XpAwardedBody)
         /// A character reached a new level (`level_up`). Public.
         case leveledUp(LeveledUpBody)
+        /// A character changed the spells they have ready after a night (`prepare_spells`). Owner and
+        /// DM: what a companion has ready is on that companion's own sheet only.
+        case spellsPrepared(SpellsPreparedBody)
         /// A road card cost the party time: the clock moved on and the day's travel shrank.
         /// Public.
         case timeLost(TimeLostBody)
@@ -2792,6 +2799,17 @@ public enum Wire {
             }
         }
 
+        /// A character changed the spells they have ready after a night (`prepare_spells`). Owner and
+        /// DM: what a companion has ready is on that companion's own sheet only.
+        public struct SpellsPreparedBody: Equatable, Sendable, Codable {
+            /// The character.
+            public let actor: Handle
+
+            public init(actor: Handle) {
+                self.actor = actor
+            }
+        }
+
         /// A road card cost the party time: the clock moved on and the day's travel shrank.
         /// Public.
         public struct TimeLostBody: Equatable, Sendable, Codable {
@@ -3138,6 +3156,7 @@ public enum Wire {
             case "cargo_changed": self = .cargoChanged(try CargoChangedBody(from: decoder))
             case "xp_awarded": self = .xpAwarded(try XpAwardedBody(from: decoder))
             case "leveled_up": self = .leveledUp(try LeveledUpBody(from: decoder))
+            case "spells_prepared": self = .spellsPrepared(try SpellsPreparedBody(from: decoder))
             case "time_lost": self = .timeLost(try TimeLostBody(from: decoder))
             case "time_passed": self = .timePassed(try TimePassedBody(from: decoder))
             case "scene_ended": self = .sceneEnded(try SceneEndedBody(from: decoder))
@@ -3317,6 +3336,9 @@ public enum Wire {
                 try body.encode(to: encoder)
             case .leveledUp(let body):
                 try container.encode("leveled_up", forKey: .kind)
+                try body.encode(to: encoder)
+            case .spellsPrepared(let body):
+                try container.encode("spells_prepared", forKey: .kind)
                 try body.encode(to: encoder)
             case .timeLost(let body):
                 try container.encode("time_lost", forKey: .kind)
@@ -3847,7 +3869,7 @@ public enum Wire {
         case surrender
         /// A road card waits for the human's word (AGT-87).
         case card(CardBody)
-        /// A choice for the human's new level (AGT-80).
+        /// A choice for the human's new level (AGT-80), or of the spells to have ready (API-111).
         case levelUp
         /// The Narrator says the party moves on or settles for the night, and the human drives the
         /// caravan (AGT-80).
@@ -6321,6 +6343,9 @@ public enum Wire {
         public let abilities: [AbilityLine]
         /// Armor Class.
         public let ac: Int
+        /// Whether `prepare_spells` is open to it now: it finished a Long Rest that lets its class
+        /// change ready spells, and the party has not travelled or fought since. Left out when not.
+        public let canChangeSpells: Bool?
         /// Class id, e.g. `fighter`. Absent for monsters.
         public let `class`: String?
         /// The spell it is concentrating on, if any.
@@ -6403,9 +6428,10 @@ public enum Wire {
         /// Experience Points and whether the next level is due. Absent for monsters.
         public let xp: Experience?
 
-        public init(abilities: [AbilityLine], ac: Int, `class`: String? = nil, concentration: SheetConcentration? = nil, conditionSources: [ConditionSource]? = nil, conditions: [Condition], deathSaves: DeathSaves, effects: [EffectLine], equipment: [ItemLine], exhaustion: Int, features: [FeatureLine], form: Form? = nil, handle: Handle, hitDice: [HitDicePool], hp: Int, hpMax: Int, initiativeBonus: Int, level: Int? = nil, lifeState: LifeState, name: String, passivePerception: Int, proficiencyBonus: Int, purse: Purse, resources: [ResourcePool], revealed: [Revealed]? = nil, side: Side, skills: [SkillLine], species: String, speedFt: Int, spellSlots: [SpellSlots], spellcasting: [SpellcastingLine], spells: [SpellLine], subclass: String? = nil, tempHp: Int, tools: [ToolLine]? = nil, xp: Experience? = nil) {
+        public init(abilities: [AbilityLine], ac: Int, canChangeSpells: Bool? = nil, `class`: String? = nil, concentration: SheetConcentration? = nil, conditionSources: [ConditionSource]? = nil, conditions: [Condition], deathSaves: DeathSaves, effects: [EffectLine], equipment: [ItemLine], exhaustion: Int, features: [FeatureLine], form: Form? = nil, handle: Handle, hitDice: [HitDicePool], hp: Int, hpMax: Int, initiativeBonus: Int, level: Int? = nil, lifeState: LifeState, name: String, passivePerception: Int, proficiencyBonus: Int, purse: Purse, resources: [ResourcePool], revealed: [Revealed]? = nil, side: Side, skills: [SkillLine], species: String, speedFt: Int, spellSlots: [SpellSlots], spellcasting: [SpellcastingLine], spells: [SpellLine], subclass: String? = nil, tempHp: Int, tools: [ToolLine]? = nil, xp: Experience? = nil) {
             self.abilities = abilities
             self.ac = ac
+            self.canChangeSpells = canChangeSpells
             self.class = `class`
             self.concentration = concentration
             self.conditionSources = conditionSources
@@ -6445,6 +6471,7 @@ public enum Wire {
         private enum CodingKeys: String, CodingKey {
             case abilities
             case ac
+            case canChangeSpells = "can_change_spells"
             case `class`
             case concentration
             case conditionSources = "condition_sources"

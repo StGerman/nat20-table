@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.112"
+    "version": "1.0.0-dev.113"
   },
   "$defs": {
     "Ability": {
@@ -2175,6 +2175,35 @@
             "cmd": {
               "type": "string",
               "const": "level_up"
+            },
+            "state": {
+              "description": "Projected for the request's `viewer`.",
+              "$ref": "#/$defs/State"
+            }
+          },
+          "required": [
+            "cmd",
+            "state"
+          ]
+        },
+        {
+          "description": "The first choice of the morning's change of ready spells.",
+          "type": "object",
+          "properties": {
+            "choice": {
+              "description": "The choice to answer with `answer_level_up`.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/LevelUpChoice"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "cmd": {
+              "type": "string",
+              "const": "prepare_spells"
             },
             "state": {
               "description": "Projected for the request's `viewer`.",
@@ -4973,6 +5002,24 @@
           ]
         },
         {
+          "description": "A character changed the spells they have ready after a night (`prepare_spells`). Owner and\nDM: what a companion has ready is on that companion's own sheet only.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "The character.",
+              "$ref": "#/$defs/Handle"
+            },
+            "kind": {
+              "type": "string",
+              "const": "spells_prepared"
+            }
+          },
+          "required": [
+            "kind",
+            "actor"
+          ]
+        },
+        {
           "description": "A road card cost the party time: the clock moved on and the day's travel shrank.\nPublic.",
           "type": "object",
           "properties": {
@@ -6060,19 +6107,23 @@
       ]
     },
     "LevelUpChoice": {
-      "description": "One choice of a level-up, asked of the levelling creature's player only (protocol §4.14).",
+      "description": "One choice of a level-up, asked of the levelling creature's player only (protocol §4.14), or\nof the morning's change of ready spells (protocol §4.23).",
       "type": "object",
       "properties": {
         "actor": {
           "description": "The creature levelling up.",
           "$ref": "#/$defs/Handle"
         },
+        "after_a_rest": {
+          "description": "Asked by `prepare_spells`, not by a level-up. Left out when not.",
+          "type": "boolean"
+        },
         "label": {
           "description": "What is chosen, in plain words, e.g. \"Spell Selection\".",
           "type": "string"
         },
         "level": {
-          "description": "The level it reaches.",
+          "description": "The level it reaches; the level it has when the choice is `after_a_rest`.",
           "type": "integer",
           "format": "uint8",
           "maximum": 255,
@@ -7668,9 +7719,14 @@
           "const": "not_enough_xp"
         },
         {
-          "description": "`level_up` while another character's level-up is open (one levels up at a time), a\n`load_scene` that leaves the open level-up's character behind, or a `travel` or\n`rest_night` while a level-up is open.",
+          "description": "`level_up` while another character's level-up is open (one levels up at a time), a\n`load_scene` that leaves the open level-up's character behind, or a `travel` or\n`rest_night` while a level-up is open. The same while a change of ready spells is\n(`prepare_spells`).",
           "type": "string",
           "const": "level_up_open"
+        },
+        {
+          "description": "`prepare_spells` with no finished Long Rest that lets the actor change a spell now: they did\nnot take it, the party has travelled or fought since, they have changed their spells\nalready, or they have none to change.",
+          "type": "string",
+          "const": "not_after_a_rest"
         },
         {
           "description": "`answer_level_up` with no level-up open for the actor.",
@@ -8848,7 +8904,25 @@
           ]
         },
         {
-          "description": "Answers the open level-up choice (API-44; protocol §4.14). As the actor itself.",
+          "description": "Opens the morning's change of ready spells (API-111; protocol §4.23), for a character whose\nsheet says `can_change_spells`, out of combat. The result carries the first choice, shaped\nas a level-up's and answered with `answer_level_up`. Sent again while it is open, it\nreturns the open choice. As the actor itself, never `dm`.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who changes their spells: the viewer's own creature.",
+              "$ref": "#/$defs/Handle"
+            },
+            "cmd": {
+              "type": "string",
+              "const": "prepare_spells"
+            }
+          },
+          "required": [
+            "cmd",
+            "actor"
+          ]
+        },
+        {
+          "description": "Answers the open level-up choice (API-44; protocol §4.14), or the open choice of\n`prepare_spells`. As the actor itself.",
           "type": "object",
           "properties": {
             "actor": {
@@ -9739,6 +9813,10 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "can_change_spells": {
+          "description": "Whether `prepare_spells` is open to it now: it finished a Long Rest that lets its class\nchange ready spells, and the party has not travelled or fought since. Left out when not.",
+          "type": "boolean"
         },
         "class": {
           "description": "Class id, e.g. `fighter`. Absent for monsters.",

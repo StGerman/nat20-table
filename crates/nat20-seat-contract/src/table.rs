@@ -258,7 +258,7 @@ pub enum HumanPrompt {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         line: Option<String>,
     },
-    /// A choice for the human's new level (AGT-80).
+    /// A choice for the human's new level (AGT-80), or of the spells to have ready (API-111).
     LevelUp {},
     /// The Narrator says the party moves on or settles for the night, and the human drives the
     /// caravan (AGT-80).
@@ -410,6 +410,8 @@ pub enum ChoiceAct {
     Scout {},
     /// Start the next level (AGT-80).
     LevelUp {},
+    /// Change the spells the hero has ready, in the morning (API-111).
+    PrepareSpells {},
     /// Accept the surrender the foes offer (AGT-30).
     AcceptSurrender {
         /// Who surrenders.

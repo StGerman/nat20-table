@@ -218,6 +218,10 @@
   "things": {
     "A spell to trade for another": "какое заклинание сменить на другое",
     "A cantrip to trade for another": "какой заговор сменить на другой",
+    "A spell to swap for another": "какое заклинание сменить на другое",
+    "Spells to swap for others, one at a time": "какие заклинания сменить на другие, по одному",
+    "One more to swap, if you like": "что ещё сменить, если хочешь",
+    "A cantrip to swap for another": "какой заговор сменить на другой",
     "Magic Initiate (Cleric): a spell to trade for another": "твой дар, магия жреца: какое заклинание сменить на другое",
     "Magic Initiate (Druid): a spell to trade for another": "твой дар, магия друида: какое заклинание сменить на другое",
     "Magic Initiate (Wizard): a spell to trade for another": "твой дар, магия волшебника: какое заклинание сменить на другое",
@@ -614,6 +618,7 @@
   },
   "level_up": {
     "keep": "Менять можно по одному, на каждом новом уровне.",
+    "keep_this_morning": "Передумать можно до самого отъезда.",
     "colossus_slayer": "Если враг уже ранен, твоё оружие ранит его сильнее, один раз за ход.",
     "horde_breaker": "Один раз за ход, ударив врага, бьёшь ещё и того, кто стоит с ним рядом.",
     "arid": "Огонь и марево: «Размытый облик», «Огненные ладони» и «Огненная искра» всегда наготове.",

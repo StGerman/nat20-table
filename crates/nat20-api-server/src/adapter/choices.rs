@@ -25,7 +25,7 @@ pub mod book;
 mod feat_swaps;
 mod forms;
 mod gifts;
-mod swaps;
+pub mod swaps;
 
 /// The id a skill prompt goes by, which core asks without one.
 pub const SKILLS_PROMPT: &str = "choice.skills";
@@ -72,6 +72,18 @@ pub struct Steps {
     settled: usize,
     /// The feat given up, while its replacement is asked.
     feat: Option<FeatId>,
+    /// The swap is the one a Long Rest allows, not a new level's.
+    after_a_rest: bool,
+}
+
+impl Steps {
+    /// The steps of the change of ready spells a Long Rest allows.
+    pub fn after_a_rest() -> Self {
+        Self {
+            after_a_rest: true,
+            ..Self::default()
+        }
+    }
 }
 
 /// A prompt the player answers: its id, label, how many picks, and its options in wire order

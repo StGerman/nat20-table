@@ -1,5 +1,6 @@
 //! Experience and level-ups in play (API-44): the XP a won fight earns (ENG-31) and core's
-//! `LevelUpSession`, asked one choice at a time of the levelling character's player.
+//! `LevelUpSession`, asked one choice at a time of the levelling character's player. The change of
+//! ready spells a Long Rest allows (API-111) is asked the same way.
 
 use nat20_api_contract::{LevelUpChoice, PregenFile, PromptId, RosterChoice, XpReason};
 use nat20_core::{
@@ -10,12 +11,17 @@ use nat20_core::{
 use super::*;
 use crate::adapter::choices::{self, Offer, Steps, book};
 
-/// A level-up in progress: core's session and the choice the player is asked.
+/// A level-up in progress, or a morning's change of ready spells: core's session and the choice
+/// the player is asked.
 pub(super) struct OpenLevelUp {
     entity: Entity,
     handle: String,
-    /// The level it reaches.
+    /// The level it reaches; the one it has when `after_a_rest`.
     level: u8,
+    /// A morning's change of ready spells, not a level-up.
+    after_a_rest: bool,
+    /// What has been traded this morning, for the roster.
+    trades: Vec<RosterChoice>,
     session: LevelUpSession,
     /// What the player has said so far of a choice asked in steps, until core has all of it.
     steps: Steps,
@@ -32,6 +38,21 @@ impl OpenLevelUp {
     /// The level it reaches.
     pub(super) fn level(&self) -> u8 {
         self.level
+    }
+
+    /// Whether it is a morning's change of ready spells.
+    pub(super) fn after_a_rest(&self) -> bool {
+        self.after_a_rest
+    }
+
+    /// What is open, in words: "ilsa's level-up".
+    pub(super) fn what(&self) -> String {
+        let what = if self.after_a_rest {
+            "change of spells"
+        } else {
+            "level-up"
+        };
+        format!("{}'s {what}", self.handle)
     }
 }
 
@@ -140,13 +161,7 @@ impl Game {
             if open.entity == entity {
                 return Ok(open.asked.as_ref().map(|a| a.choice.clone()));
             }
-            return Err(rejected(
-                RejectReason::LevelUpOpen,
-                format!(
-                    "{}'s level-up is open; one character levels up at a time.",
-                    open.handle
-                ),
-            ));
+            return Err(one_at_a_time(open));
         }
         if self.mode() == Mode::Combat {
             return Err(error(
@@ -184,11 +199,74 @@ impl Game {
             entity,
             handle: handle.to_owned(),
             level,
+            after_a_rest: false,
+            trades: Vec::new(),
             session: LevelUpSession::new(&self.engine.world, entity),
             steps: Steps::default(),
             asked: None,
         });
         self.next_level_up_choice()
+    }
+
+    /// `prepare_spells`: opens the change of ready spells for a character the last night's Long
+    /// Rest gives one, out of combat, and returns the first choice. Sent again while it is open, it
+    /// returns the open choice.
+    pub fn prepare_spells(&mut self, handle: &str) -> Result<Option<LevelUpChoice>, ApiError> {
+        let entity = self.entity(handle)?;
+        if let Some(open) = &self.level_up {
+            if open.entity == entity && open.after_a_rest {
+                return Ok(open.asked.as_ref().map(|a| a.choice.clone()));
+            }
+            return Err(one_at_a_time(open));
+        }
+        if self.mode() == Mode::Combat {
+            return Err(error(
+                ErrorCode::WrongMode,
+                "A fight is running; spells are changed in the morning, after a night's rest.",
+            ));
+        }
+        let Some(session) = self.morning_of(handle, entity) else {
+            return Err(rejected(
+                RejectReason::NotAfterARest,
+                format!(
+                    "{handle} has no spells to change now: a caster who finished a Long Rest changes them once, before the party travels or fights."
+                ),
+            ));
+        };
+        self.close_finished_fight();
+        let level = systems::helpers::level(&self.engine.world, entity)
+            .map_or(0, |level| level.total_level());
+        self.level_up = Some(OpenLevelUp {
+            entity,
+            handle: handle.to_owned(),
+            level,
+            after_a_rest: true,
+            trades: Vec::new(),
+            session,
+            steps: Steps::after_a_rest(),
+            asked: None,
+        });
+        self.next_level_up_choice()
+    }
+
+    /// The change of ready spells open to a character now (rules M1 to M3): core's session, when
+    /// the night's Long Rest gives them one with something to trade.
+    pub(super) fn morning_of(&self, handle: &str, entity: Entity) -> Option<LevelUpSession> {
+        if !self.mornings.contains(handle) {
+            return None;
+        }
+        let session = LevelUpSession::after_a_long_rest(&self.engine.world, entity)?;
+        let steps = Steps::after_a_rest();
+        let mut prompts = session.pending_prompts().iter();
+        let something = prompts.any(|p| choices::swaps::offer(p, &steps).is_some());
+        something.then_some(session)
+    }
+
+    /// The party travels or fights: the morning is over, and with it the change of ready spells,
+    /// an open one too (rule M2).
+    pub fn morning_over(&mut self) {
+        self.mornings.clear();
+        self.level_up.take_if(|open| open.after_a_rest);
     }
 
     /// `answer_level_up`: answers the open choice and returns the next one; `None` once the
@@ -240,14 +318,29 @@ impl Game {
             prompt_id: asked.offer.id.clone(),
             picks,
         };
+        let traded = decision.as_ref().map(choices::swaps::trades);
         if let Some(Err(e)) = decision.map(|d| self.advance_level_up(&d)) {
             self.level_up = None;
             return Err(e);
         }
-        self.history
-            .entry(handle.to_owned())
-            .or_default()
-            .push(made);
+        match self.level_up.as_mut().filter(|open| open.after_a_rest) {
+            // The roster keeps a morning's trades, once all are made.
+            Some(open) => {
+                let level = open.level;
+                let trades = traded.into_iter().flatten();
+                open.trades
+                    .extend(trades.map(|(prompt_id, picks)| RosterChoice {
+                        level,
+                        prompt_id: prompt_id.to_owned(),
+                        picks,
+                    }));
+            }
+            None => self
+                .history
+                .entry(handle.to_owned())
+                .or_default()
+                .push(made),
+        }
         self.next_level_up_choice()
     }
 
@@ -267,6 +360,11 @@ impl Game {
         Some((open.handle.clone(), asked.choice.prompt_id.0.clone()))
     }
 
+    /// What is open now, in words, for a command that waits for it.
+    pub fn open_choice(&self) -> Option<String> {
+        self.level_up.as_ref().map(OpenLevelUp::what)
+    }
+
     fn advance_level_up(&mut self, decision: &LevelUpDecision) -> Result<(), ApiError> {
         let mut open = self.level_up.take().expect("a level-up is open");
         let result = open.session.advance(&mut self.engine, decision);
@@ -282,20 +380,13 @@ impl Game {
     }
 
     /// Answers every prompt that needs no player (the class, a choice with one option) and
-    /// asks the first that does. When nothing is left, logs `leveled_up` and closes it.
+    /// asks the first that does. When nothing is left, closes it and logs what it was.
     fn continue_level_up(&mut self) -> Result<Option<LevelUpChoice>, ApiError> {
         loop {
             let open = self.level_up.as_ref().expect("a level-up is open");
             let Some(prompt) = choices::next(&open.session).cloned() else {
                 let open = self.level_up.take().expect("a level-up is open");
-                self.drain();
-                self.pending.push(Pending::public(
-                    None,
-                    EventKind::LeveledUp {
-                        actor: Handle(open.handle),
-                        level: open.level,
-                    },
-                ));
+                self.close_level_up(open);
                 return Ok(None);
             };
             if let Some(decision) = self.automatic(&prompt)? {
@@ -306,6 +397,32 @@ impl Game {
             let choice = asked.choice.clone();
             self.level_up.as_mut().expect("a level-up is open").asked = Some(asked);
             return Ok(Some(choice));
+        }
+    }
+
+    /// Logs `leveled_up`; after a morning's change, `spells_prepared` when it traded anything. A
+    /// character who kept everything may still change their mind this morning.
+    fn close_level_up(&mut self, open: OpenLevelUp) {
+        self.drain();
+        let actor = Handle(open.handle.clone());
+        if !open.after_a_rest {
+            let level = open.level;
+            self.pending
+                .push(Pending::public(None, EventKind::LeveledUp { actor, level }));
+        } else if !open.trades.is_empty() {
+            self.mornings.remove(&open.handle);
+            self.history
+                .entry(open.handle)
+                .or_default()
+                .extend(open.trades);
+            self.pending.push(Pending {
+                round: None,
+                visibility: Visibility::Owner {
+                    handle: actor.clone(),
+                    also: None,
+                },
+                kind: EventKind::SpellsPrepared { actor },
+            });
         }
     }
 
@@ -332,6 +449,7 @@ impl Game {
                 prompt_id: PromptId(format!("l{}", self.level_up_prompts)),
                 actor: Handle(open.handle.clone()),
                 level: open.level,
+                after_a_rest: open.after_a_rest,
                 label: offer.label.clone(),
                 picks: offer.picks,
                 options,
@@ -407,6 +525,13 @@ impl Game {
                 .collect(),
         }
     }
+}
+
+fn one_at_a_time(open: &OpenLevelUp) -> ApiError {
+    rejected(
+        RejectReason::LevelUpOpen,
+        format!("{} is open; one at a time.", open.what()),
+    )
 }
 
 fn bad_picks(choice: &LevelUpChoice) -> ApiError {

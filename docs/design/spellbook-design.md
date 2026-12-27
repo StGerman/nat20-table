@@ -29,7 +29,7 @@ The last row touches five of the twelve trades, not the Wizard alone.
 | B2 | A Wizard's level asks first what goes into the book (`choice.spellbook`: six at level 1, two after), then what she readies (`choice.spells`), from the book. Every spell written is of a level she has slots for. |
 | B3 | Evocation Savant asks at level 3 for two more spells (`choice.evocation_savant`): Evocation, level 2 or lower, not in the book. It is asked before `choice.spells`, so they can be readied at once. One more comes at each new level of slots, the first at level 5, outside tier 1. |
 | B4 | A Ritual in the book is offered as a Ritual, prepared or not. Built (CHR-23); B1 makes it matter. |
-| M1 | After a Long Rest a hero may change prepared spells: a Cleric, Druid or Wizard any number, a Paladin or Ranger one. A Wizard takes from her book, the others from their class's list, up to the level they have slots for. Cantrips and spells always prepared stay. |
+| M1 | After a Long Rest a hero may change prepared spells: a Cleric, Druid or Wizard any number, a Paladin or Ranger one. A Wizard takes from her book, the others from their class's list, up to the level they have slots for. Spells always prepared stay, and so do cantrips, but for one of a Wizard's (SRD 5.2.1, Wizard, Cantrips; found in core #288). |
 | M2 | Nobody is asked. The change stands open from the night's end until the party next travels or fights, and the hero opens it. |
 | M3 | A hero who could not take the Long Rest (`not_rested`) changes nothing. |
 | S1 | A saved hero, and a hero file without `choice.spellbook`, still loads: the book takes what they had prepared, then the file's `recommended`, then the first of the list, until it is full. |
@@ -46,8 +46,9 @@ Three things a player would type, and what answers them: "I open my book and wor
 
 ## 5. Contract (Rule 1, additive)
 
-- `prepare_spells{actor}`: as the actor itself, out of a fight, while M2 holds. It returns a `choice` shaped as a level-up's (`LevelUpChoice`), answered with `answer_level_up`. Refusals: `wrong_mode`, `level_up_open`, and one new reason, `not_after_a_rest`.
+- `prepare_spells{actor}`: as the actor itself, out of a fight, while M2 holds, which the sheet's `can_change_spells` says. It returns a `choice` shaped as a level-up's (`LevelUpChoice`) and marked `after_a_rest`, answered with `answer_level_up`. Refusals: `wrong_mode`, `level_up_open`, and one new reason, `not_after_a_rest`.
 - `spells_prepared{actor}` (owner and DM) once it is done. Other players see nothing: what a companion has ready is on that companion's own sheet only (Rule 3).
+- Keeping everything logs nothing and leaves the morning open. A fight that starts closes an open choice and changes nothing.
 - While it is open, `travel` and `rest_night` answer `level_up_open`, as during a level-up.
 - B1 to B3 need no wire change: a level's choices already carry any prompt.
 

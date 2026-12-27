@@ -530,7 +530,16 @@ pub enum Command {
         /// Who levels up: the viewer's own creature.
         actor: Handle,
     },
-    /// Answers the open level-up choice (API-44; protocol §4.14). As the actor itself.
+    /// Opens the morning's change of ready spells (API-111; protocol §4.23), for a character whose
+    /// sheet says `can_change_spells`, out of combat. The result carries the first choice, shaped
+    /// as a level-up's and answered with `answer_level_up`. Sent again while it is open, it
+    /// returns the open choice. As the actor itself, never `dm`.
+    PrepareSpells {
+        /// Who changes their spells: the viewer's own creature.
+        actor: Handle,
+    },
+    /// Answers the open level-up choice (API-44; protocol §4.14), or the open choice of
+    /// `prepare_spells`. As the actor itself.
     AnswerLevelUp {
         /// The levelling creature: the viewer's own.
         actor: Handle,
@@ -927,6 +936,14 @@ pub enum CommandResult {
     /// The level-up's first open choice, or none when core needed no answer from the player.
     LevelUp {
         /// The choice to answer with `answer_level_up`; absent once the level-up is done.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        choice: Option<LevelUpChoice>,
+        /// Projected for the request's `viewer`.
+        state: State,
+    },
+    /// The first choice of the morning's change of ready spells.
+    PrepareSpells {
+        /// The choice to answer with `answer_level_up`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         choice: Option<LevelUpChoice>,
         /// Projected for the request's `viewer`.

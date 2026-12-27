@@ -267,7 +267,16 @@ fn spells_ru(sheet: &Sheet, names: &SeatNames) -> Vec<String> {
             } else {
                 ""
             };
-            format!("{} (круг {}{hold})", names.thing(&s.id, &s.name), s.level)
+            let ready = if s.prepared {
+                ""
+            } else {
+                ", в книге заклинаний, не наготове"
+            };
+            format!(
+                "{} (круг {}{hold}{ready})",
+                names.thing(&s.id, &s.name),
+                s.level
+            )
         })
         .collect();
     if !cantrips.is_empty() {
@@ -275,6 +284,11 @@ fn spells_ru(sheet: &Sheet, names: &SeatNames) -> Vec<String> {
     }
     if !levelled.is_empty() {
         lines.push(format!("Заклинания: {}", levelled.join(", ")));
+    }
+    if sheet.can_change_spells {
+        lines.push(
+            "Этим утром можно сменить заклинания, которые держишь наготове, пока вы не в пути и не в бою.".into(),
+        );
     }
     lines
 }

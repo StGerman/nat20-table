@@ -48,7 +48,8 @@ pub fn text(kind: &EventKind) -> String {
         | EventKind::EffectEnded { .. }
         | EventKind::Rest { .. }
         | EventKind::XpAwarded { .. }
-        | EventKind::LeveledUp { .. } => state_text(kind),
+        | EventKind::LeveledUp { .. }
+        | EventKind::SpellsPrepared { .. } => state_text(kind),
         EventKind::Ledger { .. }
         | EventKind::TheftNoticed { .. }
         | EventKind::ItemDropped { .. }
@@ -334,6 +335,9 @@ fn state_text(kind: &EventKind) -> String {
             }
         ),
         EventKind::LeveledUp { actor, level } => format!("{} reaches level {level}.", actor.0),
+        EventKind::SpellsPrepared { actor } => {
+            format!("{} has other spells ready.", actor.0)
+        }
         other => unreachable!("not a state event: {other:?}"),
     }
 }

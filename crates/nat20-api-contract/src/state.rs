@@ -351,6 +351,10 @@ pub struct Sheet {
     /// A class that prepares from its entire list (the Cleric) lists only what is prepared.
     /// Spells a feat or a species gives (Magic Initiate) are listed as prepared.
     pub spells: Vec<SpellLine>,
+    /// Whether `prepare_spells` is open to it now: it finished a Long Rest that lets its class
+    /// change ready spells, and the party has not travelled or fought since. Left out when not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub can_change_spells: bool,
     /// The spell it is concentrating on, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub concentration: Option<SheetConcentration>,
@@ -429,15 +433,19 @@ pub struct Experience {
     pub can_level_up: bool,
 }
 
-/// One choice of a level-up, asked of the levelling creature's player only (protocol §4.14).
+/// One choice of a level-up, asked of the levelling creature's player only (protocol §4.14), or
+/// of the morning's change of ready spells (protocol §4.23).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct LevelUpChoice {
     /// Echo it in `answer_level_up`.
     pub prompt_id: PromptId,
     /// The creature levelling up.
     pub actor: Handle,
-    /// The level it reaches.
+    /// The level it reaches; the level it has when the choice is `after_a_rest`.
     pub level: u8,
+    /// Asked by `prepare_spells`, not by a level-up. Left out when not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub after_a_rest: bool,
     /// What is chosen, in plain words, e.g. "Spell Selection".
     pub label: String,
     /// How many options to pick.

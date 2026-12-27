@@ -150,6 +150,9 @@ pub enum BriefingLine {
     FloorAsked,
     /// A player has the floor: it raised its hand.
     FloorRaised,
+    /// A player's first floor after a night, before the line that gives it: the morning lets it
+    /// change the spells it has ready (API-111).
+    MorningSpells,
     /// A player has the floor: a companion spoke to it.
     FloorSpokenTo {
         /// The companion's handle.
