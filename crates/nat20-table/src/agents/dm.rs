@@ -328,7 +328,7 @@ fn creature_tools(text_scenes: bool) -> Vec<ToolDef> {
         ("name", string().optional().describe("What the table calls it, in the language you narrate in (such as «Пиклер»); without it, the list entry's name.")),
     ];
     if text_scenes {
-        place.push(("person", string().optional().describe("In a text scene: the person of its header's `here` this creature is, by id. Never anyone else. A person stands under their own id: it is the creature's handle from then on, whatever handle you give.")));
+        place.push(("person", string().optional().describe("In a text scene: the person of its header this creature is, by id: one of `here`, or one of `later` when they come in as themselves. Never anyone else. A person stands under their own id: it is the creature's handle from then on, whatever handle you give.")));
     }
     let mut fight = vec![(
         "participants",
@@ -359,7 +359,7 @@ fn creature_tools(text_scenes: bool) -> Vec<ToolDef> {
     if text_scenes {
         list.push(tool(
             "becomes",
-            "In a text scene: a creature comes to be one of the people its header lists under `later` (the goblin that yields is Snitt from then on). Say it once; the table calls the creature by that person's name from then on.",
+            "In a text scene: a creature comes to be one of the people its header lists under `later` (the goblin that yields is Snitt from then on). Somebody of `later` who walks in as themselves is placed with place_creature's person instead. Say it once; the table calls the creature by that person's name from then on.",
             Shape::new(vec![
                 ("handle", handle_prop().describe("The creature.")),
                 ("person", string().describe("The person's id, from the header's `later`.")),

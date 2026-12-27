@@ -2404,7 +2404,10 @@ mod variant_tests {
             "den_variants".to_string(),
             TextSceneTerms {
                 here: vec!["hild".into(), "odo".into()],
-                blocks: HashMap::from([("hild".to_string(), "villager".to_string())]),
+                later: vec!["asa".into(), "snitt".into()],
+                blocks: ["hild", "asa"]
+                    .map(|p| (p.to_string(), "villager".to_string()))
+                    .into(),
                 stands: stands.into(),
                 ..TextSceneTerms::default()
             },
@@ -2494,5 +2497,30 @@ mod variant_tests {
             "what": {"kind": "coins", "coins": {"gp": 2}}});
         let paid = table.observed("dm", gives).await.expect("the wage");
         assert!(paid.ok, "{paid:?}");
+    }
+
+    /// Somebody of the header's `later` walks in as themselves (AGT-208): in a night game of the
+    /// Yellow Flag Lora was refused twice, and the second try cost the table its narration.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_person_of_later_walks_in_as_themselves() {
+        let (table, _told, _variant) = den(1, 0).await;
+        let tools = &table.dm_tools;
+        let place = async |handle: &str, person: Option<&str>| {
+            let placed = tools.place_creature("wolf", handle, None, Some("bren"), None, person);
+            placed.await.expect("an answer")
+        };
+        let asa = place("asa_yard", Some("asa")).await;
+        assert!(asa.ok, "{asa:?}");
+        assert!(asa.text.starts_with("asa is here"), "{asa:?}");
+        assert!(place("goblin_1", None).await.ok);
+        // One person is one creature, whichever way they came in.
+        let twice = tools.becomes("goblin_1", "asa").await.expect("an answer");
+        assert!(!twice.ok, "{twice:?}");
+        let yielded = tools.becomes("goblin_1", "snitt").await.expect("an answer");
+        assert!(yielded.ok, "{yielded:?}");
+        let again = place("snitt_2", Some("snitt")).await;
+        assert!(again.text.contains("goblin_1 already"), "{again:?}");
+        // Somebody the header doesn't know is still refused.
+        assert!(!place("reeve_1", Some("reeve")).await.ok);
     }
 }
