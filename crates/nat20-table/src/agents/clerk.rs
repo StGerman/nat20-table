@@ -16,7 +16,7 @@ use nat20_api_server::template::{self, Picks};
 
 use crate::arrivals::{
     Answered, ByTheBook, Clerk, Field, Kind, Lang, MAX_ANSWER, MAX_NAME, Move, Pronoun, Visit,
-    quoted,
+    arms_of, quoted,
 };
 use crate::prompts::{PromptName, Prompts};
 use crate::responses::{
@@ -310,14 +310,15 @@ impl ToolSet for ClerkTools {
             },
             FunctionTool {
                 name: "describe".into(),
-                description: "The description's first two lines. The table puts what the hero is before the first and what they carry after the second.".into(),
+                description: "The description's first two lines and the set of arms you choose for the hero. The table puts what the hero is before the first line and, from the set, what they carry after the second.".into(),
                 parameters: json!({
                     "type": "object",
                     "properties": {
                         "body": text("Line 1: the body and face."),
                         "mark": text("Line 2: the mark the past left."),
+                        "arms": {"type": "string", "description": "The id of one set of arms from the message's list."},
                     },
-                    "required": ["body", "mark"],
+                    "required": ["body", "mark", "arms"],
                 }),
             },
             FunctionTool {
@@ -331,8 +332,7 @@ impl ToolSet for ClerkTools {
                         "plus_1": {"type": "string", "description": "The background's +1: another of its three."},
                         "skills": {"type": "array", "items": {"type": "string"}},
                         "choices": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}, "description": "By prompt id, the ids picked."},
-                        "arms": {"type": "string", "description": "The id of one set of arms."},
-                        "because": {"type": "object", "additionalProperties": {"type": "string"}, "description": "For each pick's key (order, plus_2, skills, a prompt id, arms), the line of the entry it rests on."},
+                        "because": {"type": "object", "additionalProperties": {"type": "string"}, "description": "For each pick's key (order, plus_2, skills, a prompt id), the line of the entry it rests on."},
                     },
                 }),
             },
@@ -664,12 +664,23 @@ pub fn own_line_message(visit: &Visit<'_>) -> String {
     .join("\n")
 }
 
-/// His message when he writes the description.
+/// His message when he writes the description: the two lines are his, and so is the choice of
+/// arms, from the trade's sets (design §4.9); the table writes the carried line from it.
 pub fn describe_message(visit: &Visit<'_>) -> String {
+    let sets = arms_of(visit);
+    let arms = if sets.is_empty() {
+        "No set of arms is on the list: give `arms` as an empty string.".to_owned()
+    } else {
+        format!(
+            "Choose the hero's arms, the set the entry so far fits best, and give its id as `arms`: {}. The table writes what the hero carries from that set; you never write it.",
+            sets.iter().map(arms_words).collect::<Vec<_>>().join("; ")
+        )
+    };
     [
         the_book_now(visit),
         String::new(),
-        "Write the description: call `describe` with line 1, the body and face (the table puts what the hero is before it), and line 2, the mark the past left. The table writes what the hero carries.".into(),
+        "Write the description: call `describe` with line 1, the body and face (the table puts what the hero is before it), and line 2, the mark the past left.".into(),
+        arms,
     ]
     .join("\n")
 }
@@ -740,10 +751,13 @@ pub fn build_message(visit: &Visit<'_>) -> String {
                     list.from.join(", ")
                 ));
             }
-            lines.push(format!(
-                "- arms: one of {}.",
-                t.arms.iter().map(arms_words).collect::<Vec<_>>().join("; ")
-            ));
+            // The arms were chosen with the description, whose carried line names them.
+            if let Some(set) = t.arms.iter().find(|a| Some(a.id.as_str()) == visit.arms()) {
+                lines.push(format!(
+                    "The arms are chosen already and stay: {}.",
+                    arms_words(set)
+                ));
+            }
         }
         Err(why) => lines.push(format!("(No template: {why}. Call `build` with nothing.)")),
     }
@@ -840,18 +854,18 @@ impl Clerk for ModelClerk {
         }
     }
 
-    async fn describe(&mut self, visit: &Visit<'_>) -> ([String; 2], Vec<String>) {
+    async fn describe(&mut self, visit: &Visit<'_>) -> ([String; 2], Option<String>) {
         let lines = self
             .turn(describe_message(visit), "describe", "describe")
             .await
             .and_then(|args| {
                 let body = text_arg(&args, "body")?.to_string();
                 let mark = text_arg(&args, "mark")?.to_string();
-                Some([body, mark])
+                let arms = text_arg(&args, "arms").map(str::to_string);
+                Some(([body, mark], arms))
             });
         match lines {
-            // What the hero carries comes from the arms the build gives him (AGT-183).
-            Some(lines) => (lines, Vec::new()),
+            Some(described) => described,
             None => {
                 self.fell_back += 1;
                 self.book.describe(visit).await
