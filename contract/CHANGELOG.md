@@ -3,6 +3,10 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, the sheet's limited uses are uses (CON-115, 2026-12-27)
+- No type changes. `resources` no longer lists what core counts for itself and no rest brings back: how many kinds of weapon a mastery covers, a change of them earned, a Monk's second strike in a Flurry of Blows. They read as "Weapon Mastery 3 of 3 (doesn't recharge)" among the limited uses, though nobody spends them. A thing with one use for good keeps its line, `recharge: "never"`.
+- Every fixture with the sheet of a hero who has Weapon Mastery is recorded again, and `monk.jsonl`: those entries are gone, nothing else moves.
+
 ## Engine contract unchanged, the log has a mark's die and a shape's Temporary Hit Points (API-112, API-113, 2026-12-27)
 - No type changes. The 1d6 of Hunter's Mark and of Hex is a `roll` of its own ("reed rolls force damage: 1d6 (4) = 4."), logged before the `damage_taken` it counts in. Until now that damage was more than the roll above it and cited nothing (Rule 4).
 - `hit_points` is logged when Temporary Hit Points alone change, to the owner and the DM. Until now a Druid who took a shape had them on the sheet and not in the log, until the first blow.
