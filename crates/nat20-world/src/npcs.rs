@@ -128,6 +128,10 @@ pub struct Remembers {
     /// `company` in a Russian run
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub company_ru: Option<String>,
+    /// They were not there: they were told, or read it off a track. The line shows from the next
+    /// time they and the party meet after the deed (API-107).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub told: bool,
 }
 
 /// How an NPC feels about the party. A hostile NPC stands on the hostile side of a fight;

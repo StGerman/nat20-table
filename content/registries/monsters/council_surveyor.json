@@ -1,0 +1,61 @@
+{
+    "id": "nat20_demo::monster.council_surveyor",
+    "name": "Council Surveyor",
+    "_comment": "Ours (CC-BY-4.0), MON-27, for a person of Wend who casts: Vilma of the Wizards' Council. AC 12 is 10 + Dex 2. Intelligence: DC 13. 3/Day, all three between them. Its numbers are ours on the SRD 5.2.1 frame; the spells are core's.",
+    "size": "medium",
+    "creature_type": "humanoid",
+    "challenge_rating": "1",
+    "hit_points": {
+        "average": 27,
+        "dice": "6d8"
+    },
+    "speed": "30 feet",
+    "abilities": {
+        "strength": 10,
+        "dexterity": 14,
+        "constitution": 10,
+        "intelligence": 16,
+        "wisdom": 13,
+        "charisma": 11
+    },
+    "skills": {
+        "arcana": "proficient",
+        "investigation": "proficient"
+    },
+    "saving_throws": {
+        "intelligence": "proficient"
+    },
+    "gear": [
+        "nat20_core::item.quarterstaff"
+    ],
+    "spellcasting": {
+        "ability": "intelligence",
+        "spells": [
+            {
+                "id": "nat20_core::spell.detect_magic",
+                "uses": {
+                    "resource": "nat20_demo::resource.monster.spells_a_day",
+                    "per_day": 3
+                }
+            },
+            {
+                "id": "nat20_core::spell.hold_person",
+                "uses": {
+                    "resource": "nat20_demo::resource.monster.spells_a_day",
+                    "per_day": 3
+                }
+            },
+            {
+                "id": "nat20_core::spell.misty_step",
+                "uses": {
+                    "resource": "nat20_demo::resource.monster.spells_a_day",
+                    "per_day": 3
+                }
+            }
+        ]
+    },
+    "effects": [],
+    "factions": [
+        "nat20_core::faction.townsfolk"
+    ]
+}

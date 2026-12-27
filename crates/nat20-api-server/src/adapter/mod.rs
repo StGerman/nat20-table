@@ -66,6 +66,10 @@ pub enum Registered<'a> {
     /// The spell list of one class, by its registry id (`nat20_core::class.wizard`); empty for a
     /// class that casts nothing and for one core does not have.
     ClassSpells(&'a str),
+    /// The spells one stat block casts (ENG-64), by its registry id
+    /// (`nat20_core::monster.cultist_fanatic`); empty for a block that casts nothing and for one
+    /// core does not have.
+    BlockSpells(&'a str),
 }
 
 /// The registry ids of `what`, sorted, as strings: core's registries with our overlay
@@ -82,6 +86,12 @@ pub fn registered(what: Registered<'_>) -> Vec<String> {
             .filter_map(ClassesRegistry::get)
             .filter_map(|class| class.base.spellcasting.as_ref())
             .flat_map(|casting| casting.spell_list.iter().map(ToString::to_string))
+            .collect(),
+        Registered::BlockSpells(block) => MonstersRegistry::keys()
+            .filter(|id| id.to_string() == block)
+            .filter_map(MonstersRegistry::get)
+            .filter_map(|block| block.spellcasting.as_ref())
+            .flat_map(|casting| casting.spells.iter().map(|spell| spell.id.to_string()))
             .collect(),
     };
     ids.sort_unstable();

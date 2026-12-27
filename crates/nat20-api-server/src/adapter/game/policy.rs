@@ -225,6 +225,50 @@ mod tests {
         }
     }
 
+    /// Stunned, it could walk (SRD 5.2.1 takes its action, not its Speed), and it stays where it
+    /// is: to stagger up to a hero it can't strike would only cost it.
+    #[test]
+    fn a_stunned_foe_stays_where_it_is() {
+        for (monster, feet) in [("wolf", 30.0), ("goblin_warrior", 5.0), ("lion", 30.0)] {
+            let played = plays(monster, feet, ("bren", "foe", "effect.condition.stunned"));
+            assert_eq!(played, (Vec::new(), 0.0), "{monster}");
+        }
+    }
+
+    /// A Stunned hero has their turn: nothing on the list, and their feet are their own.
+    #[test]
+    fn a_stunned_hero_may_still_walk() {
+        // The Zombie's walk doesn't bring it to him in the first round
+        let mut game = yard("zombie", 30.0);
+        lay(&mut game, "foe", "bren", "effect.condition.stunned");
+        game.start_combat("yard").unwrap();
+        let bren = game.entity("bren").unwrap();
+        for _ in 0..6 {
+            match game.awaiting() {
+                Awaiting::Action { actor } if actor == bren => {
+                    let (options, _) = game.legal_actions("bren").unwrap();
+                    assert!(options.is_empty(), "{options:?}");
+                    let to = MoveTarget::Point {
+                        point: PointFt {
+                            x_ft: 0.0,
+                            y_ft: 10.0,
+                            z_ft: 0.0,
+                        },
+                    };
+                    let (walked, ..) = game.move_to("bren", &to, false).unwrap();
+                    assert!((walked - 10.0).abs() < 0.5, "{walked} feet");
+                    return;
+                }
+                Awaiting::Action { actor } => {
+                    let who = game.handle_of(actor);
+                    game.end_turn(&who).unwrap();
+                }
+                other => panic!("the fight stops at {other:?}"),
+            }
+        }
+        panic!("Bren has no turn");
+    }
+
     /// A hero asleep or deafened is a target as any other; one it can't see comes after one it
     /// sees, and is struck when there is no other.
     #[test]

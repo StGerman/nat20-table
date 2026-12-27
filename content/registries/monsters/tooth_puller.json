@@ -1,0 +1,54 @@
+{
+    "id": "nat20_demo::monster.tooth_puller",
+    "name": "Tooth-Puller",
+    "_comment": "Ours (CC-BY-4.0), MON-27, for a person of Wend who casts: Zeb, who numbs a jaw, weakens a fist and puts out the light. AC 11 is 10 + Dex 1. Intelligence: DC 12, +4 to hit. Chill Touch at will; 2/Day, the other two between them. Its numbers are ours on the SRD 5.2.1 frame; the spells are core's.",
+    "size": "medium",
+    "creature_type": "humanoid",
+    "challenge_rating": "1/2",
+    "hit_points": {
+        "average": 22,
+        "dice": "4d8 + 4"
+    },
+    "speed": "30 feet",
+    "abilities": {
+        "strength": 14,
+        "dexterity": 12,
+        "constitution": 12,
+        "intelligence": 14,
+        "wisdom": 11,
+        "charisma": 12
+    },
+    "skills": {
+        "medicine": "proficient",
+        "sleight_of_hand": "proficient"
+    },
+    "gear": [
+        "nat20_core::item.club"
+    ],
+    "spellcasting": {
+        "ability": "intelligence",
+        "spells": [
+            {
+                "id": "nat20_core::spell.chill_touch"
+            },
+            {
+                "id": "nat20_core::spell.ray_of_enfeeblement",
+                "uses": {
+                    "resource": "nat20_demo::resource.monster.spells_a_day",
+                    "per_day": 2
+                }
+            },
+            {
+                "id": "nat20_core::spell.darkness",
+                "uses": {
+                    "resource": "nat20_demo::resource.monster.spells_a_day",
+                    "per_day": 2
+                }
+            }
+        ]
+    },
+    "effects": [],
+    "factions": [
+        "nat20_core::faction.townsfolk"
+    ]
+}

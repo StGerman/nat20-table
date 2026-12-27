@@ -3,10 +3,28 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat wire unchanged, the arrivals book's description names what the hero carries (CON-89, 2026-12-27)
+- Behaviour, no type changed (own-hero design §4.6, §4.9, protocol §10): the clerk's description ends on a third line, "Carries: …" / «При себе: …», written by code from the set of arms chosen for the hero. It comes as one more `narration` before "That you?", and as the last entry of `BookPage.description`. `contract/seat/arrivals.jsonl` is recorded again: the halfling wizard carries a quarterstaff, and every `seq` after that line moves by one.
+
+## Engine contract unchanged, a creature the engine plays follows its own hit (MON-27, 2026-12-26)
+- No wire type changes. A scripted creature takes the reaction its own action offers it (a block that casts Divine Smite smites on a hit); until now it declined every reaction an enemy had not set off.
+- Six stat blocks of ours are in the overlay, `nat20_demo::monster.<id>`: `bog_wife`, `tooth_puller`, `council_surveyor`, `clause_debtor`, `soup_sister`, `firework_mage`, each with up to three spells, for `place_creature`, a scene file and a world's people.
+
+## 1.0.0-dev.112, people remember a neighbour's death and what they were told (API-107, 2026-12-26)
+- No type changes. A roster person placed on arrival or by a mention (protocol §4.16) who dies in the scene writes `killed_<id>`, by whoever dealt the last blow, with its `deed_remembered`; until now only a card fight's named NPC and a scene creature with `npc` did. A `remembers` line can read it.
+- New fixture `resident_death.jsonl`: the innkeeper of the Crossing Inn dies in a fight, the deed is remembered, and she is not there at the next visit. `allies.jsonl` and `merchant_death.jsonl` are recorded again: the merchant is a roster person, so his death writes `killed_old_tobin` before `old_tobin_dead`.
+- A `remembers` line of `npcs.json` may be marked `told`: the person was not there, and the deed's `saw` takes them in the next time they and the party meet (protocol §4.16). A file without it reads as before.
+
 ## 1.0.0-dev.110, a roster keeps what an item cast today (API-106, 2026-12-26)
 - Additive: `RosterCharacter.cast_today`, a list of `CastToday {item, spells}`: the spells cast since the last dawn from an item that casts each of its own once a day (the Helm of Telepathy, core #279). Left out when empty. `new_session` puts them back with the session's first scene, as it does `charges_spent`; dawn clears both (protocol §4.15, §4.21).
 - A roster without the field loads as before. A server older than this version refuses one that has it, as it does any field it does not know.
 - Fixture `once_a_day.jsonl`: a hero casts Detect Thoughts from the helm, saves, and in the next session has only Suggestion left; after a night both are back.
+
+## Engine contract unchanged, a push stops beside whoever stands in the way, and a Stunned hero walks (ENG-95, ENG-96, 2026-12-26)
+- No wire type changes. The core pin moves to b4fd08c3 (core #282, #283, #284, #285). A push or a pull ends beside the first creature on its way, where it used to go on into that creature's space; its `moved` with `forced` says where it ended, as before.
+- A creature that can't act and has a Speed (Stunned, Incapacitated alone, laughing) has its `turn_start` and an `action` wait now, with an empty `legal_actions`; it may `move`, and `end_turn` ends the turn. One with a Speed of 0 is passed over as before. A client that takes an empty list for an error must not.
+- A scripted creature in that state stays where it is and ends its turn (protocol, "A scripted creature and its conditions").
+- New fixture `pushed_beside.jsonl`: Bren's Warhammer sends a goblin toward Maren, and it stops 3 feet on, beside her. No other fixture moves.
 
 ## Engine contract unchanged, a table is reached from any network by default (CON-102, 2026-12-26)
 - No wire type changes and no wire's hash moves. `nat20 serve` listens over iroh without `--remote` on a machine that has the relay's token, so its links carry `peer`, `via` and `pass` (protocol, the seat server). A server without the token gives the links it gave before.

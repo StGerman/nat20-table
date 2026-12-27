@@ -923,10 +923,10 @@ impl Session {
     }
 
     /// Follows the blows of a fight for the death deeds (ENG-36, ENG-48): who rolled each roll,
-    /// who dealt the last damage to each creature, and, when a card fight's named NPC dies, the
-    /// deed `killed_<npc>` by the one who dealt the last blow; when an ally of a wagon fight
-    /// dies, its death deed by the fight's Blades (rule A7). A blow of a driven body is its
-    /// driver's (decision 0157). Returned, for the caller to
+    /// who dealt the last damage to each creature, and, when a card fight's named NPC or a
+    /// roster person here (API-107) dies, the deed `killed_<npc>` by the one who dealt the last
+    /// blow; when an ally of a wagon fight dies, its death deed by the fight's Blades (rule A7). A
+    /// blow of a driven body is its driver's (decision 0157). Returned, for the caller to
     /// remember once the death itself is logged.
     pub(super) fn follow_blows(&mut self, kind: &EventKind) -> Vec<(String, Vec<String>)> {
         let mut deeds = Vec::new();
@@ -955,14 +955,12 @@ impl Session {
                 target,
                 state: LifeState::Dead,
             } => {
-                // A roster person who dies in the scene is dead to the world at once (API-58).
-                if self.npcs_here.contains(&target.0)
-                    && let Some(campaign) = self.campaign.as_mut()
-                {
-                    campaign.npc_died(&target.0);
-                }
-                if let Some(npc) = self.card_npcs.remove(&target.0) {
-                    // A card's named NPC may be a roster person too.
+                let resident = self.npcs_here.contains(&target.0);
+                // A card's named NPC may be a roster person too; a resident is one, under their
+                // own id.
+                let named = self.card_npcs.remove(&target.0);
+                if let Some(npc) = named.or_else(|| resident.then(|| target.0.clone())) {
+                    // A roster person who dies in the scene is dead to the world at once (API-58).
                     if let Some(campaign) = self.campaign.as_mut() {
                         campaign.npc_died(&npc);
                     }

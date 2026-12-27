@@ -3885,14 +3885,15 @@ impl Game {
                 } if self.control_of(reactor) == Some(Control::Scripted) => {
                     self.note_provoker();
                     // Scripted creatures take the first reaction offered (for a goblin, the
-                    // opportunity attack) when an enemy set it off, and decline otherwise: the
-                    // engine offers an opportunity attack on any creature leaving reach, ally
-                    // or not.
-                    let enemy = trigger.is_some_and(|t| {
-                        systems::factions::mutual_attitude(&self.engine.world, reactor, t)
-                            == Attitude::Hostile
+                    // opportunity attack) when an enemy set it off or their own hit did (Divine
+                    // Smite, MON-27), and decline otherwise: the engine offers an opportunity
+                    // attack on any creature leaving reach, ally or not.
+                    let wanted = trigger.is_some_and(|t| {
+                        t == reactor
+                            || systems::factions::mutual_attitude(&self.engine.world, reactor, t)
+                                == Attitude::Hostile
                     });
-                    let choice = enemy.then_some(0);
+                    let choice = wanted.then_some(0);
                     if self.react_entity(reactor, choice).is_err()
                         && let Err(e) = self.react_entity(reactor, None)
                     {
@@ -3919,7 +3920,8 @@ impl Game {
     /// Its conditions come before all of it (rule T4, API-85): turned, it only flees
     /// (`follow_turning`); charmed, it goes for anyone but the charmer (`targets_of`);
     /// Frightened, it walks to nobody closer to the source of its fear (`choose_attack`); a target
-    /// Invisible to it comes after one it sees. Core skips the turn of an Incapacitated one.
+    /// Invisible to it comes after one it sees. An Incapacitated one stays where
+    /// it is and ends its turn, though it could walk; core skips the turn of one with a Speed of 0.
     fn scripted_action(&mut self, actor: Entity) {
         if self.follow_order(actor) {
             return;

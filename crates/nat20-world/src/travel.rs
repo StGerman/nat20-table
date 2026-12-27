@@ -804,7 +804,8 @@ impl World {
     }
 
     /// Everyone in `party` sees roster person `id` here (API-59): at the place the caravan is
-    /// at, or on the road. A sight also makes them more than a name heard.
+    /// at, or on the road. A sight also makes them more than a name heard. By now `id` has been
+    /// told what their `told` lines remember (API-107).
     pub fn seen_by(&mut self, id: &str, party: &[String]) {
         let here = self.place_here().map(str::to_owned);
         if let Some(state) = self.state.npcs.get_mut(id) {
@@ -812,6 +813,16 @@ impl World {
                 state.seen.insert(who.clone(), here.clone());
                 state.heard.remove(who);
             }
+        }
+        let def = self.npcs.iter().find(|def| def.id == id);
+        let lines = def.map_or(&[][..], |def| &def.remembers);
+        let told: Vec<String> = lines
+            .iter()
+            .filter(|line| line.told)
+            .map(|line| line.deed.clone())
+            .collect();
+        for deed in told {
+            self.shown_deed(&deed, &[id.to_owned()]);
         }
     }
 
@@ -1751,6 +1762,28 @@ mod tests {
             w.state.npcs["tobin"].seen.keys().collect::<Vec<_>>(),
             ["bren", "maren"]
         );
+    }
+
+    #[test]
+    fn a_person_who_was_told_remembers_from_the_next_meeting() {
+        let line = r#""you": "You paid.", "company": "Your company paid.""#;
+        let npcs: NpcFile = serde_json::from_str(&format!(
+            r#"{{"npcs": [{{"id": "tobin", "name": "Tobin", "monster": "commoner",
+                            "remembers": [{{"deed": "paid", {line}, "told": true}},
+                                          {{"deed": "sang", {line}}}]}}]}}"#
+        ))
+        .unwrap();
+        let mut w = world("npc:tobin").with_npcs(npcs).unwrap();
+        let party = ["bren".to_string()];
+        // Nothing is done yet, so there is nothing to have heard.
+        w.seen_by("tobin", &party);
+        for deed in ["paid", "sang"] {
+            assert!(w.remember(deed, vec!["bren".into()], vec![]));
+        }
+        assert!(w.state.deeds["paid"].saw.is_empty());
+        w.seen_by("tobin", &party);
+        assert_eq!(w.state.deeds["paid"].saw, ["tobin"]);
+        assert!(w.state.deeds["sang"].saw.is_empty(), "nobody told him that");
     }
 
     #[test]

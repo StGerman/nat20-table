@@ -5,7 +5,7 @@ title: "Wave 0: the people pass, persons, hirelings and casters on new and exist
 pri: P1
 dest: Ours
 size: L
-state: todo
+state: done
 ---
 
 The people of Wend fight as commoners and guards, and none of them casts.
@@ -16,4 +16,6 @@ Lowest layer (decision 0080): a test with no model (`pack load`, `pack deeds`, t
 
 ## Status
 
-todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 4 (table #906). Waits on: DAT-14. The casters also on MON-27, except one who is a companion or a hireling with a character build. The Imp comes with Wings.
+done, 2026-12-26: studio #50, on the table with the `content.lock` of this row's PR. 21 new people live in Wend, six of them casters on blocks of ours (MON-27), and 13 older ones remember what the party did; deeds "owed a reader" fall from 55 to 2 (`promised_snitt_his_freedom` with the Mill, `sent_the_dog_home` with MAP-81).
+
+Dryad, Priest and Priest Acolyte are not in core yet (DAT-15), so they wait on MAP-74 now. Threads this pass set up and did not pay: Paula's clause and Zeyna's pledge (MAP-84), Lumm's returning mud (MAP-79), Arn telling Gwyn she dreamt the fires (MAP-85). Looking at the barrow lights writes no deed yet.

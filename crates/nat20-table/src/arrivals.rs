@@ -19,7 +19,7 @@ use nat20_seat_contract::{
 };
 use serde::Deserialize;
 
-use nat20_api_server::template::Picks;
+use nat20_api_server::template::{self, ArmsSet, Picks};
 
 use crate::choices::blank;
 use crate::seat::SeatHandle;
@@ -214,8 +214,29 @@ struct FieldLines {
     more: Option<Pair>,
     #[serde(default)]
     that_you: Option<Pair>,
+    /// The description's last line: what the hero carries, `{things}` the chosen arms.
     #[serde(default)]
     carries: Option<Pair>,
+    /// A thing carried more than once, as he says it ("four handaxes"): one line for each
+    /// thing and count a trade's arms hold.
+    #[serde(default)]
+    carries_counted: Vec<Counted>,
+    /// A thing carried more than once that has no line of its own: `{thing}` and `{n}`.
+    #[serde(default)]
+    carries_many: Option<Pair>,
+    /// What stands for `{things}` when the arms are empty hands.
+    #[serde(default)]
+    carries_nothing: Option<Pair>,
+}
+
+/// How the carried line says one thing carried more than once.
+#[derive(Debug, Clone, Deserialize)]
+struct Counted {
+    /// The item's short id (`handaxe`).
+    thing: String,
+    /// How many.
+    n: u32,
+    says: Pair,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -573,7 +594,12 @@ pub struct Visit<'b> {
     /// The answers to his own questions, by question id.
     picks: BTreeMap<String, String>,
     description: Option<[String; 2]>,
-    carries: Vec<String>,
+    /// The set of arms he chose with the description, by its id in the trade's template: the
+    /// build takes it (design §4.9).
+    arms: Option<String>,
+    /// What that set holds, as the description's last line names it; `None` while no set is
+    /// chosen, empty for empty hands.
+    carries: Option<Vec<String>>,
     /// What he has said, in order: the page's lines.
     said: Vec<String>,
     /// The answers he wrote for the question that is open (decision 0147); empty when the
@@ -607,7 +633,8 @@ impl<'b> Visit<'b> {
             objection: None,
             picks: BTreeMap::new(),
             description: None,
-            carries: Vec::new(),
+            arms: None,
+            carries: None,
             said: Vec::new(),
         };
         let opening = v.say(&book.moments.opening);
@@ -1362,13 +1389,17 @@ impl<'b> Visit<'b> {
     }
 
     /// He writes the description: the model's two lines, and by code the species word first and
-    /// what the hero carries last, so own words never change either (design §4.6).
-    pub fn describe(&mut self, lines: [&str; 2], carries: &[String]) -> Result<(), Refused> {
+    /// what the hero carries last, so own words never change either (design §4.6). The carried
+    /// line names what is in `arms`, the set he chose for the hero from the trade's template
+    /// ([`arms_of`]), and the build takes that set, so the line is the inventory (design §4.9).
+    /// With no set there is no carried line.
+    pub fn describe(&mut self, lines: [&str; 2], arms: Option<&ArmsSet>) -> Result<(), Refused> {
         if self.stage != Stage::Asked(Asked::Field(Field::Description)) {
             return Err(Refused("he is not writing the description".into()));
         }
         self.description = Some(lines.map(str::to_string));
-        self.carries = carries.to_vec();
+        self.arms = arms.map(|set| set.id.clone());
+        self.carries = arms.map(|set| self.carried(set));
         for line in self.description_lines() {
             self.said.push(line);
         }
@@ -1419,15 +1450,58 @@ impl<'b> Visit<'b> {
         if !mark.is_empty() {
             lines.push(mark.clone());
         }
-        if !self.carries.is_empty()
-            && let Some(carries) = &self.book.field(Field::Description).carries
-        {
-            lines.push(
-                self.say(carries)
-                    .replace("{things}", &self.carries.join(", ")),
-            );
+        let d = self.book.field(Field::Description);
+        if let (Some(things), Some(carries)) = (&self.carries, &d.carries) {
+            let things = match &d.carries_nothing {
+                Some(nothing) if things.is_empty() => self.say(nothing),
+                _ => things.join(", "),
+            };
+            lines.push(self.say(carries).replace("{things}", &things));
         }
         lines
+    }
+
+    /// The set of arms he chose with the description, by its id in the trade's template.
+    pub fn arms(&self) -> Option<&str> {
+        self.arms.as_deref()
+    }
+
+    /// What a set of arms holds, as the carried line names it: each thing once, in the set's
+    /// order, by the name the seat calls it in small letters (`things/lines.json`); more than
+    /// one of a thing by the book's line for that count, or the name with the count after it.
+    fn carried(&self, set: &ArmsSet) -> Vec<String> {
+        let mut things: Vec<(&str, u32)> = Vec::new();
+        for item in &set.items {
+            let id = item.item.rsplit('.').next().unwrap_or_default();
+            match things.iter_mut().find(|(known, _)| *known == id) {
+                Some((_, n)) => *n += u32::from(item.quantity),
+                None => things.push((id, u32::from(item.quantity))),
+            }
+        }
+        let language = match self.lang {
+            Lang::En => Language::En,
+            Lang::Ru => Language::Ru,
+        };
+        let d = self.book.field(Field::Description);
+        things
+            .into_iter()
+            .map(|(id, n)| {
+                let counted = d.carries_counted.iter().find(|c| c.thing == id && c.n == n);
+                if let Some(counted) = counted {
+                    return self.say(&counted.says);
+                }
+                let thing = crate::things::name_of(id, language)
+                    .unwrap_or_else(|| id.replace('_', " "))
+                    .to_lowercase();
+                match &d.carries_many {
+                    Some(many) if n > 1 => self
+                        .say(many)
+                        .replace("{thing}", &thing)
+                        .replace("{n}", &n.to_string()),
+                    _ => thing,
+                }
+            })
+            .collect()
     }
 
     fn apply(&mut self, m: Move) -> Result<(), Refused> {
@@ -1455,6 +1529,8 @@ impl<'b> Visit<'b> {
                 // written again.
                 if matches!(field, Field::Species | Field::Trade | Field::Description) {
                     self.description = None;
+                    self.arms = None;
+                    self.carries = None;
                     self.filled.remove(&Field::Description);
                 }
                 self.stage = Stage::Asked(Asked::Field(field));
@@ -1875,6 +1951,23 @@ impl From<Language> for Lang {
     }
 }
 
+/// The sets of arms the hero's trade can start with, the default first (design §4.9): the
+/// template's. None while no trade is written, or when its template is not in the content.
+pub fn arms_of(visit: &Visit<'_>) -> Vec<ArmsSet> {
+    visit
+        .field(Field::Trade)
+        .and_then(|trade| template::read(trade).ok())
+        .map(|t| t.arms)
+        .unwrap_or_default()
+}
+
+/// The set he chose when the trade has it, else the trade's first.
+pub fn chosen<'s>(sets: &'s [ArmsSet], id: Option<&str>) -> Option<&'s ArmsSet> {
+    sets.iter()
+        .find(|set| Some(set.id.as_str()) == id)
+        .or_else(|| sets.first())
+}
+
 /// The clerk's turn: what he asks next, his line on own words, and the description's two lines.
 /// The model's clerk plays it with `prompts/clerk.md`; [`ByTheBook`] plays it with no model.
 pub trait Clerk: Send {
@@ -1894,11 +1987,13 @@ pub trait Clerk: Send {
     ) -> impl Future<Output = Option<Pronoun>> + Send;
     /// His line on the player's own words, and which way it cut.
     fn own_line(&mut self, visit: &Visit<'_>) -> impl Future<Output = (String, Kind)> + Send;
-    /// The description's two lines (body, mark) and what the hero carries.
+    /// The description's two lines (body, mark) and the set of arms he chooses for the hero, by
+    /// its id in the trade's template ([`arms_of`]); `None`, or an id the trade does not have,
+    /// takes the trade's first.
     fn describe(
         &mut self,
         visit: &Visit<'_>,
-    ) -> impl Future<Output = ([String; 2], Vec<String>)> + Send;
+    ) -> impl Future<Output = ([String; 2], Option<String>)> + Send;
     /// His build of the hero once the book is closed (AGT-183, design §4.9): every pick he
     /// makes, each with the line of the entry it rests on. Code checks them (`template::fit`).
     fn build(&mut self, visit: &Visit<'_>) -> impl Future<Output = Picks> + Send;
@@ -1927,8 +2022,12 @@ pub struct Made {
 }
 
 impl Visit<'_> {
-    /// What the closed book leaves, with his picks.
-    pub fn made(&self, picks: Picks) -> Made {
+    /// What the closed book leaves, with his picks. The arms are the set the description's
+    /// carried line was written from, whatever the build says (design §4.9).
+    pub fn made(&self, mut picks: Picks) -> Made {
+        if self.arms.is_some() {
+            picks.arms.clone_from(&self.arms);
+        }
         Made {
             entry: self.look(),
             name: self.name.clone().unwrap_or_default(),
@@ -1951,8 +2050,8 @@ impl Visit<'_> {
 }
 
 /// The clerk with no model: he asks in his usual order and nothing of his own, answers own words
-/// with his pen word alone, and leaves the description to the species word until the build
-/// (AGT-183) gives him the arms. The fallback of the model's clerk, and the seat fixtures' clerk.
+/// with his pen word alone, and leaves the description to the species word and the trade's first
+/// set of arms. The fallback of the model's clerk, and the seat fixtures' clerk.
 #[derive(Debug, Default)]
 pub struct ByTheBook;
 
@@ -1994,8 +2093,8 @@ impl Clerk for ByTheBook {
         (quoted(visit.lang(), &pen), kind)
     }
 
-    async fn describe(&mut self, _visit: &Visit<'_>) -> ([String; 2], Vec<String>) {
-        ([String::new(), String::new()], Vec::new())
+    async fn describe(&mut self, _visit: &Visit<'_>) -> ([String; 2], Option<String>) {
+        ([String::new(), String::new()], None)
     }
 
     /// No picks: the template's for all.
@@ -2095,9 +2194,10 @@ async fn his_turn<C: Clerk>(visit: &mut Visit<'_>, clerk: &mut C) -> bool {
                 .expect("own words wait for his line");
         }
         Some(Move::Describe) => {
-            let ([body, mark], carries) = clerk.describe(visit).await;
+            let ([body, mark], arms) = clerk.describe(visit).await;
+            let sets = arms_of(visit);
             visit
-                .describe([&body, &mark], &carries)
+                .describe([&body, &mark], chosen(&sets, arms.as_deref()))
                 .expect("he is writing the description");
         }
         Some(_) => {

@@ -106,7 +106,8 @@ pub struct LoopOptions {
     /// How long a reaction may take before it is cancelled.
     pub bark_timeout: Duration,
     /// Explore rounds in a row with no engine event, or combat rounds in a row in which nothing
-    /// moved the fight on (AGT-192), before the run stops as `stalled`; 0: never.
+    /// moved the fight on (AGT-192), before an all-AI run stops as `stalled`; 0: never. A human's
+    /// table is never stopped for them (AGT-207).
     pub stall_rounds: u32,
     /// The run's folder: `session-log.jsonl` is written there at the end.
     pub run_dir: Option<PathBuf>,
@@ -2102,6 +2103,27 @@ mod stall_tests {
         assert!(!table.ended());
     }
 
+    /// Talk that changes nothing in the engine stops an all-AI run at `stall_rounds` rounds in a
+    /// row, and never a human's evening, however long they talk (AGT-207).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_long_talk_stops_an_all_ai_run_and_never_a_humans() {
+        let (table, _) = yard_fight(3, false).await;
+        for same in [true, true, false, true, true] {
+            table.talk_still(same);
+            assert!(
+                !table.ended(),
+                "a round that changed something starts the count again"
+            );
+        }
+        table.talk_still(true);
+        assert_eq!(table.table(|s| s.stop), Some(StopKind::Stalled));
+        let (table, _) = yard_fight(3, true).await;
+        for _ in 0..30 {
+            table.talk_still(true);
+        }
+        assert!(!table.ended());
+    }
+
     /// The human doesn't see a companion who went their own way, and a fight they stand in brings
     /// them back (AGT-195).
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -2382,7 +2404,10 @@ mod variant_tests {
             "den_variants".to_string(),
             TextSceneTerms {
                 here: vec!["hild".into(), "odo".into()],
-                blocks: HashMap::from([("hild".to_string(), "villager".to_string())]),
+                later: vec!["asa".into(), "snitt".into()],
+                blocks: ["hild", "asa"]
+                    .map(|p| (p.to_string(), "villager".to_string()))
+                    .into(),
                 stands: stands.into(),
                 ..TextSceneTerms::default()
             },
@@ -2472,5 +2497,30 @@ mod variant_tests {
             "what": {"kind": "coins", "coins": {"gp": 2}}});
         let paid = table.observed("dm", gives).await.expect("the wage");
         assert!(paid.ok, "{paid:?}");
+    }
+
+    /// Somebody of the header's `later` walks in as themselves (AGT-208): in a night game of the
+    /// Yellow Flag Lora was refused twice, and the second try cost the table its narration.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_person_of_later_walks_in_as_themselves() {
+        let (table, _told, _variant) = den(1, 0).await;
+        let tools = &table.dm_tools;
+        let place = async |handle: &str, person: Option<&str>| {
+            let placed = tools.place_creature("wolf", handle, None, Some("bren"), None, person);
+            placed.await.expect("an answer")
+        };
+        let asa = place("asa_yard", Some("asa")).await;
+        assert!(asa.ok, "{asa:?}");
+        assert!(asa.text.starts_with("asa is here"), "{asa:?}");
+        assert!(place("goblin_1", None).await.ok);
+        // One person is one creature, whichever way they came in.
+        let twice = tools.becomes("goblin_1", "asa").await.expect("an answer");
+        assert!(!twice.ok, "{twice:?}");
+        let yielded = tools.becomes("goblin_1", "snitt").await.expect("an answer");
+        assert!(yielded.ok, "{yielded:?}");
+        let again = place("snitt_2", Some("snitt")).await;
+        assert!(again.text.contains("goblin_1 already"), "{again:?}");
+        // Somebody the header doesn't know is still refused.
+        assert!(!place("reeve_1", Some("reeve")).await.ok);
     }
 }
