@@ -18,4 +18,6 @@ Lowest layer (decision 0080): a test with no model (`pack load`, `pack deeds`, t
 
 partial, 2026-12-26: studio #50 puts all 57 items this row waited for on people of Wend, in Selma's stock and in the ward's chest (Full Board, scene 2, the header's `finds`); their `waits_on` cells are cleared. The 58th that Things landed, the Immovable Rod, is MAP-82's. The other 21 come with MAP-75 to MAP-78.
 
-Left: one small all-AI scene that meets the mechanic (exit row 5). Owed: a theft from the ward's chest raises somebody's debt, and nothing reads it yet (Full Board, scene 4, "the ten names").
+Row 5, first try, 2026-12-27: the ward alone, all AI, run `full_board-2026-12-27T08-28-57-115Z` (on Stas's Mac, not in nat20-runs; the table at dfca1b5e, a copy of the pack cut to scene 2, its opening naming the chest with the key in it). It ended on `held_the_bed` in 5.5 minutes with the audit and the leak scan clean, but nobody opened the chest: the opening ends on a question, and every player answered that. So no find has been laid in a live game yet. A next try must make the thing that holds the find what the scene asks about.
+
+Left: a live scene in which somebody opens what holds a find and the Narrator lays it (exit row 5): a second small scene, or the first live run of this pack where it happens. Owed: a theft from the ward's chest raises somebody's debt, and nothing reads it yet (Full Board, scene 4, "the ten names").
