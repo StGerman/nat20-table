@@ -22,7 +22,8 @@ pub(super) fn forbids(engine: &EngineState, entity: Entity, option: &str) -> boo
 impl Game {
     /// Logs `form_changed` when `actor`'s shape is another than the log last showed. A shape that
     /// fell away stands after what laid the creature low, so the fall is told first; one that ran
-    /// out, after the turn entry that ran it out.
+    /// out, after the turn entry that ran it out; one just taken, before the Temporary Hit Points
+    /// it brings.
     pub(super) fn log_form_change(
         &mut self,
         actor: &Handle,
@@ -35,7 +36,7 @@ impl Game {
             return;
         }
         let (reason, anchor) = if form.is_some() {
-            (FormReason::Taken, None)
+            (FormReason::Taken, self.before_own_hit_points(actor))
         } else if let Some(fall) = self.fall_of(actor, now) {
             (FormReason::Dropped, fall)
         } else if self.left_by_choice(actor) {
@@ -57,6 +58,13 @@ impl Game {
                 reason,
             },
         );
+    }
+
+    /// The entry before `actor`'s `hit_points`, when that is the last entry so far.
+    fn before_own_hit_points(&self, actor: &Handle) -> Option<usize> {
+        let last = self.pending.last()?;
+        matches!(&last.kind, EventKind::HitPoints { target, .. } if target == actor)
+            .then(|| self.pending.len().checked_sub(2))?
     }
 
     /// Whether `actor` can't act or is dead now, and the entry that says so, when one does.

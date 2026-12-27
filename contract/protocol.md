@@ -594,9 +594,9 @@ Every event: `{ seq, kind, round?, scene?, visibility, text }` plus a kind-speci
 | `action` | `actor`, `option_id`, `name`, `targets[]`, `narrated?` (public): the option's `summary` (§4.4), or the chosen variant's own rule, when the engine records the act and does not resolve all of it (a disguise, a sound, a lock that opens). The Narrator tells those words; they settle no roll. Such a spell that lasts is an effect on its caster or target until it ends, with no rule |
 | `action_dropped` | `actor`, `option_id`, `name`, `targets[]` (public): the option a `submit` walked to take and didn't (§4.4) |
 | `roll` | `roll: RollView` (`view: "full"` or `"player"`) |
-| `damage_taken` | `target`, `amount`, `damage_type`, `source_roll?` |
+| `damage_taken` | `target`, `amount`, `damage_type`, `source_roll?`. Dice an effect on the target adds to a blow that landed (Hunter's Mark, Hex) are a `roll` of their own, kind `damage`, between the blow's roll and this; `amount` counts both and `source_roll` is the blow's (API-112) |
 | `healed` | `target`, `amount`, `source_roll?` |
-| `hit_points` | `target`, `hp`, `hp_max`, `temp_hp` (DM or owner visibility only) |
+| `hit_points` | `target`, `hp`, `hp_max`, `temp_hp` (DM or owner visibility only). Logged after damage and healing, and when Temporary Hit Points alone change, as when a Druid takes a beast's shape (API-113) |
 | `form_changed` | `actor`, `form?`, `was?` (`{id, name}`: the shape it is in now, and the one it was in; absent when it is itself), `reason: taken\|left\|expired\|dropped` (public; §4.2) |
 | `condition_added` / `condition_removed` | `target`, `condition`, `source`; `by?` on `condition_added` |
 | `condition_immune` | `target`, `condition`, `source` (DM only): a condition `source` tried to lay on `target` did not take, because `target` is immune to it, by nature or by an effect on it |
