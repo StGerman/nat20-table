@@ -379,7 +379,10 @@ fn spell_line(id: &SpellId, prepared: bool) -> Option<SpellLine> {
     })
 }
 
-fn spellcasting(engine: &EngineState, entity: Entity) -> (Vec<SpellcastingLine>, Vec<SpellLine>) {
+pub(super) fn spellcasting(
+    engine: &EngineState,
+    entity: Entity,
+) -> (Vec<SpellcastingLine>, Vec<SpellLine>) {
     let world = &engine.world;
     let (Ok(levels), Ok(book)) = (
         world.get::<&CharacterLevels>(entity),

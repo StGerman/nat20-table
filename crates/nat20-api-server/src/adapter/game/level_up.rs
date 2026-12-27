@@ -1,14 +1,14 @@
 //! Experience and level-ups in play (API-44): the XP a won fight earns (ENG-31) and core's
 //! `LevelUpSession`, asked one choice at a time of the levelling character's player.
 
-use nat20_api_contract::{LevelUpChoice, PromptId, RosterChoice, XpReason};
+use nat20_api_contract::{LevelUpChoice, PregenFile, PromptId, RosterChoice, XpReason};
 use nat20_core::{
     components::{level::CharacterLevels, level_up::LevelUpPrompt},
     systems::level_up::{LevelUpDecision, LevelUpSession},
 };
 
 use super::*;
-use crate::adapter::choices::{self, Offer, Steps};
+use crate::adapter::choices::{self, Offer, Steps, book};
 
 /// A level-up in progress: core's session and the choice the player is asked.
 pub(super) struct OpenLevelUp {
@@ -343,26 +343,34 @@ impl Game {
     }
 
     /// The pregen file's recommended picks for this level and prompt, when they are options;
-    /// else the rule's pick ([`choices::recommended`]), else the first options.
+    /// else the rule's pick ([`choices::recommended`]), else the first options. What goes into a
+    /// spellbook, and what of it is ready, has more to go by ([`Self::of_the_book`]).
     fn recommended(
         &self,
         open: &OpenLevelUp,
         offer: &Offer,
         options: &[nat20_api_contract::LevelUpOption],
     ) -> Vec<String> {
-        let from_file = self
+        let file = self
             .pregen_of(open.entity)
-            .and_then(|id| pregen::read(&id).ok())
+            .and_then(|id| pregen::read(&id).ok());
+        let from_file = file
+            .as_ref()
             .and_then(|file| {
                 file.recommended
-                    .into_iter()
+                    .iter()
                     .find(|r| r.level == open.level && r.prompt_id == offer.id)
             })
-            .map(|r| r.picks)
-            .filter(|p| {
-                p.len() == usize::from(offer.picks)
-                    && p.iter().all(|id| options.iter().any(|o| o.id == *id))
-            });
+            .map(|r| r.picks.clone());
+        if let Some(asks) = offer.asks_of_the_book() {
+            let own = from_file.unwrap_or_default();
+            let wishes = own.into_iter().chain(self.of_the_book(open, asks, file));
+            return book::fill(&offer.ids(), offer.picks, wishes);
+        }
+        let from_file = from_file.filter(|p| {
+            p.len() == usize::from(offer.picks)
+                && p.iter().all(|id| options.iter().any(|o| o.id == *id))
+        });
         let by_rule = || {
             choices::recommended(&self.engine.world, open.entity, offer, &open.steps)
                 .filter(|_| offer.picks == 1)
@@ -375,6 +383,29 @@ impl Game {
                 .map(|o| o.id.clone())
                 .collect()
         })
+    }
+
+    /// What to write into the book where the file doesn't say: the spells it recommends to have
+    /// ready from this level on. And what to have ready: a spell this level wrote.
+    fn of_the_book(
+        &self,
+        open: &OpenLevelUp,
+        asks: book::Asks,
+        file: Option<PregenFile>,
+    ) -> Vec<String> {
+        match asks {
+            book::Asks::Write => file
+                .map(|file| book::readied_from(&file, open.level))
+                .unwrap_or_default(),
+            book::Asks::Ready => self
+                .history
+                .get(&open.handle)
+                .into_iter()
+                .flatten()
+                .filter(|c| c.level == open.level)
+                .flat_map(|c| c.picks.clone())
+                .collect(),
+        }
     }
 }
 

@@ -21,6 +21,7 @@ use nat20_core::{
 
 use super::{names, sheet};
 
+pub mod book;
 mod feat_swaps;
 mod forms;
 mod gifts;
@@ -80,6 +81,21 @@ pub struct Offer {
     pub label: String,
     pub picks: u8,
     pub options: Vec<(LevelUpOption, Item)>,
+}
+
+impl Offer {
+    /// The options' ids, in wire order.
+    pub fn ids(&self) -> Vec<String> {
+        self.options.iter().map(|(o, _)| o.id.clone()).collect()
+    }
+
+    /// What the choice asks of the hero's spellbook, if anything.
+    pub fn asks_of_the_book(&self) -> Option<book::Asks> {
+        let Item::Choice(item) = &self.options.first()?.1 else {
+            return None;
+        };
+        book::asks(&self.id, std::slice::from_ref(item))
+    }
 }
 
 /// The answer to a prompt that has only one (the class it already has, a choice with no more
@@ -176,7 +192,7 @@ pub fn offer(world: &World, entity: Entity, prompt: &LevelUpPrompt, steps: &Step
         match prompt {
             LevelUpPrompt::Choice(spec) => (
                 spec.id.clone(),
-                spec.label.clone(),
+                book::label(&spec.id, &spec.options).map_or_else(|| spec.label.clone(), Into::into),
                 spec.picks,
                 spec.options
                     .iter()

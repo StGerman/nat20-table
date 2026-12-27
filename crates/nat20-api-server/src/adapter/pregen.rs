@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use nat20_api_contract::{EquipSlot, PregenFile, RosterCharacter, Skill};
+use nat20_api_contract::{EquipSlot, PregenFile, RosterCharacter, RosterChoice, Skill};
 use nat20_core::hecs::Entity;
 use nat20_core::{
     components::{
@@ -29,7 +29,7 @@ use nat20_core::{
 };
 
 use super::{
-    choices,
+    choices::{self, book},
     game::{bonds, goods},
     sheet::{core_ability, core_skill},
 };
@@ -114,7 +114,7 @@ pub fn spawn_saved(
     kit.equipment = saved.equipment.clone();
     kit.money = "0 GP".to_owned();
     let entity = spawn(engine, &kit).map_err(|e| format!("{who}: {e}"))?;
-    match grow(engine, entity, file.level, saved) {
+    match grow(engine, entity, file, saved) {
         Ok(()) => Ok(entity),
         Err(e) => {
             let _ = engine.despawn(entity);
@@ -123,13 +123,45 @@ pub fn spawn_saved(
     }
 }
 
+/// What the character answered at `level`, by its roster. What went into a spellbook always has an
+/// answer (rule S1): a roster of before the book fills it with what the character had ready, then
+/// with what the file would, and a spell the file has since written already makes room for another.
+fn saved_answer(
+    file: &PregenFile,
+    saved: &RosterCharacter,
+    level: u8,
+    offer: &choices::Offer,
+) -> Result<Vec<String>, String> {
+    let of = |level: u8, prompt: &str| {
+        let made = |c: &&RosterChoice| c.level == level && c.prompt_id == prompt;
+        saved.choices.iter().find(made).map(|c| c.picks.clone())
+    };
+    let made = of(level, &offer.id);
+    if offer.asks_of_the_book() == Some(book::Asks::Write) {
+        let readied = (level..=saved.level).filter_map(|l| of(l, book::SPELLS_CHOICE));
+        let wishes = made
+            .into_iter()
+            .chain(readied)
+            .flatten()
+            .chain(book::readied_from(file, level));
+        return Ok(book::fill(&offer.ids(), offer.picks, wishes));
+    }
+    // A roster of before API-100 was never asked: every spell stayed.
+    made.or_else(|| choices::keeps_all(offer)).ok_or_else(|| {
+        format!(
+            "level {level} asks {} and the roster has no answer",
+            offer.id
+        )
+    })
+}
+
 fn grow(
     engine: &mut EngineState,
     entity: Entity,
-    from: u8,
+    file: &PregenFile,
     saved: &RosterCharacter,
 ) -> Result<(), String> {
-    for level in from + 1..=saved.level {
+    for level in file.level + 1..=saved.level {
         let mut session = LevelUpSession::new(&engine.world, entity);
         let mut steps = choices::Steps::default();
         while let Some(prompt) = choices::next(&session).cloned() {
@@ -137,19 +169,7 @@ fn grow(
                 Ok(Some(decision)) => decision,
                 Ok(None) => {
                     let offer = choices::offer(&engine.world, entity, &prompt, &steps);
-                    let made = saved
-                        .choices
-                        .iter()
-                        .find(|c| c.level == level && c.prompt_id == offer.id)
-                        .map(|c| c.picks.clone())
-                        // A roster of before API-100 was never asked: every spell stayed.
-                        .or_else(|| choices::keeps_all(&offer))
-                        .ok_or_else(|| {
-                            format!(
-                                "level {level} asks {} and the roster has no answer",
-                                offer.id
-                            )
-                        })?;
+                    let made = saved_answer(file, saved, level, &offer)?;
                     let chosen = choices::pick(&offer, &made).ok_or_else(|| {
                         format!(
                             "level {level}: {} are not {} options of {}",
@@ -364,6 +384,9 @@ impl<'a> Answers<'a> {
                     picks.iter().map(|p| normalize(p)).collect()
                 }
                 None if is_tool(spec) => return first_tool(spec),
+                None if book::asks(id, &spec.options) == Some(book::Asks::Write) => {
+                    self.written(spec)
+                }
                 None => {
                     return Err(format!(
                         "core asks {id} ({}) at level {level} and the file has no answer",
@@ -383,6 +406,18 @@ impl<'a> Answers<'a> {
             })
             .collect::<Result<Vec<_>, _>>()?;
         Ok(LevelUpDecision::from_choice(spec.id.clone(), selected))
+    }
+
+    /// What goes into the spellbook of a hero whose file doesn't say (rule S1): the spells it has
+    /// ready, then the ones it recommends for a later level, then the first of the list.
+    fn written(&self, spec: &ChoiceSpec) -> Vec<String> {
+        let options: Vec<String> = spec.options.iter().filter_map(option_id).collect();
+        let ready = self.file.choices.iter();
+        let ready = ready.filter(|c| c.prompt_id == book::SPELLS_CHOICE);
+        let wishes = ready
+            .flat_map(|c| c.picks.clone())
+            .chain(book::readied_from(self.file, 1));
+        book::fill(&options, spec.picks, wishes)
     }
 
     /// The first of the file's answers to core's choice `id` that no earlier prompt took.
@@ -855,6 +890,59 @@ mod tests {
             armor.map(|id| id.to_string()),
             Some("nat20_core::item.chain_mail".into())
         );
+    }
+
+    /// The spells in the hero's book, and how many of them are ready.
+    fn book_of(engine: &EngineState, entity: Entity) -> (Vec<String>, usize) {
+        let (_, spells) = super::super::sheet::spellcasting(engine, entity);
+        let book: Vec<_> = spells.into_iter().filter(|s| s.level > 0).collect();
+        let ready = book.iter().filter(|s| s.prepared).count();
+        (book.into_iter().map(|s| s.id).collect(), ready)
+    }
+
+    /// A Wizard at level 3 who answered `choices` there, on the pregen `file`.
+    fn saved_wizard(file: &PregenFile, choices: serde_json::Value) -> RosterCharacter {
+        serde_json::from_value(serde_json::json!({
+            "handle": "ilsa", "pregen": file.id, "level": 3, "xp": 900, "choices": choices,
+            "equipment": [], "purse": {"cp": 0, "sp": 0, "ep": 0, "gp": 0, "pp": 0},
+            "exhaustion": 0, "malnutrition": 0, "days_without_food": 0
+        }))
+        .unwrap()
+    }
+
+    /// Rule S1 of the spellbook design: a hero of before the book, or of before their file changed,
+    /// still loads, with the book full and what they had ready in it.
+    #[test]
+    fn a_wizard_of_before_the_book_loads_with_a_full_one() {
+        let mut file = read("wizard_l2").unwrap();
+        file.choices.retain(|c| c.prompt_id != book::BOOK_CHOICE);
+        let mut game = engine();
+        let ilsa = spawn(&mut game, &file).unwrap();
+        let (book, ready) = book_of(&game, ilsa);
+        assert_eq!((book.len(), ready), (8, 5), "{book:?}");
+
+        let old = serde_json::json!([
+            {"level": 3, "prompt_id": "choice.spells", "picks": ["misty_step"]}
+        ]);
+        let mut game = engine();
+        let ilsa = spawn_saved(&mut game, &file, &saved_wizard(&file, old)).unwrap();
+        let (book, ready) = book_of(&game, ilsa);
+        assert_eq!((book.len(), ready), (12, 6), "{book:?}");
+        assert!(book.contains(&"misty_step".to_owned()), "{book:?}");
+
+        // The file writes Alarm at level 1 by itself, which this Wizard wrote at level 3.
+        let written = serde_json::json!([
+            {"level": 3, "prompt_id": "choice.spellbook", "picks": ["alarm", "misty_step"]},
+            {"level": 3, "prompt_id": "choice.evocation_savant", "picks": ["shatter", "darkness"]},
+            {"level": 3, "prompt_id": "choice.spells", "picks": ["shatter"]}
+        ]);
+        let mut game = engine();
+        let ilsa = spawn_saved(&mut game, &file, &saved_wizard(&file, written)).unwrap();
+        let (book, ready) = book_of(&game, ilsa);
+        assert_eq!((book.len(), ready), (12, 6), "{book:?}");
+        for spell in ["alarm", "misty_step", "shatter", "darkness"] {
+            assert!(book.iter().any(|s| s == spell), "{spell} not in {book:?}");
+        }
     }
 
     /// Pact Magic's slots are a resource of their own in core and spell slots on the wire (CON-112).
