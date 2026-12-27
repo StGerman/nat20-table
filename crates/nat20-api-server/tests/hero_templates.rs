@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use nat20_api_contract::PregenFile;
+use nat20_api_contract::{PregenFile, PregenRecommendation};
 use nat20_api_server::{
     Server,
     template::{self, Background, BackgroundsFile, HeroTemplate, SpeciesDefaults, SpeciesFile},
@@ -162,6 +162,12 @@ fn picked_what_the_template_recommends(api: &mut Api, t: &HeroTemplate, what: &s
             || prompt.starts_with("choice.cantrip_swap")
             || prompt.ends_with("_swap")
         {
+            continue;
+        }
+        // A template of before the spellbook leaves the engine to fill it (API-110, rule S1).
+        let names_a_book = |r: &PregenRecommendation| r.prompt_id == "choice.spellbook";
+        let of_the_book = ["choice.spellbook", "choice.evocation_savant"].contains(&prompt);
+        if of_the_book && !t.hero.recommended.iter().any(names_a_book) {
             continue;
         }
         let picks: Vec<String> = serde_json::from_value(c["picks"].clone()).unwrap();

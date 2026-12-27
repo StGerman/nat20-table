@@ -3,6 +3,13 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, a Wizard has a spellbook (CHR-31, ENG-101, API-110, 2026-12-27)
+- No wire type changes. The core pin moves to 47c6df23 (core #286, #287, #288). A Wizard's level asks what to write into the book (`choice.spellbook`, and `choice.evocation_savant` for an Evoker at level 3) before what to have ready (`choice.spells`, from the book); protocol §4.14.
+- A Wizard's sheet lists the whole book, so it has spells with `prepared: false`, and a Ritual among them is offered in `legal_actions`. `area.jsonl`, `cast.jsonl`, `compelled.jsonl`, `m4_party.jsonl` and `pregens.jsonl` are recorded again for that and nothing else.
+- A pregen file and a roster of before the book load as they are.
+- New fixture `spellbook.jsonl`: Ilsa's level 3, a spell that isn't in the book refused, and a roster that answers only `choice.spells`.
+- Core can also change prepared spells after a Long Rest (ENG-101); no command asks for it yet (API-111).
+
 ## Seat wire unchanged, the arrivals book's description names what the hero carries (CON-89, 2026-12-27)
 - Behaviour, no type changed (own-hero design §4.6, §4.9, protocol §10): the clerk's description ends on a third line, "Carries: …" / «При себе: …», written by code from the set of arms chosen for the hero. It comes as one more `narration` before "That you?", and as the last entry of `BookPage.description`. `contract/seat/arrivals.jsonl` is recorded again: the halfling wizard carries a quarterstaff, and every `seq` after that line moves by one.
 
