@@ -262,7 +262,7 @@ pub async fn reach(link: &str) -> Result<Reached, String> {
     let start = Instant::now();
     let line = TableLine::dial(&to, Ways::RelayOnly)
         .await
-        .map_err(|_| "it does not answer through the relay.".to_owned())?;
+        .map_err(|why| format!("it does not answer through the relay ({why})."))?;
     let connected = start.elapsed();
     let start = Instant::now();
     let answer = line
