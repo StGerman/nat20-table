@@ -40,7 +40,7 @@ Scope `docs/scope/new-trades-scope.md`, design `docs/design/new-trades-design.md
 - Spells (core, serial): DAT-7 cantrips, DAT-8 level 1 data, DAT-9 level 2 data, DAT-10 level 1 narrated, DAT-11 level 2 narrated; ENG-94 those of Mirror Image that let a hit through; CON-126 the dice of Mirror Image on the wire.
 - Table, studio, app (serial): API-83 pin after the rules and the bench, API-84 level 4, CON-112 costs and effects, API-85 policy and conditions, AGT-191 twelve trades in the book, API-86 pin first four, CON-113 what a feature reveals, CHR-28 first four templates and figures, API-87 lock first four, API-88 pin last four, CON-114 Wild Shape on the wire, CHR-29 last four templates and figures, API-89 lock and live scenes, CON-115 the phone's sheet.
 - The spellbook and the morning's spells (`docs/design/spellbook-design.md`, decision 0168, filed 2026-12-27): CHR-31 and ENG-101 (core), API-110, CHR-34, API-111.
-- What the first live scene showed missing from the log (filed 2026-12-27): API-112 the dice an effect adds to a blow, API-113 Temporary Hit Points that come on their own, ENG-102 the die of Resistance.
+- What the first live scene showed missing from the log (filed 2026-12-27): API-112 the dice an effect adds to a blow, API-113 Temporary Hit Points that come on their own, ENG-102 the die of Resistance, API-114 the log's words for two kinds of damage and a monster's action.
 - Done ahead, for Kit (decision 0151): ENG-74, ENG-75.
 
 # Status
