@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, the log has a mark's die and a shape's Temporary Hit Points (API-112, API-113, 2026-12-27)
+- No type changes. The 1d6 of Hunter's Mark and of Hex is a `roll` of its own ("reed rolls force damage: 1d6 (4) = 4."), logged before the `damage_taken` it counts in. Until now that damage was more than the roll above it and cited nothing (Rule 4).
+- `hit_points` is logged when Temporary Hit Points alone change, to the owner and the DM. Until now a Druid who took a shape had them on the sheet and not in the log, until the first blow.
+- New fixture `marked_quarry.jsonl`: Reed marks a skeleton and hits it. `beast_shape.jsonl` and `rest_hour.jsonl` are recorded again for the new `hit_points`, which stands after the shape it came with.
+
 ## 1.0.0-dev.114, a pull is told as a pull (API-108, 2026-12-27)
 - Additive (protocol §4.4): `moved` has `pulled: true` beside `forced` when the creature was dragged toward whoever moved it; its text is "… is dragged closer." where it was "… is sent flying.". Absent when it was driven away, which reads as before.
 - A scripted creature takes an action of its stat block that only moves its target (the Ettercap's Reel), at a creature that isn't beside it yet. Until now it left Reel unused, so nothing at a table pulled anyone.

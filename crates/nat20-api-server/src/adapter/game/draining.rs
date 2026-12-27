@@ -245,7 +245,9 @@ impl Game {
     /// The HP tracker must agree with the engine once the batch is written. A creature the
     /// engine keeps up where the damage alone put it down (Undead Fortitude's 1 Hit Point)
     /// gets a closing `hit_points` with the engine's numbers, so the log never leaves a living
-    /// creature at 0. Other drift (a level's new maximum) is fixed silently, as before.
+    /// creature at 0. So does one whose Temporary Hit Points changed with no blow or healing to
+    /// say so (a Druid's beast shape; API-113). Other drift (a level's new
+    /// maximum) is fixed silently.
     fn agree_on_hit_points(&mut self, round: Option<u32>, entries: &mut Vec<Pending>) {
         for c in &self.scene.creatures {
             let actual = hit_points(&self.engine, c.entity);
@@ -255,12 +257,15 @@ impl Game {
             if tracked == actual {
                 continue;
             }
-            crate::log::log_line!(
-                "nat20-api-server: HP tracker for {} drifted to {tracked:?}, engine has {actual:?}",
-                c.handle
-            );
-            if tracked.0 > 0 || actual.0 == 0 {
-                continue;
+            let only_temp = tracked.2 != actual.2 && (tracked.0, tracked.1) == (actual.0, actual.1);
+            if !only_temp {
+                crate::log::log_line!(
+                    "nat20-api-server: HP tracker for {} drifted to {tracked:?}, engine has {actual:?}",
+                    c.handle
+                );
+                if tracked.0 > 0 || actual.0 == 0 {
+                    continue;
+                }
             }
             let (hp, hp_max, temp_hp) = actual;
             entries.push(Pending {
