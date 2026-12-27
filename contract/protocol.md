@@ -106,7 +106,7 @@ A scene creature with `pregen: "<id>"` is built from the build whose `id` is `<i
   "options": [ { "choice": 0, "option_id": "opportunity_attack/longsword", "name": "Opportunity Attack (Longsword)" } ] }
 { "kind": "none" }                       // explore mode, nothing pending
 { "kind": "combat_over", "winner": "party", "reason": "side_down" }
-{ "kind": "level_up", "prompt_id": "l1", "actor": "maren" }   // out of combat, §4.14
+{ "kind": "level_up", "prompt_id": "l1", "actor": "maren" }   // out of combat, §4.14, §4.23
 { "kind": "no_session" }
 ```
 - Every pending decision has a `prompt_id`. `submit`, `react` and `end_turn` must echo it. In combat, an old id is rejected with `stale_prompt` and changes nothing (a missing one is `bad_request`); in explore mode a command that carries one answers `wrong_mode` first. This makes late or duplicated agent decisions harmless. An explore `submit` carries no `prompt_id` (§4.8).
@@ -155,7 +155,8 @@ A scene creature with `pregen: "<id>"` is built from the build whose `id` is `<i
 | `scout` | `actor` | `State` | a Hired Blade, as itself (§4.13) |
 | `save_roster` | | `{roster}` | the game loop as DM (§4.15) |
 | `level_up` | `actor` | `{choice?, state}` | the levelling character's player, as itself (§4.14) |
-| `answer_level_up` | `actor`, `prompt_id`, `picks?: string[]` | `{choice?, state}` | as above (§4.14) |
+| `prepare_spells` | `actor` | `{choice?, state}` | a caster's player, as itself, after a night (§4.23) |
+| `answer_level_up` | `actor`, `prompt_id`, `picks?: string[]` | `{choice?, state}` | as above (§4.14, §4.23) |
 
 ### 4.1 Moving
 
@@ -350,6 +351,7 @@ Out of combat (`wrong_mode` in a fight), between two creatures within 5 feet of 
 - **What follows, in order.** Each inn fee is a `ledger` entry (public, reason `inn`, to `world`). Each party member's day ends through core with what they ate: a full day's food, or nothing. Core runs Malnutrition (SRD 5.2.1, Gameplay Toolbox): five days without food bring an Exhaustion level, and each day after another; levels from malnutrition stay until a full day's food. Any saving throw it calls is logged as one. Then the night's hours pass up to its last 8, as the party keeps the evening, and the Long Rest takes those last 8: each party member who can take one then (at least 1 Hit Point, and 16 hours since the end of their last) takes it through core, which removes one Exhaustion level a Long Rest can remove. A night called in the afternoon thus sleeps from the evening, and the party that woke at dawn rests again. The world clock and core's time move on by the night, effects that run out end, and the `rest` event is logged. Core's clocks keep step with the world's: the ten minutes between two scenes (§2) pass on them too. A new day of travel starts, and `night{night}` is logged last (public).
 - The result is the `night` (also in the event): `minutes`, and who `rested`, who was `not_rested` and who went `hungry`, and the state at dawn. The world crate takes the rations; the ledger does not log food yet.
 - At dawn the items with charges spent regain theirs (§4.21).
+- At dawn a caster who took the Long Rest may change the spells they have ready, if they ask (§4.23).
 - After a night in camp the engine draws a night card (§4.13).
 
 ### 4.13 Road cards
@@ -483,6 +485,17 @@ Some effects take a creature's turns from it: a ghost in the body, a lycanthrope
 - **What the world remembers.** A blow struck on a driven turn is its driver's in every deed it writes (§4.13). When a fight in which a hero was driven ends in front of a person of the story, the engine writes the deed `compelled_possession`, `compelled_curse` or `compelled_word`, by whoever drove them. With nobody there to see, it writes none.
 - **A scripted creature** that is held resists, or does what the word asks and no more.
 
+### 4.23 The morning's change of ready spells
+
+After a Long Rest some classes may change what they have ready (SRD 5.2.1; core ENG-101, API-111, `1.0.0-dev.113`): a Cleric, a Druid and a Wizard any number of spells, a Paladin and a Ranger one. A Wizard takes from their book and may change one cantrip too; the others take from their class's list. Every spell is of a level the class alone has slots for, and those a feat, a species or a subclass keeps ready are not listed.
+
+- **When.** From the end of a night (§4.12) the actor took the Long Rest of, until the party next travels or a fight starts, whoever is in it. Nobody is asked: the sheet's `can_change_spells` says it is open, and it is left out otherwise.
+- **Opening.** `prepare_spells{actor}`, as the actor itself (else `rejected`, `no_say`), out of combat (`wrong_mode`). `rejected`, `not_after_a_rest`, when nothing is open to the actor: they did not take the Long Rest, the party has travelled or fought since, they changed their spells this morning already, or their class changes none. It is open to one character at a time, and never beside a level-up: another's is `rejected`, `level_up_open`. Sent again while open, it returns the open choice. `travel`, `rest_night` and a `load_scene` that leaves the character behind wait for it, as for a level-up.
+- **The choice** is a level-up's (`LevelUpChoice`, §4.14) with `after_a_rest: true` and the `level` the actor has. While it is open, `awaiting` is `{kind: level_up, prompt_id, actor}`. It is asked in the two steps of a swap at a new level, one pick each: a spell to swap, then what to have ready instead of it; and again, until as many are changed as the class allows or the actor keeps the rest; then the same about a Wizard's cantrip. Each step lists `keep` first and recommends it; only the first step says in its `summary` how long the morning stands open. In the second step `keep` keeps the spell just named, and a class that may change more than one is asked the first step again. A spell just taken is not offered to put away, and one just put away is not offered back.
+- **Answering.** `answer_level_up{actor, prompt_id, picks}`, as in §4.14. Core gets all the changes of spells at once, after the last answer. When something was changed, `spells_prepared{actor}` (owner and DM) is logged, and the morning is spent. An actor who kept everything logs nothing and may open it again.
+- **A fight ends it.** A fight that starts while the choice is open closes it and changes nothing.
+- **In the roster** each change is a line of the character's `choices`: `prompt_id` `choice.morning_spells` or `choice.morning_cantrip`, `picks` the spell put away and the one taken, `level` the character's. Loading makes them again in their order, before the next level's choices. A roster without them loads as before.
+
 ## 5. Visibility (projection per `viewer`)
 
 | Data | `dm` | Owner (viewer = that creature) | Other player viewer |
@@ -556,6 +569,8 @@ Some effects take a creature's turns from it: a ghost in the body, a lycanthrope
 | Sheet `xp` (points, next level, `can_level_up`) and `xp_awarded` | yes | yes | no |
 | Sheet `revealed` (what a feature has shown this creature of another: immunities, resistances, vulnerabilities; CON-113) | yes | yes; the creature it is about never hears of it | no |
 | A level-up's choice (`level_up`, `answer_level_up` results) | n/a | yes | no; `awaiting` says only whose level-up is open |
+| A morning's change of ready spells (`prepare_spells` and its answers) | n/a | yes | no; `awaiting` says only whose choice is open |
+| Sheet `can_change_spells` and `spells_prepared` (API-111) | yes | yes | no: what a companion has ready is on that companion's own sheet only |
 | `leveled_up` | yes | yes | yes (the table hears that a character grew) |
 | The roster (`save_roster`) | yes | no | no |
 | `text` in events | rendered for `dm` | rendered for that viewer | rendered for that viewer |
@@ -629,6 +644,7 @@ Every event: `{ seq, kind, round?, scene?, visibility, text }` plus a kind-speci
 | `xp_awarded` | `actor`, `xp`, `total`, `can_level_up`, `reason?` (owner and DM): a won fight's XP share, or with `reason: "story"` a scene ending's story XP (§4.14) |
 | `scene_ended` | `ending` (DM only): the DM ended the scene on a written ending (§4.14) |
 | `leveled_up` | `actor`, `level` (public) |
+| `spells_prepared` | `actor` (owner and DM): the character changed the spells they have ready after a night (§4.23) |
 | `time_lost` | `minutes` (public): a card cost the party time |
 | `time_passed` | `minutes`, `clock` (public): one `pass_time` (§4.18), or the hour of a `short_rest` (§4.5) |
 | `escort_settled` | `destination` (public): the caravan reached the escort's destination and the Blades were paid (§4.17) |
@@ -672,7 +688,7 @@ Audit rule (demo pass criterion): every `[rN]` cited in a transcript exists with
 | `stale_prompt` | `prompt_id` doesn't match | true, with the new `prompt_id` |
 | `not_visible` | The viewer asked for something it may not see | false |
 | `wrong_mode` | A combat command in explore mode or the reverse | false |
-| `rejected` | The engine refused a legal-shaped decision. `reason` is one of: `out_of_range`, `no_valid_target`, `invalid_target`, `insufficient_resource`, `action_already_used`, `condition_prevents`, `resist_first`, `in_beast_shape`, `not_known`, `needs_target`, `needs_point`, `needs_variant`, `no_path`, `already_attempted`, `condition_not_met`, `automatic`, `already_spawned`, `not_proficient`, `no_item_left`, `area_empty`, `no_free_space`, `not_carried`, `cannot_equip`, `attunement_full`, `cannot_attune`, `insufficient_funds`, `not_fallen`, `nothing_carried`, `no_room`, `not_driver`, `no_road`, `pace_too_fast`, `day_over`, `overloaded`, `no_inn`, `card_pending`, `no_card`, `card_not_offered`, `no_say`, `already_spoke`, `waiting_for_advice`, `unknown_choice`, `own_move_taken`, `bad_own_move`, `not_enough_xp`, `level_up_open`, `no_level_up`, `bad_picks`, `night_falls`, `person_dead` | true |
+| `rejected` | The engine refused a legal-shaped decision. `reason` is one of: `out_of_range`, `no_valid_target`, `invalid_target`, `insufficient_resource`, `action_already_used`, `condition_prevents`, `resist_first`, `in_beast_shape`, `not_known`, `needs_target`, `needs_point`, `needs_variant`, `no_path`, `already_attempted`, `condition_not_met`, `automatic`, `already_spawned`, `not_proficient`, `no_item_left`, `area_empty`, `no_free_space`, `not_carried`, `cannot_equip`, `attunement_full`, `cannot_attune`, `insufficient_funds`, `not_fallen`, `nothing_carried`, `no_room`, `not_driver`, `no_road`, `pace_too_fast`, `day_over`, `overloaded`, `no_inn`, `card_pending`, `no_card`, `card_not_offered`, `no_say`, `already_spoke`, `waiting_for_advice`, `unknown_choice`, `own_move_taken`, `bad_own_move`, `not_enough_xp`, `level_up_open`, `no_level_up`, `bad_picks`, `not_after_a_rest`, `night_falls`, `person_dead` | true |
 | `surrender_not_available` | `end_combat{surrender}` while the running encounter's surrender condition does not hold, or it declares none; nothing changed | false |
 | `not_implemented` | The command is in the contract but this engine build does not serve it yet | false |
 | `bad_scene` | The scene file, or a pregen or stat block it names, is missing or invalid; nothing changed | false |

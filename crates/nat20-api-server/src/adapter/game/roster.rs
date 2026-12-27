@@ -81,7 +81,7 @@ impl Game {
         if let Some(open) = self
             .level_up
             .as_ref()
-            .filter(|open| open.handle() == creature.handle)
+            .filter(|open| open.handle() == creature.handle && !open.after_a_rest())
         {
             level = open.level() - 1;
             choices.retain(|c| c.level != open.level());

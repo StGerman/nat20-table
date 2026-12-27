@@ -155,12 +155,45 @@ fn saved_answer(
     })
 }
 
+/// Makes the changes of ready spells the character made in the mornings of `level`, each trade in
+/// its order (API-111): the next level's choices were asked with these spells ready.
+fn mornings(
+    engine: &mut EngineState,
+    entity: Entity,
+    saved: &RosterCharacter,
+    level: u8,
+) -> Result<(), String> {
+    let made = |c: &&RosterChoice| {
+        c.level == level && choices::swaps::MORNING.contains(&c.prompt_id.as_str())
+    };
+    for trade in saved.choices.iter().filter(made) {
+        let refused = || {
+            format!(
+                "level {level}: {} can't be traded",
+                trade.picks.join(" for ")
+            )
+        };
+        let mut session =
+            LevelUpSession::after_a_long_rest(&engine.world, entity).ok_or_else(refused)?;
+        let (prompt, decision) = session
+            .pending_prompts()
+            .iter()
+            .find_map(|p| Some((p.clone(), choices::swaps::trade(p, &trade.picks)?)))
+            .ok_or_else(refused)?;
+        session
+            .advance(engine, &decision)
+            .map_err(|e| refusal(&prompt, level, e))?;
+    }
+    Ok(())
+}
+
 fn grow(
     engine: &mut EngineState,
     entity: Entity,
     file: &PregenFile,
     saved: &RosterCharacter,
 ) -> Result<(), String> {
+    mornings(engine, entity, saved, file.level)?;
     for level in file.level + 1..=saved.level {
         let mut session = LevelUpSession::new(&engine.world, entity);
         let mut steps = choices::Steps::default();
@@ -190,6 +223,7 @@ fn grow(
                 .advance(engine, &decision)
                 .map_err(|e| refusal(&prompt, level, e))?;
         }
+        mornings(engine, entity, saved, level)?;
     }
     if let Ok(mut levels) = engine.world.get::<&mut CharacterLevels>(entity) {
         let have = levels.experience();
@@ -943,6 +977,36 @@ mod tests {
         for spell in ["alarm", "misty_step", "shatter", "darkness"] {
             assert!(book.iter().any(|s| s == spell), "{spell} not in {book:?}");
         }
+    }
+
+    /// What a morning traded is replayed where it was made (API-111): the next level's choices were
+    /// asked with those spells ready, and a trade the prompt never allowed is refused.
+    #[test]
+    fn a_mornings_trades_are_replayed_before_the_next_level() {
+        let file = read("wizard_l2").unwrap();
+        let choices = |new: &str| {
+            serde_json::json!([
+                {"level": 2, "prompt_id": "choice.morning_spells", "picks": ["burning_hands", new]},
+                {"level": 3, "prompt_id": "choice.spellbook", "picks": ["misty_step", "sleep"]},
+                {"level": 3, "prompt_id": "choice.evocation_savant", "picks": ["shatter", "darkness"]},
+                {"level": 3, "prompt_id": "choice.spells", "picks": ["burning_hands"]},
+                {"level": 3, "prompt_id": "choice.morning_spells", "picks": [new, "sleep"]}
+            ])
+        };
+        let mut game = engine();
+        let saved = saved_wizard(&file, choices("alarm"));
+        let ilsa = spawn_saved(&mut game, &file, &saved).unwrap();
+        let (_, spells) = super::super::sheet::spellcasting(&game, ilsa);
+        let ready = |id: &str| spells.iter().any(|s| s.id == id && s.prepared);
+        assert!(ready("burning_hands") && ready("sleep") && !ready("alarm"));
+
+        let mut game = engine();
+        let refused = spawn_saved(&mut game, &file, &saved_wizard(&file, choices("fly")));
+        let why = refused.unwrap_err();
+        assert!(
+            why.contains("burning_hands for fly can't be traded"),
+            "{why}"
+        );
     }
 
     /// Pact Magic's slots are a resource of their own in core and spell slots on the wire (CON-112).

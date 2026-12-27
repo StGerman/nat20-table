@@ -1117,7 +1117,12 @@ fn spell_lines(sheet: &Sheet) -> Vec<String> {
             } else {
                 ""
             };
-            format!("{} (level {}{concentration})", s.name, s.level)
+            let ready = if s.prepared {
+                ""
+            } else {
+                ", in your spellbook, not ready"
+            };
+            format!("{} (level {}{concentration}{ready})", s.name, s.level)
         })
         .collect();
     if !cantrips.is_empty() {
@@ -1125,6 +1130,12 @@ fn spell_lines(sheet: &Sheet) -> Vec<String> {
     }
     if !levelled.is_empty() {
         lines.push(format!("Spells: {}", levelled.join(", ")));
+    }
+    // The morning's change (API-111), which the prepare_spells tool needs.
+    if sheet.can_change_spells {
+        lines.push(
+            "This morning you can change the spells you have ready: call prepare_spells before the party travels or fights.".into(),
+        );
     }
     lines
 }

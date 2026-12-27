@@ -3,6 +3,12 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.113, the spells to have ready, changed in the morning (API-111, 2026-12-27)
+- Additive (protocol §4.23, decision 0168): `prepare_spells{actor}` with the result `prepare_spells{choice?, state}`, the event `spells_prepared{actor}` (owner and DM), the reason `not_after_a_rest`, `can_change_spells` on a sheet and `after_a_rest` in `LevelUpChoice`, both left out when false. The choice is a level-up's and is answered with `answer_level_up`.
+- A roster keeps each change under `choice.morning_spells` or `choice.morning_cantrip`. One without them loads as before.
+- New fixture `morning_spells.jsonl`: a Wizard changes a spell and a cantrip, a Cleric two spells, a Ranger one and not a second; a leg of the road and a fight end the morning; a roster keeps what was changed. `level_up.jsonl` is recorded again for `can_change_spells` in the sheets after a night, `errors.jsonl` for the list of commands in one message.
+- Seat wire: `ChoiceAct::prepare_spells` and the agent wire's `BriefingLine::morning_spells` are new, so its hash changes: the app and the table are updated together. A `level_up` options list asks for the spells to have ready too.
+
 ## Seat wire unchanged, a table's QR code holds its link in a short form (CON-102, 2026-12-27)
 - No wire type changes and no wire's hash moves; the link the server returns is the same. The code `nat20 new` and `nat20 qr` draw says it as `FINEPRINT://T/…` (protocol §10), which Fine Print reads from nat20-app #154 on. An older app reads only the long form: paste the printed link there.
 

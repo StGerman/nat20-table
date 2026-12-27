@@ -547,6 +547,12 @@ pub enum EventKind {
         /// The level it reached.
         level: u8,
     },
+    /// A character changed the spells they have ready after a night (`prepare_spells`). Owner and
+    /// DM: what a companion has ready is on that companion's own sheet only.
+    SpellsPrepared {
+        /// The character.
+        actor: Handle,
+    },
     /// A road card cost the party time: the clock moved on and the day's travel shrank.
     /// Public.
     TimeLost {

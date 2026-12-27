@@ -25,8 +25,8 @@ fn check_load(
         return Err(rejected(
             RejectReason::LevelUpOpen,
             format!(
-                "{}'s level-up is open; carry {} into the next scene or answer it first.",
-                open.handle(),
+                "{} is open; carry {} into the next scene or answer it first.",
+                open.what(),
                 open.handle()
             ),
         ));

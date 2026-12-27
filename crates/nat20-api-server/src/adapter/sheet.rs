@@ -131,6 +131,8 @@ pub fn sheet(
         spell_slots,
         spellcasting,
         spells,
+        // The game knows whether a night has just ended (`Game::sheet`).
+        can_change_spells: false,
         concentration: concentration(engine, entity),
         resources,
         conditions: conditions::conditions_of(engine, entity),

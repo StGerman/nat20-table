@@ -439,6 +439,9 @@ pub struct Game {
     next_turn: bool,
     /// The level-up in progress, if any (API-44); one character levels up at a time.
     level_up: Option<level_up::OpenLevelUp>,
+    /// Who may still change the spells they have ready: they finished the last night's Long Rest,
+    /// and the party has not travelled or fought since (API-111, rules M2 and M3).
+    mornings: HashSet<String>,
     /// Level-up choices asked this session, for their prompt ids (`l1`, `l2`, ...).
     level_up_prompts: u32,
     /// The level-up choices each character made in play, by handle, kept for the roster.
@@ -506,6 +509,7 @@ impl Game {
             listed: None,
             next_turn: false,
             level_up: None,
+            mornings: HashSet::new(),
             level_up_prompts: 0,
             history: HashMap::new(),
             roster: Vec::new(),
@@ -1003,13 +1007,9 @@ impl Game {
             .iter()
             .find(|c| c.entity == entity)
             .map_or(Side::Neutral, |c| c.side);
-        Ok(sheet::sheet(
-            &self.engine,
-            entity,
-            handle,
-            side,
-            &self.scene.handles,
-        ))
+        let mut sheet = sheet::sheet(&self.engine, entity, handle, side, &self.scene.handles);
+        sheet.can_change_spells = self.morning_of(handle, entity).is_some();
+        Ok(sheet)
     }
 
     /// The scene's anchors, in scene file order.
@@ -1967,6 +1967,7 @@ impl Game {
         }
         // Whatever happened before this fight is already in the log.
         self.drain();
+        self.morning_over();
         entities.extend(self.place(&arriving)?);
         let surprised: HashSet<Entity> = entities
             .iter()
