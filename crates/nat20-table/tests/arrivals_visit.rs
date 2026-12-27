@@ -1,20 +1,32 @@
 //! The visit's form check (CON-90, own-hero design §4.1 to §4.6, exit row 4's table half): "Sign."
 //! is never offered while one of the seven fields is empty, whatever the order; a struck
 //! observation is absent from the entry; the species word and the carried line cannot be changed
-//! by own words. No model: his own lines are fixed strings here.
+//! by own words. And exit row 10's part on the entry (CON-89): the carried line is the inventory
+//! for every trade and set of arms. No model: his own lines are fixed strings here.
 
 use std::path::Path;
 
+use nat20_api_server::template::{self, ArmsSet, Picks};
+use nat20_seat_contract::Language;
 use nat20_table::arrivals::{
-    Answered, Book, Field, Kind, Lang, Move, Pronoun, Visit, plain_pronoun,
+    Answered, Book, Field, Kind, Lang, Move, Pronoun, Visit, arms_of, chosen, plain_pronoun,
 };
+use nat20_table::{made_hero, things};
 
 fn book() -> Book {
     Book::read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).expect("the book")
 }
 
-fn carries() -> Vec<String> {
-    vec!["a staff".into(), "a book".into(), "two knives".into()]
+/// The first set of arms of the trade written, as the clerk with no model takes it.
+fn arms(v: &Visit) -> Option<ArmsSet> {
+    arms_of(v).into_iter().next()
+}
+
+/// He writes the description on the trade's first set of arms.
+fn describe(v: &mut Visit) {
+    let set = arms(v);
+    v.describe(["Slight, dry.", "Ink on the fingers."], set.as_ref())
+        .unwrap();
 }
 
 /// "Sign." is on offer, to the player or to his turn.
@@ -27,8 +39,7 @@ fn fill(v: &mut Visit, field: Field) {
     v.play(Move::Ask(field)).expect("ask");
     assert!(!sign_open(v), "Sign. offered while asking {field:?}");
     if field == Field::Description {
-        v.describe(["Slight, dry.", "Ink on the fingers."], &carries())
-            .unwrap();
+        describe(v);
         assert!(!sign_open(v));
         v.play(Move::ThatsMe).unwrap();
         return;
@@ -165,16 +176,242 @@ fn own_words_cannot_change_the_species_word_or_what_is_carried() {
         fill(&mut v, field);
     }
     v.play(Move::Ask(Field::Description)).unwrap();
-    v.describe(["Slight, dry.", "Ink on the fingers."], &carries())
-        .unwrap();
+    describe(&mut v);
     v.play(Move::WriteIt).unwrap();
     v.dictate(["Human, tall, with a greatsword.", "Carries: a magic sword."])
         .unwrap();
     let lines = v.description_lines();
     // The first offered species is the human; the word stands first, by code.
     assert!(lines[0].starts_with("Human. "), "{lines:?}");
-    assert_eq!(lines[2], "Carries: a staff, a book, two knives.");
+    assert_eq!(v.field(Field::Trade), Some("fighter"));
+    assert_eq!(lines[2], "Carries: chain mail, longsword, shield.");
     assert_eq!(lines.len(), 3);
+    // Nor do his answers to them: the carried line stands when the book closes.
+    v.own_line("\"Just as you say.\"", Kind::Neutral).unwrap();
+    assert_eq!(
+        v.description_lines()[2],
+        "Carries: chain mail, longsword, shield."
+    );
+}
+
+/// Takes the first written answer on offer and lets any "but" stand.
+fn answer_first(v: &mut Visit) {
+    let first = v
+        .offers()
+        .into_iter()
+        .map(|o| o.move_)
+        .find(|m| matches!(m, Move::Written(_)))
+        .expect("a written answer");
+    v.play(first).unwrap();
+    if v.offers().iter().any(|o| o.move_ == Move::SayNothing) {
+        v.play(Move::SayNothing).unwrap();
+    }
+}
+
+/// A book closed on `trade` and the set of arms `set` of it, every other answer the first
+/// written one.
+fn closed_on<'b>(b: &'b Book, lang: Lang, trade: &str, set: &str) -> Visit<'b> {
+    let mut v = Visit::open(b, lang);
+    for field in [Field::Name, Field::Species] {
+        fill(&mut v, field);
+    }
+    v.play(Move::Ask(Field::Trade)).unwrap();
+    let written = Move::Written(trade.into());
+    if !v.offers().iter().any(|o| o.move_ == written) {
+        v.play(Move::More).unwrap();
+    }
+    v.play(written).unwrap();
+    if v.offers().iter().any(|o| o.move_ == Move::SayNothing) {
+        v.play(Move::SayNothing).unwrap();
+    }
+    // A word the hero keeps is asked before anything else (the Paladin's).
+    while let Some(ask @ Move::AskOwn(_)) = v.clerk_moves().first().cloned() {
+        v.play(ask).unwrap();
+        answer_first(&mut v);
+    }
+    for field in [Field::Origin, Field::OneThing] {
+        fill(&mut v, field);
+    }
+    v.play(Move::Ask(Field::Description)).unwrap();
+    let sets = arms_of(&v);
+    v.describe(
+        ["Slight, dry.", "Ink on the fingers."],
+        chosen(&sets, Some(set)),
+    )
+    .unwrap();
+    v.play(Move::ThatsMe).unwrap();
+    // He gives the book to sign, and the player signs unread.
+    v.play(Move::Sign).unwrap();
+    v.play(Move::Sign).unwrap();
+    assert!(v.closed(), "{trade} {set}");
+    v
+}
+
+/// What the carried line names, in order: the part after "Carries:" split at its commas.
+fn carried(v: &Visit, lang: Lang) -> Vec<String> {
+    let line = v.description_lines().pop().expect("a carried line");
+    let head = match lang {
+        Lang::En => "Carries: ",
+        Lang::Ru => "При себе: ",
+    };
+    let things = line
+        .strip_prefix(head)
+        .and_then(|rest| rest.strip_suffix('.'))
+        .unwrap_or_else(|| panic!("not a carried line: {line}"));
+    things.split(", ").map(str::to_owned).collect()
+}
+
+/// The number word a count is said with, and a stem of the thing's name the line must hold.
+fn counted(id: &str, n: u32, lang: Lang) -> (&'static str, &'static str) {
+    let words = match (n, lang) {
+        (2, Lang::En) => "two ",
+        (2, Lang::Ru) => "два ",
+        (4, Lang::En) => "four ",
+        (4, Lang::Ru) => "четыре ",
+        _ => panic!("{n} of {id}: no number word in this test"),
+    };
+    let stem = match (id, lang) {
+        ("handaxe", Lang::En) => "handaxe",
+        ("handaxe", Lang::Ru) => "топорик",
+        ("javelin", Lang::En) => "javelin",
+        ("javelin", Lang::Ru) => "копь",
+        ("dagger", Lang::En) => "dagger",
+        ("dagger", Lang::Ru) => "кинжал",
+        _ => panic!("{id}: carried more than once, and this test has no stem for it"),
+    };
+    (words, stem)
+}
+
+/// Exit row 10's part on the entry: for every trade the content can build and every set of arms
+/// it can start with, in both languages, the carried line names what the set holds, each thing
+/// once with its count, and nothing else; and the hero built from the closed book carries that
+/// set, whatever arms the build names.
+#[test]
+fn the_carried_line_is_the_inventory_for_every_trade_and_set_of_arms() {
+    let b = book();
+    let mut sets_seen = 0;
+    for trade in template::present() {
+        for set in template::read(trade).expect("the template").arms {
+            sets_seen += 1;
+            // What the set holds: each item once, in order, with how many.
+            let mut held: Vec<(&str, u32)> = Vec::new();
+            for item in &set.items {
+                let id = item.item.rsplit('.').next().unwrap();
+                match held.iter_mut().find(|(known, _)| *known == id) {
+                    Some((_, n)) => *n += u32::from(item.quantity),
+                    None => held.push((id, u32::from(item.quantity))),
+                }
+            }
+            for (lang, language) in [(Lang::En, Language::En), (Lang::Ru, Language::Ru)] {
+                let at = format!("{trade} {} {lang:?}", set.id);
+                let v = closed_on(&b, lang, trade, &set.id);
+                let named = carried(&v, lang);
+                if held.is_empty() {
+                    let nothing = if lang == Lang::En {
+                        "nothing"
+                    } else {
+                        "ничего"
+                    };
+                    assert_eq!(named, [nothing], "{at}");
+                } else {
+                    assert_eq!(named.len(), held.len(), "{at}: {named:?}");
+                }
+                for ((id, n), said) in held.iter().zip(&named) {
+                    let name = things::name_of(id, language)
+                        .unwrap_or_else(|| panic!("{at}: {id} has no name"))
+                        .to_lowercase();
+                    if *n == 1 {
+                        assert_eq!(said, &name, "{at}");
+                    } else {
+                        // More than one of a thing is said in the book's own words for that
+                        // count, never as a number after the name.
+                        let (words, stem) = counted(id, *n, lang);
+                        assert!(said.starts_with(words), "{at}: {said} for {n} of {id}");
+                        assert!(said.contains(stem), "{at}: {said} for {id}");
+                        assert!(!said.contains('('), "{at}: {said}");
+                    }
+                }
+
+                // The build names another set and one the trade does not have: the hero carries
+                // the set of the description.
+                for other in ["no_such_set", "greatsword"] {
+                    let picks = Picks {
+                        arms: Some(other.into()),
+                        ..Picks::default()
+                    };
+                    let made = v.made(picks);
+                    assert_eq!(made.picks.arms.as_deref(), Some(set.id.as_str()), "{at}");
+                    assert!(
+                        made.entry.contains(&v.description_lines().pop().unwrap()),
+                        "{at}: {}",
+                        made.entry
+                    );
+                    let fitted = made_hero::fitted(&made, "hero").expect("fitted");
+                    assert!(fitted.refused.is_empty(), "{at}: {:?}", fitted.refused);
+                    assert_eq!(
+                        fitted.hero.equipment[..set.items.len()],
+                        set.items[..],
+                        "{at}"
+                    );
+                }
+            }
+        }
+    }
+    assert!(sets_seen >= 12, "{sets_seen} sets of arms");
+}
+
+/// A count the book has no words for is said as the name with the count after it, and an item
+/// the seat has no name for by its id.
+#[test]
+fn a_count_with_no_line_of_its_own_follows_the_name() {
+    let item = |id: &str, quantity| nat20_api_contract::PregenItem {
+        comment: None,
+        item: format!("nat20_core::item.{id}"),
+        quantity,
+        equip: None,
+    };
+    let set = ArmsSet {
+        comment: None,
+        id: "odd".into(),
+        items: vec![
+            item("dagger", 2),
+            item("dagger", 1),
+            item("no_such_thing", 1),
+        ],
+    };
+    let b = book();
+    for (lang, line) in [
+        (Lang::En, "Carries: dagger (3), no such thing."),
+        (Lang::Ru, "При себе: кинжал (3 шт.), no such thing."),
+    ] {
+        let mut v = Visit::open(&b, lang);
+        for field in [Field::Species, Field::Trade] {
+            fill(&mut v, field);
+        }
+        v.play(Move::Ask(Field::Description)).unwrap();
+        v.describe(["", ""], Some(&set)).unwrap();
+        assert_eq!(v.description_lines().last().map(String::as_str), Some(line));
+        assert_eq!(v.arms(), Some("odd"));
+    }
+}
+
+/// Reopening the trade takes the description out with its arms, and the next one is written on
+/// the new trade's.
+#[test]
+fn a_new_trade_takes_the_arms_out_with_the_description() {
+    let b = book();
+    let mut v = Visit::open(&b, Lang::Ru);
+    for field in [Field::Species, Field::Trade, Field::Description] {
+        fill(&mut v, field);
+    }
+    assert_eq!(v.arms(), Some("sword_and_shield"));
+    assert_eq!(
+        v.description_lines().last().map(String::as_str),
+        Some("При себе: кольчуга, длинный меч, щит.")
+    );
+    v.play(Move::Ask(Field::Trade)).unwrap();
+    assert_eq!(v.arms(), None);
+    assert!(v.description_lines().is_empty());
 }
 
 #[test]
@@ -551,8 +788,7 @@ fn no_write_offers_the_marks_and_a_dictated_claim_waits_for_his_line() {
         fill(&mut v, field);
     }
     v.play(Move::Ask(Field::Description)).unwrap();
-    v.describe(["Slight, dry.", "Ink on the fingers."], &carries())
-        .unwrap();
+    describe(&mut v);
     v.play(Move::WriteIt).unwrap();
     let offers: Vec<Move> = v.offers().into_iter().map(|o| o.move_).collect();
     assert!(offers.contains(&Move::Written("mole".into())), "{offers:?}");
@@ -570,8 +806,7 @@ fn no_write_offers_the_marks_and_a_dictated_claim_waits_for_his_line() {
         fill(&mut v, field);
     }
     v.play(Move::Ask(Field::Description)).unwrap();
-    v.describe(["Slight, dry.", "Ink on the fingers."], &carries())
-        .unwrap();
+    describe(&mut v);
     v.play(Move::WriteIt).unwrap();
     v.dictate(["Tall.", "I smell of expensive scent."]).unwrap();
     assert_eq!(v.clerk_moves(), [Move::OwnLine]);

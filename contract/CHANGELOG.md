@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat wire unchanged, the arrivals book's description names what the hero carries (CON-89, 2026-12-27)
+- Behaviour, no type changed (own-hero design §4.6, §4.9, protocol §10): the clerk's description ends on a third line, "Carries: …" / «При себе: …», written by code from the set of arms chosen for the hero. It comes as one more `narration` before "That you?", and as the last entry of `BookPage.description`. `contract/seat/arrivals.jsonl` is recorded again: the halfling wizard carries a quarterstaff, and every `seq` after that line moves by one.
+
 ## Engine contract unchanged, a creature the engine plays follows its own hit (MON-27, 2026-12-26)
 - No wire type changes. A scripted creature takes the reaction its own action offers it (a block that casts Divine Smite smites on a hit); until now it declined every reaction an enemy had not set off.
 - Six stat blocks of ours are in the overlay, `nat20_demo::monster.<id>`: `bog_wife`, `tooth_puller`, `council_surveyor`, `clause_debtor`, `soup_sister`, `firework_mage`, each with up to three spells, for `place_creature`, a scene file and a world's people.
