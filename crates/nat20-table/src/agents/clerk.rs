@@ -685,18 +685,25 @@ pub fn describe_message(visit: &Visit<'_>) -> String {
     .join("\n")
 }
 
-/// A set of arms as his message lists it: its id and what is in it.
+/// A set of arms as his message lists it: its id and what is in it, each thing once with how
+/// many when there is more than one (`handaxe x4`), as the carried line will count them.
 fn arms_words(set: &template::ArmsSet) -> String {
-    let items: Vec<String> = set
-        .items
-        .iter()
-        .map(|i| {
-            i.item
-                .rsplit('.')
-                .next()
-                .unwrap_or_default()
-                .replace('_', " ")
-        })
+    let mut things: Vec<(String, u32)> = Vec::new();
+    for i in &set.items {
+        let name = i
+            .item
+            .rsplit('.')
+            .next()
+            .unwrap_or_default()
+            .replace('_', " ");
+        match things.iter_mut().find(|(known, _)| *known == name) {
+            Some((_, n)) => *n += u32::from(i.quantity),
+            None => things.push((name, u32::from(i.quantity))),
+        }
+    }
+    let items: Vec<String> = things
+        .into_iter()
+        .map(|(name, n)| if n > 1 { format!("{name} x{n}") } else { name })
         .collect();
     // The Monk's empty hands.
     let items = if items.is_empty() {
@@ -944,6 +951,24 @@ mod tests {
         };
         assert!(describe("Narrow shoulders. Red hair. Pale cheeks. Ink on the nose.").is_err());
         assert!(describe("Narrow shoulders, red hair. Pale cheeks.").is_ok());
+    }
+
+    /// The list he chooses his arms from counts what the carried line will count.
+    #[test]
+    fn a_set_of_arms_is_listed_with_how_many_of_each_thing() {
+        let words = |trade: &str, id: &str| {
+            let t = template::read(trade).expect("the template");
+            arms_words(t.arms.iter().find(|a| a.id == id).expect("the set"))
+        };
+        assert_eq!(
+            words("barbarian", "greataxe"),
+            "greataxe (greataxe, handaxe x4)"
+        );
+        assert_eq!(
+            words("rogue", "two_daggers"),
+            "two_daggers (leather armor, dagger x2)"
+        );
+        assert_eq!(words("monk", "empty_hands"), "empty_hands (nothing)");
     }
 
     #[test]
