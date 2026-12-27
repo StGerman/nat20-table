@@ -93,11 +93,11 @@ Moved in these lines: {{movers}}. Nobody else changed place: no one else backs a
 
 # shoved
 
-Shoved out of their place by a blow or a spell, not by a step of their own: {{shoved}}. Nobody else changed place: no one backs away, flees, ducks behind something or closes in.
+Driven or dragged out of their place, not by a step of their own: {{shoved}}. Nobody else changed place: no one backs away, flees, ducks behind something or closes in.
 
 # shoved_and_moved
 
-Shoved out of their place by a blow or a spell, not by a step of their own: {{shoved}}. Moved in these lines: {{movers}}. Nobody else changed place: no one else backs away, flees, ducks behind something or closes in.
+Driven or dragged out of their place, not by a step of their own: {{shoved}}. Moved in these lines: {{movers}}. Nobody else changed place: no one else backs away, flees, ducks behind something or closes in.
 
 # who_is_here
 

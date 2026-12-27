@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.113"
+    "version": "1.0.0-dev.114"
   },
   "$defs": {
     "Ability": {
@@ -4644,6 +4644,13 @@
             "kind": {
               "type": "string",
               "const": "moved"
+            },
+            "pulled": {
+              "description": "True when it was drawn toward whoever moved it (an Ettercap's Reel), beside `forced`.\nAbsent when it was driven away.",
+              "type": [
+                "boolean",
+                "null"
+              ]
             },
             "to": {
               "description": "To, in feet.",

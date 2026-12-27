@@ -294,6 +294,7 @@ impl LogWriter<'_> {
                     to: from_core_point(to),
                     anchor: None,
                     forced: None,
+                    pulled: None,
                 })
             })
             .collect()

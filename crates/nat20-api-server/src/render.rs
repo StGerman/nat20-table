@@ -468,6 +468,11 @@ fn scene_text(kind: &EventKind) -> String {
         }
         EventKind::Moved {
             actor,
+            pulled: Some(true),
+            ..
+        } => format!("{} is dragged closer.", actor.0),
+        EventKind::Moved {
+            actor,
             forced: Some(true),
             ..
         } => format!("{} is sent flying.", actor.0),
