@@ -3,6 +3,12 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.114, a pull is told as a pull (API-108, 2026-12-27)
+- Additive (protocol §4.4): `moved` has `pulled: true` beside `forced` when the creature was dragged toward whoever moved it; its text is "… is dragged closer." where it was "… is sent flying.". Absent when it was driven away, which reads as before.
+- A scripted creature takes an action of its stat block that only moves its target (the Ettercap's Reel), at a creature that isn't beside it yet. Until now it left Reel unused, so nothing at a table pulled anyone.
+- New fixture `pulled.jsonl`: an Ettercap's web holds Bren and it reels him in, 20 feet. No other fixture moves.
+- Seat wire: it carries the engine's events, so its hash changes with them.
+
 ## 1.0.0-dev.113, the spells to have ready, changed in the morning (API-111, 2026-12-27)
 - Additive (protocol §4.23, decision 0168): `prepare_spells{actor}` with the result `prepare_spells{choice?, state}`, the event `spells_prepared{actor}` (owner and DM), the reason `not_after_a_rest`, `can_change_spells` on a sheet and `after_a_rest` in `LevelUpChoice`, both left out when false. The choice is a level-up's and is answered with `answer_level_up`.
 - A roster keeps each change under `choice.morning_spells` or `choice.morning_cantrip`. One without them loads as before.

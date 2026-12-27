@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "34b7323ab82c60c2c9689eb99a9cf4362d5b305f798caa4892c39658d27d4c50"
+    public static let hash = "e5cd59c2fb697ffa81757ad0c30ee7898c7f54327f98929d9acc2fa459c35686"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -2564,14 +2564,18 @@ public enum Wire {
             public let forced: Bool?
             /// From, in feet.
             public let from: PointFt
+            /// True when it was drawn toward whoever moved it (an Ettercap's Reel), beside `forced`.
+            /// Absent when it was driven away.
+            public let pulled: Bool?
             /// To, in feet.
             public let to: PointFt
 
-            public init(actor: Handle, anchor: String? = nil, forced: Bool? = nil, from: PointFt, to: PointFt) {
+            public init(actor: Handle, anchor: String? = nil, forced: Bool? = nil, from: PointFt, pulled: Bool? = nil, to: PointFt) {
                 self.actor = actor
                 self.anchor = anchor
                 self.forced = forced
                 self.from = from
+                self.pulled = pulled
                 self.to = to
             }
         }

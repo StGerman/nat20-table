@@ -1698,6 +1698,11 @@ fn fight_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
         }
         EventKind::Moved {
             actor,
+            pulled: Some(true),
+            ..
+        } => format!("{} скользит по земле, всё ближе к врагу.", who(actor)),
+        EventKind::Moved {
+            actor,
             forced: Some(true),
             ..
         } => format!("{} отлетает прочь.", who(actor)),
@@ -2724,7 +2729,7 @@ mod tests {
     /// reads (CON-127). It was told that nobody moved.
     #[test]
     fn a_shove_is_no_step_of_ones_own() {
-        let mover = |who: &str, forced: bool| -> Event {
+        let mover = |who: &str, forced: bool, pulled: bool| -> Event {
             let at = serde_json::json!({"x_ft": 0.0, "y_ft": 0.0, "z_ft": 0.0});
             let mut event = serde_json::json!({
                 "seq": 1, "scene": "yard", "text": "goblin is sent flying.", "kind": "moved",
@@ -2733,9 +2738,13 @@ mod tests {
             if forced {
                 event["forced"] = true.into();
             }
+            if pulled {
+                event["pulled"] = true.into();
+                event["text"] = "goblin is dragged closer.".into();
+            }
             serde_json::from_value(event).expect("an event")
         };
-        let line = |language| {
+        let line = |language, pulled| {
             let names = SeatNames::new(language, Vec::new(), PeopleBook::default());
             let ctx = SeatContext {
                 names: &names,
@@ -2744,19 +2753,24 @@ mod tests {
                 party: None,
                 card: None,
             };
-            seat_line(&mover("goblin", true), &ctx).unwrap_or_default()
+            seat_line(&mover("goblin", true, pulled), &ctx).unwrap_or_default()
         };
-        assert_eq!(line(Language::Ru), "Гоблин отлетает прочь.");
-        assert_eq!(line(Language::En), "Goblin is sent flying.");
+        assert_eq!(line(Language::Ru, false), "Гоблин отлетает прочь.");
+        assert_eq!(line(Language::En, false), "Goblin is sent flying.");
+        assert_eq!(
+            line(Language::Ru, true),
+            "Гоблин скользит по земле, всё ближе к врагу."
+        );
+        assert_eq!(line(Language::En, true), "Goblin is dragged closer.");
         let fact =
             |events: &[Event]| crate::briefing::render(&[crate::table_loop::moved_line(events)]);
-        let shoved = fact(&[mover("goblin", true)]);
-        assert!(shoved.starts_with("Shoved out of their place by a blow or a spell"));
+        let shoved = fact(&[mover("goblin", true, false)]);
+        assert!(shoved.starts_with("Driven or dragged out of their place"));
         assert!(
             shoved.contains("goblin. Nobody else changed place"),
             "{shoved}"
         );
-        let both = fact(&[mover("goblin", true), mover("bren", false)]);
+        let both = fact(&[mover("goblin", true, false), mover("bren", false, false)]);
         assert!(both.contains("Moved in these lines: bren."), "{both}");
         assert!(fact(&[]).starts_with("Nobody moved"));
     }

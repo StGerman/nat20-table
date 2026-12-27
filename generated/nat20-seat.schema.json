@@ -5352,6 +5352,13 @@
               "type": "string",
               "const": "moved"
             },
+            "pulled": {
+              "description": "True when it was drawn toward whoever moved it (an Ettercap's Reel), beside `forced`.\nAbsent when it was driven away.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
             "to": {
               "description": "To, in feet.",
               "$ref": "#/$defs/PointFt"
