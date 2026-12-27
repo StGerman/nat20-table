@@ -1,6 +1,6 @@
 # The spellbook, and the morning's spells: design
 
-Status: Proposed, 2026-12-27. Milestone: New trades («Новые ремёсла»). Decision: 0168. It unblocks CHR-31 (Evocation Savant). Rules quoted from SRD 5.2.1, Classes.
+Status: accepted by Stas, 2026-12-27 (§9). Milestone: New trades («Новые ремёсла»). Decision: 0168. It unblocks CHR-31 (Evocation Savant). Rules quoted from SRD 5.2.1, Classes.
 
 ## 1. Summary
 
@@ -55,12 +55,12 @@ Three things a player would type, and what answers them: "I open my book and wor
 
 | PR | What | After |
 | --- | --- | --- |
-| 1, core | B1 to B3 and the class account; `spellbook_per_level` in `wizard.json`; the subclass's prompt | |
-| 2, core | M1: `ReplaceSpells` offered on a Long Rest, any number or one | |
-| 3, table | The pin, S1, the clerk, the Russian words | 1, 2 |
-| 4, studio | The Wizard template's and Ilsa's `choice.spellbook`, and the lists the clerk picks from | 3 |
-| 5, table | The content lock, a one-line PR | 4 |
-| 6, table | `prepare_spells`: the contract, a fixture, the seat's line, the players' tool | 3 |
+| 1, core (CHR-31) | B1 to B3 and the class account; `spellbook_per_level` in `wizard.json`; the subclass's prompt | |
+| 2, core (ENG-101) | M1: `ReplaceSpells` offered on a Long Rest, any number or one | |
+| 3, table (API-110) | The pin, S1, the clerk, the Russian words | 1, 2 |
+| 4, studio (CHR-34) | The Wizard template's and Ilsa's `choice.spellbook`, and the lists the clerk picks from | 3 |
+| 5, table (CHR-34) | The content lock, a one-line PR | 4 |
+| 6, table (API-111) | `prepare_spells`: the contract, a fixture, the seat's line, the players' tool | 3 |
 
 A hero file with a choice no prompt asks is refused today (`pregen.rs`), so nat20-studio cannot carry `choice.spellbook` before the table reads it. As its `CLAUDE.md` asks, PR 3 reads both forms (S1), then PR 4 lands, then the content lock moves.
 
@@ -76,12 +76,14 @@ A hero file with a choice no prompt asks is refused today (`pregen.rs`), so nat2
 
 ## 8. Not here
 
-- **Copying a found spell** into the book (2 hours and 50 GP for each spell level), and a lost or a second book: §9, question 3.
+- **Copying a found spell** into the book (2 hours and 50 GP for each spell level), and a lost or a second book: its own milestone after v1.0, `tasks/spells-from-scrolls/` (Stas, 2026-12-27).
 - Memorize Spell (level 5) and later: outside tier 1.
 - The Druid's known forms and the masteries, both changed on a Long Rest by the SRD: settled in `new-trades-design.md` (W2, M2).
 
-## 9. Questions for Stas
+## 9. Stas's answers
 
-1. **Does the player fill the book, two spells at each level?** Recommendation: yes, with a recommended answer. The other way, the table fills it and tells the player, saves one question a level and takes from the Wizard the one thing that is hers.
-2. **Is the morning's change on request, never a question?** Recommendation: yes. Asked at every dawn, it would stop a road of three nights three times for most of the party.
-3. **Does copying from a scroll wait for the long tail?** Recommendation: yes. It needs scrolls to find or buy and two free hours in the story; the book works without it.
+Three questions, asked in the project and answered on 2026-12-27, 07:13Z:
+
+1. **Does the player fill the book, two spells at each level?** Yes, with a recommended answer. The other way, the table fills it and tells the player, saves one question a level and takes from the Wizard the one thing that is hers.
+2. **Is the morning's change on request, never a question?** Yes. Asked at every dawn, it would stop a road of three nights three times for most of the party.
+3. **Does copying from a scroll wait?** Yes, and it gets its own milestone after v1.0, not a place in the long tail, which gates v1.0. It needs scrolls to find or buy and two free hours in the story; the book works without it.

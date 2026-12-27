@@ -1,8 +1,8 @@
 # 0168. The player fills the spellbook, and changes ready spells on request
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-27
-- **Decided by:** waits for Stas (`docs/design/spellbook-design.md` §9)
+- **Decided by:** Stas (project thread, 2026-12-27; `docs/design/spellbook-design.md` §9)
 
 ## Context
 
@@ -28,11 +28,11 @@ Core's Wizard holds in her book only the spells she prepares, so Ritual Adept is
 
 ## Decision
 
-Proposed: A.
+A.
 
 ## Consequences
 
-Six PRs (design §6), one new command in the contract. Copying a found spell into the book goes to the long tail. Task rows follow acceptance.
+Six PRs (design §6), one new command in the contract. Copying a found spell into the book is postponed to its own milestone after v1.0, `tasks/spells-from-scrolls/` (Stas, 2026-12-27). Tasks CHR-31, CHR-34, ENG-101, API-110, API-111.
 
 ## Revisit when
 
