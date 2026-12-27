@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use nat20_api_contract::{PregenFile, PregenRecommendation};
+use nat20_api_contract::{PregenChoice, PregenFile, PregenRecommendation};
 use nat20_api_server::{
     Server,
     template::{self, Background, BackgroundsFile, HeroTemplate, SpeciesDefaults, SpeciesFile},
@@ -279,7 +279,22 @@ fn keeps_the_limits(on: &HeroTemplate, b: &Background, what: &str) {
         );
     }
     assert_eq!(on.open.background_skills, b.skills, "{what}");
-    let spells: Vec<&String> = on.hero.choices.iter().flat_map(|c| &c.picks).collect();
+    // What a Wizard has ready is written in the book too, and nowhere else.
+    let ready = |c: &&PregenChoice| c.prompt_id == "choice.spells";
+    let book = on.hero.choices.iter();
+    let book = book.filter(|c| c.prompt_id == "choice.spellbook");
+    let book: Vec<&String> = book.flat_map(|c| &c.picks).collect();
+    let spells: Vec<&String> = on
+        .hero
+        .choices
+        .iter()
+        .filter(|c| book.is_empty() || !ready(c))
+        .flat_map(|c| &c.picks)
+        .collect();
+    for c in on.hero.choices.iter().filter(ready) {
+        let written = book.is_empty() || c.picks.iter().all(|p| book.contains(&p));
+        assert!(written, "{what}: {:?} not all in {book:?}", c.picks);
+    }
     for (i, p) in spells.iter().enumerate() {
         assert!(!spells[..i].contains(p), "{what}: {p} given twice");
     }
