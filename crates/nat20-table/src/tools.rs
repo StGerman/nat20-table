@@ -1263,7 +1263,7 @@ fn options_text(
 pub struct TextSceneTerms {
     /// People who stand at the opening.
     pub here: Vec<String>,
-    /// People a creature may come to be (`becomes`).
+    /// People who may come, or whom a creature may come to be (`becomes`).
     pub later: Vec<String>,
     /// The scene's `on_end`, sent with every fight the DM starts in it.
     pub on_end: Vec<Value>,
@@ -2112,7 +2112,7 @@ impl DmTools {
         let handle = person.unwrap_or(given_handle).to_string();
         let text = self.text_scene();
         if let Some(person) = person
-            && let Some(refused) = self.not_here(person, text.as_ref())
+            && let Some(refused) = self.not_of_scene(person, text.as_ref())
         {
             return Ok(refused);
         }
@@ -2213,10 +2213,11 @@ impl DmTools {
         Ok(self.dead_or_refused(person, placed))
     }
 
-    /// The refusal of a person the scene's header does not list under here.
-    fn not_here(&self, person: &str, text: Option<&TextSceneTerms>) -> Option<ToolOutcome> {
-        if text.is_some_and(|t| t.here.iter().any(|h| h == person)) {
-            return None;
+    /// The refusal of a person the scene's header does not list, or whom a creature here already
+    /// came to be. One it lists under later may walk in as themselves (AGT-208).
+    fn not_of_scene(&self, person: &str, text: Option<&TextSceneTerms>) -> Option<ToolOutcome> {
+        if text.is_some_and(|t| t.here.iter().chain(&t.later).any(|p| p == person)) {
+            return self.is_another(person, person);
         }
         self.game.with(|s| {
             s.retry(
@@ -2224,17 +2225,34 @@ impl DmTools {
                 &format!("dm: place_creature person refused: {person}"),
             )
         });
-        let here = text.map(|t| t.here.join(", ")).unwrap_or_default();
-        let here = if here.is_empty() {
-            String::new()
+        let listed: Vec<&str> = text
+            .map(|t| t.here.iter().chain(&t.later).map(String::as_str).collect())
+            .unwrap_or_default();
+        let listed = if listed.is_empty() {
+            "nobody".into()
         } else {
-            format!(" ({here})")
+            format!("only {}", listed.join(", "))
         };
         Some(ToolOutcome::refused(
             true,
             &format!(
-                "Not placed: {person} is not a person this scene's header lists under here{here}. Place the creature without a person; when a creature comes to be someone the header lists under later, say so with becomes."
+                "Not placed: {person} is not a person of this scene; its header lists {listed}. Place the creature without a person."
             ),
+        ))
+    }
+
+    /// The refusal when the scene has this person already, as a creature other than `handle`.
+    fn is_another(&self, person: &str, handle: &str) -> Option<ToolOutcome> {
+        let taken = self.with(|d| {
+            let mut of = d.person_of.iter();
+            of.find(|(_, who)| who == person).map(|(h, _)| h.clone())
+        });
+        let taken = taken.filter(|t| t != handle)?;
+        self.game
+            .with(|s| s.retry("dm", &format!("dm: person refused: {person} is {taken}")));
+        Some(ToolOutcome::refused(
+            true,
+            &format!("{person} is {taken} already: a person is one creature."),
         ))
     }
 
@@ -2562,18 +2580,14 @@ impl DmTools {
                 &format!("Nobody becomes {person} here: this scene's header lists {listed}."),
             ));
         };
-        let taken = self.with(|d| {
-            d.person_of
-                .iter()
-                .find(|(_, who)| who == person)
-                .map(|(h, _)| h.clone())
-        });
-        if let Some(taken) = taken.filter(|t| t != handle) {
-            self.game
-                .with(|s| s.retry("dm", &format!("dm: becomes refused: {person} is {taken}")));
+        if let Some(taken) = self.is_another(person, handle) {
+            return Ok(taken);
+        }
+        // One who was placed as themselves stands under their own id.
+        if handle != person && self.scene_handles().await?.iter().any(|h| h == person) {
             return Ok(ToolOutcome::refused(
                 true,
-                &format!("{person} is {taken} already: a person is one creature."),
+                &format!("{person} stands here already: a person is one creature."),
             ));
         }
         if let Some(missing) = self.in_scene(handle).await? {

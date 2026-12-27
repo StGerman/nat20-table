@@ -17,3 +17,5 @@ Lowest layer (decision 0080): a test with no model (`pack load`, `pack deeds`, t
 ## Status
 
 todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 10 (table #906). Waits on: DAT-14, the long tail (no rows yet), MAP-54 (The Godmother). The wisp flies and turns invisible: Wings too. Waits on MAP-87 too: the quest opens at `bald_hill` (decision 0163). It starts from `left_the_digger`: the man left on the hill, for whom his mates light a fire tonight. It comes after the Godmother.
+
+2026-12-26 (MAP-70): Arn tells Gwyn she dreamt the fires on the ridge, and he knows better: this quest owes the answer.

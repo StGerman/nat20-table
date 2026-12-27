@@ -5,7 +5,7 @@ title: "The Things wave: magic items on people, in finds and in stocks"
 pri: P1
 dest: Ours
 size: L
-state: todo
+state: partial
 ---
 
 No tier 1 magic item is in Wend.
@@ -16,4 +16,6 @@ Lowest layer (decision 0080): a test with no model (`pack load`, `pack deeds`, t
 
 ## Status
 
-todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 9 (table #906). Waits on nothing since 2026-12-26: DAT-14 is done and Things closed with 58 of the 79 at the table's pin (table #1081). The other 21 come with Summons, Wings, Water and the long tail (MAP-75 to MAP-78). A record's `carries.items` exists today, so persons can start. A find is a text scene's `finds` in its header since 2026-12-26 (`milestone.md`, Status).
+partial, 2026-12-26: studio #50 puts all 57 items this row waited for on people of Wend, in Selma's stock and in the ward's chest (Full Board, scene 2, the header's `finds`); their `waits_on` cells are cleared. The 58th that Things landed, the Immovable Rod, is MAP-82's. The other 21 come with MAP-75 to MAP-78.
+
+Left: one small all-AI scene that meets the mechanic (exit row 5). Owed: a theft from the ward's chest raises somebody's debt, and nothing reads it yet (Full Board, scene 4, "the ten names").
