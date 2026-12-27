@@ -17,11 +17,12 @@ use http_body_util::{BodyExt, Empty};
 use hyper::{Request, StatusCode, header};
 use hyper_util::rt::TokioIo;
 use iroh::{
-    Endpoint, EndpointAddr, EndpointId, RelayConfig, RelayMap, RelayMode, RelayUrl,
+    Endpoint, EndpointAddr, EndpointId, RelayConfig, RelayMap, RelayMode, RelayUrl, Watcher,
     endpoint::{Connection, RecvStream, SendStream, presets},
 };
 use tokio::{
     io::Join,
+    net::TcpStream,
     sync::mpsc,
     time::{Instant, timeout, timeout_at},
 };
@@ -37,6 +38,8 @@ pub const ALPN: &[u8] = b"fineprint/1";
 const DIAL: Duration = Duration::from_secs(10);
 /// How long a picture may bring nothing, and how long one frame may wait to leave.
 const STALL: Duration = Duration::from_secs(15);
+/// How long the relay's name, and each of its addresses, may take when a failed dial looks for why.
+const KNOCK: Duration = Duration::from_secs(2);
 /// How long a goodbye may take.
 const CLOSE: Duration = Duration::from_secs(2);
 /// The largest frame and the largest picture taken: the plates are up to 8 MB on disk.
@@ -108,6 +111,17 @@ pub enum LineError {
     Refused(u16),
 }
 
+/// Why a dial brought no line, for whoever looks for the fault: what the relay said, if anything.
+/// It never holds the relay's pass.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoLine(String);
+
+impl std::fmt::Display for NoLine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
 /// What a picture's request was answered with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answer {
@@ -136,6 +150,43 @@ pub struct TableWindow {
 /// One stream of the connection.
 type Stream = Join<RecvStream, SendStream>;
 
+/// How the endpoint stands with its relay, `via`.
+async fn relay_now(endpoint: &Endpoint, via: &RelayUrl) -> String {
+    let relays = endpoint.home_relay_status().get();
+    let Some(relay) = relays.first() else {
+        // The endpoint keeps to itself why it found none.
+        return format!("not found, {}", knock(endpoint, via).await);
+    };
+    match relay.last_error() {
+        _ if relay.is_connected() => "connected".to_owned(),
+        Some(e) => format!("{e:#}"),
+        None => "no answer yet".to_owned(),
+    }
+}
+
+/// Whether the relay's name has an address here, and whether the address answers.
+async fn knock(endpoint: &Endpoint, via: &RelayUrl) -> String {
+    let (Some(host), Some(port)) = (via.host_str(), via.port_or_known_default()) else {
+        return "its address names no host".to_owned();
+    };
+    let Ok(dns) = endpoint.dns_resolver() else {
+        return "no name lookup".to_owned();
+    };
+    let found: Vec<_> = match dns.lookup_ipv4_ipv6(host, KNOCK).await {
+        Ok(found) => found.collect(),
+        Err(e) => return format!("its name has no address here: {e:#}"),
+    };
+    let mut said = Vec::new();
+    for ip in found {
+        said.push(match timeout(KNOCK, TcpStream::connect((ip, port))).await {
+            Ok(Ok(_)) => format!("{ip} answers"),
+            Ok(Err(e)) => format!("{ip}: {e}"),
+            Err(_) => format!("{ip} is silent"),
+        });
+    }
+    said.join(", ")
+}
+
 /// A phone's connection to a table server.
 #[derive(Debug)]
 pub struct TableLine {
@@ -146,7 +197,7 @@ pub struct TableLine {
 impl TableLine {
     /// Dials the server that holds the address's key. The phone's own key is a new one each time:
     /// the seat token says who may sit.
-    pub async fn dial(to: &TableAddress, ways: Ways) -> Result<Self, LineError> {
+    pub async fn dial(to: &TableAddress, ways: Ways) -> Result<Self, NoLine> {
         let relay = RelayConfig::from(to.via.clone()).with_auth_token(to.pass.clone());
         let mut builder = Endpoint::builder(presets::Minimal)
             .relay_mode(RelayMode::Custom(RelayMap::from(relay)));
@@ -159,17 +210,23 @@ impl TableLine {
             }
             Ways::RelayOnly => builder = builder.clear_ip_transports(),
         }
-        let endpoint = builder.bind().await.map_err(|_| LineError::Lost)?;
-        match timeout(DIAL, endpoint.connect(server, ALPN)).await {
-            Ok(Ok(connection)) => Ok(Self {
-                endpoint,
-                connection,
-            }),
-            Ok(Err(_)) | Err(_) => {
-                let _ = timeout(CLOSE, endpoint.close()).await;
-                Err(LineError::Lost)
+        let endpoint = match builder.bind().await {
+            Ok(endpoint) => endpoint,
+            Err(e) => return Err(NoLine(format!("no endpoint on this device: {e:#}"))),
+        };
+        let table = match timeout(DIAL, endpoint.connect(server, ALPN)).await {
+            Ok(Ok(connection)) => {
+                return Ok(Self {
+                    endpoint,
+                    connection,
+                });
             }
-        }
+            Ok(Err(e)) => format!("{e:#}"),
+            Err(_) => format!("no answer in {} s", DIAL.as_secs()),
+        };
+        let relay = relay_now(&endpoint, &to.via).await;
+        let _ = timeout(CLOSE, endpoint.close()).await;
+        Err(NoLine(format!("the table: {table}; the relay: {relay}")))
     }
 
     async fn stream(&self) -> Result<Stream, LineError> {

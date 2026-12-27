@@ -35,7 +35,11 @@ pub(crate) struct Line {
     to: TableAddress,
     ways: Ways,
     kept: Mutex<Option<Kept>>,
+    trouble: Trouble,
 }
+
+/// Why the last dial brought no line; empty when it brought one, or before the first.
+type Trouble = Arc<Mutex<String>>;
 
 /// One stretch in front. Each has a watch of its own, so a stretch that is still closing its
 /// connection says nothing about the next one's.
@@ -50,6 +54,7 @@ impl Line {
             to,
             ways,
             kept: Mutex::default(),
+            trouble: Trouble::default(),
         }
     }
 
@@ -66,7 +71,13 @@ impl Line {
         }
         let stop = CancellationToken::new();
         let (tell, line) = watch::channel(None);
-        tokio::spawn(keep(self.to.clone(), self.ways, tell, stop.clone()));
+        tokio::spawn(keep(
+            self.to.clone(),
+            self.ways,
+            tell,
+            self.trouble.clone(),
+            stop.clone(),
+        ));
         *kept = Some(Kept {
             line,
             stop: stop.clone().drop_guard(),
@@ -78,6 +89,14 @@ impl Line {
     pub(crate) fn rest(&self) {
         let kept = self.kept().take();
         drop(kept.map(|k| k.stop));
+    }
+
+    /// Why the last dial brought no line, for the app's developer screen.
+    pub(crate) fn trouble(&self) -> String {
+        self.trouble
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// The line now, waited for while it is being dialled.
@@ -119,6 +138,7 @@ async fn keep(
     to: TableAddress,
     ways: Ways,
     tell: watch::Sender<Option<Arc<TableLine>>>,
+    trouble: Trouble,
     stop: CancellationToken,
 ) {
     let mut pause = Pause::new();
@@ -127,6 +147,8 @@ async fn keep(
             () = stop.cancelled() => return,
             dialled = TableLine::dial(&to, ways) => dialled,
         };
+        let why = dialled.as_ref().err().map(ToString::to_string);
+        *trouble.lock().unwrap_or_else(PoisonError::into_inner) = why.unwrap_or_default();
         if let Ok(line) = dialled {
             pause = Pause::new();
             let line = Arc::new(line);

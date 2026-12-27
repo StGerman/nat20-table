@@ -60,6 +60,9 @@ pub mod ffi {
         fn start(self: &AppTable);
         // The app leaves the screen.
         fn rest(self: &AppTable);
+        // Why the last dial did not reach the table's server, in English for a developer; empty when
+        // it did.
+        fn trouble(self: &AppTable) -> String;
         // Opens the seat's wire.
         fn seat(self: &AppTable, ear: Ear) -> AppWire;
         // Opens the relay wire the agents' model calls come on.
@@ -126,6 +129,10 @@ impl AppTable {
 
     fn rest(&self) {
         self.0.rest();
+    }
+
+    fn trouble(&self) -> String {
+        self.0.trouble()
     }
 
     fn seat(&self, ear: ffi::Ear) -> AppWire {
