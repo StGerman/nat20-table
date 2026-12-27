@@ -468,7 +468,13 @@ impl TableLoop {
         let Some((line, deed)) = hand.and_then(Hand::ready) else {
             return Ok(false);
         };
-        let to = line.to.as_deref();
+        // A player may write a companion's name for their handle, in any of its forms.
+        let to = line.to.as_deref().map(|to| {
+            let is_theirs = |form: &String| form.to_lowercase() == to.to_lowercase();
+            let mut party = self.names.iter();
+            let companion = party.find(|(_, forms)| forms.iter().any(is_theirs));
+            companion.map_or(to, |(handle, _)| handle.0.as_str())
+        });
         let said = self.game.speak(&handle.0, &line.text, to, false).await?;
         if said.ok {
             self.declare_for(handle, Woke::Said(deed.and_then(declaration)))
@@ -927,6 +933,17 @@ mod tests {
                 ["ilsa declare", "ilsa shown", "kit: Under the alders."]
             );
             assert_eq!((round.hand_lines, round.floor_wakes), (1, 1), "{kits}");
+        }
+    }
+
+    /// A companion called by name in the hand's answer hears the line as theirs and has the floor.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_line_from_the_hand_finds_its_companion_by_name() {
+        for to in ["ilsa", "Ильза"] {
+            let kits = format!("SPEAK to {to}: Which way?");
+            let (heard, round) = heard_after(&kits, "PASS").await;
+            assert!(heard.contains(&"ilsa declare".into()), "{to}: {heard:?}");
+            assert_eq!((round.hand_lines, round.floor_wakes), (1, 1), "{to}");
         }
     }
 
