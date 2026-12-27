@@ -32,6 +32,8 @@ Option B was played first: a Mill of 14 minutes with no human and every AI on So
 - Pro: the wait for the first line is gone, and everyone after it hears it before they speak, as in A. In the replay of 32 recorded rounds it keeps about two thirds of B's gain: 1.4 s of idle time a round instead of 2.2 s. The second speaker thinks while the first one's line is still being written on the page. Played on a second Mill with no human (`the_silent_mill-2026-12-27T00-22-35-296Z`, 63 talk rounds): no two players said the same thing, 40 hands of a hundred went up to speak until the party ran out of road, and in a round where somebody spoke the page had written every line and the next question after 17.0 s, where the same round with a floor wake for its first line would have taken 20.5 s.
 - Con: a round with three speakers still has two calls in a row. In that game 17 of the 40 hands that waited for the floor then said nothing: they had heard their line from somebody else, or had no more use for it.
 
+Stas's game on it, everyone on Sol low (`the_yellow_flag-2026-12-27T07-06-15-840Z`, 26 talk rounds, played to the end), against his Mill of the evening before on Astra under the old rules (32 rounds), in medians: the first new line came after 3.1 s instead of 6.4 s, the seconds of a round with nothing new to read fell from 13.7 to 9.2, and the next question opened after 15.7 s instead of 18.3 s. 26 hands of 70 went up to speak. One line of the game came twice in one round, and from the floor, not from a hand: Kit asked the clerk to write in the rest of the money right after Torva had asked for it.
+
 ## Decision
 
 D, on trial.
@@ -49,7 +51,7 @@ Every raised hand is still heard, so decision 0049 stands but for its floor wake
 - The report counts these lines apart (`hand_lines`), beside `floor_wakes`.
 - Party talk's design, §4.2 and §4.3, says the same.
 - Tested with no model: `floor::tests` for how an answer is read, and `table_loop::talk::tests` for the first line, a line with a deed, the player after it, and a hand that still gets the floor.
-- A model that writes what it means to say, as Astra did, would have that read out as its line. The prompt now asks for the line word for word; Kit on Astra is not tried yet.
+- A model that writes what it means to say, as Astra did, would have that read out as its line. The prompt now asks for the line word for word, and Kit on Astra keeps to it: asked his 24 recorded hands of 2026-12-26 again under it (gpt-6.3-astra low), he went up to speak 13 times, each time with a finished line.
 
 ## Revisit when
 
