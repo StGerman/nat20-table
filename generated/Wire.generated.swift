@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "e5cd59c2fb697ffa81757ad0c30ee7898c7f54327f98929d9acc2fa459c35686"
+    public static let hash = "bbef05d6211594cac0b7924b131197cf252ab2b7d862a3e3384ae4883b4ea264"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -5721,6 +5721,43 @@ public enum Wire {
         }
     }
 
+    /// Day or night. The evening is day; only the night and the small hours are night.
+    public enum SeatDaylight: Hashable, Sendable, Codable {
+        /// Dawn to evening, and any time in a run with no world clock.
+        case day
+        /// The night and the small hours.
+        case night
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .day: "day"
+            case .night: "night"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "day": self = .day
+            case "night": self = .night
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+
     /// Where the eye goes in a picture.
     public struct SeatFocus: Equatable, Sendable, Codable {
         /// Across, from the left.
@@ -5967,6 +6004,9 @@ public enum Wire {
 
     /// The scene's place, for a window's picture of it.
     public struct SeatPlace: Equatable, Sendable, Codable {
+        /// Day or night here now (CON-137), by the same rule that picks the picture and the plan;
+        /// absent from a table that does not say.
+        public let daylight: SeatDaylight?
         /// The drawing the place's chapter page opens with (MAP-52), as art paths.
         public let drawing: SeatThemed?
         /// The place record's id (MAP-39), when the scene names one: never the scene id.
@@ -5986,7 +6026,8 @@ public enum Wire {
         /// Its plate's key.
         public let plate: String
 
-        public init(drawing: SeatThemed? = nil, id: String? = nil, look: String? = nil, name: String, picture: SeatPicture? = nil, plan: String, planArt: SeatPlanArt? = nil, planFrameFt: SeatPlanFrame? = nil, plate: String) {
+        public init(daylight: SeatDaylight? = nil, drawing: SeatThemed? = nil, id: String? = nil, look: String? = nil, name: String, picture: SeatPicture? = nil, plan: String, planArt: SeatPlanArt? = nil, planFrameFt: SeatPlanFrame? = nil, plate: String) {
+            self.daylight = daylight
             self.drawing = drawing
             self.id = id
             self.look = look
@@ -5999,6 +6040,7 @@ public enum Wire {
         }
 
         private enum CodingKeys: String, CodingKey {
+            case daylight
             case drawing
             case id
             case look

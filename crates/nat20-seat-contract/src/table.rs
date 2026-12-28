@@ -775,6 +775,20 @@ pub struct SeatPlace {
     /// The drawing the place's chapter page opens with (MAP-52), as art paths.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drawing: Option<SeatThemed>,
+    /// Day or night here now (CON-137), by the same rule that picks the picture and the plan;
+    /// absent from a table that does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub daylight: Option<SeatDaylight>,
+}
+
+/// Day or night. The evening is day; only the night and the small hours are night.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SeatDaylight {
+    /// Dawn to evening, and any time in a run with no world clock.
+    Day,
+    /// The night and the small hours.
+    Night,
 }
 
 /// A place's picture.

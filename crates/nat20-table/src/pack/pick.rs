@@ -7,7 +7,9 @@ use std::{collections::BTreeSet, path::Path};
 
 use indexmap::IndexMap;
 use nat20_api_contract::{CreatureFull, Watch, WorldDm};
-use nat20_seat_contract::{SeatFocus, SeatPicture, SeatPlace, SeatPlanArt, SeatPlanFrame};
+use nat20_seat_contract::{
+    SeatDaylight, SeatFocus, SeatPicture, SeatPlace, SeatPlanArt, SeatPlanFrame,
+};
 use serde::Serialize;
 
 use super::{
@@ -18,16 +20,6 @@ use super::{
     read::pack_world,
     read_json,
 };
-
-/// Day or night.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Daylight {
-    /// Dawn to evening.
-    Day,
-    /// The small hours and the night.
-    Night,
-}
 
 /// One picture of a place, as the table picks it; `art` is the path the seat fetches it by.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -88,7 +80,7 @@ pub struct ScenePictures {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PickFacts {
     /// Day or night.
-    pub daylight: Daylight,
+    pub daylight: SeatDaylight,
     /// The flags and deeds the party holds.
     pub flags: Vec<String>,
     /// The handles of the creatures in the loaded scene.
@@ -98,10 +90,10 @@ pub struct PickFacts {
 }
 
 /// Day or night from the living world's watch; a run with no world clock plays by day.
-pub fn daylight_of(watch: Option<Watch>) -> Daylight {
+pub fn daylight_of(watch: Option<Watch>) -> SeatDaylight {
     match watch {
-        Some(Watch::Night | Watch::SmallHours) => Daylight::Night,
-        _ => Daylight::Day,
+        Some(Watch::Night | Watch::SmallHours) => SeatDaylight::Night,
+        _ => SeatDaylight::Day,
     }
 }
 
@@ -117,10 +109,10 @@ pub struct PlanArt {
 
 /// The painted plans for this time of day, with the ground they cover; none when the place has
 /// no light plan for it (there are no night-dark plans: the app dims the light one).
-pub fn plans_for(scene: &ScenePictures, daylight: Daylight) -> Option<(PlanArt, Frame)> {
+pub fn plans_for(scene: &ScenePictures, daylight: SeatDaylight) -> Option<(PlanArt, Frame)> {
     let time = match daylight {
-        Daylight::Day => Time::Day,
-        Daylight::Night => Time::Night,
+        SeatDaylight::Day => Time::Day,
+        SeatDaylight::Night => Time::Night,
     };
     let of = |theme| {
         scene
@@ -192,7 +184,7 @@ pub fn facts_of(
 pub fn seat_place(
     scene: &ScenePictures,
     picture: Option<&PlacePicture>,
-    daylight: Daylight,
+    daylight: SeatDaylight,
     drawing: Option<super::chapter::ChapterDrawing>,
 ) -> SeatPlace {
     let mut place = SeatPlace {
@@ -218,12 +210,16 @@ pub fn seat_place(
             light: d.light,
             dark: d.dark,
         }),
+        daylight: None,
     };
-    set_plan(&mut place, plans_for(scene, daylight));
+    set_time(&mut place, scene, daylight);
     place
 }
 
-fn set_plan(place: &mut SeatPlace, plan: Option<(PlanArt, Frame)>) {
+/// What of the place follows the clock: day or night, and the plan painted for it.
+fn set_time(place: &mut SeatPlace, scene: &ScenePictures, daylight: SeatDaylight) {
+    let plan = plans_for(scene, daylight);
+    place.daylight = Some(daylight);
     place.plan_art = plan.as_ref().map(|(art, _)| SeatPlanArt {
         light: art.light.clone(),
         dark: art.dark.clone(),
@@ -244,7 +240,7 @@ pub fn plan_at(place: &SeatPlace, scene: &ScenePictures, watch: Watch) -> Option
         return None;
     }
     let mut now = place.clone();
-    set_plan(&mut now, plans_for(scene, daylight_of(Some(watch))));
+    set_time(&mut now, scene, daylight_of(Some(watch)));
     (now != *place).then_some(now)
 }
 
@@ -260,7 +256,7 @@ pub fn pick_picture<'a>(scene: &'a ScenePictures, facts: &PickFacts) -> Option<&
     scene.pictures.iter().find(|p| {
         let time = matches!(
             (p.time, facts.daylight),
-            (Time::Any, _) | (Time::Day, Daylight::Day) | (Time::Night, Daylight::Night)
+            (Time::Any, _) | (Time::Day, SeatDaylight::Day) | (Time::Night, SeatDaylight::Night)
         );
         time && p.when.as_ref().is_none_or(|w| facts.flags.contains(w))
             && p.people.iter().all(|who| here.contains(who.as_str()))
@@ -408,7 +404,7 @@ mod tests {
             plan("yard-day-dark", Time::Day, Theme::Dark, 0.0),
             plan("yard-night-light", Time::Night, Theme::Light, -10.0),
         ]);
-        let day = seat_place(&scene, None, Daylight::Day, None);
+        let day = seat_place(&scene, None, SeatDaylight::Day, None);
         assert_eq!(
             day.plan_art.as_ref().map(|a| a.light.as_str()),
             Some("yard-day-light")
@@ -422,6 +418,10 @@ mod tests {
             ("yard-night-light", None)
         );
         assert_eq!(night.plan_frame_ft.as_ref().map(|f| f.west_ft), Some(-10.0));
+        assert_eq!(
+            (day.daylight, night.daylight),
+            (Some(SeatDaylight::Day), Some(SeatDaylight::Night))
+        );
         assert_eq!(plan_at(&night, &scene, Watch::SmallHours), None);
 
         let dawn = plan_at(&night, &scene, Watch::Dawn).expect("dawn brings the day back");
@@ -430,7 +430,7 @@ mod tests {
         let bare = yard(vec![]);
         assert_eq!(
             plan_at(
-                &seat_place(&bare, None, Daylight::Day, None),
+                &seat_place(&bare, None, SeatDaylight::Day, None),
                 &bare,
                 Watch::Night
             ),
