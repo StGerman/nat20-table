@@ -546,8 +546,8 @@ fn party_tools(seated: Option<&str>) -> Vec<ToolDef> {
         tool(
             "move",
             match seated {
-                Some(h) => format!("Out of combat: move any creature to a place (anchor id) or next to a creature. In a fight: only {h}, on {h}'s turn, as far as {h}'s movement goes; the answer says if they stopped short."),
-                None => "Out of combat: move any creature to a place (anchor id) or next to a creature. In a fight the characters move themselves.".into(),
+                Some(h) => format!("Out of combat: move any creature to a place (anchor id) or next to a creature; when several go, one move each, all in one response. In a fight: only {h}, on {h}'s turn, as far as {h}'s movement goes; the answer says if they stopped short."),
+                None => "Out of combat: move any creature to a place (anchor id) or next to a creature; when several go, one move each, all in one response. In a fight the characters move themselves.".into(),
             },
             Shape::new(vec![
                 ("actor", handle_prop()),
@@ -648,6 +648,7 @@ fn telling_tools(human: &str) -> Vec<ToolDef> {
             Shape::new(vec![
                 ("audience", string().describe("\"table\" for everyone, or one character's handle for that character only.")),
                 ("text", string()),
+                ("to_remember", string().optional().describe("A fact this narration establishes in fiction, kept for the rest of the adventure, as remember keeps it. Leave it out when there is none.")),
             ]),
         ),
         tool(
@@ -657,7 +658,7 @@ fn telling_tools(human: &str) -> Vec<ToolDef> {
         ),
         tool(
             "remember",
-            "Keep a fact you established in fiction for the rest of the adventure. Fiction only: no Hit Points, Armor Class or DCs. Call it before the narration or the answer that ends your wake: after that call you are not asked again. When you answer a player's words with own_move_or_answer, never keep how the attempt turned out: the roll and the card record that.",
+            "Keep a fact you established in fiction for the rest of the adventure. Fiction only: no Hit Points, Armor Class or DCs. With a narration, give the fact in narrate's to_remember instead: a call of its own makes the table wait. Without one, call it before the answer that ends your wake: after that call you are not asked again. When you answer a player's words with own_move_or_answer, never keep how the attempt turned out: the roll and the card record that.",
             Shape::new(vec![("fact", string())]),
         ),
         tool(
@@ -894,13 +895,18 @@ struct DmCalls {
 }
 
 impl DmCalls {
+    /// Keeps a fact in the adventure's memory and this scene's.
+    fn remember(&self, fact: &str) -> ToolOutcome {
+        let outcome = self.tools.remember(fact);
+        if outcome.ok {
+            lock(&self.seat.memory).push(fact.into());
+        }
+        outcome
+    }
+
     async fn bound(&self, name: &str, args: Value) -> ToolResult {
         if name == "remember" {
-            let fact = str_arg(&args, "fact").unwrap_or("");
-            let outcome = self.tools.remember(fact);
-            if outcome.ok {
-                lock(&self.seat.memory).push(fact.into());
-            }
+            let outcome = self.remember(str_arg(&args, "fact").unwrap_or(""));
             return reply(&outcome.text, !outcome.ok);
         }
         if self.over.load(Ordering::SeqCst) {
@@ -915,12 +921,17 @@ impl DmCalls {
         };
         match done {
             Ok((outcome, counts_as)) => {
+                let fact = str_arg(&args, "to_remember").map(str::trim).unwrap_or("");
+                let mut said = outcome.text.clone();
+                if name == NARRATE && outcome.ok && !fact.is_empty() {
+                    said = format!("{said}; {}", self.remember(fact).text);
+                }
                 let settling = (dm_wake_name(self.wake), counts_as);
                 let settles = outcome.ok && DM_SETTLE_ON.contains(&settling);
                 self.over.fetch_or(settles, Ordering::SeqCst);
                 ToolResult {
                     settles_as: settles.then(|| counts_as.to_string()),
-                    ..reply(&outcome.text, !outcome.ok)
+                    ..reply(&said, !outcome.ok)
                 }
             }
             Err(e) => engine_failed(&self.engine, name, e),
@@ -1763,9 +1774,11 @@ mod tests {
         let pack =
             read_pack(&crate::pack::studio().join("scenarios/the_silent_mill")).expect("the pack");
         let table = r#"{"audience": "table", "text": "The green is quiet. A cart creaks."}"#;
+        let noted = r#"{"audience": "table", "text": "The green is quiet. A cart creaks.", "to_remember": "The cart is Osric's."}"#;
         let told = Some("The green is quiet.".to_string());
         for (calls, shown) in [
             (vec![("narrate", table)], vec![told.clone()]),
+            (vec![("narrate", noted)], vec![told.clone()]),
             (
                 vec![
                     ("remember", r#"{"fact": "The cart is Osric's."}"#),
@@ -1782,6 +1795,9 @@ mod tests {
                 vec![],
             ),
         ] {
+            // A fact is kept whether it comes with the narration or in a call of its own.
+            let facts = calls.iter().filter(|(_, args)| args.contains("Osric"));
+            let kept = vec!["The cart is Osric's."; facts.count()];
             let fake = Arc::new(FakeTransport::new(move |_, _| written(&calls)));
             let mut config = ModelDmConfig::new(Some("bren"), &[], "m", "medium");
             let wire = AgentWire::here(fake);
@@ -1802,6 +1818,7 @@ mod tests {
                 }
             }
             assert_eq!(previews, shown);
+            assert_eq!(dm.memory(), kept);
         }
     }
 
