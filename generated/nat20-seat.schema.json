@@ -9399,6 +9399,21 @@
         "blade_names"
       ]
     },
+    "SeatDaylight": {
+      "description": "Day or night. The evening is day; only the night and the small hours are night.",
+      "oneOf": [
+        {
+          "description": "Dawn to evening, and any time in a run with no world clock.",
+          "type": "string",
+          "const": "day"
+        },
+        {
+          "description": "The night and the small hours.",
+          "type": "string",
+          "const": "night"
+        }
+      ]
+    },
     "SeatFocus": {
       "description": "Where the eye goes in a picture.",
       "type": "object",
@@ -9675,6 +9690,17 @@
       "description": "The scene's place, for a window's picture of it.",
       "type": "object",
       "properties": {
+        "daylight": {
+          "description": "Day or night here now (CON-137), by the same rule that picks the picture and the plan;\nabsent from a table that does not say.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SeatDaylight"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "drawing": {
           "description": "The drawing the place's chapter page opens with (MAP-52), as art paths.",
           "anyOf": [

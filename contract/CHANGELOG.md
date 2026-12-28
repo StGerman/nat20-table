@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat wire, a place says whether it is day or night (CON-137, 2026-12-29)
+- Additive (protocol §10): `SeatPlace` gains an optional `daylight`, `day` or `night`, by the rule the table picks the place's picture and plan by: the night and the small hours are night, everything else and a run with no world clock is day. When the watch turns in the same place its plan and `daylight` change together; a place with no painted plan keeps what it opened with.
+- New fixture `contract/seat/daylight.jsonl` with its tape: a place by day, the next by night, and dawn in the same yard. The seat wire's hash changes; the goldens are stamped by `xtask gen` and the Swift types regenerate. The app and the table are updated together.
+- The engine contract is unchanged.
+
 ## Engine contract unchanged, the sheet's limited uses are uses (CON-115, 2026-12-27)
 - No type changes. `resources` no longer lists what core counts for itself and no rest brings back: how many kinds of weapon a mastery covers, a change of them earned, a Monk's second strike in a Flurry of Blows. They read as "Weapon Mastery 3 of 3 (doesn't recharge)" among the limited uses, though nobody spends them. A thing with one use for good keeps its line, `recharge: "never"`.
 - Every fixture with the sheet of a hero who has Weapon Mastery is recorded again, and `monk.jsonl`: those entries are gone, nothing else moves.
