@@ -1,8 +1,8 @@
 # 0167. A raised hand comes with its line
 
-- **Status:** Proposed
+- **Status:** Accepted, 2026-12-28
 - **Date:** 2026-12-27
-- **Decided by:** Stas, by `/lgtm` on this record's PR, after a game played on it. He picked the trial from a ranked list of speed-ups: «Первая, вторая и шестая вместе» (thread "Speed up a round at the table", 2026-12-26). The way it is built is Claude's proposal.
+- **Decided by:** Stas (card «Влить», 2026-12-28), the day after a game played on it. They picked the trial from a ranked list of speed-ups: «Первая, вторая и шестая вместе» (thread "Speed up a round at the table", 2026-12-26). The way it is built is Claude's proposal.
 
 ## Context
 
@@ -36,7 +36,7 @@ Stas's game on it, everyone on Sol low (`the_yellow_flag-2026-12-27T07-06-15-840
 
 ## Decision
 
-D, on trial.
+D.
 
 - **The answer.** `PASS`, `ACT: <the deed>`, `SPEAK: <the line>`, or `BOTH: <the line>` with the deed on the next line. `SPEAK to <handle or name>: <the line>` speaks to one person, as `say` does with `to`. No reason is given any more.
 - **The order** is as before: the named players, then the raised hands in seat order, shifted by one each round.
