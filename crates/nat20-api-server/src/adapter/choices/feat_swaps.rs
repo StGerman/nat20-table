@@ -40,7 +40,7 @@ pub fn offer(prompt: &LevelUpPrompt, steps: &Steps) -> Option<Offer> {
         None => (
             first,
             format!("{label}: one of yours to give up for another"),
-            swaps::keep("them all"),
+            swaps::keep("them all", swaps::EVERY_LEVEL),
             feats.iter().map(held).collect(),
         ),
         Some(old) => {
@@ -48,7 +48,7 @@ pub fn offer(prompt: &LevelUpPrompt, steps: &Steps) -> Option<Offer> {
             // The line tells what the feat does: the player weighs it against the others.
             let keep = LevelUpOption {
                 summary: kept.summary,
-                ..swaps::keep(&kept.name)
+                ..swaps::keep(&kept.name, swaps::EVERY_LEVEL)
             };
             let id = if steps.feat.is_some() {
                 format!("{first}_for")

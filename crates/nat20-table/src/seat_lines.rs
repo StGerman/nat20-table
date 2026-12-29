@@ -19,7 +19,7 @@ use nat20_api_contract::state::CombatOverReason;
 use nat20_api_contract::{
     Ability, ArrivalPurse, AttunementEnd, CardTarget, ConcentrationEndReason, Condition,
     DamageType, DiceRolled, Event, EventKind, Handle, LedgerGoods, LedgerReason, LifeState,
-    Lodging, NightView, RestKind, RollKind, RollOutcome, RollView, Side, Skill, Watch,
+    Lodging, MarkKind, NightView, RestKind, RollKind, RollOutcome, RollView, Side, Skill, Watch,
     WorldPosition,
 };
 use nat20_seat_contract::Language;
@@ -618,7 +618,17 @@ impl SeatNames {
         }
         if let Some(spell) = label.strip_prefix("What to learn instead of ") {
             let id = option_id(spell);
-            return format!("что выучить вместо заклинания «{}»", self.thing(&id, spell));
+            return format!(
+                "что выучить вместо заклинания «{}»",
+                self.learned(&id, spell)
+            );
+        }
+        if let Some(spell) = label.strip_prefix("What to have ready instead of ") {
+            let id = option_id(spell);
+            return format!(
+                "что держать наготове вместо заклинания «{}»",
+                self.learned(&id, spell)
+            );
         }
         if let Some((id, feat)) = feat_to_change(label) {
             return format!("на что сменить «{}»", self.thing(&id, feat));
@@ -633,6 +643,29 @@ impl SeatNames {
             format!("Оставить «{}»", self.thing(feat, name))
         } else {
             name.into()
+        }
+    }
+
+    /// The option that keeps what is ready in the morning (API-111): `name` is the engine's "Keep
+    /// them all", "Keep the rest" or "Keep Shield".
+    pub fn kept_ready(&self, name: &str) -> String {
+        if !self.ru() {
+            return name.into();
+        }
+        match name.strip_prefix("Keep ") {
+            Some("the rest") => "Остальное не менять".into(),
+            Some("them all") | None => self.thing("keep", name),
+            Some(spell) => format!("Оставить «{}»", self.learned(&option_id(spell), spell)),
+        }
+    }
+
+    /// What a level-up or a morning offers, by its option's id: never an item, so the spell Shield
+    /// is not called as the shield is.
+    pub fn learned(&self, id: &str, name: &str) -> String {
+        let spell = ru_dictionary().things.get(&format!("spell/{id}"));
+        match spell.filter(|_| self.ru()) {
+            Some(spell) => spell.clone(),
+            None => self.thing(id, name),
         }
     }
 
@@ -1219,6 +1252,10 @@ fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         | EventKind::ItemDestroyed { .. }
         | EventKind::ItemPickedUp { .. } => thing_en(event, ctx),
         EventKind::Attuned { .. } | EventKind::AttunementEnded { .. } => serves_en(event, ctx),
+        // The map shows it and the Narrator tells it; `/log` keeps the line.
+        EventKind::MarkLaid { .. } | EventKind::MarkNoticed { .. } | EventKind::MarkGone { .. } => {
+            (ctx.site == SeatSite::Log).then(|| event_line(event))
+        }
         EventKind::Roll { roll } => Some(roll_en(event, &Roll::of(roll), ctx)),
         EventKind::FormChanged { .. } if ctx.site == SeatSite::Seat => shape_line(event, ctx),
         EventKind::EffectStarted { .. } | EventKind::EffectEnded { .. }
@@ -1227,6 +1264,29 @@ fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
             mastery_line(event, ctx).or_else(|| Some(road_en(event, ctx)))
         }
         _ => Some(road_en(event, ctx)),
+    }
+}
+
+/// The log's Russian line for a sound or a sight at a place of the scene (protocol §4.24).
+fn mark_ru(kind: &EventKind, names: &SeatNames) -> Option<String> {
+    match kind {
+        EventKind::MarkLaid {
+            name, mark_kind, ..
+        } => {
+            let sense = match mark_kind {
+                MarkKind::Sound => "Слышно",
+                MarkKind::Image => "Видно",
+            };
+            Some(format!("{sense}: {name}."))
+        }
+        EventKind::MarkNoticed { name, noticed, .. } if noticed.is_empty() => {
+            Some(format!("Больше никто не замечает: {name}."))
+        }
+        EventKind::MarkNoticed { name, noticed, .. } => {
+            Some(format!("Замечают ({name}): {}.", names.list(noticed)))
+        }
+        EventKind::MarkGone { name, .. } => Some(format!("Больше нет: {name}.")),
+        _ => None,
     }
 }
 
@@ -1530,6 +1590,12 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         | K::SceneEnded { .. }
         | K::OwnMoveSet { .. }
         | K::NpcNamed { .. } => None,
+        // What is heard or seen somewhere, and who heeds it: the map shows it, the Narrator tells
+        // it; `/log` keeps the line.
+        K::MarkLaid { .. } | K::MarkNoticed { .. } | K::MarkGone { .. } => (ctx.site
+            == SeatSite::Log)
+            .then(|| mark_ru(&event.kind, ctx.names))
+            .flatten(),
         K::CombatStarted { .. }
         | K::Surrendered { .. }
         | K::TurnedHostile { .. }
@@ -1551,7 +1617,8 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         | K::ConcentrationEnded { .. }
         | K::LifeState { .. }
         | K::XpAwarded { .. }
-        | K::LeveledUp { .. } => body_ru(event, ctx),
+        | K::LeveledUp { .. }
+        | K::SpellsPrepared { .. } => body_ru(event, ctx),
         K::EffectStarted { .. } | K::EffectEnded { .. } => {
             mastery_line(event, ctx).or_else(|| body_ru(event, ctx))
         }
@@ -1662,6 +1729,11 @@ fn fight_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
                 lower(&n.option(&option_id.0, name))
             )
         }
+        EventKind::Moved {
+            actor,
+            pulled: Some(true),
+            ..
+        } => format!("{} скользит по земле, всё ближе к врагу.", who(actor)),
         EventKind::Moved {
             actor,
             forced: Some(true),
@@ -1797,6 +1869,8 @@ fn body_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
         EventKind::LeveledUp { actor, level } => {
             format!("{} достигает {level}-го уровня.", who(actor))
         }
+        // Nobody but the hero's own player hears of it.
+        EventKind::SpellsPrepared { .. } => "У тебя наготове другие заклинания.".into(),
         _ => return None,
     };
     Some(line)
@@ -2688,7 +2762,7 @@ mod tests {
     /// reads (CON-127). It was told that nobody moved.
     #[test]
     fn a_shove_is_no_step_of_ones_own() {
-        let mover = |who: &str, forced: bool| -> Event {
+        let mover = |who: &str, forced: bool, pulled: bool| -> Event {
             let at = serde_json::json!({"x_ft": 0.0, "y_ft": 0.0, "z_ft": 0.0});
             let mut event = serde_json::json!({
                 "seq": 1, "scene": "yard", "text": "goblin is sent flying.", "kind": "moved",
@@ -2697,9 +2771,13 @@ mod tests {
             if forced {
                 event["forced"] = true.into();
             }
+            if pulled {
+                event["pulled"] = true.into();
+                event["text"] = "goblin is dragged closer.".into();
+            }
             serde_json::from_value(event).expect("an event")
         };
-        let line = |language| {
+        let line = |language, pulled| {
             let names = SeatNames::new(language, Vec::new(), PeopleBook::default());
             let ctx = SeatContext {
                 names: &names,
@@ -2708,19 +2786,24 @@ mod tests {
                 party: None,
                 card: None,
             };
-            seat_line(&mover("goblin", true), &ctx).unwrap_or_default()
+            seat_line(&mover("goblin", true, pulled), &ctx).unwrap_or_default()
         };
-        assert_eq!(line(Language::Ru), "Гоблин отлетает прочь.");
-        assert_eq!(line(Language::En), "Goblin is sent flying.");
+        assert_eq!(line(Language::Ru, false), "Гоблин отлетает прочь.");
+        assert_eq!(line(Language::En, false), "Goblin is sent flying.");
+        assert_eq!(
+            line(Language::Ru, true),
+            "Гоблин скользит по земле, всё ближе к врагу."
+        );
+        assert_eq!(line(Language::En, true), "Goblin is dragged closer.");
         let fact =
             |events: &[Event]| crate::briefing::render(&[crate::table_loop::moved_line(events)]);
-        let shoved = fact(&[mover("goblin", true)]);
-        assert!(shoved.starts_with("Shoved out of their place by a blow or a spell"));
+        let shoved = fact(&[mover("goblin", true, false)]);
+        assert!(shoved.starts_with("Driven or dragged out of their place"));
         assert!(
             shoved.contains("goblin. Nobody else changed place"),
             "{shoved}"
         );
-        let both = fact(&[mover("goblin", true), mover("bren", false)]);
+        let both = fact(&[mover("goblin", true, false), mover("bren", false, false)]);
         assert!(both.contains("Moved in these lines: bren."), "{both}");
         assert!(fact(&[]).starts_with("Nobody moved"));
     }
@@ -2877,6 +2960,8 @@ mod tests {
             include_str!("../../../contract/fixtures/spell_swap.jsonl"),
             include_str!("../../../contract/fixtures/feat_swap.jsonl"),
             include_str!("../../../contract/fixtures/invocation_swap.jsonl"),
+            include_str!("../../../contract/fixtures/spellbook.jsonl"),
+            include_str!("../../../contract/fixtures/morning_spells.jsonl"),
         );
         let names = SeatNames::new(Language::Ru, Vec::new(), PeopleBook::default());
         for line in fixtures.lines() {
@@ -3062,6 +3147,49 @@ mod tests {
         assert!(line(Language::Ru, on, "scimitar").ends_with(" берёт в руки: сабля."));
         assert!(line(Language::Ru, on, "cloak").contains(" надевает: "));
         assert!(line(Language::Ru, off, "scimitar").ends_with(" убирает: сабля."));
+    }
+
+    /// A sound laid at a place (API-115): the log has its line in both languages, the story none,
+    /// since the map shows it and the Narrator tells it.
+    #[test]
+    fn the_log_keeps_what_is_heard_and_who_heeds_it() {
+        let line = |language: Language, site: SeatSite, kind: serde_json::Value| {
+            let mut event = serde_json::json!({
+                "mark": "squeal", "name": "визг зайца", "scene": "s3", "seq": 1,
+                "text": "engine text", "visibility": {"scope": "public"}
+            });
+            let more = kind.as_object().expect("fields").clone();
+            event.as_object_mut().expect("an object").extend(more);
+            let event: Event = serde_json::from_value(event).expect("a mark event");
+            let names = SeatNames::new(language, Vec::new(), PeopleBook::default());
+            let ctx = SeatContext {
+                names: &names,
+                human: Some("maren"),
+                site,
+                party: None,
+                card: None,
+            };
+            seat_line(&event, &ctx)
+        };
+        let laid = serde_json::json!({
+            "kind": "mark_laid", "mark_kind": "sound",
+            "position_ft": {"x_ft": 0.0, "y_ft": 0.0, "z_ft": 0.0}
+        });
+        let heeded = serde_json::json!({"kind": "mark_noticed", "noticed": ["kit"]});
+        let ignored = serde_json::json!({"kind": "mark_noticed", "noticed": []});
+        let gone = serde_json::json!({"kind": "mark_gone"});
+        for (kind, starts) in [
+            (laid, "Слышно: визг зайца."),
+            (heeded, "Замечают (визг зайца): "),
+            (ignored, "Больше никто не замечает: визг зайца."),
+            (gone, "Больше нет: визг зайца."),
+        ] {
+            let ru = line(Language::Ru, SeatSite::Log, kind.clone()).expect("a Russian line");
+            assert!(ru.starts_with(starts), "{ru}");
+            assert!(line(Language::En, SeatSite::Log, kind.clone()).is_some());
+            assert_eq!(line(Language::Ru, SeatSite::Seat, kind.clone()), None);
+            assert_eq!(line(Language::En, SeatSite::Seat, kind), None);
+        }
     }
 
     /// The lines for a thing's bond, its last charge and its end (API-94): "serves", never

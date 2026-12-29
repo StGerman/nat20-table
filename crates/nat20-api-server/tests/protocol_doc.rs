@@ -20,6 +20,7 @@ const SECTIONS: &[&str] = &[
     "### 4.6 Spawns",
     "### 4.7 Help",
     "### 4.22 A compelled creature",
+    "### 4.24 A told illusion's mark",
     "## 5. Visibility (projection per `viewer`)",
     "## 6. Events",
     "## 7. Errors",

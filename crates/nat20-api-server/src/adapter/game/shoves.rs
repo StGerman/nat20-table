@@ -13,6 +13,8 @@ pub(super) struct Shove {
     anchor: Option<String>,
     /// A blow or a spell pushed or pulled it.
     forced: bool,
+    /// It was drawn toward whoever moved it (API-108).
+    pulled: bool,
 }
 
 impl Game {
@@ -30,16 +32,18 @@ impl Game {
                     from,
                     anchor: None,
                     forced: true,
+                    pulled: false,
                 })
             })
             .collect();
         self.engine.update(TICK_SECONDS);
         let engine = &self.engine;
-        self.shoves.extend(before.into_iter().filter(|s| {
-            engine
-                .world
-                .get::<&ActivityState>(s.entity)
-                .is_ok_and(|state| matches!(*state, ActivityState::Displaced { .. }))
+        self.shoves.extend(before.into_iter().filter_map(|shove| {
+            let state = engine.world.get::<&ActivityState>(shove.entity).ok()?;
+            match *state {
+                ActivityState::Displaced { pulled, .. } => Some(Shove { pulled, ..shove }),
+                _ => None,
+            }
         }));
     }
 
@@ -62,6 +66,7 @@ impl Game {
                 _ => None,
             },
             forced: false,
+            pulled: false,
         })
     }
 
@@ -84,7 +89,9 @@ impl Game {
                     from: from_core_point(shove.from),
                     to: from_core_point(landed),
                     anchor: shove.anchor,
+                    mark: None,
                     forced: shove.forced.then_some(true),
+                    pulled: shove.pulled.then_some(true),
                 },
             ));
         }

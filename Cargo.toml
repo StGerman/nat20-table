@@ -70,7 +70,7 @@ nat20-world = { path = "crates/nat20-world" }
 # 9d2803e = fork `master` after core #164 to #172: fixes for Stas's 14 bestiary review findings.
 # 94782d6 = fork `master` after core #178 (Paladin levels 1 and 2, ENG-74) and core #179 (Magic
 # Initiate casts with slots, ENG-75).
-nat20_core = { git = "https://github.com/StGerman/nat20", rev = "b4fd08c3e44a36c92d70c36d8e3d8227f1ea4690" }
+nat20_core = { git = "https://github.com/StGerman/nat20", rev = "6b64abf4e656de1d2944624ba46fb8f192ba146e" }
 indexmap = { version = "2.14.2", features = ["serde"] }
 schemars = "1.2.1"
 serde = { version = "1.0.228", features = ["derive"] }
@@ -81,6 +81,7 @@ clap = { version = "4.6.10", features = ["derive"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 getrandom = "0.4.3"
 jiff = "1.1.1"
+data-encoding = "2.9"
 qrcode = { version = "0.15.0", default-features = false }
 reqwest = { version = "0.13.5", default-features = false, features = ["json"] }
 # The table over the internet (decision 0142, CON-101): the QUIC endpoint a phone dials by its key.

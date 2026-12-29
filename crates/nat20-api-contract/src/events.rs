@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     Ability, AdvantageState, CardCame, CardChoiceView, CardDecided, CardTarget, CardWhen,
     ClockView, Compelled, CompelledKind, Condition, DamageType, DeedDm, Form, Handle, LegView,
-    LifeState, Mode, NightView, OfferedCard, OptionId, PointFt, RollId, Side, Skill,
+    LifeState, MarkKind, Mode, NightView, OfferedCard, OptionId, PointFt, RollId, Side, Skill,
     state::CombatOverReason,
 };
 
@@ -338,6 +338,34 @@ pub enum EventKind {
         /// The anchor it lies at.
         at: String,
     },
+    /// Something is heard or seen at a place of the scene now (protocol §4.24). Public: it says
+    /// what it pretends to be, never whose it is or that it is an illusion.
+    MarkLaid {
+        /// The mark's handle.
+        mark: Handle,
+        /// What is heard or seen there.
+        name: String,
+        /// Whether it is heard or seen.
+        mark_kind: MarkKind,
+        /// Where it is, in feet.
+        position_ft: PointFt,
+    },
+    /// Who notices a mark changed (protocol §4.24). Public.
+    MarkNoticed {
+        /// The mark's handle.
+        mark: Handle,
+        /// What is heard or seen there.
+        name: String,
+        /// Everyone who notices it now; empty when nobody does any more.
+        noticed: Vec<Handle>,
+    },
+    /// A mark is gone: nothing is heard or seen there any more (protocol §4.24). Public.
+    MarkGone {
+        /// The handle it had.
+        mark: Handle,
+        /// What was heard or seen there.
+        name: String,
+    },
     /// A creature picked up an item lying on the ground (protocol §4.19). Public.
     ItemPickedUp {
         /// Who picked it up.
@@ -430,10 +458,17 @@ pub enum EventKind {
         /// The anchor it moved to, when it moved to one and got there.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         anchor: Option<String>,
+        /// The mark it moved to (protocol §4.24), when it moved to one and got there.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mark: Option<Handle>,
         /// True when it did not go by itself: a blow or a spell pushed or pulled it. Absent
         /// otherwise.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         forced: Option<bool>,
+        /// True when it was drawn toward whoever moved it (an Ettercap's Reel), beside `forced`.
+        /// Absent when it was driven away.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pulled: Option<bool>,
     },
     /// A check resolved. DM only: `check_id` is scenario data.
     CheckResolved {
@@ -546,6 +581,12 @@ pub enum EventKind {
         actor: Handle,
         /// The level it reached.
         level: u8,
+    },
+    /// A character changed the spells they have ready after a night (`prepare_spells`). Owner and
+    /// DM: what a companion has ready is on that companion's own sheet only.
+    SpellsPrepared {
+        /// The character.
+        actor: Handle,
     },
     /// A road card cost the party time: the clock moved on and the day's travel shrank.
     /// Public.

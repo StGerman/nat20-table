@@ -1,7 +1,7 @@
 # Party talk: the AI players hear each other, stay silent, and address each other
 
 - **Status:** proposed for review, 2026-10-27. Decided by Stas: the hand-raise floor (§4.3), its place as the first block of Milestone 7 (§8), and background reactions in combat (§5, R1).
-- **Decision records:** [0039](../decisions/0039-party-talk-hand-raise-floor.md), [0040](../decisions/0040-every-address-hands-off.md), [0042](../decisions/0042-fight-reactions-first-line-wins.md).
+- **Decision records:** [0039](../decisions/0039-party-talk-hand-raise-floor.md), [0040](../decisions/0040-every-address-hands-off.md), [0042](../decisions/0042-fight-reactions-first-line-wins.md), [0167](../decisions/0167-a-raised-hand-comes-with-its-line.md).
 - **Tasks:** AGT-31 to AGT-34 in `TASKS.md`.
 
 ## 1. Problem
@@ -73,9 +73,9 @@ The H and R figures are estimates: a wake that calls no tool is one model answer
 1. **The named player goes first, always.** When the human's last line names an AI player, or the DM's narration since the last round speaks to one, or an address carried over from the last round names it (§4.4), that player gets a full floor wake at once. A name is the handle, the card's name, or a form listed in `names` on the pack's party entry, Russian cases included («Торва», «Торве», «Ильсу»; «Марен» doesn't decline). In the DM's narration only an address counts: the name set off by a comma in a sentence that speaks to someone, with a question, an exclamation or a second-person word («Ильса, что скажешь?», «Что скажешь, Ильса?»). A name it tells about doesn't count («Ильса читает табличку», «Бертил берёт хлеб у Марен», «У ворот стоят Торва, Марен, Ильса»). Narrations made during a fight («Ильса, твой ход») don't carry into the next talk round, and a fight drops the ones made before it. In the exit run, the DM's narration just before a human line named an AI player 4 times in 13, each time telling about it; it spoke to AI players only in a fight («Ильса, твой ход»). Counted as names, those four would each have cost a floor wake. It may answer in words, deeds or both. It may stay silent, but the prompt asks it to answer, since it was asked.
    - **Before the human, when the narration closes on them (decision 0162).** When the DM's last line ends on its own question to an AI player («Кит, сколько ты передаёшь?») and not to the human, that player gets its floor wake before the human is asked for a line, so nobody has to speak for it. What it declares still waits for the human's move and the DM's `table_turn`. The answered question names nobody again in the round. A question in a person's quoted words, or one that names the human's character too, changes nothing.
 2. **Everyone else raises a hand or doesn't** (§4.3), in parallel with the named player's wake.
-3. **Speakers take the floor one at a time.** Each hears everything said before it, and can still drop its line at its turn ("Torva already said it").
+3. **Speakers are heard one at a time.** A raised hand comes with its finished line. The round's first line is heard as it was written, with no second wake (decision 0167). Everyone after it gets a floor wake, hears everything said before it, and can still drop its line ("Torva already said it"). So does a hand without a line, or one whose line the speech guard refuses.
 4. **A silent action doesn't queue.** It reaches the DM's inbox and the human's screen as soon as the hands are in (after the named player's wake, when one runs), as one line ("Maren silently bandages Snitt's side"). The DM resolves it in its one `table_turn` wake, with everything else said in the round; it costs no DM wake of its own.
-5. **Every hand has its floor (decision 0049).** Each named player and each raised hand gets one floor wake in its round, however many there are, and the round adds its one hand-off from §4.4. No hand lapses. A bound of three floor wakes a round (decision 0039) cut the rest until 2026-10-30. In runs 21-48, 12-54 and 17-35 it cut 17 raised hands in 13 of 23 rounds, and 10 of those rounds ended with the DM loading the next scene before the cut players spoke. The report still counts lapsed hands, as a guard that must read 0: only a table that ends mid-round leaves one.
+5. **Every hand is heard (decision 0049).** Each named player and each raised hand gets one floor wake in its round, or its line heard as it came, however many there are, and the round adds its one hand-off from §4.4. No hand lapses. A bound of three floor wakes a round (decision 0039) cut the rest until 2026-10-30. In runs 21-48, 12-54 and 17-35 it cut 17 raised hands in 13 of 23 rounds, and 10 of those rounds ended with the DM loading the next scene before the cut players spoke. The report still counts lapsed hands, as a guard that must read 0: only a table that ends mid-round leaves one.
 6. Ties between speakers go by seat order, shifted by one each round. That only breaks ties; it is not a rule about who talks.
 
 ```mermaid
@@ -91,10 +91,11 @@ sequenceDiagram
         N-->>L: line and/or intent
     and
         L->>P: hand wake (answer only, no tools)
-        P-->>L: SPEAK, BOTH, ACT with an intent, or PASS
+        P-->>L: SPEAK or BOTH with the line, ACT with an intent, or PASS
     end
     L-->>DM: silent intents into the DM's inbox (no wake)
-    loop each speaker in turn
+    L->>L: the first speaker's line, as it came with the hand
+    loop each other speaker in turn
         L->>P: floor wake, with every line said so far
         P-->>L: line and/or intent, or PASS after all
     end
@@ -104,7 +105,7 @@ sequenceDiagram
 ### 4.3 The hand-raise wake
 
 - A new player wake, `hand`. The brief holds what was heard and what happened, as today, and asks one question: "Is any of this important to {name} now, given her goal, her character and what she thinks of the others? If not, pass."
-- The answer is text only: `SPEAK`, `BOTH`, `ACT: <one sentence>` or `PASS`, with half a sentence of why that the loop logs and never shows (through the speech guard first, since the audit reads every transcript line). An answer that isn't one of the four counts as a pass. A `say`, `submit_decision`, `move`, `end_turn` or `react` call during a hand wake is refused ("wait for the floor"); `look`, `my_sheet` and `note` still work.
+- The answer is text only: `SPEAK: <the line>`, `BOTH: <the line>` with the deed on the next line, `ACT: <one sentence>` or `PASS`. `SPEAK to <handle or name>: <the line>` is an address (§4.4). The loop logs the answer (through the speech guard first, since the audit reads every transcript line). Until decision 0167 a hand gave half a sentence of why in place of the line. An answer that isn't one of the four counts as a pass. A `say`, `submit_decision`, `move`, `end_turn` or `react` call during a hand wake is refused ("your line goes in your answer"); `look`, `my_sheet` and `note` still work.
 - It runs in the agent's existing session for the scene, so its context comes from cache. One model call instead of two.
 
 ### 4.4 Addressing a companion
@@ -129,7 +130,7 @@ The prompt asks the player to choose whom to address, and how, from these, never
 
 **How an address travels.**
 
-1. An address is a `say` line. The AI player's `say` seat tool gains an optional `to` (a companion's handle, the human's character included). It's a game tool, not the engine contract. With `to`, the addressee is exact, so names are matched in text only in the human's and the DM's lines. A `to` that isn't a companion is refused and costs a retry. The addressee's brief marks the line "ilsa says to you: …", the others' briefs and the DM's say "ilsa says to torva: …", and the transcript's speech record carries `to`.
+1. An address is a `say` line, or a raised hand's line with `to`. The AI player's `say` seat tool gains an optional `to` (a companion's handle, the human's character included). It's a game tool, not the engine contract. With `to`, the addressee is exact, so names are matched in text only in the human's and the DM's lines. A `to` that isn't a companion is refused and costs a retry. The addressee's brief marks the line "ilsa says to you: …", the others' briefs and the DM's say "ilsa says to torva: …", and the transcript's speech record carries `to`.
 2. **Out of combat:** an AI addressee gets the floor next in the same round, whatever the address's form (decision 0040): with its hand down it gets a floor wake of its own, and with its hand up it moves to the front. That is the round's one hand-off. An address made after it to a player whose hand is up is answered on that player's own floor in the round. An address the round can't answer is carried: one made after the hand-off to a player with no floor still to come (in the hand-off itself, say), and one made outside a floor wake (in a granted action). Its addressee has the floor first in the next round, after the players the human's and the DM's lines named, and its brief says a companion spoke to it. Until then the DM's `table_turn` wake names who still waits for the floor and who spoke to each, and its `pacing` craft asks it not to load the next scene over an unanswered question, proposal or objection (decision 0050). A fight drops what was carried.
 3. **In a fight:** the address is spoken on the speaker's own turn (§5, R0). The addressee reads it on its next turn in the brief, marked as in 1, and acts only on its own turn. An address is not an R1 trigger (§5), and a `to` in a fight never hands off.
 4. **The addressee decides** from its card and values: help, answer, argue, refuse in character ("Heal later, hit first"), or stay silent. An address never forces an action.

@@ -1,6 +1,6 @@
 # 0166. At a human's table the Narrator and Kit play on Astra, everybody else on Sol
 
-- **Status:** Accepted
+- **Status:** Superseded by [0172](0172-a-humans-table-plays-on-sol.md)
 - **Date:** 2026-12-26
 - **Decided by:** Stas, thread "Try Sol for the Narrator", 2026-12-26: every AI player on Sol low (card, 17:55Z), the suggested moves on Sol low (17:57Z), then «А давай Кита и Рассказчика на Astra 6.3 low» (17:59Z).
 - **Amends:** 0112, which kept the Narrator and the players on gpt-6.1-terra; it still holds for an all-AI table.

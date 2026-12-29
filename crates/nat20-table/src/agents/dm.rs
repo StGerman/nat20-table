@@ -463,6 +463,29 @@ fn goods_tools() -> Vec<ToolDef> {
             ]),
         ),
         tool(
+            "lay_mark",
+            "Put a told illusion (Minor Illusion, Silent Image) where it is heard or seen, right after it is cast and before you tell it: the table's map shows it there, and creatures can go to it. It stays until its spell ends or is cast again. In the story and in its name it is what it pretends to be, whoever cast it.",
+            Shape::new(vec![
+                ("by", handle_prop().describe("Whose spell it is.")),
+                ("spell", string().optional().describe("The spell's name as the reminder has it, only when they hold up two that need a place.")),
+                ("mark", string().describe("A new plain name for it in this scene, such as hare_squeal.")),
+                ("name", string().describe("What is heard or seen there, in the table's language, such as \"a hare's squeal\": a few words everyone reads on the map, never that it is an illusion.")),
+                ("kind", one_of(&["sound", "image"])),
+                ("near", string().describe("Where: an anchor's id or a creature's handle.")),
+                ("toward", string().optional().describe("With ft: another anchor or creature, when it lies some feet from near toward it.")),
+                ("ft", positive_int().optional().describe("How many feet from near toward it.")),
+            ]),
+        ),
+        tool(
+            "notice_mark",
+            "Out of combat: say who notices a mark now, the whole list each time, so leave out whoever lost interest or saw through it. The map turns each of them to it. It rolls nothing: whether a trick fools somebody who could doubt it is a check first. Whoever goes to look is in go too, and is there when it answers: no move for them.",
+            Shape::new(vec![
+                ("mark", string().describe("The mark's name.")),
+                ("noticed", array(handle_prop())),
+                ("go", array(handle_prop()).optional().describe("Who of them goes to it now.")),
+            ]),
+        ),
+        tool(
             "pick_up",
             "Out of combat, a character picks up an item lying on the ground within 5 feet (move there first), by its handle in the state's ground_items. It goes into their pack. The human's character picks something up only when their player says so.",
             Shape::new(vec![
@@ -546,13 +569,14 @@ fn party_tools(seated: Option<&str>) -> Vec<ToolDef> {
         tool(
             "move",
             match seated {
-                Some(h) => format!("Out of combat: move any creature to a place (anchor id) or next to a creature. In a fight: only {h}, on {h}'s turn, as far as {h}'s movement goes; the answer says if they stopped short."),
-                None => "Out of combat: move any creature to a place (anchor id) or next to a creature. In a fight the characters move themselves.".into(),
+                Some(h) => format!("Out of combat: move any creature to a place (anchor id), next to a creature or to a mark (what a told illusion put somewhere); when several go, one move each, all in one response. In a fight: only {h}, on {h}'s turn, as far as {h}'s movement goes; the answer says if they stopped short."),
+                None => "Out of combat: move any creature to a place (anchor id), next to a creature or to a mark (what a told illusion put somewhere); when several go, one move each, all in one response. In a fight the characters move themselves.".into(),
             },
             Shape::new(vec![
                 ("actor", handle_prop()),
                 ("place", string().optional()),
                 ("creature", handle_prop().optional()),
+                ("mark", string().optional()),
             ]),
         ),
     ]
@@ -648,6 +672,7 @@ fn telling_tools(human: &str) -> Vec<ToolDef> {
             Shape::new(vec![
                 ("audience", string().describe("\"table\" for everyone, or one character's handle for that character only.")),
                 ("text", string()),
+                ("to_remember", string().optional().describe("A fact this narration establishes in fiction, kept for the rest of the adventure, as remember keeps it. Leave it out when there is none.")),
             ]),
         ),
         tool(
@@ -657,7 +682,7 @@ fn telling_tools(human: &str) -> Vec<ToolDef> {
         ),
         tool(
             "remember",
-            "Keep a fact you established in fiction for the rest of the adventure. Fiction only: no Hit Points, Armor Class or DCs. Call it before the narration or the answer that ends your wake: after that call you are not asked again. When you answer a player's words with own_move_or_answer, never keep how the attempt turned out: the roll and the card record that.",
+            "Keep a fact you established in fiction for the rest of the adventure. Fiction only: no Hit Points, Armor Class or DCs. With a narration, give the fact in narrate's to_remember instead: a call of its own makes the table wait. Without one, call it before the answer that ends your wake: after that call you are not asked again. When you answer a player's words with own_move_or_answer, never keep how the attempt turned out: the roll and the card record that.",
             Shape::new(vec![("fact", string())]),
         ),
         tool(
@@ -850,15 +875,13 @@ fn drive_step(a: &Value) -> DriveStep {
     }
 }
 
-/// Moves a creature to a place or next to another.
+/// Moves a creature to a place, next to another or to a mark.
 async fn move_to(t: &DmTools, a: &Value) -> Outcome {
-    let (place, creature) = (given(a, "place"), given(a, "creature"));
-    if place.is_some() == creature.is_some() {
-        return Ok(refused("give either a place or a creature"));
-    }
-    let to = match place {
-        Some(place) => json!({"kind": "anchor", "anchor": place}),
-        None => json!({"kind": "creature", "handle": creature}),
+    let to = match (given(a, "place"), given(a, "creature"), given(a, "mark")) {
+        (Some(place), None, None) => json!({"kind": "anchor", "anchor": place}),
+        (None, Some(creature), None) => json!({"kind": "creature", "handle": creature}),
+        (None, None, Some(mark)) => json!({"kind": "mark", "mark": mark}),
+        _ => return Ok(refused("give one of a place, a creature or a mark")),
     };
     t.move_to(text(a, "actor"), &to).await
 }
@@ -894,13 +917,18 @@ struct DmCalls {
 }
 
 impl DmCalls {
+    /// Keeps a fact in the adventure's memory and this scene's.
+    fn remember(&self, fact: &str) -> ToolOutcome {
+        let outcome = self.tools.remember(fact);
+        if outcome.ok {
+            lock(&self.seat.memory).push(fact.into());
+        }
+        outcome
+    }
+
     async fn bound(&self, name: &str, args: Value) -> ToolResult {
         if name == "remember" {
-            let fact = str_arg(&args, "fact").unwrap_or("");
-            let outcome = self.tools.remember(fact);
-            if outcome.ok {
-                lock(&self.seat.memory).push(fact.into());
-            }
+            let outcome = self.remember(str_arg(&args, "fact").unwrap_or(""));
             return reply(&outcome.text, !outcome.ok);
         }
         if self.over.load(Ordering::SeqCst) {
@@ -915,12 +943,17 @@ impl DmCalls {
         };
         match done {
             Ok((outcome, counts_as)) => {
+                let fact = str_arg(&args, "to_remember").map(str::trim).unwrap_or("");
+                let mut said = outcome.text.clone();
+                if name == NARRATE && outcome.ok && !fact.is_empty() {
+                    said = format!("{said}; {}", self.remember(fact).text);
+                }
                 let settling = (dm_wake_name(self.wake), counts_as);
                 let settles = outcome.ok && DM_SETTLE_ON.contains(&settling);
                 self.over.fetch_or(settles, Ordering::SeqCst);
                 ToolResult {
                     settles_as: settles.then(|| counts_as.to_string()),
-                    ..reply(&outcome.text, !outcome.ok)
+                    ..reply(&said, !outcome.ok)
                 }
             }
             Err(e) => engine_failed(&self.engine, name, e),
@@ -989,6 +1022,11 @@ impl DmSeat {
             "place_item" => {
                 t.place_item(str_of("item"), str_of("handle"), str_of("at"))
                     .await
+            }
+            "lay_mark" => t.lay_mark(a).await,
+            "notice_mark" => {
+                let (noticed, go) = (strings(&a["noticed"]), strings(&a["go"]));
+                t.heed_mark(str_of("mark"), &noticed, &go).await
             }
             "pick_up" => t.pick_up(str_of("actor"), str_of("item")).await,
             "request_check" => request_check(t, a).await,
@@ -1211,8 +1249,9 @@ impl ModelDm {
     ) -> WakeResult {
         let chosen = self.chosen_voice().await?;
         let mut lost = WakeError::Lost("dm: its session is gone".into());
+        let mut own_model = false;
         for _ in 0..SESSIONS_A_WAKE {
-            let (session, seed) = self.session(briefing, tools).await?;
+            let (session, seed) = self.session(briefing, tools, own_model).await?;
             let mut context: Vec<BriefingLine> = Vec::new();
             // Marked as told only once the turn that carries it has ended well: a wake that timed
             // out behind another may never have delivered it.
@@ -1253,17 +1292,28 @@ impl ModelDm {
                     self.close_session().await;
                     lost = wake_error(e);
                 }
+                // The model the player chose may be one their sign-in no longer has: the scene is
+                // told on the table's own. One that has answered is there, and what its calls did
+                // stands: the briefing is not told twice.
+                Err(TurnError::Failed(why)) if let Some(model) = session.unproven_model() => {
+                    tools.log(&format!("The Narrator goes on without {model}: {why}"));
+                    self.close_session().await;
+                    own_model = true;
+                    lost = WakeError::Failed(why);
+                }
                 Err(e) => return Err(wake_error(e)),
             }
         }
         Err(lost)
     }
 
-    /// The open session, or a new one with the first lines it is to hear.
+    /// The open session, or a new one with the first lines it is to hear, on the table's own model
+    /// when `own_model`.
     async fn session(
         &self,
         briefing: &[BriefingLine],
         tools: &DmTools,
+        own_model: bool,
     ) -> Result<(Arc<AgentSession>, Option<Vec<BriefingLine>>), WakeError> {
         let open = lock(&self.seat.session).clone().filter(|s| !s.lost());
         if let Some(session) = open {
@@ -1282,7 +1332,11 @@ impl ModelDm {
         };
         let who = tools.who_here().filter(|who| !told(who));
         let seed = self.seed(&tools.get_state().await?, who.as_deref());
-        let session = Arc::new(wire.open("dm", self.rules()));
+        let session = Arc::new(if own_model {
+            wire.open_own("dm", self.rules())
+        } else {
+            wire.open("dm", self.rules())
+        });
         *lock(&self.seat.session) = Some(session.clone());
         Ok((session, Some(seed)))
     }
@@ -1720,6 +1774,66 @@ mod tests {
         dm.close().await;
     }
 
+    /// The Narrator thinks on the model the player chose, and when their sign-in doesn't have it,
+    /// tells the scene on the table's own (CON-142).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_model_the_player_cannot_use_costs_no_line() {
+        let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        let engine = GameEngine::start("agents", &content, Some(1))
+            .await
+            .expect("the engine");
+        let bren = Some(nat20_api_contract::Handle("bren".into()));
+        let (game, _emits) = GameState::new(TableOptions::new(Arc::new(engine), bren, Vec::new()));
+        let tools = Arc::new(DmTools::new(game, None));
+        tools.start_wake();
+        tools.load_scene("m3_s1_green", None).await.expect("loaded");
+        let line = r#"{"audience": "table", "text": "The green is quiet."}"#;
+        let broken = std::sync::atomic::AtomicUsize::new(0);
+        let fake = Arc::new(FakeTransport::new(move |body, _| {
+            let model = body["model"].as_str().unwrap_or_default();
+            if model == "breaks" && broken.fetch_add(1, Ordering::SeqCst) == 0 {
+                return call("legal_actions", "{}");
+            }
+            if model == "gone" || model == "breaks" {
+                let end = nat20_runtime::CallEnd::of(400, Some("model_not_found"));
+                return ScriptedAnswer {
+                    events: Vec::new(),
+                    end: Some(end),
+                };
+            }
+            call("narrate", line)
+        }));
+        let pack =
+            read_pack(&crate::pack::studio().join("scenarios/the_silent_mill")).expect("the pack");
+        let wire = AgentWire::here(fake.clone());
+        let mut config = ModelDmConfig::new(Some("bren"), &[], "own", "low");
+        config.wire = Some(wire.clone());
+        let dm = ModelDm::new(config, &pack, &prompts()).expect("the DM");
+        wire.carry(&prompts().pack(vec![dm.pack_agent()]))
+            .expect("the prompt pack");
+        let (choose, minds) = watch::channel(crate::seat::Minds::default());
+        wire.follow_minds(minds);
+        // A model that answered once is there: what it did stands, and nothing is told twice.
+        for (chosen, asked, tells) in [
+            ("gone", vec!["gone", "own"], true),
+            ("theirs", vec!["theirs"], true),
+            ("breaks", vec!["breaks", "breaks"], false),
+        ] {
+            choose.send_modify(|minds| minds.narrator_model = Some(chosen.into()));
+            let before = fake.bodies().len();
+            dm.new_scene("").await;
+            tools.start_wake();
+            let briefing = [data("Narrate.")];
+            let told = dm.wake(DmWake::Narrate, &briefing, &tools);
+            let told = tokio::time::timeout(std::time::Duration::from_secs(10), told).await;
+            assert_eq!(told.expect("the wake ends").is_ok(), tells, "{chosen}");
+            let bodies = fake.bodies();
+            let models: Vec<_> = bodies[before..].iter().map(|b| &b["model"]).collect();
+            assert_eq!(models, asked);
+        }
+        dm.close().await;
+    }
+
     /// A reply that writes `calls` a few characters at a time, then ends.
     fn written(calls: &[(&str, &str)]) -> ScriptedAnswer {
         let mut events = Vec::new();
@@ -1763,9 +1877,11 @@ mod tests {
         let pack =
             read_pack(&crate::pack::studio().join("scenarios/the_silent_mill")).expect("the pack");
         let table = r#"{"audience": "table", "text": "The green is quiet. A cart creaks."}"#;
+        let noted = r#"{"audience": "table", "text": "The green is quiet. A cart creaks.", "to_remember": "The cart is Osric's."}"#;
         let told = Some("The green is quiet.".to_string());
         for (calls, shown) in [
             (vec![("narrate", table)], vec![told.clone()]),
+            (vec![("narrate", noted)], vec![told.clone()]),
             (
                 vec![
                     ("remember", r#"{"fact": "The cart is Osric's."}"#),
@@ -1782,6 +1898,9 @@ mod tests {
                 vec![],
             ),
         ] {
+            // A fact is kept whether it comes with the narration or in a call of its own.
+            let facts = calls.iter().filter(|(_, args)| args.contains("Osric"));
+            let kept = vec!["The cart is Osric's."; facts.count()];
             let fake = Arc::new(FakeTransport::new(move |_, _| written(&calls)));
             let mut config = ModelDmConfig::new(Some("bren"), &[], "m", "medium");
             let wire = AgentWire::here(fake);
@@ -1802,6 +1921,7 @@ mod tests {
                 }
             }
             assert_eq!(previews, shown);
+            assert_eq!(dm.memory(), kept);
         }
     }
 

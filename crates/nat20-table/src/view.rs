@@ -13,9 +13,9 @@ use std::sync::LazyLock;
 use nat20_api_contract::{
     ActionOption, Aim, Attunement, CaravanView, CardDm, CardPlayer, CardTarget, CheckTest,
     CheckView, ClockView, DeedDm, EncounterView, EscortView, Event, EventKind, Handle, ItemLine,
-    LifeState, NpcDm, NpcRemembers, PlaceKnown, ProficiencyLevel, ReachView, RoadKnown,
+    LifeState, MarkView, NpcDm, NpcRemembers, PlaceKnown, ProficiencyLevel, ReachView, RoadKnown,
     RoadUnexplored, Sheet, SkillLine, SpawnView, Spot, State, Targeting, TripLegView, TurnBudget,
-    WorldDm, WorldPlayer, WorldPosition,
+    UnplacedIllusion, WorldDm, WorldPlayer, WorldPosition,
 };
 use regex::Regex;
 use serde::Serialize;
@@ -1117,7 +1117,12 @@ fn spell_lines(sheet: &Sheet) -> Vec<String> {
             } else {
                 ""
             };
-            format!("{} (level {}{concentration})", s.name, s.level)
+            let ready = if s.prepared {
+                ""
+            } else {
+                ", in your spellbook, not ready"
+            };
+            format!("{} (level {}{concentration}{ready})", s.name, s.level)
         })
         .collect();
     if !cantrips.is_empty() {
@@ -1125,6 +1130,12 @@ fn spell_lines(sheet: &Sheet) -> Vec<String> {
     }
     if !levelled.is_empty() {
         lines.push(format!("Spells: {}", levelled.join(", ")));
+    }
+    // The morning's change (API-111), which the prepare_spells tool needs.
+    if sheet.can_change_spells {
+        lines.push(
+            "This morning you can change the spells you have ready: call prepare_spells before the party travels or fights.".into(),
+        );
     }
     lines
 }
@@ -1217,6 +1228,8 @@ pub fn format_dm_state(state: &State) -> String {
         spawns,
         world,
         ground_items,
+        marks,
+        unplaced_illusions,
         ..
     } = state
     else {
@@ -1271,12 +1284,49 @@ pub fn format_dm_state(state: &State) -> String {
             .collect();
         lines.push(format!("On the ground: {}.", list.join("; ")));
     }
+    lines.extend(mark_lines(marks, unplaced_illusions));
     lines.extend(scene_rules(checks, encounters, spawns, flags));
     if let Some(world) = world {
         let placed: Vec<&str> = creatures.iter().map(|c| c.handle.0.as_str()).collect();
         lines.extend(dm_world_lines(world, &placed));
     }
     lines.join("\n")
+}
+
+/// The told illusions of the scene for the DM: where each is and who notices it, by the handle
+/// `move` and `notice_mark` take, and those with no place yet (AGT-209).
+fn mark_lines(marks: &[MarkView], unplaced: &[UnplacedIllusion]) -> Vec<String> {
+    let mut lines = Vec::new();
+    if !marks.is_empty() {
+        let list: Vec<String> = marks
+            .iter()
+            .map(|m| {
+                let noticed = if m.noticed.is_empty() {
+                    "nobody notices it".to_owned()
+                } else {
+                    format!("noticed by {}", handles(&m.noticed))
+                };
+                format!(
+                    "{} \"{}\" ({}, {}'s) ({}, {}), {noticed}",
+                    m.handle.0,
+                    m.name,
+                    wire(&m.kind),
+                    m.by.0,
+                    feet(m.position_ft.x_ft),
+                    feet(m.position_ft.y_ft)
+                )
+            })
+            .collect();
+        lines.push(format!("Marks: {}.", list.join("; ")));
+    }
+    if !unplaced.is_empty() {
+        let list: Vec<String> = unplaced
+            .iter()
+            .map(|u| format!("{}'s {} (within {} ft)", u.by.0, u.name, u.within_ft))
+            .collect();
+        lines.push(format!("Without a place yet: {}.", list.join("; ")));
+    }
+    lines
 }
 
 /// What the scene can do: its checks, encounters and spawns, and the flags set.

@@ -25,6 +25,6 @@
 {"referee":{"type":"scene_reset","wake":"w2","agent":"maren","committed":[]}}
 {"runtime":{"type":"tool_calls","epoch":3,"wake":"w2","calls":[{"op":1,"name":"say","arguments":"{\"text\":\"Late.\"}"}]}}
 {"referee":{"type":"tool_results","wake":"w2","results":[{"op":1,"revision":1,"text":"not now: that wake is over","is_error":true,"refused":"wake_ended"}]}}
-{"wake":{"agent":"maren","session":3,"kind":"declare","tools":["say"],"budget":2,"deadline_ms":600000}}
-{"referee":{"type":"wake","wake":"w3","agent":"maren","session":3,"kind":"declare","revision":1,"tools":["say"],"budget":2,"deadline_ms":600000}}
+{"wake":{"agent":"maren","session":3,"mind":{"model":"gpt-6.2-sol","effort":"medium"},"kind":"declare","tools":["say"],"budget":2,"deadline_ms":600000}}
+{"referee":{"type":"wake","wake":"w3","agent":"maren","session":3,"mind":{"model":"gpt-6.2-sol","effort":"medium"},"kind":"declare","revision":1,"tools":["say"],"budget":2,"deadline_ms":600000}}
 {"runtime":{"type":"turn_failed","epoch":3,"wake":"w3","failure":"plan_not_eligible","retryable":false,"detail":"maren: this plan cannot be used to play"}}

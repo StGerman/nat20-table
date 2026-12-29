@@ -68,6 +68,11 @@ pub fn prompt_card(card: &str) -> String {
     }
 }
 
+/// How the character speaks Russian: the body of the card's Russian voice, when it has one.
+pub fn card_russian_voice(card: &str) -> Option<&str> {
+    russian_voice(card).map(|(_, body)| str::trim(&card[body]))
+}
+
 static NAME: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(r"(?m)^#{}+([^\n\r\x{{2028}}\x{{2029}}]+)", r"\s")).expect("pattern")
 });
@@ -415,8 +420,13 @@ fn road_tools() -> Vec<ToolDef> {
             Shape::empty(),
         ),
         tool(
+            "prepare_spells",
+            "In the morning, after a night's sleep and before the party travels or fights: change the spells you have ready, if your sheet says you may. The answer is the first choice to make.",
+            Shape::empty(),
+        ),
+        tool(
             "answer_level_up",
-            "Answer the open level-up choice with the option ids you pick, as many as it asks. The answer is the next choice, or that the level is done.",
+            "Answer the open choice of level_up or prepare_spells with the option ids you pick, as many as it asks. The answer is the next choice, or that it is done.",
             Shape::new(vec![(
                 "picks",
                 array(string()).describe("Option ids from the choice."),
@@ -601,6 +611,7 @@ impl PlayerSeat {
             "choose_card" => t.choose_card(s("choice").unwrap_or("")).await?.into(),
             "own_move" => t.own_move(s("words").unwrap_or("")).await?.into(),
             "level_up" => t.level_up().await?.into(),
+            "prepare_spells" => t.prepare_spells().await?.into(),
             "answer_level_up" => t.answer_level_up(&strings(&args["picks"])).await?.into(),
             "note" => {
                 let (kind, text) = (s("kind").unwrap_or(""), s("text").unwrap_or(""));

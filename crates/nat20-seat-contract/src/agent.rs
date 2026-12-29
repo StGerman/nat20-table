@@ -169,6 +169,15 @@ pub enum TurnFailure {
     Stopped,
 }
 
+/// What an agent's session thinks with instead of its pack entry's model and effort.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AgentMind {
+    /// The model.
+    pub model: String,
+    /// How hard the model thinks: the table's name for it, as the pack's.
+    pub effort: String,
+}
+
 /// What the table sends.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -191,6 +200,10 @@ pub enum RefereeMessage {
         /// session; a number it doesn't hold begins a new one, and `context` then opens with what
         /// the agent is to know.
         session: u64,
+        /// What the session thinks with, when the player chose it: the same on every wake of a
+        /// session. Absent: the model and effort of the agent's entry in the pack.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mind: Option<AgentMind>,
         /// What for.
         kind: WakeKind,
         /// The table's revision the wake was opened at.

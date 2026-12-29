@@ -302,6 +302,43 @@ async fn a_check_from_outside_says_whether_a_phone_elsewhere_reaches_the_table()
 }
 
 #[tokio::test]
+async fn a_phone_away_goes_through_the_relay_past_the_silent_home_address() {
+    let (_relay, url) = relay().await;
+    let running = table_server(&url, "away").await;
+    let link = open_table(running.addr.port(), "replay-tape.jsonl").await;
+    let [peer, via, pass] = ["peer", "via", "pass"].map(|name| said(&link, name));
+    // The link's host is the Mac's address at home. On another network nothing answers there.
+    let to = TableAddress::new(&peer, &via, &pass, "192.0.2.1", 8765).unwrap();
+    let phone = TableLine::dial(&to, Ways::Any).await.unwrap();
+    phone.close().await;
+    running.stop.cancel();
+    running.done.await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn a_dial_that_fails_says_what_the_relay_did() {
+    let (_relay, url) = relay().await;
+    let nobody = SecretKey::generate().public().to_string();
+    let why = |via: RelayUrl, pass: &'static str| {
+        let to = TableAddress::new(&nobody, via.as_str(), pass, "table.local", 8765).unwrap();
+        async move {
+            let failed = TableLine::dial(&to, Ways::RelayOnly).await;
+            failed.unwrap_err().to_string()
+        }
+    };
+    let off = "http://127.0.0.1:9".parse().unwrap();
+    let (absent, refused, off) = tokio::join!(
+        why(url.clone(), PASS),
+        why(url, "a-wrong-pass"),
+        why(off, PASS)
+    );
+    assert!(absent.ends_with("the relay: connected"), "{absent}");
+    assert!(refused.contains("denied our authentication"), "{refused}");
+    assert!(!refused.contains("a-wrong-pass"), "{refused}");
+    assert!(off.contains("the relay: not found, 127.0.0.1: "), "{off}");
+}
+
+#[tokio::test]
 async fn a_phone_at_home_needs_no_relay() {
     let nobody: RelayUrl = "http://127.0.0.1:9".parse().unwrap();
     let running = table_server(&nobody, "home").await;

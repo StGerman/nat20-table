@@ -22,7 +22,7 @@ use tokio::task::JoinHandle;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
-use crate::agent_wire::AgentWire;
+use crate::agent_wire::{AgentWire, effort_name};
 use crate::agents::dm::{ModelDm, ModelDmConfig};
 use crate::agents::player::{Human, ModelPlayer, ModelPlayerConfig, Speech, card_name};
 use crate::agents::{PlayerAgent, Seat};
@@ -39,7 +39,7 @@ use crate::roster::{Party, RosterRecord};
 use crate::run_record::{
     self, CampaignRecord, EngineLogFile, RUN_FORMAT, RunRecord, SceneRecord, Seats,
 };
-use crate::seat::SeatHandle;
+use crate::seat::{Minds, SeatHandle};
 use crate::seat_lines::{PackPerson, PartyPerson, PeopleBook, SeatNames};
 use crate::state::{About, GameState, StopKind, TableEngine, TableOptions, write_out};
 use crate::suggest::{Suggester, SuggesterConfig};
@@ -50,17 +50,10 @@ use crate::transcript::RecordKind;
 /// The model of an all-AI table, and of the arrivals clerk.
 pub const MODEL: &str = "gpt-6.1-terra";
 
-/// The Narrator's model when a human is at the table (decision 0166): a token of it costs the plan
-/// eight times [`MODEL`]'s, so an all-AI table stays on [`MODEL`].
-pub const HUMAN_DM_MODEL: &str = "gpt-6.3-astra";
-
-/// The model of the AI players and of the suggested moves when a human is at the table, twice
-/// [`MODEL`]'s price a token.
-pub const HUMAN_PLAYER_MODEL: &str = "gpt-6.2-sol";
-
-/// The AI players who play on their own model and effort when a human is at the table: Kit, the
-/// party's clever one (Stas, 2026-12-25), on the Narrator's.
-const HUMAN_TABLE_PLAYERS: [(&str, &str, &str); 1] = [("kit", HUMAN_DM_MODEL, "low")];
+/// The model of every agent when a human is at the table (decision 0172): the Narrator, the AI
+/// players and the suggested moves. A token of it costs twice [`MODEL`]'s, so an all-AI table
+/// stays on [`MODEL`].
+pub const HUMAN_TABLE_MODEL: &str = "gpt-6.2-sol";
 
 /// How a live game is played: the TS table's `full.ts` defaults.
 #[derive(Debug, Clone)]
@@ -69,8 +62,6 @@ pub struct LiveOptions {
     pub dm: (String, String),
     /// The AI players' model and effort.
     pub players: (String, String),
-    /// The AI players with a model and effort of their own, by handle.
-    pub own_models: BTreeMap<String, (String, String)>,
     /// The model and effort that suggest three moves to the human at an open question (AGT-181);
     /// nobody does when absent, as at an all-AI table.
     pub suggest: Option<(String, String)>,
@@ -96,7 +87,6 @@ impl Default for LiveOptions {
         LiveOptions {
             dm: (MODEL.into(), "medium".into()),
             players: (MODEL.into(), "low".into()),
-            own_models: BTreeMap::new(),
             suggest: None,
             time_limit: Duration::from_secs(120 * 60),
             stall_rounds: 12,
@@ -110,8 +100,7 @@ impl Default for LiveOptions {
 
 impl LiveOptions {
     /// The models and efforts for this seat, from TS's run profiles: a phone at the table plays on
-    /// `phone.json` (players low, the default) with the Narrator on [`HUMAN_DM_MODEL`] at low, the
-    /// players on [`HUMAN_PLAYER_MODEL`] and those of `HUMAN_TABLE_PLAYERS` on their own (AGT-198);
+    /// `phone.json` (players low, the default) with every agent on [`HUMAN_TABLE_MODEL`] at low;
     /// an all-AI table plays on the default models and `unattended.json` (Narrator low, decision
     /// 0046; players medium, decision 0047). TS's all-AI runs played on `unattended` or `cheap`
     /// (players high); the live table has no profile flag, so an all-AI table takes `unattended`'s.
@@ -121,15 +110,9 @@ impl LiveOptions {
         let options = LiveOptions::default();
         if phone {
             return LiveOptions {
-                dm: (HUMAN_DM_MODEL.into(), "low".into()),
-                players: (HUMAN_PLAYER_MODEL.into(), options.players.1.clone()),
-                own_models: HUMAN_TABLE_PLAYERS
-                    .iter()
-                    .map(|(who, model, effort)| {
-                        ((*who).into(), ((*model).into(), (*effort).into()))
-                    })
-                    .collect(),
-                suggest: Some((HUMAN_PLAYER_MODEL.into(), "low".into())),
+                dm: (HUMAN_TABLE_MODEL.into(), "low".into()),
+                players: (HUMAN_TABLE_MODEL.into(), options.players.1.clone()),
+                suggest: Some((HUMAN_TABLE_MODEL.into(), "low".into())),
                 ..options
             };
         }
@@ -138,11 +121,6 @@ impl LiveOptions {
             players: (options.players.0.clone(), "medium".into()),
             ..options
         }
-    }
-
-    /// The model and effort `player` plays on.
-    fn player(&self, player: &str) -> &(String, String) {
-        self.own_models.get(player).unwrap_or(&self.players)
     }
 }
 
@@ -731,12 +709,13 @@ pub async fn play(
         game.with(|s| s.log(RecordKind::System, &party.line(), "table", About::default()));
     }
     let asking = seat.clone();
-    let voice_log = seat
-        .as_ref()
-        .map(|seat| log_voice(seat.voice(), game.clone()));
+    if let Some(seat) = &seat {
+        agents.follow_minds(seat.minds());
+    }
+    let choices_log = seat.as_ref().map(|seat| log_choices(seat, game.clone()));
     // An early return or a panic ends the observer too: left running it holds the game and the
     // transcript's senders, and the writer would wait on it for good.
-    let _voice_guard = voice_log
+    let _choices_guard = choices_log
         .as_ref()
         .map(|observer| AbortOnDrop(observer.abort_handle()));
     let seat: Option<Arc<dyn Seat>> = seat.map(|s| Arc::new(s) as Arc<dyn Seat>);
@@ -783,9 +762,9 @@ pub async fn play(
         }
     }
     drop(table);
-    // The voice's observer holds the game, and with it the transcript's senders: it ends here, or
+    // The choices' observer holds the game, and with it the transcript's senders: it ends here, or
     // the writer below would wait on it for a table that is over.
-    if let Some(observer) = voice_log {
+    if let Some(observer) = choices_log {
         observer.abort();
         let _ = observer.await;
     }
@@ -890,24 +869,38 @@ fn table_options(
     Ok(table)
 }
 
-/// The run says which voice the window chose, and each change, so a reader can tell whether the
-/// phone's choice reached the table (AGT-184).
-fn log_voice(
-    mut chosen: watch::Receiver<Option<NarratorVoice>>,
-    game: Arc<GameState>,
-) -> JoinHandle<()> {
+/// The run says which voice the window chose and how it asked the agents to think, and each
+/// change, so a reader can tell whether the phone's choice reached the table (AGT-184, CON-142).
+fn log_choices(seat: &SeatHandle, game: Arc<GameState>) -> JoinHandle<()> {
+    let (mut voice, mut minds) = (seat.voice(), seat.minds());
     tokio::spawn(async move {
-        while chosen.changed().await.is_ok() {
-            let Some(now) = *chosen.borrow_and_update() else {
-                continue;
+        loop {
+            let line = tokio::select! {
+                Ok(()) = voice.changed() => voice.borrow_and_update().map(voice_line),
+                Ok(()) = minds.changed() => Some(minds_line(&minds.borrow_and_update())),
+                else => break,
             };
-            let line = format!(
-                "The Narrator's voice: {}.",
-                crate::agents::dm::voice_name(now)
-            );
-            game.with(|s| s.log(RecordKind::System, &line, "table", About::default()));
+            if let Some(line) = line {
+                game.with(|s| s.log(RecordKind::System, &line, "table", About::default()));
+            }
         }
     })
+}
+
+fn voice_line(voice: NarratorVoice) -> String {
+    let name = crate::agents::dm::voice_name(voice);
+    format!("The Narrator's voice: {name}.")
+}
+
+fn minds_line(minds: &Minds) -> String {
+    let model = minds.narrator_model.as_deref();
+    let effort = minds.players_effort.map(effort_name);
+    let own = "the table's own";
+    format!(
+        "From the next scene on, the Narrator's model: {}; the AI players' effort: {}.",
+        model.unwrap_or(own),
+        effort.unwrap_or(own)
+    )
 }
 
 /// The scene the game starts in: a campaign's start place, with the party fresh in it, or the
@@ -968,7 +961,7 @@ fn player_agents(
     let player_names = cast.player_names(language)?;
     let mut players = Vec::new();
     for (handle, card, class) in &cast.ai {
-        let (model, effort) = options.player(&handle.0);
+        let (model, effort) = &options.players;
         let mut config = ModelPlayerConfig::new(&handle.0, card, class, model, effort);
         config.human = human_name.clone().map_or(Human::None, Human::Named);
         config.wire = Some(agents.clone());
@@ -1340,12 +1333,6 @@ fn settings(cast: &Cast, options: &LiveOptions) -> Value {
         "player-model": {"value": options.players.0, "from": "default"},
         "effort": {"value": options.players.1, "from": "default"},
     });
-    for (who, (model, effort)) in &options.own_models {
-        if cast.ai.iter().any(|(handle, ..)| handle.0 == *who) {
-            settings[format!("{who}-model")] = json!({"value": model, "from": "default"});
-            settings[format!("{who}-effort")] = json!({"value": effort, "from": "default"});
-        }
-    }
     if let (Some(_), Some((model, effort))) = (&cast.human, &options.suggest) {
         settings["suggest-model"] = json!({"value": model, "from": "default"});
         settings["suggest-effort"] = json!({"value": effort, "from": "default"});
@@ -1385,10 +1372,10 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
     }
 
-    /// An all-AI table plays on TS's unattended efforts, a phone's table on low, with the
-    /// Narrator and Kit on Astra and everybody else on Sol; its run record says so.
+    /// An all-AI table plays on TS's unattended efforts, a phone's table on low with
+    /// every agent on Sol; its run record says so.
     #[test]
-    fn only_a_humans_table_plays_on_astra_and_sol() {
+    fn only_a_humans_table_plays_on_sol() {
         let ai = LiveOptions::for_seat(false);
         assert_eq!((ai.dm.1.as_str(), ai.players.1.as_str()), ("low", "medium"));
         assert_eq!((ai.dm.0.as_str(), ai.players.0.as_str()), (MODEL, MODEL));
@@ -1399,24 +1386,14 @@ mod tests {
         );
         assert_eq!(
             (phone.dm.0.as_str(), phone.players.0.as_str()),
-            ("gpt-6.3-astra", "gpt-6.2-sol")
+            ("gpt-6.2-sol", "gpt-6.2-sol")
         );
-        let on = |options: &LiveOptions, who: &str| {
-            let (model, effort) = options.player(who).clone();
-            format!("{model} {effort}")
-        };
-        assert_eq!(on(&phone, "kit"), "gpt-6.3-astra low");
-        for player in ["torva", "bren", "ilsa", "maren"] {
-            assert_eq!(on(&phone, player), "gpt-6.2-sol low");
-        }
         let (model, effort) = phone.suggest.as_ref().expect("a human gets moves");
         assert_eq!((model.as_str(), effort.as_str()), ("gpt-6.2-sol", "low"));
-        assert_eq!(on(&ai, "kit"), "gpt-6.1-terra medium");
         let mill = cast(&repo(), "the_silent_mill", true).expect("the cast");
         let said = settings(&mill, &phone);
+        assert_eq!(said["dm-model"]["value"], "gpt-6.2-sol");
         assert_eq!(said["player-model"]["value"], "gpt-6.2-sol");
-        assert_eq!(said["kit-model"]["value"], "gpt-6.3-astra");
-        assert_eq!(settings(&mill, &ai)["kit-model"], Value::Null);
         assert_eq!(ai.time_limit, phone.time_limit);
     }
 

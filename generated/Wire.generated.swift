@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "83b920464f206e7b12eb1ff5607752b7d407c52e3b84ea90043745b3c12738d9"
+    public static let hash = "e3e7865bb0adeffc5c858a4adf9913d7953bee7371283725db28e9af3fd68b7b"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -764,6 +764,8 @@ public enum Wire {
         case scout
         /// Start the next level (AGT-80).
         case levelUp
+        /// Change the spells the hero has ready, in the morning (API-111).
+        case prepareSpells
         /// Accept the surrender the foes offer (AGT-30).
         case acceptSurrender(AcceptSurrenderBody)
         /// The arrivals book (CON-88): the screen opens a field for the player's own words, sent as a
@@ -875,6 +877,7 @@ public enum Wire {
             case "rest_night": self = .restNight(try RestNightBody(from: decoder))
             case "scout": self = .scout
             case "level_up": self = .levelUp
+            case "prepare_spells": self = .prepareSpells
             case "accept_surrender": self = .acceptSurrender(try AcceptSurrenderBody(from: decoder))
             case "own_words": self = .ownWords
             case "strike": self = .strike(try StrikeBody(from: decoder))
@@ -906,6 +909,7 @@ public enum Wire {
                 try body.encode(to: encoder)
             case .scout: try container.encode("scout", forKey: .kind)
             case .levelUp: try container.encode("level_up", forKey: .kind)
+            case .prepareSpells: try container.encode("prepare_spells", forKey: .kind)
             case .acceptSurrender(let body):
                 try container.encode("accept_surrender", forKey: .kind)
                 try body.encode(to: encoder)
@@ -1756,6 +1760,13 @@ public enum Wire {
         case itemDropped(ItemDroppedBody)
         /// An item was laid at an anchor for the scene (protocol §4.19). Public.
         case itemPlaced(ItemPlacedBody)
+        /// Something is heard or seen at a place of the scene now (protocol §4.24). Public: it says
+        /// what it pretends to be, never whose it is or that it is an illusion.
+        case markLaid(MarkLaidBody)
+        /// Who notices a mark changed (protocol §4.24). Public.
+        case markNoticed(MarkNoticedBody)
+        /// A mark is gone: nothing is heard or seen there any more (protocol §4.24). Public.
+        case markGone(MarkGoneBody)
         /// A creature picked up an item lying on the ground (protocol §4.19). Public.
         case itemPickedUp(ItemPickedUpBody)
         /// A creature put on an item it carried, or took it in hand (protocol §4.20). Public.
@@ -1820,6 +1831,9 @@ public enum Wire {
         case xpAwarded(XpAwardedBody)
         /// A character reached a new level (`level_up`). Public.
         case leveledUp(LeveledUpBody)
+        /// A character changed the spells they have ready after a night (`prepare_spells`). Owner and
+        /// DM: what a companion has ready is on that companion's own sheet only.
+        case spellsPrepared(SpellsPreparedBody)
         /// A road card cost the party time: the clock moved on and the day's travel shrank.
         /// Public.
         case timeLost(TimeLostBody)
@@ -2399,6 +2413,62 @@ public enum Wire {
             }
         }
 
+        /// Something is heard or seen at a place of the scene now (protocol §4.24). Public: it says
+        /// what it pretends to be, never whose it is or that it is an illusion.
+        public struct MarkLaidBody: Equatable, Sendable, Codable {
+            /// The mark's handle.
+            public let mark: Handle
+            /// Whether it is heard or seen.
+            public let markKind: MarkKind
+            /// What is heard or seen there.
+            public let name: String
+            /// Where it is, in feet.
+            public let positionFt: PointFt
+
+            public init(mark: Handle, markKind: MarkKind, name: String, positionFt: PointFt) {
+                self.mark = mark
+                self.markKind = markKind
+                self.name = name
+                self.positionFt = positionFt
+            }
+
+            private enum CodingKeys: String, CodingKey {
+                case mark
+                case markKind = "mark_kind"
+                case name
+                case positionFt = "position_ft"
+            }
+        }
+
+        /// Who notices a mark changed (protocol §4.24). Public.
+        public struct MarkNoticedBody: Equatable, Sendable, Codable {
+            /// The mark's handle.
+            public let mark: Handle
+            /// What is heard or seen there.
+            public let name: String
+            /// Everyone who notices it now; empty when nobody does any more.
+            public let noticed: [Handle]
+
+            public init(mark: Handle, name: String, noticed: [Handle]) {
+                self.mark = mark
+                self.name = name
+                self.noticed = noticed
+            }
+        }
+
+        /// A mark is gone: nothing is heard or seen there any more (protocol §4.24). Public.
+        public struct MarkGoneBody: Equatable, Sendable, Codable {
+            /// The handle it had.
+            public let mark: Handle
+            /// What was heard or seen there.
+            public let name: String
+
+            public init(mark: Handle, name: String) {
+                self.mark = mark
+                self.name = name
+            }
+        }
+
         /// A creature picked up an item lying on the ground (protocol §4.19). Public.
         public struct ItemPickedUpBody: Equatable, Sendable, Codable {
             /// Who picked it up.
@@ -2557,14 +2627,21 @@ public enum Wire {
             public let forced: Bool?
             /// From, in feet.
             public let from: PointFt
+            /// The mark it moved to (protocol §4.24), when it moved to one and got there.
+            public let mark: Handle?
+            /// True when it was drawn toward whoever moved it (an Ettercap's Reel), beside `forced`.
+            /// Absent when it was driven away.
+            public let pulled: Bool?
             /// To, in feet.
             public let to: PointFt
 
-            public init(actor: Handle, anchor: String? = nil, forced: Bool? = nil, from: PointFt, to: PointFt) {
+            public init(actor: Handle, anchor: String? = nil, forced: Bool? = nil, from: PointFt, mark: Handle? = nil, pulled: Bool? = nil, to: PointFt) {
                 self.actor = actor
                 self.anchor = anchor
                 self.forced = forced
                 self.from = from
+                self.mark = mark
+                self.pulled = pulled
                 self.to = to
             }
         }
@@ -2789,6 +2866,17 @@ public enum Wire {
             public init(actor: Handle, level: Int) {
                 self.actor = actor
                 self.level = level
+            }
+        }
+
+        /// A character changed the spells they have ready after a night (`prepare_spells`). Owner and
+        /// DM: what a companion has ready is on that companion's own sheet only.
+        public struct SpellsPreparedBody: Equatable, Sendable, Codable {
+            /// The character.
+            public let actor: Handle
+
+            public init(actor: Handle) {
+                self.actor = actor
             }
         }
 
@@ -3115,6 +3203,9 @@ public enum Wire {
             case "item_used": self = .itemUsed(try ItemUsedBody(from: decoder))
             case "item_dropped": self = .itemDropped(try ItemDroppedBody(from: decoder))
             case "item_placed": self = .itemPlaced(try ItemPlacedBody(from: decoder))
+            case "mark_laid": self = .markLaid(try MarkLaidBody(from: decoder))
+            case "mark_noticed": self = .markNoticed(try MarkNoticedBody(from: decoder))
+            case "mark_gone": self = .markGone(try MarkGoneBody(from: decoder))
             case "item_picked_up": self = .itemPickedUp(try ItemPickedUpBody(from: decoder))
             case "item_equipped": self = .itemEquipped(try ItemEquippedBody(from: decoder))
             case "item_unequipped": self = .itemUnequipped(try ItemUnequippedBody(from: decoder))
@@ -3138,6 +3229,7 @@ public enum Wire {
             case "cargo_changed": self = .cargoChanged(try CargoChangedBody(from: decoder))
             case "xp_awarded": self = .xpAwarded(try XpAwardedBody(from: decoder))
             case "leveled_up": self = .leveledUp(try LeveledUpBody(from: decoder))
+            case "spells_prepared": self = .spellsPrepared(try SpellsPreparedBody(from: decoder))
             case "time_lost": self = .timeLost(try TimeLostBody(from: decoder))
             case "time_passed": self = .timePassed(try TimePassedBody(from: decoder))
             case "scene_ended": self = .sceneEnded(try SceneEndedBody(from: decoder))
@@ -3249,6 +3341,15 @@ public enum Wire {
             case .itemPlaced(let body):
                 try container.encode("item_placed", forKey: .kind)
                 try body.encode(to: encoder)
+            case .markLaid(let body):
+                try container.encode("mark_laid", forKey: .kind)
+                try body.encode(to: encoder)
+            case .markNoticed(let body):
+                try container.encode("mark_noticed", forKey: .kind)
+                try body.encode(to: encoder)
+            case .markGone(let body):
+                try container.encode("mark_gone", forKey: .kind)
+                try body.encode(to: encoder)
             case .itemPickedUp(let body):
                 try container.encode("item_picked_up", forKey: .kind)
                 try body.encode(to: encoder)
@@ -3317,6 +3418,9 @@ public enum Wire {
                 try body.encode(to: encoder)
             case .leveledUp(let body):
                 try container.encode("leveled_up", forKey: .kind)
+                try body.encode(to: encoder)
+            case .spellsPrepared(let body):
+                try container.encode("spells_prepared", forKey: .kind)
                 try body.encode(to: encoder)
             case .timeLost(let body):
                 try container.encode("time_lost", forKey: .kind)
@@ -3847,7 +3951,7 @@ public enum Wire {
         case surrender
         /// A road card waits for the human's word (AGT-87).
         case card(CardBody)
-        /// A choice for the human's new level (AGT-80).
+        /// A choice for the human's new level (AGT-80), or of the spells to have ready (API-111).
         case levelUp
         /// The Narrator says the party moves on or settles for the night, and the human drives the
         /// caravan (AGT-80).
@@ -4261,6 +4365,43 @@ public enum Wire {
         }
     }
 
+    /// Whether a mark is heard or seen.
+    public enum MarkKind: Hashable, Sendable, Codable {
+        /// A sound comes from there.
+        case sound
+        /// Something is seen there.
+        case image
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .sound: "sound"
+            case .image: "image"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "sound": self = .sound
+            case "image": self = .image
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+
     /// Whether the session is out of combat or in initiative order.
     public enum Mode: Hashable, Sendable, Codable {
         /// Exploration and social play: no initiative, checks on request.
@@ -4317,6 +4458,8 @@ public enum Wire {
         case anchor(AnchorBody)
         /// Within 5 feet of a creature.
         case creature(CreatureBody)
+        /// Within 5 feet of a mark (protocol §4.24), out of a fight only (`wrong_mode`).
+        case mark(MarkBody)
         /// An exact point.
         case point(PointBody)
         /// A `kind` this build does not know: skipped by a reader, never sent.
@@ -4342,6 +4485,16 @@ public enum Wire {
             }
         }
 
+        /// Within 5 feet of a mark (protocol §4.24), out of a fight only (`wrong_mode`).
+        public struct MarkBody: Equatable, Sendable, Codable {
+            /// The mark, by its handle.
+            public let mark: Handle
+
+            public init(mark: Handle) {
+                self.mark = mark
+            }
+        }
+
         /// An exact point.
         public struct PointBody: Equatable, Sendable, Codable {
             /// The point, in feet.
@@ -4361,6 +4514,7 @@ public enum Wire {
             switch tag {
             case "anchor": self = .anchor(try AnchorBody(from: decoder))
             case "creature": self = .creature(try CreatureBody(from: decoder))
+            case "mark": self = .mark(try MarkBody(from: decoder))
             case "point": self = .point(try PointBody(from: decoder))
             default: self = .unknown(tag)
             }
@@ -4374,6 +4528,9 @@ public enum Wire {
                 try body.encode(to: encoder)
             case .creature(let body):
                 try container.encode("creature", forKey: .kind)
+                try body.encode(to: encoder)
+            case .mark(let body):
+                try container.encode("mark", forKey: .kind)
                 try body.encode(to: encoder)
             case .point(let body):
                 try container.encode("point", forKey: .kind)
@@ -4599,6 +4756,12 @@ public enum Wire {
         /// `resume` and on each change, with or without an open ask; no answer comes back. It holds from the Narrator's
         /// next call on, and changes how things are told, never what happens.
         case voice(VoiceBody)
+        /// How the table's agents think, as the player set it in the app's Settings: the calls run on
+        /// their own ChatGPT plan. Sent before `voice`, so before each `resume` too, and on each
+        /// change, with or without an open ask; no answer comes back. The last one stands, and the
+        /// whole of it: a field left out is the table's own choice again. An agent keeps the model and
+        /// the effort its session began with, so a change holds from the next scene on.
+        case minds(MindsBody)
         /// A `type` this build does not know: skipped by a reader, never sent.
         case unknown(String)
 
@@ -4653,6 +4816,29 @@ public enum Wire {
             }
         }
 
+        /// How the table's agents think, as the player set it in the app's Settings: the calls run on
+        /// their own ChatGPT plan. Sent before `voice`, so before each `resume` too, and on each
+        /// change, with or without an open ask; no answer comes back. The last one stands, and the
+        /// whole of it: a field left out is the table's own choice again. An agent keeps the model and
+        /// the effort its session began with, so a change holds from the next scene on.
+        public struct MindsBody: Equatable, Sendable, Codable {
+            /// The Narrator's model: the `slug` of one the player's own sign-in lists. Up to 64
+            /// letters, digits, `.`, `_`, `:` and `-`.
+            public let narratorModel: String?
+            /// How hard every AI player thinks.
+            public let playersEffort: PlayersEffort?
+
+            public init(narratorModel: String? = nil, playersEffort: PlayersEffort? = nil) {
+                self.narratorModel = narratorModel
+                self.playersEffort = playersEffort
+            }
+
+            private enum CodingKeys: String, CodingKey {
+                case narratorModel = "narrator_model"
+                case playersEffort = "players_effort"
+            }
+        }
+
         private enum TagKey: String, CodingKey {
             case type = "type"
         }
@@ -4664,6 +4850,7 @@ public enum Wire {
             case "resume": self = .resume(try ResumeBody(from: decoder))
             case "command": self = .command(try CommandBody(from: decoder))
             case "voice": self = .voice(try VoiceBody(from: decoder))
+            case "minds": self = .minds(try MindsBody(from: decoder))
             default: self = .unknown(tag)
             }
         }
@@ -4682,6 +4869,9 @@ public enum Wire {
                 try body.encode(to: encoder)
             case .voice(let body):
                 try container.encode("voice", forKey: .type)
+                try body.encode(to: encoder)
+            case .minds(let body):
+                try container.encode("minds", forKey: .type)
                 try body.encode(to: encoder)
             case .unknown(let tag): try container.encode(tag, forKey: .type)
             }
@@ -4870,6 +5060,47 @@ public enum Wire {
                 try body.encode(to: encoder)
             case .unknown(let tag): try container.encode(tag, forKey: .kind)
             }
+        }
+    }
+
+    /// How hard the AI players think before they speak or act: the longer, the slower the round.
+    public enum PlayersEffort: Hashable, Sendable, Codable {
+        /// The quickest.
+        case low
+        /// In between.
+        case medium
+        /// The longest.
+        case high
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .low: "low"
+            case .medium: "medium"
+            case .high: "high"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "low": self = .low
+            case "medium": self = .medium
+            case "high": self = .high
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
         }
     }
 
@@ -5695,6 +5926,43 @@ public enum Wire {
         }
     }
 
+    /// Day or night. The evening is day; only the night and the small hours are night.
+    public enum SeatDaylight: Hashable, Sendable, Codable {
+        /// Dawn to evening, and any time in a run with no world clock.
+        case day
+        /// The night and the small hours.
+        case night
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .day: "day"
+            case .night: "night"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "day": self = .day
+            case "night": self = .night
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+
     /// Where the eye goes in a picture.
     public struct SeatFocus: Equatable, Sendable, Codable {
         /// Across, from the left.
@@ -5922,6 +6190,41 @@ public enum Wire {
         }
     }
 
+    /// A sound or a sight at a place of the scene, with who minds it. It never says that it is an
+    /// illusion or whose.
+    public struct SeatMark: Equatable, Sendable, Codable {
+        /// Who walked to it and stands there, by handle, with where each set out from.
+        public let came: [String: PointFt]?
+        /// Its handle.
+        public let handle: String
+        /// Whether it is heard or seen.
+        public let kind: MarkKind
+        /// What is heard or seen there, in the Narrator's words.
+        public let name: String
+        /// Who notices it now, by handle: the window turns each of them to it.
+        public let noticed: [String]
+        /// Where it is.
+        public let positionFt: PointFt
+
+        public init(came: [String: PointFt]? = nil, handle: String, kind: MarkKind, name: String, noticed: [String], positionFt: PointFt) {
+            self.came = came
+            self.handle = handle
+            self.kind = kind
+            self.name = name
+            self.noticed = noticed
+            self.positionFt = positionFt
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case came
+            case handle
+            case kind
+            case name
+            case noticed
+            case positionFt = "position_ft"
+        }
+    }
+
     /// A place's picture.
     public struct SeatPicture: Equatable, Sendable, Codable {
         /// Its art path, `places/<world>/<file>`, fetched at the table's art route (`GET /art/…` on the
@@ -5941,6 +6244,9 @@ public enum Wire {
 
     /// The scene's place, for a window's picture of it.
     public struct SeatPlace: Equatable, Sendable, Codable {
+        /// Day or night here now (CON-137), by the same rule that picks the picture and the plan;
+        /// absent from a table that does not say.
+        public let daylight: SeatDaylight?
         /// The drawing the place's chapter page opens with (MAP-52), as art paths.
         public let drawing: SeatThemed?
         /// The place record's id (MAP-39), when the scene names one: never the scene id.
@@ -5960,7 +6266,8 @@ public enum Wire {
         /// Its plate's key.
         public let plate: String
 
-        public init(drawing: SeatThemed? = nil, id: String? = nil, look: String? = nil, name: String, picture: SeatPicture? = nil, plan: String, planArt: SeatPlanArt? = nil, planFrameFt: SeatPlanFrame? = nil, plate: String) {
+        public init(daylight: SeatDaylight? = nil, drawing: SeatThemed? = nil, id: String? = nil, look: String? = nil, name: String, picture: SeatPicture? = nil, plan: String, planArt: SeatPlanArt? = nil, planFrameFt: SeatPlanFrame? = nil, plate: String) {
+            self.daylight = daylight
             self.drawing = drawing
             self.id = id
             self.look = look
@@ -5973,6 +6280,7 @@ public enum Wire {
         }
 
         private enum CodingKeys: String, CodingKey {
+            case daylight
             case drawing
             case id
             case look
@@ -6030,12 +6338,16 @@ public enum Wire {
         public let anchors: [SeatAnchor]
         /// Every other creature the human perceives, by handle.
         public let creatures: [String: PointFt]
+        /// What is heard or seen at a place of the scene (protocol §4.24), as it pretends to be.
+        /// Empty, and left out, when there is none.
+        public let marks: [SeatMark]?
         /// The human's own character.
         public let me: PointFt
 
-        public init(anchors: [SeatAnchor], creatures: [String: PointFt], me: PointFt) {
+        public init(anchors: [SeatAnchor], creatures: [String: PointFt], marks: [SeatMark]? = nil, me: PointFt) {
             self.anchors = anchors
             self.creatures = creatures
+            self.marks = marks
             self.me = me
         }
     }
@@ -6321,6 +6633,9 @@ public enum Wire {
         public let abilities: [AbilityLine]
         /// Armor Class.
         public let ac: Int
+        /// Whether `prepare_spells` is open to it now: it finished a Long Rest that lets its class
+        /// change ready spells, and the party has not travelled or fought since. Left out when not.
+        public let canChangeSpells: Bool?
         /// Class id, e.g. `fighter`. Absent for monsters.
         public let `class`: String?
         /// The spell it is concentrating on, if any.
@@ -6403,9 +6718,10 @@ public enum Wire {
         /// Experience Points and whether the next level is due. Absent for monsters.
         public let xp: Experience?
 
-        public init(abilities: [AbilityLine], ac: Int, `class`: String? = nil, concentration: SheetConcentration? = nil, conditionSources: [ConditionSource]? = nil, conditions: [Condition], deathSaves: DeathSaves, effects: [EffectLine], equipment: [ItemLine], exhaustion: Int, features: [FeatureLine], form: Form? = nil, handle: Handle, hitDice: [HitDicePool], hp: Int, hpMax: Int, initiativeBonus: Int, level: Int? = nil, lifeState: LifeState, name: String, passivePerception: Int, proficiencyBonus: Int, purse: Purse, resources: [ResourcePool], revealed: [Revealed]? = nil, side: Side, skills: [SkillLine], species: String, speedFt: Int, spellSlots: [SpellSlots], spellcasting: [SpellcastingLine], spells: [SpellLine], subclass: String? = nil, tempHp: Int, tools: [ToolLine]? = nil, xp: Experience? = nil) {
+        public init(abilities: [AbilityLine], ac: Int, canChangeSpells: Bool? = nil, `class`: String? = nil, concentration: SheetConcentration? = nil, conditionSources: [ConditionSource]? = nil, conditions: [Condition], deathSaves: DeathSaves, effects: [EffectLine], equipment: [ItemLine], exhaustion: Int, features: [FeatureLine], form: Form? = nil, handle: Handle, hitDice: [HitDicePool], hp: Int, hpMax: Int, initiativeBonus: Int, level: Int? = nil, lifeState: LifeState, name: String, passivePerception: Int, proficiencyBonus: Int, purse: Purse, resources: [ResourcePool], revealed: [Revealed]? = nil, side: Side, skills: [SkillLine], species: String, speedFt: Int, spellSlots: [SpellSlots], spellcasting: [SpellcastingLine], spells: [SpellLine], subclass: String? = nil, tempHp: Int, tools: [ToolLine]? = nil, xp: Experience? = nil) {
             self.abilities = abilities
             self.ac = ac
+            self.canChangeSpells = canChangeSpells
             self.class = `class`
             self.concentration = concentration
             self.conditionSources = conditionSources
@@ -6445,6 +6761,7 @@ public enum Wire {
         private enum CodingKeys: String, CodingKey {
             case abilities
             case ac
+            case canChangeSpells = "can_change_spells"
             case `class`
             case concentration
             case conditionSources = "condition_sources"

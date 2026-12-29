@@ -103,6 +103,7 @@ impl Game {
         self.engine.update(0.0);
         self.drain();
         self.log_unseen_changes();
+        self.mornings = rested.iter().map(|h| h.0.clone()).collect();
         Ok((rested, not_rested))
     }
 

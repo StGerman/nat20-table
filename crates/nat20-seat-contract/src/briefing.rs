@@ -140,6 +140,16 @@ pub enum BriefingLine {
     },
     /// The Narrator tells what the players just did.
     NarrateActions,
+    /// The Narrator: a cast that lasts and may be heard or seen somewhere has no place yet
+    /// (AGT-209, decision 0171).
+    LayIllusion {
+        /// The caster's handle.
+        by: String,
+        /// The spell's name.
+        spell: String,
+        /// How far from the caster it can be put, in feet.
+        feet: u32,
+    },
     /// A player: raise a hand or pass.
     RaiseHand,
     /// A player has the floor: it was named.
@@ -150,6 +160,9 @@ pub enum BriefingLine {
     FloorAsked,
     /// A player has the floor: it raised its hand.
     FloorRaised,
+    /// A player's first floor after a night, before the line that gives it: the morning lets it
+    /// change the spells it has ready (API-111).
+    MorningSpells,
     /// A player has the floor: a companion spoke to it.
     FloorSpokenTo {
         /// The companion's handle.

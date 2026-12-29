@@ -131,6 +131,8 @@ pub fn sheet(
         spell_slots,
         spellcasting,
         spells,
+        // The game knows whether a night has just ended (`Game::sheet`).
+        can_change_spells: false,
         concentration: concentration(engine, entity),
         resources,
         conditions: conditions::conditions_of(engine, entity),
@@ -292,8 +294,16 @@ pub(super) fn is_pool(id: &ResourceId) -> bool {
         .is_some_and(|r| !matches!(r.recharge, RechargeRule::Turn | RechargeRule::Never))
 }
 
+/// Whether a resource is a count core keeps for itself and no rest brings back: how many kinds of
+/// weapon a mastery covers, a change of them earned, the second strike of a Flurry of Blows. A thing
+/// with one use for good is no such count: its uses are its owner's to know.
+fn is_own_count(word: &str, recharge: Option<RechargeRule>) -> bool {
+    recharge == Some(RechargeRule::Never) && !word.starts_with("item.")
+}
+
 /// Spell slots by level and limited-use features. Per-turn action economy (action, bonus
-/// action, reaction, Extra Attack) is what `legal_actions` reports, so it is not listed.
+/// action, reaction, Extra Attack) is what `legal_actions` reports, so it is not listed; neither is
+/// a count of core's own.
 pub(super) fn resources(
     engine: &EngineState,
     entity: Entity,
@@ -325,6 +335,9 @@ pub(super) fn resources(
             }
             ResourceBudgetKind::Flat(budget) => {
                 let word = tail(id.id(), "resource.");
+                if is_own_count(&word, recharge) {
+                    continue;
+                }
                 let name = display_name(&word, owners);
                 pools.insert(
                     word.clone(),
@@ -379,7 +392,10 @@ fn spell_line(id: &SpellId, prepared: bool) -> Option<SpellLine> {
     })
 }
 
-fn spellcasting(engine: &EngineState, entity: Entity) -> (Vec<SpellcastingLine>, Vec<SpellLine>) {
+pub(super) fn spellcasting(
+    engine: &EngineState,
+    entity: Entity,
+) -> (Vec<SpellcastingLine>, Vec<SpellLine>) {
     let world = &engine.world;
     let (Ok(levels), Ok(book)) = (
         world.get::<&CharacterLevels>(entity),
@@ -778,5 +794,22 @@ fn wire_proficiency(level: Option<&ProficiencyLevel>) -> WireProficiency {
         Some(ProficiencyLevel::Expertise) => WireProficiency::Expertise,
         // Half proficiency (Jack of All Trades) has no wire value; it adds half the bonus.
         _ => WireProficiency::Proficient,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use nat20_core::components::resource::RechargeRule;
+
+    use super::is_own_count;
+
+    #[test]
+    fn a_count_of_cores_own_is_no_limited_use() {
+        let never = Some(RechargeRule::Never);
+        assert!(is_own_count("weapon_mastery", never));
+        assert!(is_own_count("monk.flurry_strike", never));
+        // One use for good is still a use.
+        assert!(!is_own_count("item.family_scrapbook_page", never));
+        assert!(!is_own_count("monk.focus_point", Some(RechargeRule::Daily)));
     }
 }

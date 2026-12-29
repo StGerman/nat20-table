@@ -41,7 +41,8 @@ pub use body::{FunctionTool, RETRY_DELAYS_MS, STOP_CODES, TurnError, error_of, r
 pub use briefing::BriefingTemplates;
 pub use clock::{iso, now_iso, now_ms};
 pub use line::{
-    ALPN, Answer, Heard, LineError, NotAnAddress, TableAddress, TableLine, TableWindow, Ways,
+    ALPN, Answer, Heard, LineError, NoLine, NotAnAddress, TableAddress, TableLine, TableWindow,
+    Ways,
 };
 pub use pack::{Pack, PackBytes, PackSource, can_read, pack_id};
 pub use relay::{Call, RelayHandle, RelayState, RelayTransport};

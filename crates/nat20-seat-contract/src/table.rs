@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use nat20_api_contract::{
     ActionCost, Aim, CardTarget, Condition, EscortView, Event, Handle, HealthBand, LifeState,
-    Lodging, MoveTarget, Pace, PointFt, RoadKnown, Sheet, Side, TripView, TurnBudget,
+    Lodging, MarkKind, MoveTarget, Pace, PointFt, RoadKnown, Sheet, Side, TripView, TurnBudget,
     WorldPosition,
 };
 use schemars::JsonSchema;
@@ -258,7 +258,7 @@ pub enum HumanPrompt {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         line: Option<String>,
     },
-    /// A choice for the human's new level (AGT-80).
+    /// A choice for the human's new level (AGT-80), or of the spells to have ready (API-111).
     LevelUp {},
     /// The Narrator says the party moves on or settles for the night, and the human drives the
     /// caravan (AGT-80).
@@ -410,6 +410,8 @@ pub enum ChoiceAct {
     Scout {},
     /// Start the next level (AGT-80).
     LevelUp {},
+    /// Change the spells the hero has ready, in the morning (API-111).
+    PrepareSpells {},
     /// Accept the surrender the foes offer (AGT-30).
     AcceptSurrender {
         /// Who surrenders.
@@ -724,6 +726,29 @@ pub struct SeatPositions {
     pub creatures: BTreeMap<String, PointFt>,
     /// The scene's named landmarks.
     pub anchors: Vec<SeatAnchor>,
+    /// What is heard or seen at a place of the scene (protocol §4.24), as it pretends to be.
+    /// Empty, and left out, when there is none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub marks: Vec<SeatMark>,
+}
+
+/// A sound or a sight at a place of the scene, with who minds it. It never says that it is an
+/// illusion or whose.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SeatMark {
+    /// Its handle.
+    pub handle: String,
+    /// What is heard or seen there, in the Narrator's words.
+    pub name: String,
+    /// Whether it is heard or seen.
+    pub kind: MarkKind,
+    /// Where it is.
+    pub position_ft: PointFt,
+    /// Who notices it now, by handle: the window turns each of them to it.
+    pub noticed: Vec<String>,
+    /// Who walked to it and stands there, by handle, with where each set out from.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub came: BTreeMap<String, PointFt>,
 }
 
 /// A named landmark of the scene.
@@ -773,6 +798,20 @@ pub struct SeatPlace {
     /// The drawing the place's chapter page opens with (MAP-52), as art paths.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drawing: Option<SeatThemed>,
+    /// Day or night here now (CON-137), by the same rule that picks the picture and the plan;
+    /// absent from a table that does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub daylight: Option<SeatDaylight>,
+}
+
+/// Day or night. The evening is day; only the night and the small hours are night.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SeatDaylight {
+    /// Dawn to evening, and any time in a run with no world clock.
+    Day,
+    /// The night and the small hours.
+    Night,
 }
 
 /// A place's picture.

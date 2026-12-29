@@ -93,11 +93,11 @@ Moved in these lines: {{movers}}. Nobody else changed place: no one else backs a
 
 # shoved
 
-Shoved out of their place by a blow or a spell, not by a step of their own: {{shoved}}. Nobody else changed place: no one backs away, flees, ducks behind something or closes in.
+Driven or dragged out of their place, not by a step of their own: {{shoved}}. Nobody else changed place: no one backs away, flees, ducks behind something or closes in.
 
 # shoved_and_moved
 
-Shoved out of their place by a blow or a spell, not by a step of their own: {{shoved}}. Moved in these lines: {{movers}}. Nobody else changed place: no one else backs away, flees, ducks behind something or closes in.
+Driven or dragged out of their place, not by a step of their own: {{shoved}}. Moved in these lines: {{movers}}. Nobody else changed place: no one else backs away, flees, ducks behind something or closes in.
 
 # who_is_here
 
@@ -144,9 +144,13 @@ Still waiting for the floor: {{who}}. They speak first in the next round.
 
 Narrate what the players just did, in one to three sentences.
 
+# lay_illusion
+
+{{by}}'s {{spell}} lasts and has no place yet: the map can't show it and nobody can go to it. When it is heard or seen somewhere, put it there with lay_mark before you tell it, within {{feet}} feet of {{by}}; if they meant a place farther off, {{feet}} feet toward it, and say it fell short. If it is meant to fool somebody and a check is due, call request_check in the same answer as lay_mark. Then one notice_mark says who notices it and, in go, who goes to look. Then tell the sound or the sight, by the name you gave it, and what they do about it together, now, not in the next beat: how each kind of creature takes it before it goes, and who else in earshot turns a head or does not; if they come up beside one of the company, say that too.
+
 # raise_hand
 
-Do you raise your hand? Answer SPEAK, BOTH, ACT: and what you do without a word, or PASS. Call no tool.
+Do you raise your hand? Answer PASS, ACT: and what you do without a word, SPEAK: and your line, finished, or BOTH: and your line, then on the next line what you do. Call no tool.
 
 # floor_named
 
@@ -163,6 +167,10 @@ The DM asked you by name (above), and the table waits for your answer. Say your 
 # floor_raised
 
 You have the floor: you raised your hand. Say your line with say if it still needs saying, and answer with what you set out to do in one sentence, or PASS.
+
+# morning_spells
+
+You have slept, and this morning you may have other spells ready: call prepare_spells before the party moves on, if your character wants to.
 
 # floor_spoken_to
 

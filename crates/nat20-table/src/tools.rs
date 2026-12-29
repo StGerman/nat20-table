@@ -14,7 +14,10 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use nat20_api_contract::{Awaiting, Command, CommandResult, EventKind, Handle, Response, Sheet};
+use nat20_api_contract::{
+    Awaiting, Command, CommandResult, EventKind, Handle, Response, Sheet, State,
+};
+use nat20_seat_contract::BriefingLine;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use tokio_util::sync::CancellationToken;
@@ -40,7 +43,7 @@ pub const AI_FALLS_MAX: u32 = 2;
 // 0124).
 
 /// Commands that change the session. The rest only read it.
-const CHANGES: [&str; 31] = [
+const CHANGES: [&str; 34] = [
     "submit",
     "move",
     "end_turn",
@@ -63,6 +66,8 @@ const CHANGES: [&str; 31] = [
     "unequip",
     "attune",
     "place_item",
+    "lay_mark",
+    "notice_mark",
     "pick_up",
     "travel",
     "rest_night",
@@ -70,6 +75,7 @@ const CHANGES: [&str; 31] = [
     "choose_card",
     "own_move",
     "level_up",
+    "prepare_spells",
     "answer_level_up",
     "scout",
 ];
@@ -387,6 +393,30 @@ fn count_refusal(game: &GameState, viewer: &str, cmd: &str, refused: &str, retry
     });
 }
 
+/// How each walk to a mark ended, as the end of `notice_mark`'s answer: who is at it, who was
+/// stopped short of it by somebody in the way, and who could not set out.
+fn walks_told(walks: &[(&str, ToolOutcome)]) -> String {
+    let short =
+        |walk: &ToolOutcome| walk.ok && walk.data.as_ref().is_some_and(|d| d["reached"] == false);
+    let there: Vec<&str> = walks
+        .iter()
+        .filter(|(_, walk)| walk.ok && !short(walk))
+        .map(|(who, _)| *who)
+        .collect();
+    let mut told = String::new();
+    if !there.is_empty() {
+        told = format!("; at it now: {}", there.join(", "));
+    }
+    for (who, walk) in walks {
+        if short(walk) {
+            told.push_str(&format!("; {who} went toward it and was stopped short"));
+        } else if !walk.ok {
+            told.push_str(&format!("; {who} did not go: {}", walk.text));
+        }
+    }
+    told
+}
+
 /// What an agent may give `submit`: an option, and its targets, variant or aim, field by field.
 fn decision(input: &Value) -> Map<String, Value> {
     let mut out = Map::new();
@@ -417,6 +447,7 @@ fn move_target(to: &Value) -> Value {
     match str_of(&to["kind"]) {
         "anchor" => json!({"kind": "anchor", "anchor": to["anchor"]}),
         "creature" => json!({"kind": "creature", "handle": to["handle"]}),
+        "mark" => json!({"kind": "mark", "mark": to["mark"]}),
         _ => {
             let p = &to["point"];
             json!({"kind": "point", "point": {"x_ft": p["x_ft"], "y_ft": p["y_ft"], "z_ft": p["z_ft"]}})
@@ -451,9 +482,13 @@ pub fn duration(minutes: f64) -> String {
 /// recommended ones marked.
 pub fn format_level_up_choice(choice: &Value) -> String {
     let recommended = strs(&choice["recommended"]);
+    let when = if choice["after_a_rest"] == true {
+        "This morning".into()
+    } else {
+        format!("Level {}", choice["level"])
+    };
     let mut lines = vec![format!(
-        "Level {}: {} (pick {}).",
-        choice["level"],
+        "{when}: {} (pick {}).",
         str_of(&choice["label"]),
         choice["picks"]
     )];
@@ -686,7 +721,7 @@ impl PlayerTools {
     fn held(&self, in_hand: bool, in_bark: bool) -> Option<ToolOutcome> {
         match &self.mode {
             Mode::Hand if in_hand => Some(self.answer(not_now(
-                "wait for the floor: answer SPEAK, BOTH, ACT: <what you do> or PASS",
+                "your line goes in your answer: PASS, ACT: <what you do>, SPEAK: <the line>, or BOTH: <the line> and on the next line what you do",
             ))),
             Mode::Bark { .. } if in_bark => Some(self.answer(not_now(
                 "it isn't your turn: react in one line with say, or answer PASS",
@@ -1189,7 +1224,19 @@ impl PlayerTools {
         self.send(cmd, |r| level_up_text(r, "level_up")).await
     }
 
-    /// Answers the open level-up choice with the ids picked.
+    /// Opens the morning's change of ready spells when the sheet says there is one (API-111).
+    pub async fn prepare_spells(&self) -> Outcome {
+        if let Some(held) = self.held(true, true) {
+            return Ok(held);
+        }
+        if self.in_combat() {
+            return Ok(self.answer(not_now("spells are changed in the morning, not in a fight")));
+        }
+        let cmd = json!({"cmd": "prepare_spells", "actor": self.me});
+        self.send(cmd, |r| level_up_text(r, "prepare_spells")).await
+    }
+
+    /// Answers the open level-up choice, or that of the ready spells, with the ids picked.
     pub async fn answer_level_up(&self, picks: &[String]) -> Outcome {
         if let Some(held) = self.held(true, true) {
             return Ok(held);
@@ -1201,7 +1248,9 @@ impl PlayerTools {
             _ => None,
         });
         let Some(prompt) = prompt else {
-            return Ok(self.answer(not_now("you have no level-up choice open; call level_up")));
+            return Ok(self.answer(not_now(
+                "you have no choice open; call level_up or prepare_spells",
+            )));
         };
         let cmd = json!({"cmd": "answer_level_up", "actor": self.me, "prompt_id": prompt, "picks": picks});
         self.send(cmd, |r| level_up_text(r, "answer_level_up"))
@@ -1226,7 +1275,7 @@ fn level_up_text(r: &Response, cmd: &str) -> String {
     if res["choice"].is_object() {
         format_level_up_choice(&res["choice"])
     } else {
-        "level up done".into()
+        "done: my_sheet has it".into()
     }
 }
 
@@ -1370,14 +1419,15 @@ fn sides_refused(state: &Value, participants: &[String]) -> Option<String> {
 }
 
 /// A name reaches every view, so it passes the narration guard: no game statistic in it.
-fn name_guard(game: Arc<GameState>, name: Option<String>) -> SendGuard<'static> {
+fn name_guard(game: Arc<GameState>, tool: &'static str, name: Option<&str>) -> SendGuard<'static> {
+    let name = name.map(str::to_owned);
     Box::pin(async move {
         let Some(given) = name else {
             return Ok(None);
         };
         Ok(game.with(|s| {
             let refused = s.narration_refused(&given)?;
-            s.retry("dm", &format!("dm: place_creature name refused: {refused}"));
+            s.retry("dm", &format!("dm: {tool} name refused: {refused}"));
             Some(ToolOutcome::refused(
                 true,
                 &format!("Not placed: the name {refused}. A name is what the table calls it, nothing more."),
@@ -1535,6 +1585,12 @@ pub struct DmTools {
 }
 
 impl DmTools {
+    /// Writes a line of the table's own into the run.
+    pub fn log(&self, line: &str) {
+        self.game
+            .with(|s| s.log(RecordKind::System, line, "table", About::default()));
+    }
+
     /// The DM's tools on `game`, with the run's scene passes.
     pub fn new(game: Arc<GameState>, passes: Option<ScenePasses>) -> Self {
         DmTools {
@@ -2189,7 +2245,7 @@ impl DmTools {
         } else {
             format!("{handle} is here{moved}")
         };
-        let guard = name_guard(self.game.clone(), given.map(str::to_string));
+        let guard = name_guard(self.game.clone(), "place_creature", given);
         // Placing a person is how the DM learns the world remembers them dead: that answer is no slip.
         let asked = person.map(|_| "person_dead");
         let placed = send(&self.game, "dm", cmd, |_| ok, Some(guard), asked).await?;
@@ -2472,6 +2528,95 @@ impl DmTools {
     pub async fn place_item(&self, item: &str, handle: &str, at: &str) -> Outcome {
         let cmd = json!({"cmd": "place_item", "item": item, "handle": handle, "at": at});
         self.send(cmd, |_| format!("{handle} lies at {at}")).await
+    }
+
+    /// Gives the illusion `by` holds up its place, at an anchor or a creature or some feet from it
+    /// toward another (protocol §4.24).
+    pub async fn lay_mark(&self, input: &Value) -> Outcome {
+        let by = str_of(&input["by"]);
+        if let Some(missing) = self.in_scene(by).await? {
+            return Ok(missing);
+        }
+        let state = self.game.engine.request("dm", Command::GetState {}).await?;
+        let unplaced = match &state.result {
+            Some(CommandResult::GetState {
+                state: State::Dm {
+                    unplaced_illusions, ..
+                },
+            }) => unplaced_illusions.as_slice(),
+            _ => &[],
+        };
+        let effect = match crate::marks::to_lay(unplaced, by, str_of(&input["spell"]).trim()) {
+            Ok(illusion) => illusion.effect.clone(),
+            Err(why) => return Ok(plain_refusal(&why)),
+        };
+        let mark = str_of(&input["mark"]);
+        let name = str_of(&input["name"]).trim();
+        let mut cmd = json!({
+            "cmd": "lay_mark",
+            "by": by,
+            "effect": effect,
+            "handle": mark,
+            "name": name,
+            "kind": input["kind"],
+            "near": input["near"],
+        });
+        for key in ["toward", "ft"] {
+            if !input[key].is_null() && input[key] != "" {
+                cmd[key] = input[key].clone();
+            }
+        }
+        let guard = name_guard(self.game.clone(), "lay_mark", Some(name));
+        let ok = |r: &Response| {
+            let beside = match &r.result {
+                Some(CommandResult::LayMark { state }) => crate::marks::beside(state, mark),
+                _ => String::new(),
+            };
+            format!("{mark} is there now{beside}; everyone reads it as: {name}")
+        };
+        send(&self.game, "dm", cmd, ok, Some(guard), None).await
+    }
+
+    /// Out of combat: who notices a mark now, the whole list each time, and who of them goes to it,
+    /// in one call (protocol §4.24). It answers with each who could not go, and who stands by.
+    pub async fn heed_mark(&self, mark: &str, noticed: &[String], go: &[String]) -> Outcome {
+        let strangers: Vec<&str> = go
+            .iter()
+            .filter(|who| !noticed.contains(who))
+            .map(String::as_str)
+            .collect();
+        if !strangers.is_empty() {
+            return Ok(plain_refusal(&format!(
+                "only who notices {mark} goes to it: put {} in noticed too",
+                strangers.join(", ")
+            )));
+        }
+        let mut told = self.notice_mark(mark, noticed).await?;
+        if !told.ok || go.is_empty() {
+            return Ok(told);
+        }
+        let mut walks = Vec::new();
+        for who in go {
+            let to = json!({"kind": "mark", "mark": mark});
+            walks.push((who.as_str(), self.move_to(who, &to).await?));
+        }
+        told.text.push_str(&walks_told(&walks));
+        let state = self.game.engine.request("dm", Command::GetState {}).await?;
+        if let Some(CommandResult::GetState { state }) = &state.result {
+            told.text.push_str(&crate::marks::beside(state, mark));
+        }
+        Ok(told)
+    }
+
+    /// Out of combat: who notices a mark now, the whole list each time (protocol §4.24).
+    pub async fn notice_mark(&self, mark: &str, noticed: &[String]) -> Outcome {
+        let cmd = json!({"cmd": "notice_mark", "mark": mark, "noticed": noticed});
+        let ok = if noticed.is_empty() {
+            format!("nobody notices {mark} now")
+        } else {
+            format!("noticing {mark} now: {}", noticed.join(", "))
+        };
+        self.send(cmd, |_| ok).await
     }
 
     /// Out of combat: a creature picks up an item lying within 5 feet (protocol §4.19).
@@ -2791,7 +2936,31 @@ impl DmTools {
             return self.send(cmd, accepted).await;
         }
         let cmd = with_decision(json!({"cmd": "submit", "actor": human}), input);
-        self.send(cmd, accepted).await
+        let done = self.send(cmd, accepted).await?;
+        self.reminded_to_lay(&human, done).await
+    }
+
+    /// `done`, an option the DM took for `actor`, with the reminder to give an illusion it cast
+    /// its place (AGT-209).
+    async fn reminded_to_lay(&self, actor: &Handle, mut done: ToolOutcome) -> Outcome {
+        if !done.ok {
+            return Ok(done);
+        }
+        let state = self.game.engine.request("dm", Command::GetState {}).await?;
+        let Some(CommandResult::GetState { state }) = &state.result else {
+            return Ok(done);
+        };
+        let lines: Vec<BriefingLine> = crate::marks::unplaced(state)
+            .iter()
+            .filter(|u| u.by == *actor)
+            .map(crate::marks::lay_line)
+            .collect();
+        if !lines.is_empty() {
+            done.text.push('\n');
+            done.text
+                .push_str(&crate::briefing::templates().render(&lines)?);
+        }
+        Ok(done)
     }
 
     /// Ends the human's character's fight turn.
@@ -3331,6 +3500,28 @@ mod tests {
     use tokio::sync::Notify;
 
     use super::*;
+
+    #[test]
+    fn a_walk_stopped_short_is_not_told_as_there() {
+        let walked = |reached: bool| {
+            let mut walk = ToolOutcome::ok("moved");
+            walk.data = Some(json!({"cmd": "move", "reached": reached}));
+            walk
+        };
+        let walks = [
+            ("wolf_1", walked(true)),
+            ("wolf_2", walked(false)),
+            (
+                "wolf_3",
+                ToolOutcome::refused(false, "wolf_3 is down and cannot move."),
+            ),
+        ];
+        assert_eq!(
+            walks_told(&walks),
+            "; at it now: wolf_1; wolf_2 went toward it and was stopped short; wolf_3 did not go: wolf_3 is down and cannot move."
+        );
+        assert_eq!(walks_told(&[]), "");
+    }
 
     #[test]
     fn a_duration_rounds_its_whole_before_splitting_it() {

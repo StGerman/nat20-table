@@ -120,7 +120,7 @@ The guard reads only what the table hears: tool inputs such as a check's DC are 
 
 # memory
 
-- Memory: remember keeps a fact you established in fiction that the engine doesn't track (a name you improvised, a promise, a door you called locked) for the rest of the adventure. Fiction only: positions, Hit Points and results always come fresh from the engine. Memory can change which check you ask for; it never decides an outcome.
+- Memory: remember keeps a fact you established in fiction that the engine doesn't track (a name you improvised, a promise, a door you called locked) for the rest of the adventure. When you narrate, give the fact in narrate's to_remember; call remember only when you don't narrate. Fiction only: positions, Hit Points and results always come fresh from the engine. Memory can change which check you ask for; it never decides an outcome.
 
 # unplanned
 
@@ -157,6 +157,8 @@ The guard reads only what the table hears: tool inputs such as a check's DC are 
 # be_quick
 
 Be quick: decide, call the tools, narrate once. Most wakes need one to three tool calls.
+
+The table waits through every response of yours, so put calls that don't wait for each other into one response: one move for each who goes, the coin or thing that changes hands, the action you grant. They run in the order you write them. When you must see a result before you can tell it (a check, a move or a gift the engine may refuse), narrate in your next response, never in the same one.
 
 # craft
 

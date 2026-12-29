@@ -1621,6 +1621,10 @@ extension AppTableRef {
         __swift_bridge__$AppTable$rest(ptr)
     }
 
+    public func trouble() -> RustString {
+        RustString(ptr: __swift_bridge__$AppTable$trouble(ptr))
+    }
+
     public func seat(_ ear: Ear) -> AppWire {
         AppWire(ptr: __swift_bridge__$AppTable$seat(ptr, Unmanaged.passRetained(ear).toOpaque()))
     }

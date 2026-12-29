@@ -1,5 +1,5 @@
 //! Level-ups in a session (API-44): the commands are the levelling character's own, and the
-//! choices go back only to its player.
+//! choices go back only to its player. The morning's change of ready spells (API-111) likewise.
 
 use nat20_api_contract::{ApiError, CommandResult, LevelUpChoice, RejectReason};
 
@@ -19,7 +19,23 @@ impl Session {
         })
     }
 
-    /// `answer_level_up`: answers the open choice of the actor's level-up.
+    /// `prepare_spells`: opens or reopens the morning's change of the actor's ready spells.
+    pub fn prepare_spells(
+        &mut self,
+        actor: &str,
+        viewer: &Viewer,
+    ) -> Result<CommandResult, ApiError> {
+        own(actor, viewer, "prepare_spells")?;
+        let result = self.game_mut()?.prepare_spells(actor);
+        self.push_entries();
+        let choice = result?;
+        Ok(CommandResult::PrepareSpells {
+            choice,
+            state: self.state_for(viewer)?,
+        })
+    }
+
+    /// `answer_level_up`: answers the open choice of the actor's level-up or change of spells.
     pub fn answer_level_up(
         &mut self,
         actor: &str,

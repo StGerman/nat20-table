@@ -25,8 +25,8 @@ fn check_load(
         return Err(rejected(
             RejectReason::LevelUpOpen,
             format!(
-                "{}'s level-up is open; carry {} into the next scene or answer it first.",
-                open.handle(),
+                "{} is open; carry {} into the next scene or answer it first.",
+                open.what(),
                 open.handle()
             ),
         ));
@@ -347,6 +347,7 @@ impl Game {
             pregens,
             allies: HashSet::new(),
             ground: Vec::new(),
+            marks: Vec::new(),
         };
         self.scene_encounter = None;
         self.winner = None;

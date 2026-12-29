@@ -20,7 +20,7 @@ use std::{
 
 use nat20_seat_contract::{
     CLOSE_REPLACED, HostMessage, HumanPrompt, Language, NarratorVoice, PageCommand, PageMessage,
-    PlayerIntent, SeatCommand, SuggestState, SuggestionsMet, TableEvent,
+    PlayerIntent, PlayersEffort, SeatCommand, SuggestState, SuggestionsMet, TableEvent,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -35,6 +35,8 @@ pub const MAX_FRAME: usize = 64 * 1024;
 
 /// The longest text intent, in UTF-16 units.
 pub const MAX_TEXT: usize = 2000;
+/// The longest name of a model a window may choose.
+const MAX_MODEL: usize = 64;
 
 /// The seat's run: what it says in `hello`, and where it writes what it sent.
 #[derive(Debug, Clone)]
@@ -126,6 +128,16 @@ impl Waits {
     }
 }
 
+/// How the window last asked the agents to think (CON-142): each field the table's own choice when
+/// absent.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Minds {
+    /// The Narrator's model.
+    pub narrator_model: Option<String>,
+    /// How hard the AI players think.
+    pub players_effort: Option<PlayersEffort>,
+}
+
 /// The handle to a table's seat actor: the `Seat` a game shows to and asks, and the door the
 /// server hands windows through. Cheap to clone. Every call returns once the actor has the
 /// message; an actor that is gone (the table stopped) takes nothing and answers `quit`.
@@ -134,6 +146,7 @@ pub struct SeatHandle {
     tx: mpsc::Sender<SeatMsg>,
     gate: ArtGate,
     voice: watch::Receiver<Option<NarratorVoice>>,
+    minds: watch::Receiver<Minds>,
     idle: watch::Receiver<bool>,
     quit: CancellationToken,
     ended: CancellationToken,
@@ -178,11 +191,13 @@ impl SeatHandle {
         let mut seat = Seat::new(config, gate.clone(), chosen, quit.clone());
         seat.ended = ended.clone();
         let idle = seat.idle.subscribe();
+        let minds = seat.minds.subscribe();
         tokio::spawn(seat.run(rx, stop));
         Self {
             tx,
             gate,
             voice,
+            minds,
             idle,
             quit,
             ended,
@@ -201,6 +216,12 @@ impl SeatHandle {
     /// scene would be told before the phone has said which voice.
     pub fn voice(&self) -> watch::Receiver<Option<NarratorVoice>> {
         self.voice.clone()
+    }
+
+    /// How the window last asked the agents to think. A window says it before its voice, so it is
+    /// known by the time the Narrator, who waits for the voice, opens its first session.
+    pub fn minds(&self) -> watch::Receiver<Minds> {
+        self.minds.clone()
     }
 
     /// Cancelled once this seat will ask nothing more: the window quit, the table stopped asking,
@@ -364,6 +385,7 @@ struct Seat {
     log: SeatLog,
     gate: ArtGate,
     voice: watch::Sender<Option<NarratorVoice>>,
+    minds: watch::Sender<Minds>,
     /// See [`SeatHandle::idle`]; nobody has come yet, so it starts true.
     idle: watch::Sender<bool>,
     /// `seat-wire.jsonl`, opened at the first line; `None` once it failed, said once.
@@ -395,6 +417,7 @@ impl Seat {
             log: SeatLog::default(),
             gate,
             voice,
+            minds: watch::Sender::default(),
             idle: watch::Sender::new(true),
             tape,
             client: None,
@@ -567,6 +590,20 @@ impl Seat {
             PageMessage::Voice { voice } => {
                 self.voice.send_replace(Some(voice));
             }
+            PageMessage::Minds {
+                narrator_model,
+                players_effort,
+            } => {
+                let asked = Minds {
+                    narrator_model,
+                    players_effort,
+                };
+                self.minds.send_if_modified(|minds| {
+                    let changed = *minds != asked;
+                    *minds = asked;
+                    changed
+                });
+            }
             PageMessage::Command {
                 name: PageCommand::Quit,
             } => {
@@ -647,13 +684,16 @@ fn to_text(message: &HostMessage) -> String {
 
 /// The checks a schema does not make: a text of 1 to 2000 characters, numbers from 1.
 fn well_formed(message: &PageMessage) -> bool {
-    let PageMessage::Intent {
-        intent,
-        suggestions,
-        ..
-    } = message
-    else {
-        return true;
+    let (intent, suggestions) = match message {
+        PageMessage::Intent {
+            intent,
+            suggestions,
+            ..
+        } => (intent, suggestions),
+        PageMessage::Minds { narrator_model, .. } => {
+            return narrator_model.as_deref().is_none_or(model_name);
+        }
+        _ => return true,
     };
     if suggestions
         .as_ref()
@@ -670,6 +710,14 @@ fn well_formed(message: &PageMessage) -> bool {
         PlayerIntent::Option { number } => *number >= 1,
         _ => true,
     }
+}
+
+/// Whether `name` could name a model: it goes into a request as it is.
+fn model_name(name: &str) -> bool {
+    (1..=MAX_MODEL).contains(&name.len())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._:-".contains(&b))
 }
 
 /// One entry of the log: an event with its number, or an `ask` or `unnarrated` sent after `at`
@@ -977,6 +1025,50 @@ mod tests {
         };
         assert!(refused.contains("not a seat-wire message"), "{refused}");
         assert_eq!(*voice.borrow(), Some(NarratorVoice::Dare));
+    }
+
+    /// A window says how the agents are to think; what is left out is the table's own again, and a
+    /// name no model could have is refused (CON-142).
+    #[tokio::test]
+    async fn the_window_asks_how_the_agents_think() {
+        let config = SeatConfig {
+            run: "r".into(),
+            language: Language::En,
+            handle: "bren".into(),
+            title: String::new(),
+            names: None,
+            tape: None,
+        };
+        let seat = SeatHandle::spawn(config, CancellationToken::new());
+        let mut minds = seat.minds();
+        let (out, mut rx) = mpsc::channel(OUTBOX);
+        seat.connect(1, out).await;
+        assert!(matches!(rx.recv().await, Some(Outgoing::Text(_))), "hello");
+        let asked = r#"{"type":"minds","narrator_model":"gpt-6.3-astra","players_effort":"high"}"#;
+        seat.frame(1, asked.into()).await;
+        minds.changed().await.expect("the seat is there");
+        let both = Minds {
+            narrator_model: Some("gpt-6.3-astra".into()),
+            players_effort: Some(PlayersEffort::High),
+        };
+        assert_eq!(*minds.borrow_and_update(), both);
+        // The same again, as before each `resume`, is no change.
+        seat.frame(1, asked.into()).await;
+        for refused in [
+            r#"{"type":"minds","narrator_model":""}"#,
+            r#"{"type":"minds","narrator_model":"a model"}"#,
+            r#"{"type":"minds","players_effort":"most"}"#,
+        ] {
+            seat.frame(1, refused.into()).await;
+            let Some(Outgoing::Text(why)) = rx.recv().await else {
+                panic!("{refused} is refused");
+            };
+            assert!(why.contains("not a seat-wire message"), "{why}");
+        }
+        assert!(!minds.has_changed().expect("the seat is there"));
+        seat.frame(1, r#"{"type":"minds"}"#.into()).await;
+        minds.changed().await.expect("the seat is there");
+        assert_eq!(*minds.borrow(), Minds::default());
     }
 
     /// A window that says no voice is Plain from its `resume` on.

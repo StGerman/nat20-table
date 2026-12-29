@@ -232,7 +232,13 @@ mod tests {
     #[test]
     fn the_seat_tells_the_fall_and_then_the_shape() {
         let taken = told(FormReason::Taken, Language::En);
-        assert_eq!(taken, ["Teasel takes the shape of a wolf."]);
+        assert_eq!(
+            taken,
+            [
+                "Teasel takes the shape of a wolf.",
+                "Teasel has 11/19 Hit Points and 2 temporary."
+            ]
+        );
         let fell = told(FormReason::Dropped, Language::Ru);
         let at = |words: &str| fell.iter().position(|l| l.contains(words)).unwrap();
         assert!(at("падает без сознания") < at("На месте волка"), "{fell:?}");

@@ -574,6 +574,8 @@ impl TableLoop {
 
     /// A night passed: the DM tells it, the night is saved, and the day limit may end the run.
     async fn night_passed(self: &Arc<Self>, event: &Event) -> Result<(), WakeError> {
+        let slept = self.handles();
+        self.st(|st| st.slept = slept.into_iter().collect());
         let next = self.dm_world().await?;
         let mut lines = vec![BriefingLine::NightPassed {
             event: event.text.clone(),
@@ -1517,11 +1519,15 @@ impl TableLoop {
                 let choices = level_up_choices(&choice, &picked, talk);
                 let label = s.names.level_up_label(&choice.label);
                 let more = i64::from(choice.picks) - i64::try_from(picked.len()).unwrap_or(0);
-                let title = w.level_title(
-                    i64::from(choice.level),
-                    &label,
-                    (choice.picks > 1).then_some(more),
-                );
+                let title = if choice.after_a_rest {
+                    w.morning_title(&label)
+                } else {
+                    w.level_title(
+                        i64::from(choice.level),
+                        &label,
+                        (choice.picks > 1).then_some(more),
+                    )
+                };
                 (choices, title)
             });
             self.show(TableEvent::Options {
@@ -1540,7 +1546,12 @@ impl TableLoop {
                 return Ok(());
             };
             let PlayerIntent::Option { number } = intent else {
-                self.info(w.level_up(), w.level_up_hint());
+                let title = if choice.after_a_rest {
+                    w.ready_spells()
+                } else {
+                    w.level_up()
+                };
+                self.info(title, w.level_up_hint());
                 continue;
             };
             let Some(at) = choices.iter().find(|c| c.number == number) else {
@@ -1630,13 +1641,19 @@ impl TableLoop {
             } else {
                 picks.iter().map(name).collect::<Vec<_>>().join(", ")
             };
+            let morning = choice.is_some_and(|c| c.after_a_rest);
+            let does = if morning {
+                "changes ready spells"
+            } else {
+                "levels up"
+            };
             self.log(
                 RecordKind::Intent,
-                &format!("{} levels up: {took}", handle.0),
+                &format!("{} {does}: {took}", handle.0),
                 &handle.0,
                 About::default(),
             );
-            if next.is_none() {
+            if next.is_none() && !morning {
                 let line = format!("{} reached a new level.", handle.0);
                 self.table(|s| s.tell_dm(&line));
             }

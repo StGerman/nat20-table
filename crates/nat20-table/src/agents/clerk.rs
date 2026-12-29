@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Value, json};
 
 use nat20_api_contract::Ability;
-use nat20_api_server::template::{self, Picks};
+use nat20_api_server::template::{self, BOOK_CHOICE, Picks, SPELLS_CHOICE};
 
 use crate::arrivals::{
     Answered, ByTheBook, Clerk, Field, Kind, Lang, MAX_ANSWER, MAX_NAME, Move, Pronoun, Visit,
@@ -756,6 +756,11 @@ pub fn build_message(visit: &Visit<'_>) -> String {
                     "- choices.{prompt}: {} of {}.",
                     list.count,
                     list.from.join(", ")
+                ));
+            }
+            if o.choices.contains_key(BOOK_CHOICE) {
+                lines.push(format!(
+                    "The spells of {SPELLS_CHOICE} are the ones ready at once: each is one of those you write into the book, {BOOK_CHOICE}."
                 ));
             }
             // The arms were chosen with the description, whose carried line names them.

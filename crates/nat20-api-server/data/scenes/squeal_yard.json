@@ -1,0 +1,17 @@
+{
+    "id": "squeal_yard",
+    "description": "A told illusion's mark (API-115): Kit's Minor Illusion by a kennel, and three wolves that hear it.",
+    "anchors": [
+        { "id": "kennel", "name": "the kennel", "position_ft": { "x_ft": 20.0, "y_ft": 0.0, "z_ft": 0.0 } },
+        { "id": "hedge_gap", "name": "the gap in the hedge", "position_ft": { "x_ft": 20.0, "y_ft": 30.0, "z_ft": 0.0 } },
+        { "id": "far_gate", "name": "the far gate", "position_ft": { "x_ft": 45.0, "y_ft": 0.0, "z_ft": 0.0 } }
+    ],
+    "creatures": [
+        { "handle": "kit", "pregen": "paladin_l2", "side": "party", "control": "client", "at": { "kind": "point", "point": { "x_ft": 0.0, "y_ft": 0.0, "z_ft": 0.0 } } },
+        { "handle": "bren", "pregen": "fighter_l2", "side": "party", "control": "client", "at": { "kind": "point", "point": { "x_ft": 0.0, "y_ft": 5.0, "z_ft": 0.0 } } },
+        { "handle": "wolf_1", "monster": "wolf", "side": "hostile", "control": "client", "at": { "kind": "point", "point": { "x_ft": 35.0, "y_ft": 0.0, "z_ft": 0.0 } } },
+        { "handle": "wolf_2", "monster": "wolf", "side": "hostile", "control": "client", "at": { "kind": "point", "point": { "x_ft": 35.0, "y_ft": 5.0, "z_ft": 0.0 } } },
+        { "handle": "wolf_3", "monster": "wolf", "side": "hostile", "control": "client", "at": { "kind": "point", "point": { "x_ft": 35.0, "y_ft": 10.0, "z_ft": 0.0 } } }
+    ],
+    "encounters": [ { "id": "yard_fight", "participants": ["kit", "bren", "wolf_1", "wolf_2", "wolf_3"] } ]
+}

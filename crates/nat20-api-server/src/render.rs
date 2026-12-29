@@ -4,7 +4,8 @@
 use nat20_api_contract::{
     AgainstKind, ArrivalPurse, CardCame, CombatOverReason, CompelledKind, CompulsionEndReason,
     ConcentrationEndReason, DamageType, DiceRolled, EventKind, Form, FormReason, Handle,
-    LedgerGoods, LedgerReason, LifeState, Lodging, Mode, RollKind, RollOutcome, RollView, Side,
+    LedgerGoods, LedgerReason, LifeState, Lodging, MarkKind, Mode, RollKind, RollOutcome, RollView,
+    Side,
 };
 
 /// The sentence for one event.
@@ -48,7 +49,8 @@ pub fn text(kind: &EventKind) -> String {
         | EventKind::EffectEnded { .. }
         | EventKind::Rest { .. }
         | EventKind::XpAwarded { .. }
-        | EventKind::LeveledUp { .. } => state_text(kind),
+        | EventKind::LeveledUp { .. }
+        | EventKind::SpellsPrepared { .. } => state_text(kind),
         EventKind::Ledger { .. }
         | EventKind::TheftNoticed { .. }
         | EventKind::ItemDropped { .. }
@@ -64,6 +66,9 @@ pub fn text(kind: &EventKind) -> String {
         | EventKind::SceneLoaded { .. }
         | EventKind::SceneStands { .. }
         | EventKind::Moved { .. }
+        | EventKind::MarkLaid { .. }
+        | EventKind::MarkNoticed { .. }
+        | EventKind::MarkGone { .. }
         | EventKind::Spawned { .. }
         | EventKind::CreaturePlaced { .. }
         | EventKind::NpcNamed { .. }
@@ -334,6 +339,9 @@ fn state_text(kind: &EventKind) -> String {
             }
         ),
         EventKind::LeveledUp { actor, level } => format!("{} reaches level {level}.", actor.0),
+        EventKind::SpellsPrepared { actor } => {
+            format!("{} has other spells ready.", actor.0)
+        }
         other => unreachable!("not a state event: {other:?}"),
     }
 }
@@ -464,6 +472,11 @@ fn scene_text(kind: &EventKind) -> String {
         }
         EventKind::Moved {
             actor,
+            pulled: Some(true),
+            ..
+        } => format!("{} is dragged closer.", actor.0),
+        EventKind::Moved {
+            actor,
             forced: Some(true),
             ..
         } => format!("{} is sent flying.", actor.0),
@@ -471,6 +484,19 @@ fn scene_text(kind: &EventKind) -> String {
             Some(anchor) => format!("{} moves to {anchor}.", actor.0),
             None => format!("{} moves.", actor.0),
         },
+        EventKind::MarkLaid {
+            name,
+            mark_kind: MarkKind::Sound,
+            ..
+        } => format!("Something is heard: {name}."),
+        EventKind::MarkLaid { name, .. } => format!("Something is seen: {name}."),
+        EventKind::MarkNoticed { name, noticed, .. } if noticed.is_empty() => {
+            format!("Nobody notices this now: {name}.")
+        }
+        EventKind::MarkNoticed { name, noticed, .. } => {
+            format!("Noticed by {}: {name}.", list(noticed))
+        }
+        EventKind::MarkGone { name, .. } => format!("It is gone: {name}."),
         EventKind::Spawned { handles, .. } => format!(
             "{} {}.",
             list(handles),

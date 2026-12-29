@@ -353,6 +353,24 @@
         }
       ]
     },
+    "AgentMind": {
+      "description": "What an agent's session thinks with instead of its pack entry's model and effort.",
+      "type": "object",
+      "properties": {
+        "effort": {
+          "description": "How hard the model thinks: the table's name for it, as the pack's.",
+          "type": "string"
+        },
+        "model": {
+          "description": "The model.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "model",
+        "effort"
+      ]
+    },
     "AgentPack": {
       "description": "One table's pack: the same for the game's whole life.",
       "type": "object",
@@ -1323,6 +1341,36 @@
           ]
         },
         {
+          "description": "The Narrator: a cast that lasts and may be heard or seen somewhere has no place yet\n(AGT-209, decision 0171).",
+          "type": "object",
+          "properties": {
+            "by": {
+              "description": "The caster's handle.",
+              "type": "string"
+            },
+            "feet": {
+              "description": "How far from the caster it can be put, in feet.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "line": {
+              "type": "string",
+              "const": "lay_illusion"
+            },
+            "spell": {
+              "description": "The spell's name.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "line",
+            "by",
+            "spell",
+            "feet"
+          ]
+        },
+        {
           "description": "A player: raise a hand or pass.",
           "type": "object",
           "properties": {
@@ -1381,6 +1429,19 @@
             "line": {
               "type": "string",
               "const": "floor_raised"
+            }
+          },
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "A player's first floor after a night, before the line that gives it: the morning lets it\nchange the spells it has ready (API-111).",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "morning_spells"
             }
           },
           "required": [
@@ -3265,6 +3326,19 @@
           ]
         },
         {
+          "description": "Change the spells the hero has ready, in the morning (API-111).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "prepare_spells"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
           "description": "Accept the surrender the foes offer (AGT-30).",
           "type": "object",
           "properties": {
@@ -5059,6 +5133,93 @@
           ]
         },
         {
+          "description": "Something is heard or seen at a place of the scene now (protocol §4.24). Public: it says\nwhat it pretends to be, never whose it is or that it is an illusion.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "mark_laid"
+            },
+            "mark": {
+              "description": "The mark's handle.",
+              "$ref": "#/$defs/Handle"
+            },
+            "mark_kind": {
+              "description": "Whether it is heard or seen.",
+              "$ref": "#/$defs/MarkKind"
+            },
+            "name": {
+              "description": "What is heard or seen there.",
+              "type": "string"
+            },
+            "position_ft": {
+              "description": "Where it is, in feet.",
+              "$ref": "#/$defs/PointFt"
+            }
+          },
+          "required": [
+            "kind",
+            "mark",
+            "name",
+            "mark_kind",
+            "position_ft"
+          ]
+        },
+        {
+          "description": "Who notices a mark changed (protocol §4.24). Public.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "mark_noticed"
+            },
+            "mark": {
+              "description": "The mark's handle.",
+              "$ref": "#/$defs/Handle"
+            },
+            "name": {
+              "description": "What is heard or seen there.",
+              "type": "string"
+            },
+            "noticed": {
+              "description": "Everyone who notices it now; empty when nobody does any more.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Handle"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "mark",
+            "name",
+            "noticed"
+          ]
+        },
+        {
+          "description": "A mark is gone: nothing is heard or seen there any more (protocol §4.24). Public.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "mark_gone"
+            },
+            "mark": {
+              "description": "The handle it had.",
+              "$ref": "#/$defs/Handle"
+            },
+            "name": {
+              "description": "What was heard or seen there.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "mark",
+            "name"
+          ]
+        },
+        {
           "description": "A creature picked up an item lying on the ground (protocol §4.19). Public.",
           "type": "object",
           "properties": {
@@ -5325,6 +5486,24 @@
             "kind": {
               "type": "string",
               "const": "moved"
+            },
+            "mark": {
+              "description": "The mark it moved to (protocol §4.24), when it moved to one and got there.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Handle"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "pulled": {
+              "description": "True when it was drawn toward whoever moved it (an Ettercap's Reel), beside `forced`.\nAbsent when it was driven away.",
+              "type": [
+                "boolean",
+                "null"
+              ]
             },
             "to": {
               "description": "To, in feet.",
@@ -5680,6 +5859,24 @@
             "kind",
             "actor",
             "level"
+          ]
+        },
+        {
+          "description": "A character changed the spells they have ready after a night (`prepare_spells`). Owner and\nDM: what a companion has ready is on that companion's own sheet only.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "The character.",
+              "$ref": "#/$defs/Handle"
+            },
+            "kind": {
+              "type": "string",
+              "const": "spells_prepared"
+            }
+          },
+          "required": [
+            "kind",
+            "actor"
           ]
         },
         {
@@ -6811,7 +7008,7 @@
           ]
         },
         {
-          "description": "A choice for the human's new level (AGT-80).",
+          "description": "A choice for the human's new level (AGT-80), or of the spells to have ready (API-111).",
           "type": "object",
           "properties": {
             "kind": {
@@ -7161,6 +7358,21 @@
         }
       ]
     },
+    "MarkKind": {
+      "description": "Whether a mark is heard or seen.",
+      "oneOf": [
+        {
+          "description": "A sound comes from there.",
+          "type": "string",
+          "const": "sound"
+        },
+        {
+          "description": "Something is seen there.",
+          "type": "string",
+          "const": "image"
+        }
+      ]
+    },
     "Mode": {
       "description": "Whether the session is out of combat or in initiative order.",
       "oneOf": [
@@ -7232,6 +7444,24 @@
           "required": [
             "kind",
             "handle"
+          ]
+        },
+        {
+          "description": "Within 5 feet of a mark (protocol §4.24), out of a fight only (`wrong_mode`).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "mark"
+            },
+            "mark": {
+              "description": "The mark, by its handle.",
+              "$ref": "#/$defs/Handle"
+            }
+          },
+          "required": [
+            "kind",
+            "mark"
           ]
         },
         {
@@ -7669,6 +7899,38 @@
             "type",
             "voice"
           ]
+        },
+        {
+          "description": "How the table's agents think, as the player set it in the app's Settings: the calls run on\ntheir own ChatGPT plan. Sent before `voice`, so before each `resume` too, and on each\nchange, with or without an open ask; no answer comes back. The last one stands, and the\nwhole of it: a field left out is the table's own choice again. An agent keeps the model and\nthe effort its session began with, so a change holds from the next scene on.",
+          "type": "object",
+          "properties": {
+            "narrator_model": {
+              "description": "The Narrator's model: the `slug` of one the player's own sign-in lists. Up to 64\nletters, digits, `.`, `_`, `:` and `-`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "players_effort": {
+              "description": "How hard every AI player thinks.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/PlayersEffort"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": {
+              "type": "string",
+              "const": "minds"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
         }
       ]
     },
@@ -7933,6 +8195,26 @@
         }
       ]
     },
+    "PlayersEffort": {
+      "description": "How hard the AI players think before they speak or act: the longer, the slower the round.",
+      "oneOf": [
+        {
+          "description": "The quickest.",
+          "type": "string",
+          "const": "low"
+        },
+        {
+          "description": "In between.",
+          "type": "string",
+          "const": "medium"
+        },
+        {
+          "description": "The longest.",
+          "type": "string",
+          "const": "high"
+        }
+      ]
+    },
     "PointFt": {
       "description": "A point in feet. The engine works in metres internally and converts at the boundary.",
       "type": "object",
@@ -8173,6 +8455,17 @@
             "kind": {
               "description": "What for.",
               "$ref": "#/$defs/WakeKind"
+            },
+            "mind": {
+              "description": "What the session thinks with, when the player chose it: the same on every wake of a\nsession. Absent: the model and effort of the agent's entry in the pack.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AgentMind"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "revision": {
               "description": "The table's revision the wake was opened at.",
@@ -9348,6 +9641,21 @@
         "blade_names"
       ]
     },
+    "SeatDaylight": {
+      "description": "Day or night. The evening is day; only the night and the small hours are night.",
+      "oneOf": [
+        {
+          "description": "Dawn to evening, and any time in a run with no world clock.",
+          "type": "string",
+          "const": "day"
+        },
+        {
+          "description": "The night and the small hours.",
+          "type": "string",
+          "const": "night"
+        }
+      ]
+    },
     "SeatFocus": {
       "description": "Where the eye goes in a picture.",
       "type": "object",
@@ -9597,6 +9905,49 @@
         }
       ]
     },
+    "SeatMark": {
+      "description": "A sound or a sight at a place of the scene, with who minds it. It never says that it is an\nillusion or whose.",
+      "type": "object",
+      "properties": {
+        "came": {
+          "description": "Who walked to it and stands there, by handle, with where each set out from.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/PointFt"
+          }
+        },
+        "handle": {
+          "description": "Its handle.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "Whether it is heard or seen.",
+          "$ref": "#/$defs/MarkKind"
+        },
+        "name": {
+          "description": "What is heard or seen there, in the Narrator's words.",
+          "type": "string"
+        },
+        "noticed": {
+          "description": "Who notices it now, by handle: the window turns each of them to it.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "position_ft": {
+          "description": "Where it is.",
+          "$ref": "#/$defs/PointFt"
+        }
+      },
+      "required": [
+        "handle",
+        "name",
+        "kind",
+        "position_ft",
+        "noticed"
+      ]
+    },
     "SeatPicture": {
       "description": "A place's picture.",
       "type": "object",
@@ -9624,6 +9975,17 @@
       "description": "The scene's place, for a window's picture of it.",
       "type": "object",
       "properties": {
+        "daylight": {
+          "description": "Day or night here now (CON-137), by the same rule that picks the picture and the plan;\nabsent from a table that does not say.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SeatDaylight"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "drawing": {
           "description": "The drawing the place's chapter page opens with (MAP-52), as art paths.",
           "anyOf": [
@@ -9769,6 +10131,13 @@
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/PointFt"
+          }
+        },
+        "marks": {
+          "description": "What is heard or seen at a place of the scene (protocol §4.24), as it pretends to be.\nEmpty, and left out, when there is none.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SeatMark"
           }
         },
         "me": {
@@ -10176,6 +10545,10 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "can_change_spells": {
+          "description": "Whether `prepare_spells` is open to it now: it finished a Long Rest that lets its class\nchange ready spells, and the party has not travelled or fought since. Left out when not.",
+          "type": "boolean"
         },
         "class": {
           "description": "Class id, e.g. `fighter`. Absent for monsters.",

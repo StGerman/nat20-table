@@ -1,6 +1,6 @@
 # 0126. Stas lets a held PR through with a `/lgtm` comment, not a label
 
-- **Status:** Accepted; supersedes [0125](0125-auto-merge-behind-green-review.md) in part (the `stas-ok` label); superseded in part by [0133](0133-one-lgtm-holds-for-the-pr.md) (one `/lgtm` holds through later pushes)
+- **Status:** Accepted; supersedes [0125](0125-auto-merge-behind-green-review.md) in part (the `stas-ok` label); superseded in part by [0133](0133-one-lgtm-holds-for-the-pr.md) (one `/lgtm` holds through later pushes) and [0173](0173-stas-reads-a-design-before-or-after-it-merges.md) (a design path no longer waits for it)
 - **Date:** 2026-12-12
 - **Decided by:** Stas. Thread "Auto-approve code PRs without Stas": his ask «а можем перейти на slash-commands? Something like `/lgtm`?» (2026-12-11 22:02Z) and his «Делай» (2026-12-12 05:43Z) on Claude's proposal.
 

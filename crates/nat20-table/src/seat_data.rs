@@ -8,16 +8,17 @@
 use std::collections::{BTreeMap, HashMap};
 
 use nat20_api_contract::{
-    CardPlayer, Event, EventKind, RejectReason, Sheet, State, TurnBudget, UnavailableOption,
-    WorldPlayer,
+    CardPlayer, Event, EventKind, Handle, RejectReason, Sheet, State, TurnBudget,
+    UnavailableOption, WorldPlayer,
 };
 use nat20_seat_contract::{
     Language, SeatAnchor, SeatCard, SeatCardChoice, SeatCardOwnMove, SeatCardSaid, SeatCardWho,
-    SeatContract, SeatPositions, SeatRoad, SeatRoadPlace, SeatSheet, SeatUnavailable, SeatUse,
-    TableEvent,
+    SeatContract, SeatMark, SeatPositions, SeatRoad, SeatRoadPlace, SeatSheet, SeatUnavailable,
+    SeatUse, TableEvent,
 };
 use serde_json::Value;
 
+use crate::marks::Came;
 use crate::seat_lines::SeatNames;
 use crate::words::{refused_line, too_far, used_up};
 
@@ -343,17 +344,34 @@ pub fn road_data(world: &WorldPlayer, names: &SeatNames) -> SeatRoad {
 
 /// Where the human and every creature they perceive stand, and the scene's anchors, from their
 /// own state; `None` for a DM view (TS `positionsOf`).
-pub fn positions_of(state: &State, names: &SeatNames) -> Option<SeatPositions> {
+pub fn positions_of(state: &State, names: &SeatNames, came: &Came) -> Option<SeatPositions> {
     let State::Player {
         me,
         others,
         anchors,
+        marks,
         ..
     } = state
     else {
         return None;
     };
+    let seen = |h: &Handle| *h == me.handle || others.iter().any(|c| c.handle == *h);
     Some(SeatPositions {
+        marks: marks
+            .iter()
+            .map(|m| SeatMark {
+                handle: m.handle.0.clone(),
+                name: m.name.clone(),
+                kind: m.kind,
+                position_ft: m.position_ft,
+                noticed: m.noticed.iter().map(|h| h.0.clone()).collect(),
+                came: came
+                    .to(&m.handle)
+                    .filter(|(who, _)| seen(who))
+                    .map(|(who, from)| (who.0.clone(), *from))
+                    .collect(),
+            })
+            .collect(),
         me: me.position_ft,
         creatures: others
             .iter()

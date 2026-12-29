@@ -16,6 +16,10 @@ mod driven_tests;
 mod fight;
 mod human;
 mod lost_turns;
+#[cfg(test)]
+mod mark_tests;
+#[cfg(test)]
+mod morning_tests;
 mod place;
 #[cfg(test)]
 mod revealed_tests;
@@ -228,6 +232,8 @@ pub struct TalkRound {
     pub hands: HashMap<Handle, String>,
     /// Floor wakes in the round.
     pub floor_wakes: u32,
+    /// Raised hands whose line the table heard as it came, with no floor wake (decision 0167).
+    pub hand_lines: u32,
     /// Named players and raised hands that never got the floor.
     pub lapsed: Vec<Handle>,
     /// The round's one hand-off.
@@ -391,6 +397,8 @@ struct LoopState {
     player_turns: Vec<PlayerTurn>,
     talk_rounds: Vec<TalkRound>,
     carried: Vec<(Handle, Vec<Handle>)>,
+    /// The AI players who have had no floor since the night (API-111).
+    slept: HashSet<Handle>,
     busy: HashSet<Handle>,
     reactions: Vec<Arc<Mutex<FightReaction>>>,
     reacted_in: Option<String>,
@@ -1587,6 +1595,7 @@ impl TableLoop {
         if let Some(who) = &who {
             lines.push(BriefingLine::WhoIsHere { who: who.clone() });
         }
+        lines.extend(self.lay_lines(wake, &told).await);
         let briefing = self.dm_briefing(wake, heard, &told, lines, facts);
         let on = words::Ui(self.language()).dm_thinking().to_string();
         self.wait_for(Wait {
@@ -1715,6 +1724,19 @@ impl TableLoop {
             format!("the DM's {name} is skipped; the engine lines stand alone")
         };
         self.log(RecordKind::Fallback, &what, "dm", about(Some(cause)));
+    }
+
+    /// The reminder to give each illusion just cast its place (AGT-209); none when nothing told in
+    /// this wake laid an effect, or the wake only sums up.
+    async fn lay_lines(&self, wake: DmWake, told: &[Event]) -> Vec<BriefingLine> {
+        let laid = |e: &Event| matches!(e.kind, EventKind::EffectStarted { .. });
+        if wake == DmWake::Summary || !told.iter().any(laid) {
+            return Vec::new();
+        }
+        match self.dm_state().await {
+            Ok(Some(state)) => crate::marks::lay_lines(told, &state),
+            _ => Vec::new(),
+        }
     }
 
     /// The adjacency line from the DM's state now; none when the state can't be read.

@@ -3,6 +3,61 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat wire, a told illusion on the human's map (AGT-209, 2026-12-29)
+- Additive (protocol §10, §4.24, decision 0171): `SeatPositions` gains `marks`, what is heard or seen at a place of the scene, with who heeds it and where each creature that walked to it came from. Left out when there is none, so no recorded seat event moves.
+- The agent wire's `BriefingLine::lay_illusion` is new: the wake that tells a cast which can carry a mark asks the Narrator to give it a place. The Narrator has the tools `lay_mark` and `notice_mark`, and `move` takes a `mark`.
+- New fixture `contract/seat/marks.jsonl` with its tape: a hare's squeal by the woodpile, two wolves that run to it and one that only looks, their loss of interest, and the end of the spell. The seat wire's hash changes; the goldens are stamped by `xtask gen` and the Swift types regenerate. The app and the table are updated together.
+- The engine contract is unchanged.
+
+## 1.0.0-dev.115, a told illusion has a mark in the scene (API-115, 2026-12-29)
+- Additive (protocol §4.24, decision 0171): `lay_mark` and `notice_mark`, `move.to` with `kind: mark`, `marks` in the state of the DM and of a player, the public events `mark_laid`, `mark_noticed` and `mark_gone`, and `mark` on `moved`. Both states leave `marks` out when there is none. The DM's state also lists `unplaced_illusions`, the lasting illusions that have no mark yet, so the table can remind the Narrator; it is left out too when there is none. No recorded state moves.
+- Whose illusion it is (`by`, `effect`) is in the DM's state only; the leak scan looks for both on a mark.
+- New fixture `illusion_mark.jsonl` with the scene `squeal_yard`: a hare's squeal ten feet from a kennel, refused out of range and before the spell is cast, three wolves that walk to it and stop on three spots, a recast and a new scene that end it, and a fight in which nobody notices it. `errors.jsonl` is recorded again for the list of commands in one message.
+- Seat wire: it carries the engine's events, so its hash changes with them; the app and the table are updated together.
+
+## Seat and agent wires, the player chooses how the agents think (CON-142, 2026-12-29)
+- Additive (protocol §10): `PageMessage` gains `minds { narrator_model?, players_effort? }`, with the new `PlayersEffort` (`low`|`medium`|`high`): the Narrator's model, by the `slug` the player's sign-in lists it under, and how hard every AI player thinks. Sent before each `voice` and on each change; nothing answers it, and a name no model could have is `refused`. A field left out is the table's own.
+- Additive: the agent wire's `wake` gains an optional `mind { model, effort }`, the same on every wake of one session: what that session thinks with instead of its pack entry. A device keeps it with the agent's last turn, so an app the system killed goes on with it.
+- Behaviour: a session keeps what it began with, so a change holds from the next scene on. When a chosen model refuses the Narrator's first call, the scene is told on the table's own.
+- New fixture `contract/seat/minds.jsonl` with its tape, and a wake with a `mind` in `contract/seat/agent/turn.jsonl`. Both wires' hashes change; the goldens are stamped by `xtask gen` and the Swift types regenerate. The app, its phone library and the table are updated together.
+- The engine contract is unchanged.
+
+## Seat wire, a place says whether it is day or night (CON-137, 2026-12-29)
+- Additive (protocol §10): `SeatPlace` gains an optional `daylight`, `day` or `night`, by the rule the table picks the place's picture and plan by: the night and the small hours are night, everything else and a run with no world clock is day. When the watch turns in the same place its plan and `daylight` change together; a place with no painted plan keeps what it opened with.
+- New fixture `contract/seat/daylight.jsonl` with its tape: a place by day, the next by night, and dawn in the same yard. The seat wire's hash changes; the goldens are stamped by `xtask gen` and the Swift types regenerate. The app and the table are updated together.
+- The engine contract is unchanged.
+
+## Engine contract unchanged, the sheet's limited uses are uses (CON-115, 2026-12-27)
+- No type changes. `resources` no longer lists what core counts for itself and no rest brings back: how many kinds of weapon a mastery covers, a change of them earned, a Monk's second strike in a Flurry of Blows. They read as "Weapon Mastery 3 of 3 (doesn't recharge)" among the limited uses, though nobody spends them. A thing with one use for good keeps its line, `recharge: "never"`.
+- Every fixture with the sheet of a hero who has Weapon Mastery is recorded again, and `monk.jsonl`: those entries are gone, nothing else moves.
+
+## Engine contract unchanged, the log has a mark's die and a shape's Temporary Hit Points (API-112, API-113, 2026-12-27)
+- No type changes. The 1d6 of Hunter's Mark and of Hex is a `roll` of its own ("reed rolls force damage: 1d6 (4) = 4."), logged before the `damage_taken` it counts in. Until now that damage was more than the roll above it and cited nothing (Rule 4).
+- `hit_points` is logged when Temporary Hit Points alone change, to the owner and the DM. Until now a Druid who took a shape had them on the sheet and not in the log, until the first blow.
+- New fixture `marked_quarry.jsonl`: Reed marks a skeleton and hits it. `beast_shape.jsonl` and `rest_hour.jsonl` are recorded again for the new `hit_points`, which stands after the shape it came with.
+
+## 1.0.0-dev.114, a pull is told as a pull (API-108, 2026-12-27)
+- Additive (protocol §4.4): `moved` has `pulled: true` beside `forced` when the creature was dragged toward whoever moved it; its text is "… is dragged closer." where it was "… is sent flying.". Absent when it was driven away, which reads as before.
+- A scripted creature takes an action of its stat block that only moves its target (the Ettercap's Reel), at a creature that isn't beside it yet. Until now it left Reel unused, so nothing at a table pulled anyone.
+- New fixture `pulled.jsonl`: an Ettercap's web holds Bren and it reels him in, 20 feet. No other fixture moves.
+- Seat wire: it carries the engine's events, so its hash changes with them.
+
+## 1.0.0-dev.113, the spells to have ready, changed in the morning (API-111, 2026-12-27)
+- Additive (protocol §4.23, decision 0168): `prepare_spells{actor}` with the result `prepare_spells{choice?, state}`, the event `spells_prepared{actor}` (owner and DM), the reason `not_after_a_rest`, `can_change_spells` on a sheet and `after_a_rest` in `LevelUpChoice`, both left out when false. The choice is a level-up's and is answered with `answer_level_up`.
+- A roster keeps each change under `choice.morning_spells` or `choice.morning_cantrip`. One without them loads as before.
+- New fixture `morning_spells.jsonl`: a Wizard changes a spell and a cantrip, a Cleric two spells, a Ranger one and not a second; a leg of the road and a fight end the morning; a roster keeps what was changed. `level_up.jsonl` is recorded again for `can_change_spells` in the sheets after a night, `errors.jsonl` for the list of commands in one message.
+- Seat wire: `ChoiceAct::prepare_spells` and the agent wire's `BriefingLine::morning_spells` are new, so its hash changes: the app and the table are updated together. A `level_up` options list asks for the spells to have ready too.
+
+## Seat wire unchanged, a table's QR code holds its link in a short form (CON-102, 2026-12-27)
+- No wire type changes and no wire's hash moves; the link the server returns is the same. The code `nat20 new` and `nat20 qr` draw says it as `FINEPRINT://T/…` (protocol §10), which Fine Print reads from nat20-app #154 on. An older app reads only the long form: paste the printed link there.
+
+## Engine contract unchanged, a Wizard has a spellbook (CHR-31, ENG-101, API-110, 2026-12-27)
+- No wire type changes. The core pin moves to 47c6df23 (core #286, #287, #288). A Wizard's level asks what to write into the book (`choice.spellbook`, and `choice.evocation_savant` for an Evoker at level 3) before what to have ready (`choice.spells`, from the book); protocol §4.14.
+- A Wizard's sheet lists the whole book, so it has spells with `prepared: false`, and a Ritual among them is offered in `legal_actions`. `area.jsonl`, `cast.jsonl`, `compelled.jsonl`, `m4_party.jsonl` and `pregens.jsonl` are recorded again for that and nothing else.
+- A pregen file and a roster of before the book load as they are.
+- New fixture `spellbook.jsonl`: Ilsa's level 3, a spell that isn't in the book refused, and a roster that answers only `choice.spells`.
+- Core can also change prepared spells after a Long Rest (ENG-101); no command asks for it yet (API-111).
+
 ## Seat wire unchanged, the arrivals book's description names what the hero carries (CON-89, 2026-12-27)
 - Behaviour, no type changed (own-hero design §4.6, §4.9, protocol §10): the clerk's description ends on a third line, "Carries: …" / «При себе: …», written by code from the set of arms chosen for the hero. It comes as one more `narration` before "That you?", and as the last entry of `BookPage.description`. `contract/seat/arrivals.jsonl` is recorded again: the halfling wizard carries a quarterstaff, and every `seq` after that line moves by one.
 

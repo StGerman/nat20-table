@@ -302,6 +302,10 @@ fn dm_only(command: &Command, viewer: &Viewer, in_combat: bool) -> Result<(), Ap
         {
             "equip and unequip are the DM's to send, and in a fight the creature's own."
         }
+        // Where an illusion is and who believes it is the story's to say (§4.24).
+        Command::LayMark { .. } | Command::NoticeMark { .. } if *viewer != Viewer::Dm => {
+            "lay_mark and notice_mark are the DM's to send; send them as dm."
+        }
         Command::Attune { .. } if *viewer != Viewer::Dm => {
             "attune is the DM's to send; send it as dm."
         }
@@ -374,6 +378,8 @@ fn play(
         Command::Unequip { actor, item } => session.unequip(&actor.0, item),
         Command::Drop { actor, item } => session.drop_item(&actor.0, item),
         Command::PlaceItem { item, handle, at } => session.place_item(item, &handle.0, at),
+        Command::LayMark { .. } => session.lay_mark(command, viewer),
+        Command::NoticeMark { mark, noticed } => session.notice_mark(&mark.0, noticed, viewer),
         Command::PickUp { actor, item } => session.pick_up(&actor.0, &item.0),
         Command::PlaceCreature { .. } => session.place_creature(command, viewer),
         Command::StartFight { .. } => session.start_fight(command, viewer),
@@ -408,6 +414,7 @@ fn play(
         Command::Scout { actor } => session.scout(&actor.0, viewer),
         Command::SaveRoster => session.save_roster(viewer),
         Command::LevelUp { actor } => session.level_up(&actor.0, viewer),
+        Command::PrepareSpells { actor } => session.prepare_spells(&actor.0, viewer),
         Command::AnswerLevelUp {
             actor,
             prompt_id,

@@ -294,7 +294,8 @@ mod tests {
     use indexmap::IndexMap;
     use nat20_api_contract::{CommandResult, Handle};
     use nat20_seat_contract::{
-        Language, SeatFocus, SeatPicture, SeatPlace, SeatPlanArt, SeatPlanFrame, TableEvent,
+        Language, SeatDaylight, SeatFocus, SeatPicture, SeatPlace, SeatPlanArt, SeatPlanFrame,
+        TableEvent,
     };
 
     use crate::agents::{DmAgent, Seat, WakeResult};
@@ -435,6 +436,7 @@ mod tests {
             plan_art: None,
             plan_frame_ft: None,
             drawing: None,
+            daylight: Some(SeatDaylight::Day),
         };
         let yard = SeatPlace {
             name: "The yard".into(),
@@ -458,6 +460,7 @@ mod tests {
                 north_ft: 60.0,
             }),
             drawing: None,
+            daylight: Some(SeatDaylight::Day),
         };
         assert_eq!(order, vec![Some(green), None, Some(yard), None]);
         let told = openings
