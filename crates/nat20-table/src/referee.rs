@@ -15,8 +15,8 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use nat20_seat_contract::{
-    AgentToolCall, AgentToolResult, BriefingLine, CallRefusal, RefereeMessage, RuntimeMessage,
-    TurnFailure, WakeKind,
+    AgentMind, AgentToolCall, AgentToolResult, BriefingLine, CallRefusal, RefereeMessage,
+    RuntimeMessage, TurnFailure, WakeKind,
 };
 use serde_json::Value;
 use tokio::sync::watch;
@@ -38,6 +38,8 @@ pub struct WakeSpec {
     pub agent: String,
     /// The agent's session it belongs to.
     pub session: u64,
+    /// What that session thinks with, when not the pack's.
+    pub mind: Option<AgentMind>,
     /// What for.
     pub kind: WakeKind,
     /// The engine events it is about.
@@ -202,6 +204,7 @@ impl Referee {
                 wake,
                 agent: spec.agent,
                 session: spec.session,
+                mind: spec.mind,
                 kind: spec.kind,
                 revision,
                 events: spec.events,
@@ -649,6 +652,7 @@ mod tests {
         WakeSpec {
             agent: "dm".into(),
             session: 1,
+            mind: None,
             kind: WakeKind::Narrate,
             events: Vec::new(),
             context: Vec::new(),
@@ -1179,7 +1183,7 @@ mod tests {
 
     /// Replays `contract/seat/agent/*.jsonl` (Rule 1) against a referee on a scripted Narrator in
     /// the ground yard, no model. A line is `{"runtime": message}` (what the device sends),
-    /// `{"wake": {agent, kind, events?, tools, budget, deadline_ms}}` (the loop wakes an agent) or
+    /// `{"wake": {agent, mind?, kind, events?, tools, budget, deadline_ms}}` (the loop wakes an agent) or
     /// `{"referee": message}`: the next message the device must get, exactly. `$AGENT_HASH` is the
     /// agent wire's hash.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1202,6 +1206,7 @@ mod tests {
         WakeSpec {
             agent: spec["agent"].as_str().expect("agent").into(),
             session: spec["session"].as_u64().expect("session"),
+            mind: serde_json::from_value(spec["mind"].clone()).expect("mind"),
             kind: serde_json::from_value(spec["kind"].clone()).expect("kind"),
             events: list("events").filter_map(Value::as_u64).collect(),
             context: serde_json::from_value(Value::Array(list("context").cloned().collect()))

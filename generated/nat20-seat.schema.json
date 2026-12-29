@@ -353,6 +353,24 @@
         }
       ]
     },
+    "AgentMind": {
+      "description": "What an agent's session thinks with instead of its pack entry's model and effort.",
+      "type": "object",
+      "properties": {
+        "effort": {
+          "description": "How hard the model thinks: the table's name for it, as the pack's.",
+          "type": "string"
+        },
+        "model": {
+          "description": "The model.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "model",
+        "effort"
+      ]
+    },
     "AgentPack": {
       "description": "One table's pack: the same for the game's whole life.",
       "type": "object",
@@ -7851,6 +7869,38 @@
             "type",
             "voice"
           ]
+        },
+        {
+          "description": "How the table's agents think, as the player set it in the app's Settings: the calls run on\ntheir own ChatGPT plan. Sent before `voice`, so before each `resume` too, and on each\nchange, with or without an open ask; no answer comes back. The last one stands, and the\nwhole of it: a field left out is the table's own choice again. An agent keeps the model and\nthe effort its session began with, so a change holds from the next scene on.",
+          "type": "object",
+          "properties": {
+            "narrator_model": {
+              "description": "The Narrator's model: the `slug` of one the player's own sign-in lists. Up to 64\nletters, digits, `.`, `_`, `:` and `-`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "players_effort": {
+              "description": "How hard every AI player thinks.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/PlayersEffort"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": {
+              "type": "string",
+              "const": "minds"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
         }
       ]
     },
@@ -8115,6 +8165,26 @@
         }
       ]
     },
+    "PlayersEffort": {
+      "description": "How hard the AI players think before they speak or act: the longer, the slower the round.",
+      "oneOf": [
+        {
+          "description": "The quickest.",
+          "type": "string",
+          "const": "low"
+        },
+        {
+          "description": "In between.",
+          "type": "string",
+          "const": "medium"
+        },
+        {
+          "description": "The longest.",
+          "type": "string",
+          "const": "high"
+        }
+      ]
+    },
     "PointFt": {
       "description": "A point in feet. The engine works in metres internally and converts at the boundary.",
       "type": "object",
@@ -8355,6 +8425,17 @@
             "kind": {
               "description": "What for.",
               "$ref": "#/$defs/WakeKind"
+            },
+            "mind": {
+              "description": "What the session thinks with, when the player chose it: the same on every wake of a\nsession. Absent: the model and effort of the agent's entry in the pack.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AgentMind"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "revision": {
               "description": "The table's revision the wake was opened at.",
