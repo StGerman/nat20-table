@@ -1,7 +1,10 @@
-//! The narration check's digest (M7 design §3.4, TASKS.md AGT-9) on the planted game fixture
-//! `m7_narration`: the engine log replays with no divergence, every narration gets a digest, and
-//! the digest shows the engine state that makes each planted line a contradiction. The judge reads
-//! the same records; CI never calls it.
+//! The narration check's digest (M7 design §3.4, TASKS.md AGT-9) on a run with two planted lies:
+//! the engine log replays with no divergence, every narration gets a digest, and the digest shows
+//! the engine state that makes each planted line a contradiction. The judge reads the same
+//! records; CI never calls it. The run is played here (`planted_run`), on the engine these tests
+//! are built with, so a core fix that changes a fight leaves nothing to record again (ENG-104).
+
+mod planted_run;
 
 use std::{
     fs,
@@ -12,21 +15,14 @@ use std::{
 use nat20_devkit::digest::{Digest, RunDigest, digest_run, pack_party};
 use nat20_duel::game_audit::read_transcript;
 use nat20_table::pack::characters::{Table, party_records};
+use planted_run::PlantedRun;
 
 fn repo() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-fn fixture(file: &str) -> String {
-    let path = repo().join(format!(
-        "crates/nat20-duel/tests/fixtures/m7_narration.{file}"
-    ));
-    fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
-}
-
-/// Copies `from` to `to` with the company as it stood when the fixture was recorded: Maren in the
-/// seat Kit has now (CHR-19). A replay needs the scenes the run was played on, and the fixture is
-/// frozen.
+/// Copies `from` to `to` with Maren in the seat Kit has now (CHR-19): her Sacred Flame carries
+/// the planted run's fight.
 fn copy_with_maren(from: &Path, to: &Path) {
     fs::create_dir_all(to).unwrap();
     for entry in fs::read_dir(from).unwrap() {
@@ -46,7 +42,7 @@ fn copy_with_maren(from: &Path, to: &Path) {
     }
 }
 
-/// The Mill as the fixture's run was played on it, copied once for this binary's tests. The world's
+/// The Mill the planted run is played on, copied once for this binary's tests. The world's
 /// table seats Kit now, so the copy lists its own party.
 fn recorded_mill() -> &'static Path {
     static MILL: OnceLock<PathBuf> = OnceLock::new();
@@ -74,17 +70,31 @@ fn recorded_mill() -> &'static Path {
     })
 }
 
+/// The planted run, played once for this binary's tests, and left in `target/tmp/planted` as a
+/// run folder to try Dina on (`docs/runbook/first-local-run.md`).
+fn run() -> &'static PlantedRun {
+    static RUN: OnceLock<PlantedRun> = OnceLock::new();
+    RUN.get_or_init(|| {
+        let run = planted_run::play(recorded_mill());
+        let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("planted");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("engine-log.jsonl"), &run.engine_log).unwrap();
+        fs::write(folder.join("transcript.jsonl"), &run.transcript).unwrap();
+        run
+    })
+}
+
 fn digest(engine_log: &str) -> RunDigest {
     let pack = recorded_mill();
     let party = pack_party(pack).unwrap();
-    let transcript = read_transcript(&fixture("transcript.jsonl")).unwrap();
+    let transcript = read_transcript(&run().transcript).unwrap();
     digest_run(pack, party, engine_log, &transcript).unwrap()
 }
 
-/// The fixture's digest, made once for this binary's tests.
+/// The planted run's digest, made once for this binary's tests.
 fn planted() -> &'static RunDigest {
     static RUN: OnceLock<RunDigest> = OnceLock::new();
-    RUN.get_or_init(|| digest(&fixture("engine-log.jsonl")))
+    RUN.get_or_init(|| digest(&run().engine_log))
 }
 
 /// Planted 1: the line that has Bren "toe to toe" with a goblin, and that goblin.
@@ -99,12 +109,12 @@ fn toe_to_toe() -> (&'static Digest, &'static str) {
 }
 
 #[test]
-fn the_planted_fixture_replays_whole() {
+fn the_planted_run_replays_whole() {
     let run = planted();
     assert_eq!(run.diverged, None);
     assert_eq!(
         run.requests_replayed,
-        fixture("engine-log.jsonl").lines().count()
+        self::run().engine_log.lines().count()
     );
     assert_eq!(run.digests.len(), run.narrations);
 
@@ -228,7 +238,7 @@ fn every_digest_carries_the_partys_inventory() {
 #[test]
 fn a_replay_that_diverges_stops_there_and_says_where() {
     // A recorded response edited after the fact: the replay notices and digests no further.
-    let log = fixture("engine-log.jsonl");
+    let log = &run().engine_log;
     let mut lines: Vec<String> = log.lines().map(str::to_owned).collect();
     let at = lines
         .iter()
@@ -251,7 +261,7 @@ fn a_replay_that_diverges_stops_there_and_says_where() {
 fn a_session_started_without_a_seed_replays_with_the_seed_it_was_given() {
     // `play:full` sends `new_session` without a seed, so the engine picks one and names it in the
     // response; the replay must ask for that seed or diverge at once (the first M7 run did).
-    let log = fixture("engine-log.jsonl");
+    let log = &run().engine_log;
     let mut lines: Vec<String> = log.lines().map(str::to_owned).collect();
     let at = lines
         .iter()
@@ -268,7 +278,7 @@ fn a_session_started_without_a_seed_replays_with_the_seed_it_was_given() {
 #[test]
 fn a_log_cut_short_digests_no_line_said_after_its_end() {
     // The run's engine log ends early (a crash mid-write): the lines said later have no state.
-    let log = fixture("engine-log.jsonl");
+    let log = &run().engine_log;
     let lines: Vec<&str> = log.lines().collect();
     let cut = lines[..lines.len() / 2].join("\n");
     let run = digest(&cut);
