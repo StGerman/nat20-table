@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "2e35e6e129a66ca29eb4048effa86ab363e7ec3b7462620ff2b14e2029b1db06"
+    public static let hash = "916746f18472618c186c5e65ce5d6bc8b8cd11ca30e40a0816db10de6ef5a0ad"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -1842,8 +1842,9 @@ public enum Wire {
         case cardResolved(CardResolvedBody)
         /// A road card added or took goods from the caravan. Public.
         case cargoChanged(CargoChangedBody)
-        /// A character gained Experience Points for a fight its side won (SRD 5.2.1: the XP of the
-        /// defeated foes, split evenly). Owner and DM only.
+        /// A character gained Experience Points for a fight its side did not lose (SRD 5.2.1: the XP
+        /// of the defeated foes, split evenly; a foe that got away pays half, protocol §4.14). Owner
+        /// and DM only.
         case xpAwarded(XpAwardedBody)
         /// A character reached a new level (`level_up`). Public.
         case leveledUp(LeveledUpBody)
@@ -2862,24 +2863,33 @@ public enum Wire {
             }
         }
 
-        /// A character gained Experience Points for a fight its side won (SRD 5.2.1: the XP of the
-        /// defeated foes, split evenly). Owner and DM only.
+        /// A character gained Experience Points for a fight its side did not lose (SRD 5.2.1: the XP
+        /// of the defeated foes, split evenly; a foe that got away pays half, protocol §4.14). Owner
+        /// and DM only.
         public struct XpAwardedBody: Equatable, Sendable, Codable {
             /// The character.
             public let actor: Handle
             /// It has the points for its next level.
             public let canLevelUp: Bool
+            /// The foes that paid only half their worth in this fight: they left it, or stood at its
+            /// end. Empty, and left out, when none did.
+            public let halfFor: [Handle]?
             /// `story` when a scene's ending gave it (API-79); absent for a won fight's share.
             public let reason: XpReason?
+            /// The foes that paid the rest of their worth in this fight, having paid half in an
+            /// earlier one. Empty, and left out, when none did.
+            public let restFor: [Handle]?
             /// Experience Points now.
             public let total: Int
             /// Experience Points gained.
             public let xp: Int
 
-            public init(actor: Handle, canLevelUp: Bool, reason: XpReason? = nil, total: Int, xp: Int) {
+            public init(actor: Handle, canLevelUp: Bool, halfFor: [Handle]? = nil, reason: XpReason? = nil, restFor: [Handle]? = nil, total: Int, xp: Int) {
                 self.actor = actor
                 self.canLevelUp = canLevelUp
+                self.halfFor = halfFor
                 self.reason = reason
+                self.restFor = restFor
                 self.total = total
                 self.xp = xp
             }
@@ -2887,7 +2897,9 @@ public enum Wire {
             private enum CodingKeys: String, CodingKey {
                 case actor
                 case canLevelUp = "can_level_up"
+                case halfFor = "half_for"
                 case reason
+                case restFor = "rest_for"
                 case total
                 case xp
             }

@@ -1655,7 +1655,10 @@ impl Session {
         // Its death writes `killed_<npc>`, as a scene creature's does (API-57). A creature
         // placed as nobody is not the person who once stood under its handle and fled.
         match npc {
-            Some(npc) => self.card_npcs.insert(handle.0.clone(), npc.clone()),
+            Some(npc) => {
+                self.game_mut()?.name_person(&handle.0, npc);
+                self.card_npcs.insert(handle.0.clone(), npc.clone())
+            }
             None => self.card_npcs.remove(&handle.0),
         };
         Ok(CommandResult::PlaceCreature {

@@ -3,6 +3,13 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.117, a foe pays Experience Points by how its fight ended (API-117, 2026-12-29)
+- Additive (protocol §4.14, decision 0174): `xp_awarded` gains `half_for`, the foes that paid only half their worth, and `rest_for`, those that paid the rest of it in a later fight. Both are left out when empty, so no other recorded award moves.
+- Behaviour: a fight that ends by `truce` or `scenario` now pays for the fallen; it paid nothing. A foe that flees, or stands at a truce, pays half its worth, rounded down; a fled foe paid in full. What a foe has paid is kept for the session, under its `npc` id when it has one, so no foe pays twice.
+- `fled.jsonl`: the rout with nobody fallen pays 50 instead of 100, and the one with a goblin dead 75. `truce.jsonl`: the truce pays half for both goblins, and a new session fights them again after it: a second truce pays nothing, and their death pays the rest.
+- Two scenes whose foes run so that a party can level up get Bandit Captains for Goblin Bosses, worth twice as much: `level_up_yard` and `g0_road`. The fixtures played in the first, and those where a fight ends short of victory, are recorded again (`feat_swap`, `fight_terms`, `gifts`, `invocation_swap`, `level_four`, `level_up`, `m3_trail`, `rest_hour`, `roster`, `scene_deeds`, `spell_swap`, `wilds`): every request is answered or refused as before, with other names and amounts.
+- Seat wire: it carries the engine's events, so its hash changes with them; the app and the table are updated together.
+
 ## 1.0.0-dev.116, `search` names what the fallen carry and `loot` takes what is named (API-116, 2026-12-29)
 - Additive (protocol §4.9, decision 0174): `search { actor, from }`, the DM's, names the coins and the things a fallen or surrendered creature within reach carries, in the public event `searched`. It moves nothing and rolls nothing, and an empty body is an answer, not an error.
 - Additive: `loot` gains an optional `what`, coins or one item, as in `give` and `steal`. Without it `loot` takes everything, as before.

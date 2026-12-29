@@ -964,6 +964,43 @@ fn found_things(items: &[CarriedItem], names: &SeatNames) -> Vec<String> {
         .collect()
 }
 
+/// Why the experience is what it is, after its line: the foes that got away bring half, and one
+/// that did not get away again brings the rest (rules X1 and X3). Empty when all paid in full.
+fn paid_en(half_for: &[Handle], rest_for: &[Handle], names: &SeatNames) -> String {
+    let who = |foes: &[Handle]| {
+        let named: Vec<String> = foes.iter().map(|h| names.who(&h.0)).collect();
+        joined_en(&named).map(|all| raised(&all))
+    };
+    let mut said = String::new();
+    if let Some(alive) = who(half_for) {
+        said += &match half_for {
+            [_] => format!(" {alive} is still alive, so that is only half of what it was worth."),
+            _ => format!(" {alive} are still alive, so they bring only half of theirs."),
+        };
+    }
+    if let Some(caught) = who(rest_for) {
+        said += &format!(" {caught} did not get away this time.");
+    }
+    said
+}
+
+/// The same in Russian. The names stand after a colon: the seat has only their nominative, and
+/// the words before it fit one foe and many.
+fn paid_ru(half_for: &[Handle], rest_for: &[Handle], names: &SeatNames) -> String {
+    let who = |foes: &[Handle]| -> String {
+        let named: Vec<String> = foes.iter().map(|h| names.who(&h.0)).collect();
+        named.join(", ")
+    };
+    let mut said = String::new();
+    if !half_for.is_empty() {
+        said += &format!(" За тех, кто уцелел, только половина: {}.", who(half_for));
+    }
+    if !rest_for.is_empty() {
+        said += &format!(" А эти на сей раз не ушли: {}.", who(rest_for));
+    }
+    said
+}
+
 /// What an engine event did for the human's own character, as one plain line the human sees at
 /// once (TS `yourLine`; B4, decision 0058): coin paid to them or by them, and experience gained;
 /// the other holder named as the seat names it (`goblin 7`, not the handle).
@@ -978,14 +1015,17 @@ pub fn your_line(event: &Event, human: &str, names: &SeatNames) -> Option<String
             xp,
             total,
             can_level_up,
+            half_for,
+            rest_for,
             ..
         } if actor.0 == human => Some(format!(
-            "You gain {xp} experience, {total} in all{}.",
+            "You gain {xp} experience, {total} in all{}.{}",
             if *can_level_up {
                 ": enough for your next level"
             } else {
                 ""
-            }
+            },
+            paid_en(half_for, rest_for, names)
         )),
         // A thing taken off the ground or a post into the human's pack: the same found line.
         EventKind::ItemPickedUp { actor, item, .. } if actor.0 == human => Some(format!(
@@ -1908,21 +1948,7 @@ fn body_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
             )
         }
         EventKind::LifeState { target, state } => life_ru(&who(target), *state),
-        EventKind::XpAwarded {
-            actor,
-            xp,
-            total,
-            can_level_up,
-            ..
-        } if you(actor) => {
-            let enough = if *can_level_up {
-                ": хватает на следующий уровень"
-            } else {
-                ""
-            };
-            format!("Ты получаешь {xp} опыта, всего {total}{enough}.")
-        }
-        EventKind::XpAwarded { actor, xp, .. } => format!("{} получает {xp} опыта.", who(actor)),
+        EventKind::XpAwarded { .. } => xp_ru(&event.kind, ctx)?,
         EventKind::LeveledUp { actor, level } => {
             format!("{} достигает {level}-го уровня.", who(actor))
         }
@@ -1931,6 +1957,37 @@ fn body_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
         _ => return None,
     };
     Some(line)
+}
+
+/// Experience: to the human with what it is made of, to anyone else the bare number.
+fn xp_ru(kind: &EventKind, ctx: &SeatContext) -> Option<String> {
+    let EventKind::XpAwarded {
+        actor,
+        xp,
+        total,
+        can_level_up,
+        half_for,
+        rest_for,
+        ..
+    } = kind
+    else {
+        return None;
+    };
+    if ctx.human != Some(actor.0.as_str()) {
+        return Some(format!(
+            "{} получает {xp} опыта.",
+            ctx.names.person(&actor.0)
+        ));
+    }
+    let enough = if *can_level_up {
+        ": хватает на следующий уровень"
+    } else {
+        ""
+    };
+    let paid = paid_ru(half_for, rest_for, ctx.names);
+    Some(format!(
+        "Ты получаешь {xp} опыта, всего {total}{enough}.{paid}"
+    ))
 }
 
 /// What happened to a thing or to coin.
@@ -2747,6 +2804,38 @@ mod tests {
         assert!(!words.contains(|c: char| c.is_ascii_alphabetic()), "{ru}");
         let ru = line(Language::Ru, empty, none);
         assert!(ru.ends_with(". Ничего стоящего."), "{ru}");
+    }
+
+    /// The experience line says why it is less, or more, than the fight was worth (API-117).
+    #[test]
+    fn experience_says_who_paid_half_and_who_paid_the_rest() {
+        let foes = |list: &[&str]| -> Vec<Handle> {
+            list.iter().map(|foe| Handle((*foe).into())).collect()
+        };
+        let en = SeatNames::new(Language::En, Vec::new(), PeopleBook::default());
+        let ru = SeatNames::new(Language::Ru, Vec::new(), PeopleBook::default());
+        let (two, one) = (foes(&["rat_1", "rat_2"]), foes(&["boss"]));
+
+        assert_eq!(paid_en(&[], &[], &en), "");
+        assert_eq!(paid_ru(&[], &[], &ru), "");
+        assert_eq!(
+            paid_en(&two, &[], &en),
+            " Rat 1 and rat 2 are still alive, so they bring only half of theirs."
+        );
+        assert_eq!(
+            paid_en(&one, &two, &en),
+            " Boss is still alive, so that is only half of what it was worth. \
+             Rat 1 and rat 2 did not get away this time."
+        );
+        let said = paid_ru(&two, &one, &ru);
+        assert!(
+            said.starts_with(" За тех, кто уцелел, только половина: "),
+            "{said}"
+        );
+        assert!(
+            said.contains(". А эти на сей раз не ушли: ") && said.ends_with('.'),
+            "{said}"
+        );
     }
 
     /// A Ritual is named apart from the same spell cast from a slot (ENG-83).
