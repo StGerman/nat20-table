@@ -460,6 +460,8 @@ pub struct TableState {
     /// The words of what the engine did not resolve and no narration has told yet, for the seat
     /// when the Narrator fails to (CON-112).
     unspoken: Vec<(u64, String)>,
+    /// Who walked to a mark of the scene, and from where (AGT-209).
+    pub came: crate::marks::Came,
     screen_turn: Option<Handle>,
     /// The holds on the party, as the seat was told of them.
     holds: Holds,
@@ -562,6 +564,7 @@ impl GameState {
             unnarrated: false,
             cut_short: false,
             unspoken: Vec::new(),
+            came: crate::marks::Came::default(),
             screen_turn: None,
             holds: Holds::default(),
             untold: Vec::new(),
@@ -1247,6 +1250,7 @@ impl TableState {
                 self.cards_shown.push((e.seq, card.clone()));
             }
             self.note_loot(&e.kind);
+            self.came.note(&e.kind);
             self.dm_lines.push(e.clone());
         }
         let mut limit = self.flush_limit.map_or(i64::MAX, seq_of);

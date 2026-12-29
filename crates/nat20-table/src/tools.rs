@@ -14,7 +14,10 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use nat20_api_contract::{Awaiting, Command, CommandResult, EventKind, Handle, Response, Sheet};
+use nat20_api_contract::{
+    Awaiting, Command, CommandResult, EventKind, Handle, Response, Sheet, State,
+};
+use nat20_seat_contract::BriefingLine;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use tokio_util::sync::CancellationToken;
@@ -40,7 +43,7 @@ pub const AI_FALLS_MAX: u32 = 2;
 // 0124).
 
 /// Commands that change the session. The rest only read it.
-const CHANGES: [&str; 32] = [
+const CHANGES: [&str; 34] = [
     "submit",
     "move",
     "end_turn",
@@ -63,6 +66,8 @@ const CHANGES: [&str; 32] = [
     "unequip",
     "attune",
     "place_item",
+    "lay_mark",
+    "notice_mark",
     "pick_up",
     "travel",
     "rest_night",
@@ -418,6 +423,7 @@ fn move_target(to: &Value) -> Value {
     match str_of(&to["kind"]) {
         "anchor" => json!({"kind": "anchor", "anchor": to["anchor"]}),
         "creature" => json!({"kind": "creature", "handle": to["handle"]}),
+        "mark" => json!({"kind": "mark", "mark": to["mark"]}),
         _ => {
             let p = &to["point"];
             json!({"kind": "point", "point": {"x_ft": p["x_ft"], "y_ft": p["y_ft"], "z_ft": p["z_ft"]}})
@@ -1389,14 +1395,18 @@ fn sides_refused(state: &Value, participants: &[String]) -> Option<String> {
 }
 
 /// A name reaches every view, so it passes the narration guard: no game statistic in it.
-fn name_guard(game: Arc<GameState>, name: Option<String>) -> SendGuard<'static> {
+fn name_guard(
+    game: Arc<GameState>,
+    tool: &'static str,
+    name: Option<String>,
+) -> SendGuard<'static> {
     Box::pin(async move {
         let Some(given) = name else {
             return Ok(None);
         };
         Ok(game.with(|s| {
             let refused = s.narration_refused(&given)?;
-            s.retry("dm", &format!("dm: place_creature name refused: {refused}"));
+            s.retry("dm", &format!("dm: {tool} name refused: {refused}"));
             Some(ToolOutcome::refused(
                 true,
                 &format!("Not placed: the name {refused}. A name is what the table calls it, nothing more."),
@@ -2208,7 +2218,11 @@ impl DmTools {
         } else {
             format!("{handle} is here{moved}")
         };
-        let guard = name_guard(self.game.clone(), given.map(str::to_string));
+        let guard = name_guard(
+            self.game.clone(),
+            "place_creature",
+            given.map(str::to_string),
+        );
         // Placing a person is how the DM learns the world remembers them dead: that answer is no slip.
         let asked = person.map(|_| "person_dead");
         let placed = send(&self.game, "dm", cmd, |_| ok, Some(guard), asked).await?;
@@ -2491,6 +2505,60 @@ impl DmTools {
     pub async fn place_item(&self, item: &str, handle: &str, at: &str) -> Outcome {
         let cmd = json!({"cmd": "place_item", "item": item, "handle": handle, "at": at});
         self.send(cmd, |_| format!("{handle} lies at {at}")).await
+    }
+
+    /// Gives the illusion `by` holds up its place, at an anchor or a creature or some feet from it
+    /// toward another (protocol §4.24).
+    pub async fn lay_mark(&self, input: &Value) -> Outcome {
+        let by = str_of(&input["by"]);
+        if let Some(missing) = self.in_scene(by).await? {
+            return Ok(missing);
+        }
+        let state = self.game.engine.request("dm", Command::GetState {}).await?;
+        let effect = match &state.result {
+            Some(CommandResult::GetState {
+                state: State::Dm {
+                    unplaced_illusions, ..
+                },
+            }) => unplaced_illusions.iter().find(|u| u.by.0 == by),
+            _ => None,
+        };
+        let Some(effect) = effect else {
+            return Ok(plain_refusal(&format!(
+                "{by} holds up no illusion that still needs a place: the spell is cast first, and \
+                 what it put somewhere stays there until it is cast again"
+            )));
+        };
+        let mark = str_of(&input["mark"]);
+        let name = str_of(&input["name"]).trim();
+        let mut cmd = json!({
+            "cmd": "lay_mark",
+            "by": by,
+            "effect": effect.effect,
+            "handle": mark,
+            "name": name,
+            "kind": input["kind"],
+            "near": input["near"],
+        });
+        for key in ["toward", "ft"] {
+            if !input[key].is_null() && input[key] != "" {
+                cmd[key] = input[key].clone();
+            }
+        }
+        let guard = name_guard(self.game.clone(), "lay_mark", Some(name.to_owned()));
+        let ok = format!("{mark} is there now; everyone reads it as: {name}");
+        send(&self.game, "dm", cmd, |_| ok, Some(guard), None).await
+    }
+
+    /// Out of combat: who notices a mark now, the whole list each time (protocol §4.24).
+    pub async fn notice_mark(&self, mark: &str, noticed: &[String]) -> Outcome {
+        let cmd = json!({"cmd": "notice_mark", "mark": mark, "noticed": noticed});
+        let ok = if noticed.is_empty() {
+            format!("nobody notices {mark} now")
+        } else {
+            format!("noticing {mark} now: {}", noticed.join(", "))
+        };
+        self.send(cmd, |_| ok).await
     }
 
     /// Out of combat: a creature picks up an item lying within 5 feet (protocol §4.19).
@@ -2810,7 +2878,31 @@ impl DmTools {
             return self.send(cmd, accepted).await;
         }
         let cmd = with_decision(json!({"cmd": "submit", "actor": human}), input);
-        self.send(cmd, accepted).await
+        let done = self.send(cmd, accepted).await?;
+        self.reminded_to_lay(&human, done).await
+    }
+
+    /// `done`, an option the DM took for `actor`, with the reminder to give an illusion it cast
+    /// its place (AGT-209).
+    async fn reminded_to_lay(&self, actor: &Handle, mut done: ToolOutcome) -> Outcome {
+        if !done.ok {
+            return Ok(done);
+        }
+        let state = self.game.engine.request("dm", Command::GetState {}).await?;
+        let Some(CommandResult::GetState { state }) = &state.result else {
+            return Ok(done);
+        };
+        let lines: Vec<BriefingLine> = crate::marks::unplaced(state)
+            .iter()
+            .filter(|u| u.by == *actor)
+            .map(crate::marks::lay_line)
+            .collect();
+        if !lines.is_empty() {
+            done.text.push('\n');
+            done.text
+                .push_str(&crate::briefing::templates().render(&lines)?);
+        }
+        Ok(done)
     }
 
     /// Ends the human's character's fight turn.

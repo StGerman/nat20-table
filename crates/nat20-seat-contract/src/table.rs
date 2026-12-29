@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use nat20_api_contract::{
     ActionCost, Aim, CardTarget, Condition, EscortView, Event, Handle, HealthBand, LifeState,
-    Lodging, MoveTarget, Pace, PointFt, RoadKnown, Sheet, Side, TripView, TurnBudget,
+    Lodging, MarkKind, MoveTarget, Pace, PointFt, RoadKnown, Sheet, Side, TripView, TurnBudget,
     WorldPosition,
 };
 use schemars::JsonSchema;
@@ -726,6 +726,29 @@ pub struct SeatPositions {
     pub creatures: BTreeMap<String, PointFt>,
     /// The scene's named landmarks.
     pub anchors: Vec<SeatAnchor>,
+    /// What is heard or seen at a place of the scene (protocol §4.24), as it pretends to be.
+    /// Empty, and left out, when there is none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub marks: Vec<SeatMark>,
+}
+
+/// A sound or a sight at a place of the scene, with who minds it. It never says that it is an
+/// illusion or whose.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SeatMark {
+    /// Its handle.
+    pub handle: String,
+    /// What is heard or seen there, in the Narrator's words.
+    pub name: String,
+    /// Whether it is heard or seen.
+    pub kind: MarkKind,
+    /// Where it is.
+    pub position_ft: PointFt,
+    /// Who notices it now, by handle: the window turns each of them to it.
+    pub noticed: Vec<String>,
+    /// Who walked to it and stands there, by handle, with where each set out from.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub came: BTreeMap<String, PointFt>,
 }
 
 /// A named landmark of the scene.

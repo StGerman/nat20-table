@@ -463,6 +463,27 @@ fn goods_tools() -> Vec<ToolDef> {
             ]),
         ),
         tool(
+            "lay_mark",
+            "Put a told illusion (Minor Illusion, Silent Image) where it is heard or seen, right after it is cast and before you tell it: the table's map shows it there, and creatures can go to it. It stays until its spell ends or is cast again. In the story and in its name it is what it pretends to be, whoever cast it.",
+            Shape::new(vec![
+                ("by", handle_prop().describe("Whose spell it is.")),
+                ("mark", string().describe("A new plain name for it in this scene, such as hare_squeal.")),
+                ("name", string().describe("What is heard or seen there, in the table's language, such as \"a hare's squeal\": a few words everyone reads on the map, never that it is an illusion.")),
+                ("kind", one_of(&["sound", "image"])),
+                ("near", string().describe("Where: an anchor's id or a creature's handle.")),
+                ("toward", string().optional().describe("With ft: another anchor or creature, when it lies some feet from near toward it.")),
+                ("ft", positive_int().optional().describe("How many feet from near toward it.")),
+            ]),
+        ),
+        tool(
+            "notice_mark",
+            "Out of combat: say who notices a mark now, the whole list each time, so leave out whoever lost interest or saw through it. The map turns each of them to it. It rolls nothing: whether a trick fools somebody who could doubt it is a check first. Whoever goes to look is moved there with move.",
+            Shape::new(vec![
+                ("mark", string().describe("The mark's name.")),
+                ("noticed", array(handle_prop())),
+            ]),
+        ),
+        tool(
             "pick_up",
             "Out of combat, a character picks up an item lying on the ground within 5 feet (move there first), by its handle in the state's ground_items. It goes into their pack. The human's character picks something up only when their player says so.",
             Shape::new(vec![
@@ -546,13 +567,14 @@ fn party_tools(seated: Option<&str>) -> Vec<ToolDef> {
         tool(
             "move",
             match seated {
-                Some(h) => format!("Out of combat: move any creature to a place (anchor id) or next to a creature; when several go, one move each, all in one response. In a fight: only {h}, on {h}'s turn, as far as {h}'s movement goes; the answer says if they stopped short."),
-                None => "Out of combat: move any creature to a place (anchor id) or next to a creature; when several go, one move each, all in one response. In a fight the characters move themselves.".into(),
+                Some(h) => format!("Out of combat: move any creature to a place (anchor id), next to a creature or to a mark (what a told illusion put somewhere); when several go, one move each, all in one response. In a fight: only {h}, on {h}'s turn, as far as {h}'s movement goes; the answer says if they stopped short."),
+                None => "Out of combat: move any creature to a place (anchor id), next to a creature or to a mark (what a told illusion put somewhere); when several go, one move each, all in one response. In a fight the characters move themselves.".into(),
             },
             Shape::new(vec![
                 ("actor", handle_prop()),
                 ("place", string().optional()),
                 ("creature", handle_prop().optional()),
+                ("mark", string().optional()),
             ]),
         ),
     ]
@@ -851,15 +873,13 @@ fn drive_step(a: &Value) -> DriveStep {
     }
 }
 
-/// Moves a creature to a place or next to another.
+/// Moves a creature to a place, next to another or to a mark.
 async fn move_to(t: &DmTools, a: &Value) -> Outcome {
-    let (place, creature) = (given(a, "place"), given(a, "creature"));
-    if place.is_some() == creature.is_some() {
-        return Ok(refused("give either a place or a creature"));
-    }
-    let to = match place {
-        Some(place) => json!({"kind": "anchor", "anchor": place}),
-        None => json!({"kind": "creature", "handle": creature}),
+    let to = match (given(a, "place"), given(a, "creature"), given(a, "mark")) {
+        (Some(place), None, None) => json!({"kind": "anchor", "anchor": place}),
+        (None, Some(creature), None) => json!({"kind": "creature", "handle": creature}),
+        (None, None, Some(mark)) => json!({"kind": "mark", "mark": mark}),
+        _ => return Ok(refused("give one of a place, a creature or a mark")),
     };
     t.move_to(text(a, "actor"), &to).await
 }
@@ -1001,6 +1021,8 @@ impl DmSeat {
                 t.place_item(str_of("item"), str_of("handle"), str_of("at"))
                     .await
             }
+            "lay_mark" => t.lay_mark(a).await,
+            "notice_mark" => t.notice_mark(str_of("mark"), &strings(&a["noticed"])).await,
             "pick_up" => t.pick_up(str_of("actor"), str_of("item")).await,
             "request_check" => request_check(t, a).await,
             "help" => help(t, a).await,
