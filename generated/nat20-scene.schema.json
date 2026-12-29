@@ -108,7 +108,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.117"
+    "version": "1.0.0-dev.118"
   },
   "$defs": {
     "Ability": {
@@ -851,6 +851,10 @@
         "side": {
           "description": "Which side of a fight it is on.",
           "$ref": "#/$defs/Side"
+        },
+        "stays": {
+          "description": "A scripted creature that holds its place: it attacks what comes within its reach or range\nand never walks to an enemy out of it (decision 0174). DM-only: no view carries it.",
+          "type": "boolean"
         }
       },
       "additionalProperties": false,

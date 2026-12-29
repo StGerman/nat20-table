@@ -252,6 +252,7 @@ pub fn option_spell(context: &ActionContext) -> Option<OptionSpell> {
         level: spell.level,
         concentration: SpellsRegistry::get(&spell.id)
             .is_some_and(|s| s.has_flag(SpellFlag::Concentration)),
+        verbal: SpellsRegistry::get(&spell.id).is_some_and(|s| s.has_flag(SpellFlag::Verbal)),
         ritual: spell.ritual,
     })
 }

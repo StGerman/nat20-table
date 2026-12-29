@@ -17,10 +17,10 @@ use indexmap::IndexMap;
 
 use nat20_api_contract::state::CombatOverReason;
 use nat20_api_contract::{
-    Ability, ArrivalPurse, AttunementEnd, CardTarget, CarriedItem, Coins, ConcentrationEndReason,
-    Condition, DamageType, DiceRolled, Event, EventKind, Handle, LedgerGoods, LedgerReason,
-    LifeState, Lodging, MarkKind, NightView, RestKind, RollKind, RollOutcome, RollView, Side,
-    Skill, Watch, WorldPosition,
+    Ability, ArrivalPurse, AttunementEnd, Bond, CardTarget, CarriedItem, Coins,
+    ConcentrationEndReason, Condition, DamageType, DiceRolled, Event, EventKind, Handle,
+    LedgerGoods, LedgerReason, LeftHow, LifeState, Lodging, MarkKind, NightView, RestKind,
+    RollKind, RollOutcome, RollView, Side, Skill, Watch, WorldPosition,
 };
 use nat20_seat_contract::Language;
 use serde::Deserialize;
@@ -1328,6 +1328,7 @@ fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         | EventKind::ItemUsed { .. }
         | EventKind::ItemDestroyed { .. }
         | EventKind::Searched { .. }
+        | EventKind::LeftBehind { .. }
         | EventKind::ItemPickedUp { .. } => thing_en(event, ctx),
         EventKind::Attuned { .. } | EventKind::AttunementEnded { .. } => serves_en(event, ctx),
         // The map shows it and the Narrator tells it; `/log` keeps the line.
@@ -1444,6 +1445,14 @@ fn thing_en(event: &Event, ctx: &SeatContext) -> Option<String> {
                 format!("{who} and finds nothing worth taking.")
             } else {
                 format!("{who}: {}.", found.join(", "))
+            }
+        }
+        EventKind::LeftBehind { handle, how, .. } => {
+            let who = n.person(&handle.0);
+            match how {
+                LeftHow::Bound => format!("{who} is left behind, tied up."),
+                LeftHow::Unbound => format!("{who} is left behind, and nobody tied those hands."),
+                LeftHow::Released => format!("{who} is free to go, and already running."),
             }
         }
         EventKind::ItemPickedUp { actor, item, .. } if seat => format!(
@@ -1731,6 +1740,7 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         | K::ItemUnequipped { .. }
         | K::ItemDestroyed { .. }
         | K::Searched { .. }
+        | K::LeftBehind { .. }
         | K::ItemPickedUp { .. }
         | K::Ledger { .. }
         | K::TheftNoticed { .. } => thing_ru(event, ctx),
@@ -1990,6 +2000,19 @@ fn xp_ru(kind: &EventKind, ctx: &SeatContext) -> Option<String> {
     ))
 }
 
+/// A captive the party walks away from. No line knows whether `who` is he or she, so none says
+/// "связанный".
+fn left_ru(who: &str, how: LeftHow, with: Option<Bond>) -> String {
+    match (how, with) {
+        (LeftHow::Bound, Some(Bond::Manacles)) => {
+            format!("{who} остаётся позади: кандалы держат.")
+        }
+        (LeftHow::Bound, _) => format!("{who} остаётся позади: верёвка держит."),
+        (LeftHow::Unbound, _) => format!("{who} остаётся позади. Связывать не стали."),
+        (LeftHow::Released, _) => format!("{who} может идти и уже бежит."),
+    }
+}
+
 /// What happened to a thing or to coin.
 fn thing_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
     let n = ctx.names;
@@ -2071,6 +2094,9 @@ fn thing_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
                 format!("Нашлось: {}.", found.join(", "))
             };
             format!("{} обыскивает: {}. {found}", who(actor), n.who(&from.0))
+        }
+        EventKind::LeftBehind { handle, how, bound } => {
+            left_ru(&who(handle), *how, bound.as_ref().map(|b| b.with))
         }
         // Taken off the ground or off a post alike: the line names who has it now.
         EventKind::ItemPickedUp { actor, item, .. } if you(actor) => {

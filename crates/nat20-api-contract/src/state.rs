@@ -281,6 +281,43 @@ pub struct ConditionSource {
     pub by: Handle,
 }
 
+/// What anyone who looks at a creature sees on it (protocol §5): a fire and a knot are never
+/// hidden from anyone at the table (API-118).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum InPlainSight {
+    /// It is on fire: Fire damage at the start of each of its turns until someone puts it out.
+    Burning,
+    /// It is tied up.
+    Bound {
+        /// Who tied it, while they are in the scene.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<Handle>,
+        /// What with.
+        with: Bond,
+    },
+}
+
+/// Who tied a creature up, and with what.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Binding {
+    /// Who tied it, while they are in the scene.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<Handle>,
+    /// What with.
+    pub with: Bond,
+}
+
+/// What a creature is tied up with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Bond {
+    /// A rope of any kind.
+    Rope,
+    /// Manacles.
+    Manacles,
+}
+
 /// A creature as its owner and the DM see it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct CreatureFull {
@@ -315,6 +352,9 @@ pub struct CreatureFull {
     pub life_state: LifeState,
     /// The health band other players see.
     pub health: HealthBand,
+    /// What anyone sees on it: that it burns, or is tied up; left out when neither (API-118).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub in_plain_sight: Vec<InPlainSight>,
     /// Lasting effects on it that run out or end, such as Bless or a Help's Advantage, in the
     /// order they began. Owner and DM only: other players learn of them from the table, and see
     /// only those that compel it.
@@ -359,6 +399,9 @@ pub struct CreatureObserved {
     /// frightens or charms it), for the conditions listed here; left out when none (CON-71).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub condition_sources: Vec<ConditionSource>,
+    /// What anyone sees on it: that it burns, or is tied up; left out when neither (API-118).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub in_plain_sight: Vec<InPlainSight>,
     /// The effects that compel it, each with `compelled` (CON-124); left out when none. Its other
     /// effects are its owner's and the DM's.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -960,6 +1003,10 @@ pub struct OptionSpell {
     pub level: u8,
     /// Whether casting it starts Concentration, ending any Concentration the caster holds.
     pub concentration: bool,
+    /// Whether it has a Verbal component, so its casting can be heard; absent when it has none
+    /// (API-118).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub verbal: bool,
     /// Cast as a Ritual: ten minutes longer, with no slot and no use spent. Offered only out of a
     /// fight; absent when it is not one.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

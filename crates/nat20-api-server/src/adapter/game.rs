@@ -159,6 +159,8 @@ struct SceneCreature {
     /// The person of the story it is, by `npc` id: they stay themselves in a later scene, so what
     /// they paid in Experience Points is kept under it (rule X2).
     npc: Option<String>,
+    /// It holds its place: the monster policy never walks it to an enemy (rule W3).
+    stays: bool,
 }
 
 /// A target the monster policy weighs.
@@ -1010,6 +1012,11 @@ impl Game {
                     exhaustion: systems::exhaustion::level(&engine.world, c.entity),
                     life_state: life_state_of(engine, c.entity),
                     health: health_band(hp, hp_max),
+                    in_plain_sight: conditions::in_plain_sight(
+                        engine,
+                        c.entity,
+                        &self.scene.handles,
+                    ),
                     effects: conditions::effects_of(engine, c.entity, &self.scene.handles)
                         .into_iter()
                         .map(|e| e.line)
@@ -1953,11 +1960,32 @@ impl Game {
     /// surprised side with Disadvantage, and runs scripted turns until a client decides.
     /// Participants not in the scene are left out.
     pub fn start_combat(&mut self, encounter_id: &str) -> Result<(), ApiError> {
+        self.start_combat_surprised(encounter_id, self.scene_surprise(encounter_id))
+    }
+
+    /// `start_combat` with the foes alerted: nobody is surprised, whatever the scene says
+    /// (API-118).
+    pub fn start_combat_alerted(&mut self, encounter_id: &str) -> Result<(), ApiError> {
         self.start_combat_surprised(encounter_id, None)
     }
 
-    /// `start_combat`, with `surprised` rolling Initiative with Disadvantage whatever the
-    /// scene's own surprise says (a card's surprised fight, ENG-47).
+    /// The side the scene has surprised at the start of `encounter_id`: once the encounter's
+    /// flag is set (decision D4, SRD 5.2.1 Surprise).
+    fn scene_surprise(&self, encounter_id: &str) -> Option<Side> {
+        let found = self
+            .scene
+            .encounters
+            .iter()
+            .find(|e| e.id == encounter_id)?;
+        found
+            .surprise
+            .as_ref()
+            .filter(|surprise| self.flags.contains(&surprise.when_flag))
+            .map(|surprise| surprise.surprised)
+    }
+
+    /// `start_combat`, with the side `surprised` names rolling Initiative with Disadvantage,
+    /// whoever it was that surprised it (the scene, a card's surprised fight: ENG-47).
     fn start_combat_surprised(
         &mut self,
         encounter_id: &str,
@@ -2002,15 +2030,6 @@ impl Game {
             .iter()
             .flat_map(|s| s.creatures.iter().map(|c| c.side))
             .collect();
-        // The surprised side rolls initiative with Disadvantage once the scene's flag is set
-        // (decision D4, SRD 5.2.1 Surprise).
-        let surprised_side: Option<Side> = surprised.or_else(|| {
-            found
-                .surprise
-                .as_ref()
-                .filter(|surprise| self.flags.contains(&surprise.when_flag))
-                .map(|surprise| surprise.surprised)
-        });
         // An ally never counts as a conscious party creature (rule A5).
         let standing = |side: Side| {
             arriving_sides.contains(&side)
@@ -2033,15 +2052,15 @@ impl Game {
         self.morning_over();
         self.nobody_notices();
         entities.extend(self.place(&arriving)?);
-        let surprised: HashSet<Entity> = entities
+        let slowed: HashSet<Entity> = entities
             .iter()
             .copied()
-            .filter(|e| surprised_side.is_some() && self.side_of(*e) == surprised_side)
+            .filter(|e| surprised.is_some() && self.side_of(*e) == surprised)
             .collect();
         let encounter = systems::combat::start_surprised_encounter(
             &mut self.engine,
             entities.into_iter().collect(),
-            surprised,
+            slowed,
         );
         self.encounter = Some(encounter);
         self.scene_encounter = Some(encounter_id.to_owned());
@@ -2320,6 +2339,7 @@ impl Game {
                     pregen: def.pregen.clone(),
                     monster: def.monster.clone(),
                     npc: def.npc.clone(),
+                    stays: def.stays,
                 }),
                 Err(e) => {
                     failed = Some(e);
@@ -2509,6 +2529,7 @@ impl Game {
             at: at.clone(),
             carries: carries.cloned(),
             npc: None,
+            stays: false,
         };
         // A fight that ended by itself is closed before anything new is placed.
         self.drain();

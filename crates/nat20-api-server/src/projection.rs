@@ -105,6 +105,8 @@ fn observed(me: &CreatureFull, c: &CreatureFull) -> CreatureObserved {
             .filter(|s| s.condition != Condition::Invisible)
             .cloned()
             .collect(),
+        // A fire and a knot are never hidden from anyone at the table (§5).
+        in_plain_sight: c.in_plain_sight.clone(),
         // Everyone sees whose body is not their own, and whose doing that is (§5).
         effects: c
             .effects

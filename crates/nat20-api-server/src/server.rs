@@ -310,6 +310,13 @@ fn dm_only(command: &Command, viewer: &Viewer, in_combat: bool) -> Result<(), Ap
         Command::LayMark { .. } | Command::NoticeMark { .. } if *viewer != Viewer::Dm => {
             "lay_mark and notice_mark are the DM's to send; send them as dm."
         }
+        // Who is let go and whether the foes were warned are the story's to say (§4.4, §4.9).
+        Command::LoadScene { released, .. } if !released.is_empty() && *viewer != Viewer::Dm => {
+            "load_scene's released is the DM's to send; send it as dm."
+        }
+        Command::StartCombat { alerted: true, .. } if *viewer != Viewer::Dm => {
+            "start_combat's alerted is the DM's to send; send it as dm."
+        }
         Command::Attune { .. } if *viewer != Viewer::Dm => {
             "attune is the DM's to send; send it as dm."
         }
@@ -337,6 +344,46 @@ fn goods(session: &mut Session, command: &Command) -> Result<CommandResult, ApiE
     }
 }
 
+/// Runs a command about one item: worn, in hand, attuned to, or on the ground.
+fn things(session: &mut Session, command: &Command) -> Result<CommandResult, ApiError> {
+    match command {
+        Command::Attune { actor, item, end } => session.attune(&actor.0, item, *end),
+        Command::Equip { actor, item } => session.equip(&actor.0, item),
+        Command::Unequip { actor, item } => session.unequip(&actor.0, item),
+        Command::Drop { actor, item } => session.drop_item(&actor.0, item),
+        Command::PlaceItem { item, handle, at } => session.place_item(item, &handle.0, at),
+        Command::PickUp { actor, item } => session.pick_up(&actor.0, &item.0),
+        _ => unreachable!("not about an item"),
+    }
+}
+
+/// Settles the road card with a hero's own words.
+fn own_move(
+    session: &mut Session,
+    command: &Command,
+    viewer: &Viewer,
+) -> Result<CommandResult, ApiError> {
+    let Command::OwnMove {
+        actor,
+        text,
+        ability,
+        skill,
+        dc,
+        success,
+        failure,
+    } = command
+    else {
+        unreachable!("not an own move");
+    };
+    session.own_move(
+        &actor.0,
+        text,
+        (*ability, *skill, *dc),
+        (success, failure.as_deref()),
+        viewer,
+    )
+}
+
 /// Runs a command of the session.
 fn play(
     session: &mut Session,
@@ -349,8 +396,12 @@ fn play(
             scene_id,
             party,
             cast,
-        } => session.load_scene(scene_id, party, cast, viewer),
-        Command::StartCombat { encounter_id } => session.start_combat(encounter_id, viewer),
+            released,
+        } => session.load_scene(scene_id, party, cast, released, viewer),
+        Command::StartCombat {
+            encounter_id,
+            alerted,
+        } => session.start_combat(encounter_id, *alerted, viewer),
         Command::GetState => session.state(viewer),
         Command::EndCombat { reason } => session.end_combat(*reason, viewer),
         Command::LegalActions { actor } => session.legal_actions(&actor.0, viewer),
@@ -389,14 +440,14 @@ fn play(
         | Command::Steal { .. }
         | Command::Search { .. }
         | Command::Loot { .. } => goods(session, command),
-        Command::Attune { actor, item, end } => session.attune(&actor.0, item, *end),
-        Command::Equip { actor, item } => session.equip(&actor.0, item),
-        Command::Unequip { actor, item } => session.unequip(&actor.0, item),
-        Command::Drop { actor, item } => session.drop_item(&actor.0, item),
-        Command::PlaceItem { item, handle, at } => session.place_item(item, &handle.0, at),
+        Command::Attune { .. }
+        | Command::Equip { .. }
+        | Command::Unequip { .. }
+        | Command::Drop { .. }
+        | Command::PlaceItem { .. }
+        | Command::PickUp { .. } => things(session, command),
         Command::LayMark { .. } => session.lay_mark(command, viewer),
         Command::NoticeMark { mark, noticed } => session.notice_mark(&mark.0, noticed, viewer),
-        Command::PickUp { actor, item } => session.pick_up(&actor.0, &item.0),
         Command::PlaceCreature { .. } => session.place_creature(command, viewer),
         Command::StartFight { .. } => session.start_fight(command, viewer),
         Command::Mention { npcs } => session.mention(npcs, viewer),
@@ -412,21 +463,7 @@ fn play(
             reason,
             fallback,
         } => session.pick_card(card, reason, *fallback, viewer),
-        Command::OwnMove {
-            actor,
-            text,
-            ability,
-            skill,
-            dc,
-            success,
-            failure,
-        } => session.own_move(
-            &actor.0,
-            text,
-            (*ability, *skill, *dc),
-            (success, failure.as_deref()),
-            viewer,
-        ),
+        Command::OwnMove { .. } => own_move(session, command, viewer),
         Command::Scout { actor } => session.scout(&actor.0, viewer),
         Command::SaveRoster => session.save_roster(viewer),
         Command::LevelUp { actor } => session.level_up(&actor.0, viewer),

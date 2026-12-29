@@ -8,11 +8,23 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Ability, AdvantageState, CardCame, CardChoiceView, CardDecided, CardTarget, CardWhen,
+    Ability, AdvantageState, Binding, CardCame, CardChoiceView, CardDecided, CardTarget, CardWhen,
     CarriedItem, ClockView, Coins, Compelled, CompelledKind, Condition, DamageType, DeedDm, Form,
     Handle, LegView, LifeState, MarkKind, Mode, NightView, OfferedCard, OptionId, PointFt, RollId,
     Side, Skill, state::CombatOverReason,
 };
+
+/// How a captive was left behind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LeftHow {
+    /// Tied up where it was.
+    Bound,
+    /// On its word alone: it surrendered and nobody tied it.
+    Unbound,
+    /// Let go by the party (`load_scene.released`): untied if it was tied, and gone.
+    Released,
+}
 
 /// One log entry.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -378,6 +390,18 @@ pub enum EventKind {
         /// The pack items found, empty when there are none. What it wears and wields is not
         /// listed: `loot` never takes it.
         items: Vec<CarriedItem>,
+    },
+    /// A captive the party did not take along to the next scene: a living creature that had
+    /// surrendered or was tied up (protocol §2). Public. Logged right before `scene_loaded`:
+    /// the scene it stays in is the one before.
+    LeftBehind {
+        /// The captive.
+        handle: Handle,
+        /// How it was left.
+        how: LeftHow,
+        /// Who tied it and with what, when it is left `bound`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bound: Option<Binding>,
     },
     /// A creature picked up an item lying on the ground (protocol §4.19). Public.
     ItemPickedUp {

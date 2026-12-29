@@ -676,6 +676,45 @@
         }
       ]
     },
+    "Binding": {
+      "description": "Who tied a creature up, and with what.",
+      "type": "object",
+      "properties": {
+        "by": {
+          "description": "Who tied it, while they are in the scene.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Handle"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "with": {
+          "description": "What with.",
+          "$ref": "#/$defs/Bond"
+        }
+      },
+      "required": [
+        "with"
+      ]
+    },
+    "Bond": {
+      "description": "What a creature is tied up with.",
+      "oneOf": [
+        {
+          "description": "A rope of any kind.",
+          "type": "string",
+          "const": "rope"
+        },
+        {
+          "description": "Manacles.",
+          "type": "string",
+          "const": "manacles"
+        }
+      ]
+    },
     "BookField": {
       "description": "One field of the arrivals book's form.",
       "type": "object",
@@ -5276,6 +5315,40 @@
           ]
         },
         {
+          "description": "A captive the party did not take along to the next scene: a living creature that had\nsurrendered or was tied up (protocol §2). Public. Logged right before `scene_loaded`:\nthe scene it stays in is the one before.",
+          "type": "object",
+          "properties": {
+            "bound": {
+              "description": "Who tied it and with what, when it is left `bound`.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Binding"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "handle": {
+              "description": "The captive.",
+              "$ref": "#/$defs/Handle"
+            },
+            "how": {
+              "description": "How it was left.",
+              "$ref": "#/$defs/LeftHow"
+            },
+            "kind": {
+              "type": "string",
+              "const": "left_behind"
+            }
+          },
+          "required": [
+            "kind",
+            "handle",
+            "how"
+          ]
+        },
+        {
           "description": "A creature picked up an item lying on the ground (protocol §4.19). Public.",
           "type": "object",
           "properties": {
@@ -7318,6 +7391,26 @@
           "description": "A reward.",
           "type": "string",
           "const": "reward"
+        }
+      ]
+    },
+    "LeftHow": {
+      "description": "How a captive was left behind.",
+      "oneOf": [
+        {
+          "description": "Tied up where it was.",
+          "type": "string",
+          "const": "bound"
+        },
+        {
+          "description": "On its word alone: it surrendered and nobody tied it.",
+          "type": "string",
+          "const": "unbound"
+        },
+        {
+          "description": "Let go by the party (`load_scene.released`): untied if it was tied, and gone.",
+          "type": "string",
+          "const": "released"
         }
       ]
     },

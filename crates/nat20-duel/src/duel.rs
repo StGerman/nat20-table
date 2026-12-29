@@ -57,6 +57,7 @@ fn play(client: &mut Client, seed: Option<u32>) -> (String, Vec<Event>) {
             scene_id: "duel".into(),
             party: Vec::new(),
             cast: Vec::new(),
+            released: vec![],
         },
     );
     let mut response = call(
@@ -64,6 +65,7 @@ fn play(client: &mut Client, seed: Option<u32>) -> (String, Vec<Event>) {
         &mut transcript,
         Command::StartCombat {
             encounter_id: "duel".into(),
+            alerted: false,
         },
     );
     let mut surged_round = None;

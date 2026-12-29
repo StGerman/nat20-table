@@ -4,7 +4,9 @@
 
 use std::collections::HashMap;
 
-use nat20_api_contract::{Compelled, Condition, ConditionSource, EffectLine, Form, Handle};
+use nat20_api_contract::{
+    Binding, Bond, Compelled, Condition, ConditionSource, EffectLine, Form, Handle, InPlainSight,
+};
 use nat20_core::hecs::Entity;
 use nat20_core::{
     components::{
@@ -23,6 +25,13 @@ use nat20_core::{
 };
 
 use super::{game::wire_kind, names};
+
+/// Core's effects anyone sees on a creature, with what ties it for the bound ones.
+const BURNING: &str = "effect.burning";
+const BINDINGS: [(&str, Bond); 2] = [
+    ("effect.item.bound_with_rope", Bond::Rope),
+    ("effect.item.bound_with_manacles", Bond::Manacles),
+];
 
 /// What the log last showed of one creature's conditions and effects.
 #[derive(Debug, Clone, Default)]
@@ -78,6 +87,47 @@ pub fn conditions_of(engine: &EngineState, entity: Entity) -> Vec<Condition> {
     out.sort_by_key(|c| *c as u8);
     out.dedup();
     out
+}
+
+/// What anyone who looks at the creature sees on it (API-118): that it burns, then what it is
+/// tied with.
+pub fn in_plain_sight(
+    engine: &EngineState,
+    entity: Entity,
+    handles: &HashMap<Entity, String>,
+) -> Vec<InPlainSight> {
+    let world = &engine.world;
+    let Ok(effects) = world.get::<&EffectManager>(entity) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    if effects.values().any(|i| i.effect_id.id() == BURNING) {
+        out.push(InPlainSight::Burning);
+    }
+    drop(effects);
+    if let Some(Binding { by, with }) = binding(engine, entity, handles) {
+        out.push(InPlainSight::Bound { by, with });
+    }
+    out
+}
+
+/// Who tied the creature up and with what, if anyone did; a rope before manacles
+/// when both hold it.
+pub fn binding(
+    engine: &EngineState,
+    entity: Entity,
+    handles: &HashMap<Entity, String>,
+) -> Option<Binding> {
+    let world = &engine.world;
+    let effects = world.get::<&EffectManager>(entity).ok()?;
+    BINDINGS.iter().find_map(|(id, with)| {
+        let instance = effects.values().find(|i| i.effect_id.id() == *id)?;
+        let by = instance.applier(world).and_then(|e| handles.get(&e));
+        Some(Binding {
+            by: by.cloned().map(Handle),
+            with: *with,
+        })
+    })
 }
 
 /// Who laid each of the creature's Grappled, Frightened and Charmed conditions (CON-71): the

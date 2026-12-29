@@ -3,6 +3,14 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.118, everyone sees who burns and who is bound, and a captive left behind is on the record (API-118, 2026-12-30)
+- Additive (protocol §5, decision 0174): `in_plain_sight` on a creature in every view, a list of `{kind: "burning"}` and `{kind: "bound", by?, with}`, left out when empty.
+- Additive (protocol §2): the public event `left_behind { handle, how, bound? }`, right before `scene_loaded`, for each living creature that surrendered or is tied up and that the party does not take along; `load_scene.released` lists those it lets go.
+- Additive (protocol §4.4): `start_combat.alerted` starts a fight with the scene's surprise lost.
+- Additive: `spell.verbal` on an option whose spell has a Verbal component; `stays` on a scene creature and `place_creature`, for a creature that holds its place. The monster policy reads `stays` from MON-29 on; until then no scripted creature walks to a foe out of its reach anyway.
+- `captive.jsonl` is new: a goblin that surrendered is tied with no roll, seen as bound in all three views, fails to slip the rope, and is left bound, unbound and released; an oiled goblin burns in all three views; a surprise is lost to `alerted`. The other fixtures with a spell among their options are recorded again for `verbal`, and those that leave a captive for `left_behind`.
+- Seat wire: it carries the engine's events, so its hash changes with them; the app and the table are updated together.
+
 ## Engine contract unchanged, fire, ropes and a held-back blow come from the engine (ENG-105 to ENG-109, 2026-12-30)
 - No wire change: the core pin moves to the head of core #298, on fork `master`, which adds core #293 to #296 and #298. A lit Torch strikes, oil that takes Fire damage sets its wearer burning, water or a blanket puts a fire out, Rope and Manacles tie a creature up, and a melee blow can knock out (nothing asks for that yet: API-119).
 - What is done to a creature with a thing from the pack is an option of its own, named after the deed: `item/strike_with_torch`, `item/put_out_fire`, `item/tie_up_with_rope`, `item/bind_with_rope` and the same two with manacles. `use/torch` and `use/rope` would not say which.

@@ -153,7 +153,7 @@ mod tests {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
         let mut session = Session::new(data, "test", 3, None, None);
         session
-            .load_scene("word_yard", &[], &[], &Viewer::Dm)
+            .load_scene("word_yard", &[], &[], &[], &Viewer::Dm)
             .unwrap();
         session
     }

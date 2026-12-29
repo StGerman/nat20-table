@@ -1,0 +1,136 @@
+{
+    "id": "captive_yard",
+    "description": "Burning, bound and left behind (API-118): Bren with a rope, a torch and oil beside three goblins that may yield at any moment. The check `creep_up` surprises them, and `alerted` takes that away.",
+    "creatures": [
+        {
+            "handle": "maren",
+            "pregen": "cleric_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": -15.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "bren",
+            "pregen": "fighter_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 0.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            },
+            "carries": {
+                "coins": {
+                    "cp": 0,
+                    "sp": 0,
+                    "ep": 0,
+                    "gp": 0,
+                    "pp": 0
+                },
+                "items": [
+                    {
+                        "item": "rope",
+                        "quantity": 1
+                    }
+                ]
+            }
+        },
+        {
+            "handle": "goblin_1",
+            "monster": "goblin_warrior",
+            "side": "hostile",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 5.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "goblin_2",
+            "monster": "goblin_warrior",
+            "side": "hostile",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 5.0,
+                    "y_ft": 5.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "goblin_3",
+            "monster": "goblin_warrior",
+            "side": "hostile",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 0.0,
+                    "y_ft": 5.0,
+                    "z_ft": 0.0
+                }
+            }
+        }
+    ],
+    "checks": [
+        {
+            "id": "creep_up",
+            "test": {
+                "kind": "skill",
+                "skill": "stealth"
+            },
+            "dc": 1,
+            "on_success": [
+                {
+                    "kind": "flag",
+                    "flag": "party_ambushes"
+                }
+            ]
+        }
+    ],
+    "encounters": [
+        {
+            "id": "yard",
+            "participants": [
+                "bren",
+                "maren",
+                "goblin_1",
+                "goblin_2",
+                "goblin_3"
+            ],
+            "surprise": {
+                "when_flag": "party_ambushes",
+                "surprised": "hostile"
+            },
+            "surrender": {
+                "creatures": [
+                    "goblin_1",
+                    "goblin_2",
+                    "goblin_3"
+                ],
+                "any_of": [
+                    {
+                        "kind": "standing_at_most",
+                        "count": 3
+                    }
+                ]
+            }
+        }
+    ]
+}

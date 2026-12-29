@@ -4,8 +4,8 @@
 use nat20_api_contract::{
     AgainstKind, ArrivalPurse, CardCame, CarriedItem, Coins, CombatOverReason, CompelledKind,
     CompulsionEndReason, ConcentrationEndReason, DamageType, DiceRolled, EventKind, Form,
-    FormReason, Handle, LedgerGoods, LedgerReason, LifeState, Lodging, MarkKind, Mode, RollKind,
-    RollOutcome, RollView, Side,
+    FormReason, Handle, LedgerGoods, LedgerReason, LeftHow, LifeState, Lodging, MarkKind, Mode,
+    RollKind, RollOutcome, RollView, Side,
 };
 
 /// The sentence for one event.
@@ -56,6 +56,7 @@ pub fn text(kind: &EventKind) -> String {
         | EventKind::ItemDropped { .. }
         | EventKind::ItemPlaced { .. }
         | EventKind::Searched { .. }
+        | EventKind::LeftBehind { .. }
         | EventKind::ItemPickedUp { .. }
         | EventKind::ItemEquipped { .. }
         | EventKind::ItemUnequipped { .. }
@@ -447,6 +448,11 @@ fn item_text(kind: &EventKind) -> String {
                 )
             }
         }
+        EventKind::LeftBehind { handle, how, .. } => match how {
+            LeftHow::Bound => format!("{} is left behind, tied up.", handle.0),
+            LeftHow::Unbound => format!("{} is left behind, untied.", handle.0),
+            LeftHow::Released => format!("{} is let go.", handle.0),
+        },
         EventKind::ItemPickedUp { actor, item, .. } => {
             format!("{} picks up a {}.", actor.0, item_name(item))
         }
