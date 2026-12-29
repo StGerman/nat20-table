@@ -1390,7 +1390,7 @@ mod tests {
 
     /// An AI player thinks as hard as the human asked when its session began, through a change and
     /// an app the system killed, and as they ask now in the next one. The Narrator's model is not
-    /// theirs (CON-141).
+    /// theirs (CON-142).
     #[tokio::test]
     async fn a_session_keeps_the_effort_it_began_with() {
         let folder = folder("minds");

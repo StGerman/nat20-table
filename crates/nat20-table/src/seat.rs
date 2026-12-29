@@ -128,7 +128,7 @@ impl Waits {
     }
 }
 
-/// How the window last asked the agents to think (CON-141): each field the table's own choice when
+/// How the window last asked the agents to think (CON-142): each field the table's own choice when
 /// absent.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Minds {
@@ -1028,7 +1028,7 @@ mod tests {
     }
 
     /// A window says how the agents are to think; what is left out is the table's own again, and a
-    /// name no model could have is refused (CON-141).
+    /// name no model could have is refused (CON-142).
     #[tokio::test]
     async fn the_window_asks_how_the_agents_think() {
         let config = SeatConfig {

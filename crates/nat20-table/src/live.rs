@@ -870,7 +870,7 @@ fn table_options(
 }
 
 /// The run says which voice the window chose and how it asked the agents to think, and each
-/// change, so a reader can tell whether the phone's choice reached the table (AGT-184, CON-141).
+/// change, so a reader can tell whether the phone's choice reached the table (AGT-184, CON-142).
 fn log_choices(seat: &SeatHandle, game: Arc<GameState>) -> JoinHandle<()> {
     let (mut voice, mut minds) = (seat.voice(), seat.minds());
     tokio::spawn(async move {

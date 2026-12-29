@@ -1747,7 +1747,7 @@ mod tests {
     }
 
     /// The Narrator thinks on the model the player chose, and when their sign-in doesn't have it,
-    /// tells the scene on the table's own (CON-141).
+    /// tells the scene on the table's own (CON-142).
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_model_the_player_cannot_use_costs_no_line() {
         let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
