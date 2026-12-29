@@ -38,7 +38,7 @@ The missing choice of hero and story and the lost made hero are gaps in the clou
 | L3 | Opening the app never sits you down. Only Continue, or a tap on a line, does (app spec A3 stays). |
 | L4 | Looking at your stories never wakes, starts or holds a table. |
 | L5 | A story on a Mac says so, because a sleeping Mac is something the player can fix. A cloud story says nothing about where it runs. |
-| L6 | A story whose Mac does not answer stays, with "Try again". Only a table that answers that it does not know the story, an ended story, or a save that was deleted (L11), takes it off the list, and then with one plain line. |
+| L6 | A story whose Mac does not answer stays, with "Try again". Only a table that answers that it does not know the story, an ended story, or a save that was deleted (L11), takes it off the list, and then with one plain line. An ended one goes when the player leaves its table, so an app closed before the ending was read still finds it. |
 | L7 | A new story never ends another. The one you leave is saved and stays on your list. |
 | L8 | A table's link stays in the Keychain. No line, log or picture of the screen holds it. |
 | L9 | A hero you made belongs to your account, not to a table. |
@@ -128,6 +128,7 @@ English first; the Russian says «ты».
 | Continue, while the table starts | "Opening your story…" |
 | The story did not open | "Your story is safe, but it did not open. Give it a few minutes." · Try again |
 | The Mac does not answer | "This story is on your Mac, which does not answer. Wake it, and the story goes on." · Try again |
+| The same, for a table open on the home network only | "This story is on your Mac, which does not answer. Wake it, and check that the phone is on the same Wi-Fi." · Try again |
 | The Mac no longer has it (goes with CON-151) | "This story is no longer on your Mac: the game was stopped there, and it can't be continued. Leaving on the phone did not do this." · Take it off the list |
 | Its save was deleted (L11) | "The Silent Mill can't go on. We have changed the game since you played: it is version 231 now, and it can't open a story from version 216. Nothing you did caused it." · New story (`saves-design.md` §8 has the Russian) |
 | Deleting a cloud story | "Delete The Silent Mill? You will not be able to go back to it." · Keep it · Delete |
