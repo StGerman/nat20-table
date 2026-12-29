@@ -40,7 +40,7 @@ use crate::run_record::{
     self, CampaignRecord, EngineLogFile, RUN_FORMAT, RunRecord, SceneRecord, Seats,
 };
 use crate::save::{ENGINE_LOG, Save};
-use crate::seat::{Minds, SeatHandle};
+use crate::seat::{Minds, Past, SeatHandle};
 use crate::seat_lines::{PackPerson, PartyPerson, PeopleBook, SeatNames};
 use crate::state::{About, GameState, StopKind, TableEngine, TableOptions, write_out};
 use crate::suggest::{Suggester, SuggesterConfig};
@@ -834,6 +834,14 @@ pub(crate) fn reopen(table: &TableLoop, save: &Save, run_dir: &Path) -> Result<(
     let read = |line| serde_json::from_str(line).map_err(|e| format!("transcript.jsonl: {e}"));
     let lines = told.lines().map(read).collect::<Result<_, _>>()?;
     table.take_back(save.clone(), lines)?;
+    // The struck beat's answers go into the save before the files they were in are cut: a process
+    // that dies before its first beat loses none.
+    let unplayed = Past::read(run_dir, save)?.unplayed();
+    let save = Save {
+        unplayed,
+        ..save.clone()
+    };
+    save.write(run_dir)?;
     save.strike(run_dir)
 }
 

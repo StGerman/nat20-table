@@ -988,7 +988,7 @@ impl TableLoop {
                     break;
                 }
                 self.step().await?;
-                self.keep()?;
+                self.keep().await?;
             }
             Ok(())
         };
@@ -1110,7 +1110,7 @@ impl TableLoop {
         }
         // A player who leaves at the first question of a scene has read its opening.
         if followed {
-            self.keep()?;
+            self.keep().await?;
         }
         if self.ended() || self.road_step().await? {
             return Ok(());

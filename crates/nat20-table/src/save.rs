@@ -140,6 +140,8 @@ pub struct Save {
     pub dm_tools: Kept,
     /// What each agent carries from one session to the next, by handle; `dm` is the Narrator.
     pub agents: BTreeMap<String, Value>,
+    /// The player's answers to a beat that was struck, not taken yet (see [`crate::seat::Past`]).
+    pub unplayed: Vec<crate::seat::Unplayed>,
     /// The moves the human was offered lately, for the suggester.
     pub offered: Vec<String>,
     /// How many bytes of each file of [`RECORD`] the save stands on.

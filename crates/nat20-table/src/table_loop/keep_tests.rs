@@ -16,7 +16,7 @@ use crate::save::{SAVE_JSON, Save};
 use crate::scripted::{
     ChainDm, RoadDm, ScriptedPlayer, ScriptedPlayerPolicy, ScriptedSeat, SeatPolicy, chain_scenes,
 };
-use crate::seat::{Past, SEAT_WIRE_JSONL, SeatConfig, SeatHandle};
+use crate::seat::{Past, SEAT_WIRE_JSONL, SeatConfig, SeatHandle, Unplayed};
 use crate::state::write_out;
 
 /// The human at a real seat, tape and all, who answers as the scripted one does.
@@ -50,7 +50,7 @@ impl Seat for AtTheSeat {
         })
     }
 
-    fn settled(&self) -> BoxFuture<'_, ()> {
+    fn settled(&self) -> BoxFuture<'_, Vec<Unplayed>> {
         Seat::settled(&self.seat)
     }
 }
@@ -233,6 +233,24 @@ impl Story {
         }
     }
 
+    /// Opens the story and dies before its first beat; gives how many answers wait for it. They
+    /// wait for the next opening just the same.
+    async fn dies_opening(&self) -> usize {
+        let waiting = || {
+            let save = Save::read(&self.dir).expect("the save");
+            Past::read(&self.dir, &save).expect("the seat").unplayed()
+        };
+        if !self.dir.join(SAVE_JSON).exists() {
+            return 0;
+        }
+        let before = waiting();
+        let at = self.sit(50_000).await;
+        at.writer.abort();
+        drop(at.table);
+        assert_eq!(waiting(), before);
+        before.len()
+    }
+
     /// The record's lines a reader compares: the engine's log, the page and the transcript.
     fn record(&self) -> [Vec<String>; 3] {
         ["session-log.jsonl", SEAT_WIRE_JSONL, "transcript.jsonl"].map(|name| {
@@ -312,18 +330,24 @@ async fn a_story_opened_again_ends_as_if_nobody_left() {
     let whole = Story::new("the_silent_mill", "whole");
     assert_eq!(whole.play(50_000).await, None);
     let story = Story::new("the_silent_mill", "stopped");
-    let mut opened = 0;
+    let (mut opened, mut answers) = (0, 0);
     for wakes in [2, 1, 3, 5, 1, 4].into_iter().cycle() {
         if !story.dies(wakes).await {
             break;
         }
         opened += 2;
+        if answers < 2 {
+            answers += story.dies_opening().await;
+        }
         let beat = Save::read(&story.dir).map_or(0, |save| save.beat) + 2;
         if story.play(beat).await.is_none() {
             break;
         }
     }
-    assert!(opened > 8, "opened {opened} times");
+    assert!(
+        opened > 8 && answers > 0,
+        "opened {opened} times, {answers} answers"
+    );
     for (then, now) in whole.record().iter().zip(story.record()) {
         for (i, (then, now)) in then.iter().zip(&now).enumerate() {
             assert_eq!(now, then, "line {}", i + 1);

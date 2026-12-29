@@ -80,17 +80,25 @@ impl TableLoop {
     /// Keeps the table as it stands between two beats. The next question to the player waits
     /// until the save is written: [`TableLoop::delivered`]. A run that ended keeps nothing: its
     /// last save is the beat before.
-    pub(super) fn keep(&self) -> Result<(), WakeError> {
+    pub(super) async fn keep(&self) -> Result<(), WakeError> {
         let saves = self.saves && !self.ended();
         let Some(dir) = self.run_dir.as_ref().filter(|_| saves) else {
             return Ok(());
         };
+        // A line called out in a fight comes from a task of its own: the engine is held still, and
+        // the table's state is read and sent in one hold of its lock, so what the save says and
+        // how long it says the record is are of one moment.
+        let _still = self.game.engine.still().await;
         let mut save = self.kept().map_err(WakeError::Failed)?;
         // Measured here: the engine's log runs ahead of the writer, who measures the rest.
         let logged = length(dir, ENGINE_LOG);
         save.record.insert(ENGINE_LOG.into(), logged);
-        self.table(|s| s.keep(dir.clone(), save));
-        Ok(())
+        self.table(|s| {
+            save.table = s.kept()?;
+            s.keep(dir.clone(), save);
+            Ok(())
+        })
+        .map_err(WakeError::Failed)
     }
 
     /// The table as a save has it, its record not yet measured.
@@ -109,6 +117,7 @@ impl TableLoop {
             scenes: self.book(|b| b.kept())?,
             dm_tools: self.dm_tools.kept()?,
             agents,
+            unplayed: Vec::new(),
             offered: self
                 .suggester
                 .as_ref()

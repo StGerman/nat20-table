@@ -22,7 +22,7 @@ use nat20_seat_contract::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::seat::{Answer, SeatHandle, Waits};
+use crate::seat::{Answer, SeatHandle, Unplayed, Waits};
 use crate::tools::{DmTools, PlayerTools};
 use crate::transcript::DmWake;
 
@@ -299,9 +299,10 @@ pub trait Seat: Send + Sync {
     fn answering(&self, _on: bool) -> BoxFuture<'_, ()> {
         Box::pin(async {})
     }
-    /// Returns once everything it was given is in its record.
-    fn settled(&self) -> BoxFuture<'_, ()> {
-        Box::pin(async {})
+    /// Returns once everything it was given is in its record, with the answers of a struck beat it
+    /// still holds.
+    fn settled(&self) -> BoxFuture<'_, Vec<Unplayed>> {
+        Box::pin(async { Vec::new() })
     }
 }
 
@@ -343,10 +344,7 @@ impl Seat for SeatHandle {
     fn answering(&self, on: bool) -> BoxFuture<'_, ()> {
         Box::pin(SeatHandle::answering(self, on))
     }
-    fn settled(&self) -> BoxFuture<'_, ()> {
-        // The actor answers in order, so its tape holds all it was sent before.
-        Box::pin(async move {
-            self.status().await;
-        })
+    fn settled(&self) -> BoxFuture<'_, Vec<Unplayed>> {
+        Box::pin(SeatHandle::settled(self))
     }
 }
