@@ -103,6 +103,7 @@ enum SeatMsg {
         rows: Option<Vec<String>>,
     },
     Status(oneshot::Sender<SeatStatus>),
+    Settled(oneshot::Sender<Vec<Unplayed>>),
     WhenSeated(oneshot::Sender<()>),
     StopAsking(Option<String>),
 }
@@ -322,6 +323,14 @@ impl SeatHandle {
         answer.await.unwrap_or_default()
     }
 
+    /// Returns once its tapes hold all it was sent before, with the answers of a struck beat it
+    /// still holds.
+    pub async fn settled(&self) -> Vec<Unplayed> {
+        let (reply, answer) = oneshot::channel();
+        self.send(SeatMsg::Settled(reply)).await;
+        answer.await.unwrap_or_default()
+    }
+
     /// Returns once a window has sat at the seat (at once if one has), or the seat is gone.
     pub async fn seated(&self) {
         let (reply, answer) = oneshot::channel();
@@ -404,8 +413,9 @@ struct Given {
 }
 
 /// An answer the player gave in the beat that was struck, with the question it was to.
-#[derive(Debug)]
-struct Unplayed {
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Unplayed {
     prompt: HumanPrompt,
     /// The list the window showed.
     list: Option<TableEvent>,
@@ -461,6 +471,11 @@ impl Past {
                 intent: given.intent,
             });
         }
+        // An opening that got no further than this one's answers, or only through some of them,
+        // still has the rest in the save; one that went another way has its own.
+        if save.unplayed.starts_with(unplayed.make_contiguous()) {
+            unplayed = save.unplayed.clone().into();
+        }
         // Whatever stood on the screen then belongs to the process that is gone.
         let log = SeatLog {
             entries: log.entries,
@@ -468,6 +483,11 @@ impl Past {
             ..SeatLog::default()
         };
         Ok(Past { log, unplayed })
+    }
+
+    /// The answers alone, for a save.
+    pub(crate) fn unplayed(self) -> Vec<Unplayed> {
+        self.unplayed.into()
     }
 }
 
@@ -625,6 +645,9 @@ impl Seat {
                     seated: self.client.is_some(),
                     ever_seated: self.ever_seated,
                 });
+            }
+            SeatMsg::Settled(reply) => {
+                let _ = reply.send(self.unplayed.iter().cloned().collect());
             }
             SeatMsg::WhenSeated(reply) => {
                 if self.ever_seated {

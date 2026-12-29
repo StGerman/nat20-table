@@ -318,6 +318,10 @@ impl TableEngine for GameEngine {
         *cursor = seq.max(*cursor);
     }
 
+    fn still(&self) -> EngineFuture<'_, Option<tokio::sync::MutexGuard<'_, ()>>> {
+        Box::pin(async { Some(self.calling.lock().await) })
+    }
+
     fn mark(&self) -> EngineMark {
         let readers = self.cursors.lock().unwrap_or_else(PoisonError::into_inner);
         EngineMark {

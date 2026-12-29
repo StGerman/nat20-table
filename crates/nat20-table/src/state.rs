@@ -82,6 +82,11 @@ pub trait TableEngine: Send + Sync {
     fn log_head(&self) -> u64;
     /// Never gives `reader` an event up to `seq`; one already past it stays where it is.
     fn pass_over(&self, reader: &str, seq: u64);
+    /// Waits for the request in hand and holds back the next until the guard goes, so a save sees
+    /// the engine, its log and its readers at one moment; an engine of a test has nothing to hold.
+    fn still(&self) -> EngineFuture<'_, Option<tokio::sync::MutexGuard<'_, ()>>> {
+        Box::pin(async { None })
+    }
     /// Where its readers stand, for a save; an engine of a test keeps none.
     fn mark(&self) -> EngineMark {
         EngineMark::default()
@@ -282,7 +287,7 @@ pub async fn write_out(
             }
             Emit::Save(dir, mut save) => {
                 if let Some(seat) = &seat {
-                    seat.settled().await;
+                    save.unplayed = seat.settled().await;
                 }
                 for name in RECORD {
                     // The engine's log runs ahead of the writer, so the loop measured it.
