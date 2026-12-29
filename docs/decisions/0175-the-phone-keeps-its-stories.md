@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-29
-- **Decided by:** Stas for part 1 (card in the project thread, 2026-12-29 21:27Z); part 3 is his name, picked by Claude at his ask from the two he gave (21:31Z); part 2 is Claude's proposal, with the design
+- **Decided by:** Stas for part 1 (card in the project thread, 2026-12-29 21:27Z); part 3 is his name, picked by Claude at his ask from the two he gave (21:31Z); part 4 is his (card, 21:39Z; Claude recommended B); part 2 is Claude's proposal, with the design
 
 ## Context
 
@@ -51,20 +51,38 @@ Stas asked whether the app can show the open tables: where each is, who it is pl
 #### C. `nat20-front`, as 0141 has it
 - Con: says where it stands, not what it does; Stas: «очень плохой нейминг».
 
+### 4. A cloud story its player has left
+
+#### A. Saves in v1
+- Pro: the story waits without a limit and outlives a lost host or a deploy; an account can keep several.
+- Con: the largest of the four; v1.0 ships later.
+
+#### B. The Machine sleeps on Fly, with no limit of ours
+- Pro: small; a sleeping Machine costs its storage only.
+- Con: Fly does not guarantee the snapshot, so now and then a story is lost; not tried with our server.
+
+#### C. The Machine sleeps for a day
+- Con: B's risk, and a limit the player has to be told about.
+
+#### D. The game ends after 30 minutes, as in the spec
+- Pro: nothing to build.
+- Con: a friend who comes back in an hour has lost the story.
+
 ## Decision
 
-1 A and 3 A. 2 A is proposed. How long a left cloud story lives is not decided here: it is the design's §6, on a card with Stas.
+1 A, 3 A and 4 A. 2 A is proposed. How a save is made and read back gets its own design and record.
 
 ## Consequences
 
 - "The front" in 0141 and 0142 reads as the lobby; those records stay as written, and the designs and open rows take the new name. The Fly app is `nat20-lobby`; nothing was deployed under the old name.
 - CON-105 stays an admin list; its "No player-facing screen" holds for that row only.
 - CON-73 and CON-80 widen: `/open` takes a hero and a story, and the app gets the screen that chooses them. Made heroes move to the account, a gap in 0141's design.
-- CON-129 becomes a v1.0 need.
+- CON-129 becomes a v1.0 need, and so does the saves half of CON-93. The serverless table in that row stays after v1.0.
+- An account keeps many stories, with one table running at a time; the spec's R3 and R6 change with the saves design.
 
 ## Revisit when
 
-A player looks for a story the phone does not list, or saves (CON-93) give an account several stories.
+A player looks for a story the phone does not list, or the saves design finds that a game cannot be brought back from its record.
 
 ## Sources
 
