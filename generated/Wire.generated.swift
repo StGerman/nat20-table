@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "bbef05d6211594cac0b7924b131197cf252ab2b7d862a3e3384ae4883b4ea264"
+    public static let hash = "965369b0135dbe81a66b2b830f0b6fef82c7d7ea9b67090c4380d0a6a9f2dccc"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -4625,6 +4625,12 @@ public enum Wire {
         /// `resume` and on each change, with or without an open ask; no answer comes back. It holds from the Narrator's
         /// next call on, and changes how things are told, never what happens.
         case voice(VoiceBody)
+        /// How the table's agents think, as the player set it in the app's Settings: the calls run on
+        /// their own ChatGPT plan. Sent before `voice`, so before each `resume` too, and on each
+        /// change, with or without an open ask; no answer comes back. The last one stands, and the
+        /// whole of it: a field left out is the table's own choice again. An agent keeps the model and
+        /// the effort its session began with, so a change holds from the next scene on.
+        case minds(MindsBody)
         /// A `type` this build does not know: skipped by a reader, never sent.
         case unknown(String)
 
@@ -4679,6 +4685,29 @@ public enum Wire {
             }
         }
 
+        /// How the table's agents think, as the player set it in the app's Settings: the calls run on
+        /// their own ChatGPT plan. Sent before `voice`, so before each `resume` too, and on each
+        /// change, with or without an open ask; no answer comes back. The last one stands, and the
+        /// whole of it: a field left out is the table's own choice again. An agent keeps the model and
+        /// the effort its session began with, so a change holds from the next scene on.
+        public struct MindsBody: Equatable, Sendable, Codable {
+            /// The Narrator's model: the `slug` of one the player's own sign-in lists. Up to 64
+            /// letters, digits, `.`, `_`, `:` and `-`.
+            public let narratorModel: String?
+            /// How hard every AI player thinks.
+            public let playersEffort: PlayersEffort?
+
+            public init(narratorModel: String? = nil, playersEffort: PlayersEffort? = nil) {
+                self.narratorModel = narratorModel
+                self.playersEffort = playersEffort
+            }
+
+            private enum CodingKeys: String, CodingKey {
+                case narratorModel = "narrator_model"
+                case playersEffort = "players_effort"
+            }
+        }
+
         private enum TagKey: String, CodingKey {
             case type = "type"
         }
@@ -4690,6 +4719,7 @@ public enum Wire {
             case "resume": self = .resume(try ResumeBody(from: decoder))
             case "command": self = .command(try CommandBody(from: decoder))
             case "voice": self = .voice(try VoiceBody(from: decoder))
+            case "minds": self = .minds(try MindsBody(from: decoder))
             default: self = .unknown(tag)
             }
         }
@@ -4708,6 +4738,9 @@ public enum Wire {
                 try body.encode(to: encoder)
             case .voice(let body):
                 try container.encode("voice", forKey: .type)
+                try body.encode(to: encoder)
+            case .minds(let body):
+                try container.encode("minds", forKey: .type)
                 try body.encode(to: encoder)
             case .unknown(let tag): try container.encode(tag, forKey: .type)
             }
@@ -4896,6 +4929,47 @@ public enum Wire {
                 try body.encode(to: encoder)
             case .unknown(let tag): try container.encode(tag, forKey: .kind)
             }
+        }
+    }
+
+    /// How hard the AI players think before they speak or act: the longer, the slower the round.
+    public enum PlayersEffort: Hashable, Sendable, Codable {
+        /// The quickest.
+        case low
+        /// In between.
+        case medium
+        /// The longest.
+        case high
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .low: "low"
+            case .medium: "medium"
+            case .high: "high"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "low": self = .low
+            case "medium": self = .medium
+            case "high": self = .high
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
         }
     }
 

@@ -1222,8 +1222,9 @@ impl ModelDm {
     ) -> WakeResult {
         let chosen = self.chosen_voice().await?;
         let mut lost = WakeError::Lost("dm: its session is gone".into());
+        let mut own_model = false;
         for _ in 0..SESSIONS_A_WAKE {
-            let (session, seed) = self.session(briefing, tools).await?;
+            let (session, seed) = self.session(briefing, tools, own_model).await?;
             let mut context: Vec<BriefingLine> = Vec::new();
             // Marked as told only once the turn that carries it has ended well: a wake that timed
             // out behind another may never have delivered it.
@@ -1264,17 +1265,27 @@ impl ModelDm {
                     self.close_session().await;
                     lost = wake_error(e);
                 }
+                // The model the player chose may be one their sign-in no longer has: the scene is
+                // told on the table's own.
+                Err(TurnError::Failed(why)) if let Some(model) = session.unproven_model() => {
+                    tools.log(&format!("The Narrator goes on without {model}: {why}"));
+                    self.close_session().await;
+                    own_model = true;
+                    lost = WakeError::Failed(why);
+                }
                 Err(e) => return Err(wake_error(e)),
             }
         }
         Err(lost)
     }
 
-    /// The open session, or a new one with the first lines it is to hear.
+    /// The open session, or a new one with the first lines it is to hear, on the table's own model
+    /// when `own_model`.
     async fn session(
         &self,
         briefing: &[BriefingLine],
         tools: &DmTools,
+        own_model: bool,
     ) -> Result<(Arc<AgentSession>, Option<Vec<BriefingLine>>), WakeError> {
         let open = lock(&self.seat.session).clone().filter(|s| !s.lost());
         if let Some(session) = open {
@@ -1293,7 +1304,11 @@ impl ModelDm {
         };
         let who = tools.who_here().filter(|who| !told(who));
         let seed = self.seed(&tools.get_state().await?, who.as_deref());
-        let session = Arc::new(wire.open("dm", self.rules()));
+        let session = Arc::new(if own_model {
+            wire.open_own("dm", self.rules())
+        } else {
+            wire.open("dm", self.rules())
+        });
         *lock(&self.seat.session) = Some(session.clone());
         Ok((session, Some(seed)))
     }
@@ -1728,6 +1743,56 @@ mod tests {
         assert!(!first.contains("voice from now on"));
         // A new session hears who the scene's variant stands here (API-98).
         assert!(first.contains("Two carters (`carter`)."), "{first}");
+        dm.close().await;
+    }
+
+    /// The Narrator thinks on the model the player chose, and when their sign-in doesn't have it,
+    /// tells the scene on the table's own (CON-141).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_model_the_player_cannot_use_costs_no_line() {
+        let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        let engine = GameEngine::start("agents", &content, Some(1))
+            .await
+            .expect("the engine");
+        let bren = Some(nat20_api_contract::Handle("bren".into()));
+        let (game, _emits) = GameState::new(TableOptions::new(Arc::new(engine), bren, Vec::new()));
+        let tools = Arc::new(DmTools::new(game, None));
+        tools.start_wake();
+        tools.load_scene("m3_s1_green", None).await.expect("loaded");
+        let line = r#"{"audience": "table", "text": "The green is quiet."}"#;
+        let fake = Arc::new(FakeTransport::new(move |body, _| {
+            if body["model"] == "gone" {
+                let end = nat20_runtime::CallEnd::of(400, Some("model_not_found"));
+                return ScriptedAnswer {
+                    events: Vec::new(),
+                    end: Some(end),
+                };
+            }
+            call("narrate", line)
+        }));
+        let pack =
+            read_pack(&crate::pack::studio().join("scenarios/the_silent_mill")).expect("the pack");
+        let wire = AgentWire::here(fake.clone());
+        let mut config = ModelDmConfig::new(Some("bren"), &[], "own", "low");
+        config.wire = Some(wire.clone());
+        let dm = ModelDm::new(config, &pack, &prompts()).expect("the DM");
+        wire.carry(&prompts().pack(vec![dm.pack_agent()]))
+            .expect("the prompt pack");
+        let (choose, minds) = watch::channel(crate::seat::Minds::default());
+        wire.follow_minds(minds);
+        for (chosen, asked) in [("gone", vec!["gone", "own"]), ("theirs", vec!["theirs"])] {
+            choose.send_modify(|minds| minds.narrator_model = Some(chosen.into()));
+            let before = fake.bodies().len();
+            dm.new_scene("").await;
+            tools.start_wake();
+            let briefing = [data("Narrate.")];
+            let told = dm.wake(DmWake::Narrate, &briefing, &tools);
+            let told = tokio::time::timeout(std::time::Duration::from_secs(10), told).await;
+            assert_eq!(told.expect("the wake ends"), Ok(None), "{chosen}");
+            let bodies = fake.bodies();
+            let models: Vec<_> = bodies[before..].iter().map(|b| &b["model"]).collect();
+            assert_eq!(models, asked);
+        }
         dm.close().await;
     }
 

@@ -161,6 +161,32 @@ pub enum PageMessage {
         /// The voice.
         voice: NarratorVoice,
     },
+    /// How the table's agents think, as the player set it in the app's Settings: the calls run on
+    /// their own ChatGPT plan. Sent before `voice`, so before each `resume` too, and on each
+    /// change, with or without an open ask; no answer comes back. The last one stands, and the
+    /// whole of it: a field left out is the table's own choice again. An agent keeps the model and
+    /// the effort its session began with, so a change holds from the next scene on.
+    Minds {
+        /// The Narrator's model: the `slug` of one the player's own sign-in lists. Up to 64
+        /// letters, digits, `.`, `_`, `:` and `-`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        narrator_model: Option<String>,
+        /// How hard every AI player thinks.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        players_effort: Option<PlayersEffort>,
+    },
+}
+
+/// How hard the AI players think before they speak or act: the longer, the slower the round.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PlayersEffort {
+    /// The quickest.
+    Low,
+    /// In between.
+    Medium,
+    /// The longest.
+    High,
 }
 
 /// The Narrator's voices (`bible/reference-narration.md`).

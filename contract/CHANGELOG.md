@@ -3,6 +3,13 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat and agent wires, the player chooses how the agents think (CON-141, 2026-12-29)
+- Additive (protocol §10): `PageMessage` gains `minds { narrator_model?, players_effort? }`, with the new `PlayersEffort` (`low`|`medium`|`high`): the Narrator's model, by the `slug` the player's sign-in lists it under, and how hard every AI player thinks. Sent before each `voice` and on each change; nothing answers it, and a name no model could have is `refused`. A field left out is the table's own.
+- Additive: the agent wire's `wake` gains an optional `mind { model, effort }`, the same on every wake of one session: what that session thinks with instead of its pack entry. A device keeps it with the agent's last turn, so an app the system killed goes on with it.
+- Behaviour: a session keeps what it began with, so a change holds from the next scene on. When a chosen model refuses the Narrator's first call, the scene is told on the table's own.
+- New fixture `contract/seat/minds.jsonl` with its tape, and a wake with a `mind` in `contract/seat/agent/turn.jsonl`. Both wires' hashes change; the goldens are stamped by `xtask gen` and the Swift types regenerate. The app, its phone library and the table are updated together.
+- The engine contract is unchanged.
+
 ## Seat wire, a place says whether it is day or night (CON-137, 2026-12-29)
 - Additive (protocol §10): `SeatPlace` gains an optional `daylight`, `day` or `night`, by the rule the table picks the place's picture and plan by: the night and the small hours are night, everything else and a run with no world clock is day. When the watch turns in the same place its plan and `daylight` change together; a place with no painted plan keeps what it opened with.
 - New fixture `contract/seat/daylight.jsonl` with its tape: a place by day, the next by night, and dawn in the same yard. The seat wire's hash changes; the goldens are stamped by `xtask gen` and the Swift types regenerate. The app and the table are updated together.
