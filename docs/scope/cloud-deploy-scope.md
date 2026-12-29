@@ -1,12 +1,12 @@
 # Cloud deploy, with several tables in parallel: scope
 
-Status: Accepted by Stas, 2026-12-12 (his `/lgtm` on table #718; rows CON-73 to CON-82). Drafted 2026-12-12 on main 5cecc6a by Yan at Stas's ask (2026-12-12 08:21Z, in the dependency-map thread: «Ok for all recommendation»). No number (decision 0085). Rows came after both merged (tables #733, #735). Revised 2026-12-12 after Stas's answers to §8 (11:27Z), kept in §8 with each question.
+Status: Accepted by Stas, 2026-12-12 (his `/lgtm` on table #718; rows CON-73 to CON-82). Drafted 2026-12-12 on main 5cecc6a by Yan at Stas's ask (2026-12-12 08:21Z, in the dependency-map thread: «Ok for all recommendation»). No number (decision 0085). Rows came after both merged (tables #733, #735). Revised 2026-12-12 after Stas's answers to §8 (11:27Z), kept in §8 with each question. Changed 2026-12-29: Stas put saves into v1 (§2 item 8, §4 rows 3, 10 and 11); their design is `docs/design/saves-design.md`, Proposed.
 Inputs: `docs/roadmap.md` ("Order now", v1.0 needs; "Later": cloud deploy, no doc, no folder); the OKR draft's objectives Play (a stranger can play it) and Scale; `docs/design/rust-table-design.md` §5.3 and §5.4; decision 0105. The system design is `docs/design/cloud-deploy-design.md` with decision 0128, both Accepted, merged in the same PR as this scope (one concern: the milestone's design pass); §7 lists what it must answer.
 Order: after the cutover. CON-55 (table #713, open) and CON-56 gate every change to table code; this milestone builds on the Rust table only.
 
 ## 1. Goal
 
-A friend with only the Fine Print app from the App Store signs up and opens their own table and plays from anywhere, on a server that is always on and holds several tables at once, with no Mac of Stas's in the room.
+A friend with only the Fine Print app from the App Store signs up and opens their own table and plays from anywhere, on a server that is always on and holds several tables at once, with no Mac of Stas's in the room. A story they leave waits for them without a limit (added 2026-12-29).
 
 ## 2. In
 
@@ -25,15 +25,16 @@ What ships:
 1. **One cloud host** on AWS EC2, set up by Terraform, running `nat20 serve` from a build of main with the content of the same commit beside it, always on. Many tables per process. No ChatGPT token on the host.
 2. **TLS**: the app reaches the host over `wss://` on a name with a valid certificate. The link says when a table is TLS; the app builds `wss://` for it and keeps `ws://` for a home-network table. App change and table change.
 3. **Sign-up and a table opened from the app**: the player signs up once (Sign in with Apple, design §2.1), then the app asks the host for a new table in the phone's language (English or Russian; any other falls back to English), which the player can switch in the app's Settings, and sits down at it. The account is for telemetry: who plays, how often. One open table per account, a cap per host; no allow-list. Account deletion in the app.
-4. **Idle limit**: a table with no seat and no relay for longer than the limit ends as an operator stop, and its run folder is written as today. A locked phone inside the limit is still a pause (0105).
+4. **Idle limit**: a table with no seat and no relay for longer than the limit stops, and its story is saved (item 8; until 2026-12-29 the game ended here). A locked phone inside the limit is still a pause (0105).
 5. **Runs kept off the host**: every ended table's run folder goes to the private runs repo, with the upload's secret scan; nothing a run needs stays only on the host.
 6. **Continuous deployment with hot reload**: every merge to main reaches the host within minutes as a new generation that takes all new tables; older generations keep their open tables until they end (design §2.9).
 7. **The admin stays loopback**: Stas reaches `nat20 ls`, `stop` and the account list over SSH, not over the internet.
+8. **Saves** (Stas, 2026-12-29): a story the player left lives without a limit and survives a server failure, a deploy and an update of the app, in the cloud and on a Mac.
 
 ## 3. Out
 
 - All-AI tables in the cloud: the host has no token (0105); all-AI runs stay on Stas's Mac on `DirectTransport`.
-- Save and resume of a game: Demo scope, out of scope; a restart past the idle limit ends a table as today.
+- Several saves of one story, going back to an earlier moment, and moving a story between a Mac and the cloud (saves themselves came in on 2026-12-29).
 - Passwords, profiles beyond the Apple id, email and a name, and any use of the account but telemetry.
 - Korean, and any language but English and Russian.
 - More than one host, autoscaling, a load balancer, regions.
@@ -48,14 +49,15 @@ Each row names its lowest layer (decision 0080). The order of the last three row
 
 1. Sign-up with a valid Apple identity token makes one account and an account token; a forged, expired or wrong-audience token gets `bad_sign_in`; an account token opens a table with a TLS link in English or Russian; asking again with an open table gives that table back; an unknown or deleted account token (`no_account`) and the host cap (`host_busy`) are refused with their own codes; deleting the account removes it: test, no model (Apple's keys stubbed).
 2. Two live tables in parallel in one process, each on recorded model answers made fresh at the same commit (no model), each give the same roll log as a single-table run of the same seed and recording: no shared dice or state. A seat-tape replay starts no engine, so it cannot show this: test, no model.
-3. A table with no seat and no relay past the idle limit ends, writes its run folder (with the account id in `run.json`) and uploads it; a secret-scan refusal writes `held`, is never retried and shows in `nat20 ls`; a manual upload waits on the queue's lock; a relay drop inside the limit still pauses with no end: test, no model.
+3. A table with no seat and no relay past the idle limit stops with its story saved and its record (with the account id in `run.json`) stored off the host; a secret-scan refusal writes `held`, is never retried and shows in `nat20 ls`; a manual upload waits on the queue's lock; a relay drop inside the limit still pauses with no end: test, no model.
 4. The app's `TableLink` builds `wss://` for a TLS link and `ws://` for a home-network one; a home-network table still works with `NSAllowsLocalNetworking`: Swift test, no model.
 5. The host process holds no ChatGPT token: `serve` on the cloud profile refuses `NAT20_CHATGPT_TOKEN_FILE`; no `Bearer`, token, JWT or Apple identity token in run folders or logs; `/admin` is not reachable through the proxy (its own loopback listener) and refuses any request carrying `X-Forwarded-For`: test, no model, plus one check through Caddy on the host in row 8.
 6. Hot deploy: with a table open on generation N, deploying N+1 hands port 7020 and the accounts file to N+1 with no account lost and sends new tables to N+1, while the open table's sockets stay connected and its reconnects still reach N; N exits when its last table ends and the reaper removes it; a generation past 24 hours ends its tables with the update line: test, no model (two generations in one test, Caddy's static routing exercised by a matcher test), then seen once on the host in row 8.
 7. Vera (fallback) reads the sign-up screen with its recording line, the error lines, the idle-end line and the update-end line, in English, and stops nowhere: a person.
 8. Stas, on his own phone away from his home network, signs up and opens a table on the cloud build and plays Mill scene 1, while a merge is deployed under it; the game goes on; audit passes; the run folder is in the runs repo; `/admin` answers nothing through Caddy: a live run smaller than the exit run.
 9. All-AI half: an all-AI full *Silent Mill* on `DirectTransport` on Stas's Mac at the same commit as the cloud build, within 120 minutes, every roll cited (rust-table exit row 4 at this commit): a full run (Stas, 2026-12-12: kept).
-10. A person who is not Stas and not a developer installs the app from the App Store, signs up and plays Mill scenes 1 and 3 on the cloud build, while a second live table runs on the same host (Stas on his phone); the audit passes on both; both run folders are off the host: a person. Played only after rows 1 to 9 passed on the same build, and after the store release (§3).
+10. A person who is not Stas and not a developer installs the app from the App Store, signs up, plays Mill scene 1 on the cloud build, leaves in the middle of a later scene and goes on from the same turn another day, while a second live table runs on the same host (Stas on his phone); the audit passes on both; both run folders are off the host: a person. Played only after rows 1 to 9 and 11 passed on the same build, and after the store release (§3).
+11. Saves (added 2026-12-29): a scripted game stopped and opened again at every beat ends with the same rolls and page as one nobody stopped; a lost host costs one beat at most; two tables never write one story; a save of each release opens on every later build; a story whose image is retired opens at its scene's start: test, no model. Then one story left overnight on Fly opens the next day at its turn, inside the times of the saves design §4: a live run smaller than the exit run.
 
 ## 5. Scope litmus
 
@@ -65,11 +67,12 @@ Phrases a player would really type or say at the table, and whether play gets be
 |---|---|
 | "I can play tonight from my sofa, Stas's Mac is off" | Yes: the table no longer needs his Mac or his home network |
 | "My sister wants her own game at the same time" | Yes: a second table on the same host, each on its own plan |
-| "I locked the phone to make tea, am I still in?" | Same: a pause as today, up to the idle limit; past it, the table ends (worse than today, no save) |
+| "I locked the phone to make tea, am I still in?" | Yes, since 2026-12-29: a pause, and past the idle limit the story is saved and goes on at the same turn |
+| "I am back after a month. Where were we?" | Yes, since 2026-12-29: at the same turn |
 | "I search the mill for the missing miller" | No change: the game is the cutover's |
 | "Ask the goblin who sent him" | No change |
 
-2 better of 5. Fewer than 3 goes to Stas as a question, not a stop (§8 question 7). The milestone buys reach, not play: it is infrastructure, and the litmus is built for game mechanics, so a low score here is expected rather than a warning.
+4 better of 6 with saves; it was 2 of 5 on 2026-12-12, which went to Stas as a question, not a stop (§8 question 7). The milestone buys reach, not play: it is infrastructure, and the litmus is built for game mechanics, so a low score here is expected rather than a warning.
 
 ## 6. Cost
 
@@ -86,6 +89,7 @@ Calibration, from GitHub only: the Rust port merged about 40 PRs from 2026-12-06
 | The friend | row 10, about 0.75 h, one evening |
 | Calendar | 3 to 6 days from the design's merge, after the cutover, at the port's pace |
 | Hosting, unverified | one small EC2 instance (2 vCPU, 4 GB), an Elastic IP, a small EBS volume and a domain: tens of USD a month, not priced here; memory per open table is not measured (design §2.6) |
+| Saves (added 2026-12-29) | 8 to 10 PRs more, Claude's guess, three of them large (saves design §10); one design for his `/lgtm`; v1.0 ships later by that much, and he took that on the card |
 | Model calls | none on the host: each player's own ChatGPT plan |
 
 Cheapest saving: row 8 on Stas's phone before row 10. A failed row 10 costs a friend's evening and Stas's goodwill, which no re-run buys back.
@@ -103,7 +107,7 @@ Answered in `docs/design/cloud-deploy-design.md` §2 and §3: sign-up and what a
 5. Keep the all-AI half on the Mac? **Yes** (row 9).
 6. Strangers' runs to the private runs repo, with a line in the app? **Yes.**
 7. The litmus at 2 of 5? **He asked what the litmus is**: see §5; answered in the thread.
-8. Idle limit 30 minutes? **Yes.**
+8. Idle limit 30 minutes? **Yes.** Since 2026-12-29 the table stops then and the story is saved.
 9. Caddy in front? **Yes.**
 10. Deploys? **Continuous deployment with hot reload.** Design §2.9: every merge deploys as a new generation; open games stay on the generation that holds them.
 
