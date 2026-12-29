@@ -406,6 +406,9 @@ pub struct Game {
     /// Which of its one action and one bonus action under rule T1 (MON-25) the scripted creature
     /// whose turn it is (round, creature) has already used: `[action, bonus action]`.
     scripted_block: Option<(usize, Entity, [bool; 2])>,
+    /// How far the scripted creature whose turn it is (round, creature) has got with its walk to
+    /// an enemy out of its reach (MON-29).
+    approach: Option<(usize, Entity, policy::Approach)>,
     /// Scene flags set this session; they outlive the scene that set them.
     flags: BTreeSet<String>,
     /// The spell each creature concentrated on when the log last caught up, so a Concentration
@@ -510,6 +513,7 @@ impl Game {
             winner: None,
             scripted_turn: None,
             scripted_block: None,
+            approach: None,
             flags: BTreeSet::new(),
             concentrating: HashMap::new(),
             shown: HashMap::new(),
@@ -2069,6 +2073,7 @@ impl Game {
         self.winner = None;
         self.scripted_turn = None;
         self.scripted_block = None;
+        self.approach = None;
         self.drain();
         self.log_initiative();
         self.advance();
@@ -2741,6 +2746,7 @@ impl Game {
         self.scene_encounter = None;
         self.scripted_turn = None;
         self.scripted_block = None;
+        self.approach = None;
         Ok(())
     }
 
@@ -4002,7 +4008,9 @@ impl Game {
     /// weapon already in reach, then any weapon already in range, then moving into melee. Melee
     /// goes for a Prone target first, and a creature with Pack Tactics for one an ally is
     /// beside; a ranged attack avoids Prone targets. Ties go to the nearer target, then by
-    /// handle, so a seed replays the same fight. End the turn when no attack is possible.
+    /// handle, so a seed replays the same fight. With no attack possible it comes closer
+    /// (`come_closer`), and it ends its turn when that is no help either.
+    /// A burning creature drops and rolls before all of it (`drop_and_roll`).
     ///
     /// Its conditions come before all of it (rule T4, API-85): turned, it only flees
     /// (`follow_turning`); charmed, it goes for anyone but the charmer (`targets_of`);
@@ -4013,11 +4021,15 @@ impl Game {
         if self.follow_order(actor) {
             return;
         }
-        if self.scene.allies.contains(&actor) {
-            self.hold_action(actor);
+        let holds = self.scene.allies.contains(&actor);
+        if !holds && self.follow_turning(actor) {
             return;
         }
-        if self.follow_turning(actor) {
+        if self.drop_and_roll(actor) {
+            return;
+        }
+        if holds {
+            self.hold_action(actor);
             return;
         }
         let round = self
@@ -4068,6 +4080,9 @@ impl Game {
                 .is_ok()
         {
             self.scripted_turn = Some((round, actor, taken + 1));
+            return;
+        }
+        if taken == 0 && self.come_closer(actor, round) {
             return;
         }
         // A scripted turn is the current creature's, run only once no prompt is open; core
