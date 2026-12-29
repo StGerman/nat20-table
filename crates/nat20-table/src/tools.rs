@@ -393,6 +393,30 @@ fn count_refusal(game: &GameState, viewer: &str, cmd: &str, refused: &str, retry
     });
 }
 
+/// How each walk to a mark ended, as the end of `notice_mark`'s answer: who is at it, who was
+/// stopped short of it by somebody in the way, and who could not set out.
+fn walks_told(walks: &[(&str, ToolOutcome)]) -> String {
+    let short =
+        |walk: &ToolOutcome| walk.ok && walk.data.as_ref().is_some_and(|d| d["reached"] == false);
+    let there: Vec<&str> = walks
+        .iter()
+        .filter(|(_, walk)| walk.ok && !short(walk))
+        .map(|(who, _)| *who)
+        .collect();
+    let mut told = String::new();
+    if !there.is_empty() {
+        told = format!("; at it now: {}", there.join(", "));
+    }
+    for (who, walk) in walks {
+        if short(walk) {
+            told.push_str(&format!("; {who} went toward it and was stopped short"));
+        } else if !walk.ok {
+            told.push_str(&format!("; {who} did not go: {}", walk.text));
+        }
+    }
+    told
+}
+
 /// What an agent may give `submit`: an option, and its targets, variant or aim, field by field.
 fn decision(input: &Value) -> Map<String, Value> {
     let mut out = Map::new();
@@ -2571,22 +2595,12 @@ impl DmTools {
         if !told.ok || go.is_empty() {
             return Ok(told);
         }
-        let (mut went, mut stayed) = (Vec::new(), String::new());
+        let mut walks = Vec::new();
         for who in go {
-            let moved = self
-                .move_to(who, &json!({"kind": "mark", "mark": mark}))
-                .await?;
-            if moved.ok {
-                went.push(who.as_str());
-            } else {
-                stayed.push_str(&format!("; {who} did not go: {}", moved.text));
-            }
+            let to = json!({"kind": "mark", "mark": mark});
+            walks.push((who.as_str(), self.move_to(who, &to).await?));
         }
-        if !went.is_empty() {
-            told.text.push_str("; at it now: ");
-            told.text.push_str(&went.join(", "));
-        }
-        told.text.push_str(&stayed);
+        told.text.push_str(&walks_told(&walks));
         let state = self.game.engine.request("dm", Command::GetState {}).await?;
         if let Some(CommandResult::GetState { state }) = &state.result {
             told.text.push_str(&crate::marks::beside(state, mark));
@@ -3486,6 +3500,28 @@ mod tests {
     use tokio::sync::Notify;
 
     use super::*;
+
+    #[test]
+    fn a_walk_stopped_short_is_not_told_as_there() {
+        let walked = |reached: bool| {
+            let mut walk = ToolOutcome::ok("moved");
+            walk.data = Some(json!({"cmd": "move", "reached": reached}));
+            walk
+        };
+        let walks = [
+            ("wolf_1", walked(true)),
+            ("wolf_2", walked(false)),
+            (
+                "wolf_3",
+                ToolOutcome::refused(false, "wolf_3 is down and cannot move."),
+            ),
+        ];
+        assert_eq!(
+            walks_told(&walks),
+            "; at it now: wolf_1; wolf_2 went toward it and was stopped short; wolf_3 did not go: wolf_3 is down and cannot move."
+        );
+        assert_eq!(walks_told(&[]), "");
+    }
 
     #[test]
     fn a_duration_rounds_its_whole_before_splitting_it() {
