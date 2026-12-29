@@ -3,6 +3,12 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, fire, ropes and a held-back blow come from the engine (ENG-105 to ENG-109, 2026-12-30)
+- No wire change: the core pin moves to the head of core #298, on fork `master`, which adds core #293 to #296 and #298. A lit Torch strikes, oil that takes Fire damage sets its wearer burning, water or a blanket puts a fire out, Rope and Manacles tie a creature up, and a melee blow can knock out (nothing asks for that yet: API-119).
+- What is done to a creature with a thing from the pack is an option of its own, named after the deed: `item/strike_with_torch`, `item/put_out_fire`, `item/tie_up_with_rope`, `item/bind_with_rope` and the same two with manacles. `use/torch` and `use/rope` would not say which.
+- An unlit Torch is listed unavailable, "The torch is not lit.". Tying, untying, first aid and putting out a fire are offered only while they can be done, as the other situational actions are.
+- Every fixture with a Torch in a pack is recorded again for that one line, and one step of `equip.jsonl` offers the rope: no roll, event or refusal moves.
+
 ## 1.0.0-dev.117, a foe pays Experience Points by how its fight ended (API-117, 2026-12-29)
 - Additive (protocol §4.14, decision 0174): `xp_awarded` gains `half_for`, the foes that paid only half their worth, and `rest_for`, those that paid the rest of it in a later fight. Both are left out when empty, so no other recorded award moves.
 - Behaviour: a fight that ends by `truce` or `scenario` now pays for the fallen; it paid nothing. A foe that flees, or stands at a truce, pays half its worth, rounded down; a fled foe paid in full. What a foe has paid is kept for the session, under its `npc` id when it has one, so no foe pays twice.

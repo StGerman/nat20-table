@@ -126,14 +126,21 @@ const MAX_SCRIPTED_ACTIONS_PER_TURN: usize = 4;
 const EXTRA_ATTACK: &str = "nat20_core::resource.extra_attack";
 /// Core's default actions every creature has but can take only in a situation: on a burning
 /// creature, a webbed one, one in Ensnaring Strike's vines or an infernal wound (core #149, #150,
-/// #153, #257). They are offered when it
-/// holds and never listed as unavailable, so a sheet without a fire does not say "no action left
-/// to put the fire out".
-const SITUATIONAL: [&str; 4] = [
+/// #153, #257), one tied up or that can be, one knocked out (core #295, #296, #298). They are
+/// offered when it holds and never listed as unavailable, so a sheet without a fire does not say
+/// "no action left to put the fire out".
+const SITUATIONAL: [&str; 11] = [
     "nat20_core::action.attack_web",
     "nat20_core::action.break_ensnaring_vines",
     "nat20_core::action.extinguish_burning",
+    "nat20_core::action.help.first_aid",
+    "nat20_core::action.item.bind_with_manacles",
+    "nat20_core::action.item.bind_with_rope",
+    "nat20_core::action.item.put_out_fire",
+    "nat20_core::action.item.tie_up_with_manacles",
+    "nat20_core::action.item.tie_up_with_rope",
     "nat20_core::action.stanch_infernal_wound",
+    "nat20_core::action.untie",
 ];
 
 const METERS_PER_FOOT: f32 = 0.3048;
@@ -5170,7 +5177,7 @@ fn refusal(problem: &impl std::fmt::Debug) -> ApiError {
 
 /// Maps an engine error's Debug text to a reject reason and one plain sentence.
 fn reason_for(debug: &str) -> (RejectReason, String) {
-    let table: [(&str, RejectReason, &str); 13] = [
+    let table: [(&str, RejectReason, &str); 15] = [
         (
             // Charmed (core #136): before the plain `InvalidTarget` row, which it sits inside.
             "NotCharmer",
@@ -5187,6 +5194,16 @@ fn reason_for(debug: &str) -> (RejectReason, String) {
             "Requires proficiency",
             RejectReason::NotProficient,
             "The actor is not proficient in the skill this option needs.",
+        ),
+        (
+            "the Torch is not lit",
+            RejectReason::InvalidTarget,
+            "The torch is not lit.",
+        ),
+        (
+            "it can still resist",
+            RejectReason::InvalidTarget,
+            "It can still resist: an enemy is bound only while Grappled, Incapacitated or Restrained.",
         ),
         (
             "OutOfRange",
@@ -5684,6 +5701,9 @@ mod tests {
             "extinguish_burning",
             "attack_web",
             "break_ensnaring_vines",
+            "help/first_aid",
+            "item/put_out_fire",
+            "untie",
         ] {
             assert!(
                 !options

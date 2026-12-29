@@ -99,8 +99,9 @@ pub fn option_id_and_name(action_id: &ActionId, weapon: Option<&str>) -> (String
 /// `cast/<spell>/<slot level>` (a cantrip `cast/<spell>`) named after the spell, and after the
 /// weapon it is cast with, if any ("True Strike (Longsword)"), and its cast as a Ritual is
 /// `cast/<spell>/<level>/ritual` ("Unseen Servant (Ritual)"); an item used
-/// from the pack or worn (a potion, the Periapt of Health) is `use/<item>` named after the item; anything else is [`option_id_and_name`] with the weapon
-/// the context uses, and an action made with an attack that is more than the attack (Reckless
+/// from the pack or worn (a potion, the Periapt of Health) is `use/<item>` named after the item,
+/// except a deed done with it (`DEEDS`), `item/<deed>` named after the deed; anything else is
+/// [`option_id_and_name`] with the weapon the context uses, and an action made with an attack that is more than the attack (Reckless
 /// Attack, an Opportunity Attack) is named after itself and what it attacks with, e.g.
 /// "Barbarian Reckless Attack (Greataxe)" or "Barbarian Reckless Attack (Unarmed)".
 pub fn option_for(
@@ -110,6 +111,11 @@ pub fn option_for(
     context: &ActionContext,
 ) -> (String, String) {
     if let Some(item) = context.carried_item().or(context.worn_item()) {
+        let stem = option_stem(action_id);
+        if let Some(deed) = stem.strip_prefix("item/").filter(|d| DEEDS.contains(d)) {
+            let name = title(&deed.replace('_', " "));
+            return (stem, name);
+        }
         return (format!("use/{}", item_word(item)), item_name(item));
     }
     match &context.spell {
@@ -162,6 +168,17 @@ pub fn option_for(
         }
     }
 }
+
+/// What is done to a creature with a thing from the pack that has another use, or none of its
+/// own: the thing's name would not say which ("Torch" lights it, "Rope" ties up or binds).
+const DEEDS: [&str; 6] = [
+    "bind_with_manacles",
+    "bind_with_rope",
+    "put_out_fire",
+    "strike_with_torch",
+    "tie_up_with_manacles",
+    "tie_up_with_rope",
+];
 
 /// The actions that are nothing but an attack: their options are named after the weapon
 /// ("Longsword attack") or "Unarmed Attack".
