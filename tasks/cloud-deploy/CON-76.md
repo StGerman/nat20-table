@@ -9,7 +9,7 @@ state: todo
 area: "8. Agents, game loop, interface (all new)"
 ---
 
-Done: `docs/design/cloud-host-fly-design.md` §2 and 0140 §7 (the authoritative and diagnostics levels): during play the game Machine writes its record in one chunk a wake under `accounts/<account>/<run>/` in S3, each chunk secret-scanned first (`nat20-dev runs upload`'s scan); the next wake starts only once the last chunk is in S3 or handed to the front; a refused chunk goes to the front's volume under `held/<account>/<run>/`, listed by `nat20 held` and never retried; an upload that still fails after about 30 seconds goes to the front's upload queue, which owns the retries; a Machine hands over anything unsent before it exits; the end writes `run.json` and a closing marker. Stas's own games still go to `nat20-runs`. Also the peak resident memory of a full adventure on one game Machine, which sets its size (512 MB to start).
+Done: `docs/design/cloud-host-fly-design.md` §2 and 0140 §7 (the authoritative and diagnostics levels): during play the game Machine writes its record in one chunk a wake under `accounts/<account>/<run>/` in S3, each chunk secret-scanned first (`nat20-dev runs upload`'s scan); the next wake starts only once the last chunk is in S3 or handed to the lobby; a refused chunk goes to the lobby's volume under `held/<account>/<run>/`, listed by `nat20 held` and never retried; an upload that still fails after about 30 seconds goes to the lobby's upload queue, which owns the retries; a Machine hands over anything unsent before it exits; the end writes `run.json` and a closing marker. Stas's own games still go to `nat20-runs`. Also the peak resident memory of a full adventure on one game Machine, which sets its size (512 MB to start).
 
 ## Status
 
