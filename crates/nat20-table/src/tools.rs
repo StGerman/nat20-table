@@ -393,6 +393,30 @@ fn count_refusal(game: &GameState, viewer: &str, cmd: &str, refused: &str, retry
     });
 }
 
+/// How each walk to a mark ended, as the end of `notice_mark`'s answer: who is at it, who was
+/// stopped short of it by somebody in the way, and who could not set out.
+fn walks_told(walks: &[(&str, ToolOutcome)]) -> String {
+    let short =
+        |walk: &ToolOutcome| walk.ok && walk.data.as_ref().is_some_and(|d| d["reached"] == false);
+    let there: Vec<&str> = walks
+        .iter()
+        .filter(|(_, walk)| walk.ok && !short(walk))
+        .map(|(who, _)| *who)
+        .collect();
+    let mut told = String::new();
+    if !there.is_empty() {
+        told = format!("; at it now: {}", there.join(", "));
+    }
+    for (who, walk) in walks {
+        if short(walk) {
+            told.push_str(&format!("; {who} went toward it and was stopped short"));
+        } else if !walk.ok {
+            told.push_str(&format!("; {who} did not go: {}", walk.text));
+        }
+    }
+    told
+}
+
 /// What an agent may give `submit`: an option, and its targets, variant or aim, field by field.
 fn decision(input: &Value) -> Map<String, Value> {
     let mut out = Map::new();
@@ -2543,8 +2567,45 @@ impl DmTools {
             }
         }
         let guard = name_guard(self.game.clone(), "lay_mark", Some(name));
-        let ok = format!("{mark} is there now; everyone reads it as: {name}");
-        send(&self.game, "dm", cmd, |_| ok, Some(guard), None).await
+        let ok = |r: &Response| {
+            let beside = match &r.result {
+                Some(CommandResult::LayMark { state }) => crate::marks::beside(state, mark),
+                _ => String::new(),
+            };
+            format!("{mark} is there now{beside}; everyone reads it as: {name}")
+        };
+        send(&self.game, "dm", cmd, ok, Some(guard), None).await
+    }
+
+    /// Out of combat: who notices a mark now, the whole list each time, and who of them goes to it,
+    /// in one call (protocol §4.24). It answers with each who could not go, and who stands by.
+    pub async fn heed_mark(&self, mark: &str, noticed: &[String], go: &[String]) -> Outcome {
+        let strangers: Vec<&str> = go
+            .iter()
+            .filter(|who| !noticed.contains(who))
+            .map(String::as_str)
+            .collect();
+        if !strangers.is_empty() {
+            return Ok(plain_refusal(&format!(
+                "only who notices {mark} goes to it: put {} in noticed too",
+                strangers.join(", ")
+            )));
+        }
+        let mut told = self.notice_mark(mark, noticed).await?;
+        if !told.ok || go.is_empty() {
+            return Ok(told);
+        }
+        let mut walks = Vec::new();
+        for who in go {
+            let to = json!({"kind": "mark", "mark": mark});
+            walks.push((who.as_str(), self.move_to(who, &to).await?));
+        }
+        told.text.push_str(&walks_told(&walks));
+        let state = self.game.engine.request("dm", Command::GetState {}).await?;
+        if let Some(CommandResult::GetState { state }) = &state.result {
+            told.text.push_str(&crate::marks::beside(state, mark));
+        }
+        Ok(told)
     }
 
     /// Out of combat: who notices a mark now, the whole list each time (protocol §4.24).
@@ -3439,6 +3500,28 @@ mod tests {
     use tokio::sync::Notify;
 
     use super::*;
+
+    #[test]
+    fn a_walk_stopped_short_is_not_told_as_there() {
+        let walked = |reached: bool| {
+            let mut walk = ToolOutcome::ok("moved");
+            walk.data = Some(json!({"cmd": "move", "reached": reached}));
+            walk
+        };
+        let walks = [
+            ("wolf_1", walked(true)),
+            ("wolf_2", walked(false)),
+            (
+                "wolf_3",
+                ToolOutcome::refused(false, "wolf_3 is down and cannot move."),
+            ),
+        ];
+        assert_eq!(
+            walks_told(&walks),
+            "; at it now: wolf_1; wolf_2 went toward it and was stopped short; wolf_3 did not go: wolf_3 is down and cannot move."
+        );
+        assert_eq!(walks_told(&[]), "");
+    }
 
     #[test]
     fn a_duration_rounds_its_whole_before_splitting_it() {
