@@ -77,7 +77,7 @@ The lobby answers "which build" from its own row for the story (image, wire vers
 Three things make this hold:
 
 - **Images are kept.** For each image that a saved story names, one stopped Machine keeps it in Fly's registry, at [$0.15 per GB a month](https://docs.fly.io/about/billing). The reconciler removes it with the last such story.
-- **Wires grow, they do not break.** From v1.0 the seat and agent wires follow Rule 2, and the two sides compare the version, not the hash. Saves are not the only reason: today every change of a wire shuts out each friend whose app has not updated yet.
+- **Wires grow, they do not break.** From v1.0 the seat and agent wires follow Rule 2, and the two sides compare the version, not the hash. That needs more than the check gone, because today a table refuses any message with a field it does not know (`deny_unknown_fields`), and an old image can't be taught later. So before v1.0 both sides pass over fields and messages they do not know, and each `hello` says the wire's minor version, so the newer side sends the older one only what it knows. The hash check stays until this is built and tested. A change that an old table could not play with is a major version, and its stories open from the scene save. Saves are not the only reason: today every change of a wire shuts out each friend whose app has not updated yet.
 - **Old scene saves are tested for ever.** Each release adds one scene save to the fixtures, and every build must open all of them. A pack offered to players keeps its scene ids; a scene that is taken out names the one that stands for it.
 
 `nat20 retire <image>` is for a build with a security hole or a bug that stops stories. Its stories go on at their scene's start.
@@ -98,7 +98,7 @@ Continue       lobby ── starts one Machine with read links to this story's f
 - **One table writes a story.** The lobby starts a new Machine only when Fly says the old one is gone. Each opening writes its own folder, and the lobby takes "stored" only from the Machine it started last, so a Machine that comes back from the dead changes nothing.
 - **A lost host** costs the beat in hand. The phone asks the lobby for its story, as with Continue.
 - **A piece the secret scan refuses** stays with the lobby as today, and the lobby hands it to the next Machine, so the save has no hole.
-- **No token is in a save.** `/open` gives new ones each time.
+- **No token is in a save.** `/open` gives new ones each time. So the phone knows a cloud story by its id, which `/open` and `GET /stories` give it, and never by its token.
 - **Deleting** a story deletes everything under it; deleting the account deletes every story (0141's order stands). When a story ends, its table state and scene save go and its record stays, as R8 says.
 - **Cost.** All the files of the 12-28 Mill are 15 MB, so a thousand such stories are 15 GB in S3, well under a dollar a month. An image is not measured; at 0.5 GB, a kept one costs 7.5 cents a month.
 
@@ -106,7 +106,7 @@ Continue       lobby ── starts one Machine with read links to this story's f
 
 - Saves are in `~/.nat20/stories/<story>/`, for this user only.
 - **A restarted server knows its stories.** It lists them, and opens one when its phone comes. Nothing is replayed before that.
-- **The phone's link goes on working:** the story keeps its table id and its tokens (in a file beside the save, never in it), and the server takes its last port again if it is free.
+- **The phone's link goes on working:** the story keeps its table id and its tokens (in a file beside the save, never in it), and the server takes its last port again. The phone knows a Mac's story by that token. If something else holds the port, a link that works only at home is dead until its code is scanned again; a link over iroh names the Mac, not the port, and goes on working.
 - A table with no phone for 30 minutes is put away, as in the cloud.
 - `nat20 stop` puts a table away; `nat20 delete` is what removes a story. `nat20 ls` shows the saved ones.
 - All-AI games are not saved. Nobody left them.
@@ -157,7 +157,7 @@ Every row but the last two is tested with no model (decision 0080).
 | 2 | table | Agents' new sessions are told this scene's lines | S | each agent is told what its viewer heard and no more |
 | 3 | table | The Mac: stories in a folder, a restarted server, the link | M | kill the server in mid-beat and start it on the same folder; the same link sits down |
 | 4 | table | The scene save: the engine's contract first (the party without a Long Rest), then the table | L | open the Mill at every scene; every view is the same as in the running game. A fixture for each release |
-| 5 | table, app | Wires compared by version | M | an app one version behind sits down at today's table, and the reverse |
+| 5 | table, app | Wires that read what they do not know, then compared by version. Must be in the first v1.0 image | M | the recorded tapes with unknown fields and messages put in, read by both sides; an app one minor version ahead and one behind play a scripted scene |
 | 6 | table | The cloud: pieces to S3, the lobby's row, one writer, kept images. Joins CON-76, CON-78 and CON-100 | L | against a stand-in for Fly and S3: a lost Machine, two Machines at once, a damaged file, a retired image |
 | 7 | app | The two lines, and the page before the table is ready | S | recorded seats |
 | 8 | | A story left overnight on Fly, opened the next day, with the times of §4 | | a live run smaller than the exit run |

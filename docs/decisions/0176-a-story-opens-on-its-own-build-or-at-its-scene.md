@@ -39,7 +39,7 @@ A. The table saves after every beat. A story opens on the build it was played on
 
 - "A Machine lost with its host ends its game" and "thirty minutes with no phone ends the table" (0141, 0140) no longer hold once this is built.
 - The scene save is a contract that only grows, with a fixture for each release that every build must open.
-- From v1.0 the seat and agent wires only grow within a version, and the app compares the version, not the hash.
+- From v1.0 the seat and agent wires only grow within a version, both sides pass over what they do not know, and they compare the version, not the hash. The hash check stays until that is built.
 - A pack offered to players keeps its scene ids.
 - Fly keeps an image only while a Machine uses it, so each image with saved stories has one stopped Machine.
 - An agent's new session is told this scene's lines, which it is not today.
