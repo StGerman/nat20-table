@@ -1,6 +1,6 @@
 # Cloud deploy: product spec
 
-- **Status:** Accepted (Stas's `/lgtm` on table #775, 2026-12-14). Changed 2026-12-29: Stas put saves into v1 (card, 21:39Z); how they work is `docs/design/saves-design.md`, Proposed.
+- **Status:** Accepted (Stas's `/lgtm` on table #775, 2026-12-14). Changed 2026-12-29: Stas put saves into v1 (card, 21:39Z); how they work is `docs/design/saves-design.md`.
 - **What this page is:** the product requirements for cloud deploy: who it is for, what they get, how we know it worked. It says *what*, never *how*. The host, its provider and the build are design (Stas, 2026-12-14); the requirements name a provider only where Stas chose one (S3 in R8, decision 0141).
 - **Builds on:** `docs/scope/cloud-deploy-scope.md` (scope and exit rows), the designs that meet this page: `docs/design/cloud-host-fly-design.md` (decision 0141, host and records), `docs/design/agents-on-device-design.md` (decision 0140, the model call), decision 0139 (sign-in), and what is left of `docs/design/cloud-deploy-design.md` and decision 0128. Rows: `tasks/cloud-deploy/`, CON-73 to CON-82 and CON-94 to CON-100. The exit rows stay the scope's (§8).
 
@@ -121,7 +121,7 @@ The milestone's exit is scope §4, rows 1 to 11; each names its lowest layer (de
 2. **The server itself** (CON-78, CON-100): Fly and S3 as code, the reconciler, caps and spending alerts (0141).
 3. **The app** (CON-79, CON-80): TLS link, sign-up, deletion, language, the lines.
 4. **Russian at the Rust table** (CON-82): any time after CON-56.
-5. **Saves** (2026-12-29; rows after Stas accepts `docs/design/saves-design.md`): the table's save first, which needs none of the above, then the cloud's, after phase 2.
+5. **Saves** (CON-146 to CON-151, `docs/design/saves-design.md`): the table's save first and now, which needs none of the above, then the cloud's, after phase 2.
 6. **Exit** (CON-81): rows 8 to 10. Row 10 also waits on the agents on the phone (CON-94 to CON-99, 0140), the App Store release and OpenAI's answer to the interest form; the last two belong to the store-readiness owner, Rozalia.
 
 ## 10. Open questions for Stas

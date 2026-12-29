@@ -1,8 +1,8 @@
 # 0176. A story opens where it stopped, or at the start of its scene, and old builds are not kept
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-29
-- **Decided by:** Stas put saves into v1 (card, 2026-12-29 21:39Z). In the thread (22:25Z) he dropped the kept builds: «Говорим версию сборки и удаляем сейвы если сломали обратную совместимость до v1 она нам не нужна», and took the scene that starts again: «Ок». The rest is Claude's proposal, waiting for him
+- **Decided by:** Stas put saves into v1 (card, 2026-12-29 21:39Z). In the thread (22:25Z) he dropped the kept builds: «Говорим версию сборки и удаляем сейвы если сломали обратную совместимость до v1 она нам не нужна», and took the scene that starts again: «Ок». He accepted the design at 22:47Z, dropping four smaller things (design §12)
 
 ## Context
 
@@ -41,6 +41,7 @@ A, until v1.0. Whether old saves are kept readable after v1.0 is not decided.
 - "A Machine lost with its host ends its game" and "thirty minutes with no phone ends the table" (0141, 0140) no longer hold once this is built.
 - "A story lives without a limit" means no limit of time. A merge can still end one.
 - A change that old saves do not survive raises the scene save's format number. It needs no migration. Only that number deletes; no error does.
+- A scene that starts again starts with a rested party: the scene save is today's roster, with no Hit Points and no spent spells.
 - The seat and agent wires stay compared by hash.
 - An agent's new session is told this scene's lines, which it is not today.
 - CON-93 keeps only the serverless table.

@@ -1,6 +1,6 @@
 # Cloud deploy, with several tables in parallel: scope
 
-Status: Accepted by Stas, 2026-12-12 (his `/lgtm` on table #718; rows CON-73 to CON-82). Drafted 2026-12-12 on main 5cecc6a by Yan at Stas's ask (2026-12-12 08:21Z, in the dependency-map thread: «Ok for all recommendation»). No number (decision 0085). Rows came after both merged (tables #733, #735). Revised 2026-12-12 after Stas's answers to §8 (11:27Z), kept in §8 with each question. Changed 2026-12-29: Stas put saves into v1 (§2 item 8, §4 rows 3, 10 and 11); their design is `docs/design/saves-design.md`, Proposed.
+Status: Accepted by Stas, 2026-12-12 (his `/lgtm` on table #718; rows CON-73 to CON-82). Drafted 2026-12-12 on main 5cecc6a by Yan at Stas's ask (2026-12-12 08:21Z, in the dependency-map thread: «Ok for all recommendation»). No number (decision 0085). Rows came after both merged (tables #733, #735). Revised 2026-12-12 after Stas's answers to §8 (11:27Z), kept in §8 with each question. Changed 2026-12-29: Stas put saves into v1 (§2 item 8, §4 rows 3, 10 and 11); their design is `docs/design/saves-design.md`.
 Inputs: `docs/roadmap.md` ("Order now", v1.0 needs; "Later": cloud deploy, no doc, no folder); the OKR draft's objectives Play (a stranger can play it) and Scale; `docs/design/rust-table-design.md` §5.3 and §5.4; decision 0105. The system design is `docs/design/cloud-deploy-design.md` with decision 0128, both Accepted, merged in the same PR as this scope (one concern: the milestone's design pass); §7 lists what it must answer.
 Order: after the cutover. CON-55 (table #713, open) and CON-56 gate every change to table code; this milestone builds on the Rust table only.
 
@@ -57,7 +57,7 @@ Each row names its lowest layer (decision 0080). The order of the last three row
 8. Stas, on his own phone away from his home network, signs up and opens a table on the cloud build and plays Mill scene 1, while a merge is deployed under it; the game goes on; audit passes; the run folder is in the runs repo; `/admin` answers nothing through Caddy: a live run smaller than the exit run.
 9. All-AI half: an all-AI full *Silent Mill* on `DirectTransport` on Stas's Mac at the same commit as the cloud build, within 120 minutes, every roll cited (rust-table exit row 4 at this commit): a full run (Stas, 2026-12-12: kept).
 10. A person who is not Stas and not a developer installs the app from the App Store, signs up, plays Mill scene 1 on the cloud build, leaves in the middle of a later scene and goes on from the same turn another day (no merge that changes the rules is deployed in between), while a second live table runs on the same host (Stas on his phone); the audit passes on both; both run folders are off the host: a person. Played only after rows 1 to 9 and 11 passed on the same build, and after the store release (§3).
-11. Saves (added 2026-12-29): a scripted game stopped and opened again at every beat ends with the same rolls and page as one nobody stopped; a lost host costs one beat at most; two tables never write one story; a story whose rules have changed opens at its scene's start; one with another format number is deleted with its line, and no other failure deletes anything: test, no model. Then one story left overnight on Fly opens the next day at its turn, on the same build, inside the times of the saves design §4: a live run smaller than the exit run.
+11. Saves (added 2026-12-29): a scripted game stopped and opened again at every beat ends with the same rolls and page as one nobody stopped; a lost host costs one beat at most; two tables never write one story; a story whose rules have changed opens at its scene's start; one with another format number is deleted with its line, and no other failure deletes anything: test, no model. Then one story left overnight on Fly opens the next day at its turn, on the same build, with the time it took written down: a live run smaller than the exit run.
 
 ## 5. Scope litmus
 
@@ -89,7 +89,7 @@ Calibration, from GitHub only: the Rust port merged about 40 PRs from 2026-12-06
 | The friend | row 10, about 0.75 h, one evening |
 | Calendar | 3 to 6 days from the design's merge, after the cutover, at the port's pace |
 | Hosting, unverified | one small EC2 instance (2 vCPU, 4 GB), an Elastic IP, a small EBS volume and a domain: tens of USD a month, not priced here; memory per open table is not measured (design §2.6) |
-| Saves (added 2026-12-29) | 6 to 8 PRs more, Claude's guess, three of them large (saves design §10); one design for his `/lgtm`; v1.0 ships later by that much, and he took that on the card |
+| Saves (added 2026-12-29) | 6 PRs more, Claude's guess, two of them large (saves design §10); v1.0 ships later by that much, and he took that on the card |
 | Model calls | none on the host: each player's own ChatGPT plan |
 
 Cheapest saving: row 8 on Stas's phone before row 10. A failed row 10 costs a friend's evening and Stas's goodwill, which no re-run buys back.
