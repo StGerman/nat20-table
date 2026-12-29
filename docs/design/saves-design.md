@@ -117,14 +117,14 @@ Would Vera lose a story on a Mac? By deleting it, or by an update that breaks sa
 
 English first; the Russian says «ты».
 
-| When | Line |
-| --- | --- |
-| The story is opening | the page as it was, and "Opening your story…" |
-| Put away after 30 minutes | nothing. It opens where it was |
-| A beat was lost in a crash | "The connection failed and the last moment was lost. Everything before it is kept." Then the story goes on from the player's saved answer, so nobody types it twice |
-| Opened at the scene's start | "The Silent Mill has changed since you last played, and this scene starts again. Your talks and fights in it are still to come, and you are as you were when you arrived. Everything before this scene is kept." |
-| The save is deleted | "The Silent Mill can't go on. We have changed the game since you played: it is version 231 now, and it can't open a story from version 216. Nothing you did caused it." · New story |
-| It did not open for another reason | the lobby's: "Your story is safe, but it did not open. Give it a few minutes." |
+| When | English | Russian |
+| --- | --- | --- |
+| The story is opening | the page as it was, and "Opening your story…" | «Открываем твою историю…» |
+| Put away after 30 minutes | nothing. It opens where it was | ничего |
+| A beat was lost in a crash | "The connection failed and the last moment was lost. Everything before it is kept." Then the story goes on from the player's saved answer, so nobody types it twice | «Связь прервалась, и последний момент потерялся. Всё, что было до него, сохранилось.» |
+| Opened at the scene's start | "The Silent Mill has changed since you last played, and this scene starts again. Your talks and fights in it are still to come, and you are as you were when you arrived. Everything before this scene is kept." | «Пока тебя не было, „Тихая мельница“ изменилась, и эта сцена начинается заново. Разговоры и бои в ней ещё впереди, а сил и ран у тебя столько же, сколько было в её начале. Всё, что случилось до этой сцены, сохранилось.» |
+| The save is deleted | "The Silent Mill can't go on. We have changed the game since you played: it is version 231 now, and it can't open a story from version 216. Nothing you did caused it." · New story | «Продолжить „Тихую мельницу“ не получится. Пока тебя не было, мы изменили игру: сейчас это версия 231, и историю из версии 216 она открыть не может. Ты тут ни при чём.» · Новая история |
+| It did not open for another reason | the lobby's: "Your story is safe, but it did not open. Give it a few minutes." | «Твоя история цела, но не открылась. Подожди несколько минут.» |
 
 Would Vera get through this alone? The first way, yes; the second, only just; the third ends her evening. She read the drafts on 2026-12-29 (the `vera` agent, only the words on the screens):
 
@@ -136,7 +136,7 @@ Would Vera get through this alone? The first way, yes; the second, only just; th
 | The deleted story: "the numbers came before the news", and "'stories that old'… about a story from last night". "This is where I close the app for the evening." | the news comes first, and nothing calls the story old |
 | "'You are as well' first sounded to me like 'you are too'"; "the 'you' changes person in the middle of the sentence" | reworded as above |
 
-The reworded lines go to her once more before the app PR.
+The reworded lines, English and Russian, go to her once more before the app PR.
 
 ## 9. What a player would really do
 
