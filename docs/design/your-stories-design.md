@@ -38,12 +38,12 @@ The missing choice of hero and story and the lost made hero are gaps in the clou
 | L3 | Opening the app never sits you down. Only Continue, or a tap on a line, does (app spec A3 stays). |
 | L4 | Looking at your stories never wakes, starts or holds a table. |
 | L5 | A story on a Mac says so, because a sleeping Mac is something the player can fix. A cloud story says nothing about where it runs. |
-| L6 | A story whose Mac does not answer stays, with "Try again". Only a table that answers that it does not know the story, or an ended story, takes it off the list, and then with one plain line. |
+| L6 | A story whose Mac does not answer stays, with "Try again". Only a table that answers that it does not know the story, an ended story, or a save that was deleted (L11), takes it off the list, and then with one plain line. |
 | L7 | A new story never ends another. The one you leave is saved and stays on your list. |
 | L8 | A table's link stays in the Keychain. No line, log or picture of the screen holds it. |
 | L9 | A hero you made belongs to your account, not to a table. |
 | L10 | A made hero is in one story at a time. Until it ends, New story shows them as "in a story" and does not offer them: the party a hero keeps (0169) has one last run, not two. A story's own hero can be in several. |
-| L11 | A left story has no time limit. It leaves the list when it ends, when the player takes it off, or when the account is deleted. |
+| L11 | A left story has no time limit. It leaves the list when it ends, when the player takes it off, or when the account is deleted. Before v1.0 there is one more way: when today's build cannot read its save, the save is deleted and the player is told both versions (`saves-design.md` §4; Stas, 2026-12-29). |
 | L12 | A hero's face on a line or on the New story screen is painted. The pencil heads are too poor at that size (Stas, 2026-12-29). |
 
 ## 4. How the phone knows
@@ -91,17 +91,17 @@ The phone knows a cloud story by the id that `/open` and `GET /stories` return: 
 
 Stas, on a card, 2026-12-29: saves in v1, knowing that v1 ships later for it. Not chosen: a Machine put to sleep on Fly, whose snapshots Fly does not guarantee, and the spec's end after 30 minutes. The saves half of CON-93 moves before v1.0; the serverless table in the same row does not.
 
-How a save is made and read back is its own design. This page fixes only what the lobby needs from it:
+How a save is made and read back is its own design, [Saves](saves-design.md) (Accepted, 2026-12-29). This page fixes only what the lobby needs from it:
 
 | Need | Why |
 | --- | --- |
 | The save is kept up as the game goes, not made on leaving | a lost host costs the player the beat in hand at most |
 | It lives off the Machine, by account and story | the Machine is thrown away; `DELETE /account` and `DELETE /stories/{id}` can find it |
 | A fresh Machine starts from it, and its seat says the same title, hero and place | the page promised them |
-| It knows which build can read it, and the lobby can ask that without starting a Machine | a story must not fail after Continue because we deployed |
-| Continue has a time target | the player is looking at a button |
 
 The game Machine already sends its record off after every wake (`cloud-host-fly-design.md` §2), so most of what a save needs may already be stored; the saves design says what is missing.
+
+Two needs this page first had are gone (Stas, 2026-12-29). The lobby does not ask which build can read a story: there is one build, today's, and a story whose rules have changed opens at the start of its scene. Continue has no time target; the time is measured once on Fly (CON-150).
 
 ```
 no phone for 30 minutes ──► the table hands over its last piece ──► the lobby marks the story saved, destroys the Machine
@@ -115,7 +115,7 @@ phone ── iroh, by our relay ──► the table
 - iroh cannot start a table: iroh-relay 1.7.0 drops packets for a peer that is not connected (`server/clients.rs`, `send_packet`). The lobby starts it, inside the Continue the player presses anyway.
 - `--max-tables` counts running tables. When the service is full, `/open` answers `host_busy`, and the story stays saved.
 - A story that cannot be opened stays on the list, and the player is told so in one line.
-- On a Mac the story lives as long as its table server runs, until the saves design covers the Mac. The phone's list does not change then.
+- On a Mac the story lives as long as its table server runs, until CON-148 keeps it on the disk with its table's id, token and port. The phone's list does not change then.
 
 ## 7. The words
 
@@ -123,14 +123,15 @@ English first; the Russian says «ты».
 
 | Where | Line |
 | --- | --- |
-| The page | "You are Torva, and you are in the mill yard." · Continue · "Played yesterday evening · On your Mac" |
+| The page | "You are Torva, and you left off at the mill yard." · Continue · "Played yesterday evening · On your Mac" |
 | A cloud story | the same, with "Played yesterday evening" and no word on where it is kept |
 | Continue, while the table starts | "Opening your story…" |
 | The story did not open | "Your story is safe, but it did not open. Give it a few minutes." · Try again |
-| The Mac does not answer | "This story is on your Mac, and the Mac does not answer. Wake it, and the story goes on." · Try again |
-| The Mac no longer has it | "The table on your Mac was closed, and this story went with it." · Take it off the list |
+| The Mac does not answer | "This story is on your Mac, which does not answer. Wake it, and the story goes on." · Try again |
+| The Mac no longer has it (goes with CON-151) | "This story is no longer on your Mac: the game was stopped there, and it can't be continued. Leaving on the phone did not do this." · Take it off the list |
+| Its save was deleted (L11) | "The Silent Mill can't go on. We have changed the game since you played: it is version 231 now, and it can't open a story from version 216. Nothing you did caused it." · New story (`saves-design.md` §8 has the Russian) |
 | Deleting a cloud story | "Delete The Silent Mill? You will not be able to go back to it." · Keep it · Delete |
-| Taking a Mac's story off | "Take The Silent Mill off this phone? It stays on your Mac, and its code brings you back." · Keep it · Take it off |
+| Taking a Mac's story off | "Take The Silent Mill off this phone? It stays on your Mac. To come back, scan its code there again." · Keep it · Take it off |
 
 Would Vera get through this alone? The ordinary screens, yes. She read all the lines on 2026-12-29 (the `vera` agent, only the words on the screens). "The one on top is the one I was in yesterday: I am Torva, standing in a mill yard, and I press Continue." What stopped her, and what changed:
 
@@ -143,7 +144,7 @@ Would Vera get through this alone? The ordinary screens, yes. She read all the l
 | "'From a Mac'… I would not press it, in case it wants something installed." | "Scan a code" |
 | "The Yellow Flag has no such note, so where is that one? On the phone? On the internet?" | kept as it is (L5): the note is there only when there is something the player can do |
 
-The changed lines go to her once more before the app PR.
+She read the changed lines twice more before the app PR (app #183), which has her words. The place stands as the table names it, "at the mill yard" and in Russian after a colon, because the wire's names do not inflect.
 
 What the look stands on (Nina's search, links opened): no rule picks between the three drawn. Apple's [Launching](https://developer.apple.com/design/human-interface-guidelines/launching) (rule), "Restore the previous state when your app restarts so people can continue where they left off", is closest to A. Apple's [Lists and tables](https://developer.apple.com/design/human-interface-guidelines/lists-and-tables) (rule), "Prefer displaying text in a list or table", spoke for B, the plain list, and A keeps a list under the page.
 
@@ -152,7 +153,7 @@ What the look stands on (Nina's search, links opened): no rule picks between the
 | # | Where | What | Size | Lowest layer that tests it (decision 0080) |
 | --- | --- | --- | --- | --- |
 | 1 | app | Your stories over the tables this phone sat at: the cards, the page, the lines, "Try again", taking a story off. Needs no cloud | M | a test with no model: cards from recorded seat tapes, order, no link in any card; screens beside the canvas |
-| 2 | table | Saves, by their own design | its own rows | its own design |
+| 2 | table | Saves, by their own design | CON-146 to CON-149, and CON-151 in the app | its own design |
 | 3 | table | CON-73 widened: `/open`'s three asks, `/stories`, `/adventures`, `/heroes` | L, as today | a test with no model: two devices asking for two stories leave one table running and both on the list; `GET /stories` starts nothing |
 | 4 | table | Heroes and their party kept by account | M | a test with no model: a hero made on one Machine sits at a table on another; deletion leaves none |
 | 5 | table | Save on idle, start from a save | M | a test with no model against a fake Machines API, then one story left overnight on Fly |
@@ -160,7 +161,7 @@ What the look stands on (Nina's search, links opened): no rule picks between the
 | 7 | app, table | CON-129, raised to a v1.0 need | M | its own row |
 | 8 | studio, app | Painted faces for made heroes: the 26 fighters into the game, then the other trades | M | a test with no model: every people, trade and pronoun gets a painted face |
 
-The rows are CON-143 (1), CON-73 (3), CON-144 (4), CON-80 (6), CON-129 (7) and CHR-35 (8). Saving and starting from a save (2 and 5) get theirs with the saves design.
+The rows are CON-143 (1), CON-73 (3), CON-144 (4), CON-80 (6), CON-129 (7) and CHR-35 (8). Saving and starting from a save are CON-146 to CON-149 with the app's lines in CON-151 (2), and CON-150 (5).
 
 Row 1 is worth having by itself: it replaces "Last table: MacBook Air" with the story's name, the hero and the place.
 
