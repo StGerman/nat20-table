@@ -146,7 +146,7 @@ Narrate what the players just did, in one to three sentences.
 
 # lay_illusion
 
-{{by}}'s {{spell}} lasts and has no place yet: the map can't show it and nobody can go to it. When it is heard or seen somewhere, put it there with lay_mark before you tell it, within {{feet}} feet of {{by}}; if they meant a place farther off, {{feet}} feet toward it, and say it fell short. If it is meant to fool somebody and a check is due, call request_check in the same answer as lay_mark. Then one notice_mark says who notices it and, in go, who goes to look. Then tell the sound or the sight and what they do about it together, now, not in the next beat; if they come up beside one of the company, say that too.
+{{by}}'s {{spell}} lasts and has no place yet: the map can't show it and nobody can go to it. When it is heard or seen somewhere, put it there with lay_mark before you tell it, within {{feet}} feet of {{by}}; if they meant a place farther off, {{feet}} feet toward it, and say it fell short. If it is meant to fool somebody and a check is due, call request_check in the same answer as lay_mark. Then one notice_mark says who notices it and, in go, who goes to look. Then tell the sound or the sight, by the name you gave it, and what they do about it together, now, not in the next beat: how each kind of creature takes it before it goes, and who else in earshot turns a head or does not; if they come up beside one of the company, say that too.
 
 # raise_hand
 
