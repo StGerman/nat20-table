@@ -467,6 +467,7 @@ fn goods_tools() -> Vec<ToolDef> {
             "Put a told illusion (Minor Illusion, Silent Image) where it is heard or seen, right after it is cast and before you tell it: the table's map shows it there, and creatures can go to it. It stays until its spell ends or is cast again. In the story and in its name it is what it pretends to be, whoever cast it.",
             Shape::new(vec![
                 ("by", handle_prop().describe("Whose spell it is.")),
+                ("spell", string().optional().describe("The spell's name as the reminder has it, only when they hold up two that need a place.")),
                 ("mark", string().describe("A new plain name for it in this scene, such as hare_squeal.")),
                 ("name", string().describe("What is heard or seen there, in the table's language, such as \"a hare's squeal\": a few words everyone reads on the map, never that it is an illusion.")),
                 ("kind", one_of(&["sound", "image"])),

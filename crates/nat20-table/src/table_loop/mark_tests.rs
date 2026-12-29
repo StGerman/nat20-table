@@ -113,17 +113,12 @@ async fn narrate(table: &Arc<TableLoop>) {
 async fn on_the_map(table: &Arc<TableLoop>, seat: &ScriptedSeat) -> Vec<SeatMark> {
     let before = seat.shown().len();
     table.show_situation(None, None).await.expect("a situation");
-    for _ in 0..200 {
-        let last = seat.shown().into_iter().skip(before).find_map(|e| match e {
-            TableEvent::Situation { positions, .. } => positions,
-            _ => None,
-        });
-        if let Some(positions) = last {
-            return positions.marks;
-        }
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
-    panic!("no situation was shown");
+    table.game.delivered().await.expect("the writer runs");
+    let positions = seat.shown().into_iter().skip(before).find_map(|e| match e {
+        TableEvent::Situation { positions, .. } => positions,
+        _ => None,
+    });
+    positions.expect("a situation was shown").marks
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

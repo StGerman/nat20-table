@@ -51,6 +51,35 @@ pub fn unplaced(state: &State) -> &[UnplacedIllusion] {
     }
 }
 
+/// The illusion of `unplaced` that `by` means to lay: the one they hold up, or the one `spell`
+/// names. Each spell has its own reach and its own end, so of two none is guessed; the refusal
+/// names what there is.
+pub fn to_lay<'a>(
+    unplaced: &'a [UnplacedIllusion],
+    by: &str,
+    spell: &str,
+) -> Result<&'a UnplacedIllusion, String> {
+    let theirs: Vec<&UnplacedIllusion> = unplaced.iter().filter(|u| u.by.0 == by).collect();
+    if theirs.is_empty() {
+        return Err(format!(
+            "{by} holds up no illusion that still needs a place: the spell is cast first, and \
+             what it put somewhere stays there until it is cast again"
+        ));
+    }
+    let named =
+        |u: &&&UnplacedIllusion| spell.is_empty() || u.name.to_lowercase() == spell.to_lowercase();
+    match theirs.iter().filter(named).collect::<Vec<_>>()[..] {
+        [one] => Ok(one),
+        _ => {
+            let names: Vec<&str> = theirs.iter().map(|u| u.name.as_str()).collect();
+            Err(format!(
+                "say in spell which of {by}'s illusions this is: {}",
+                names.join(" or ")
+            ))
+        }
+    }
+}
+
 /// The reminder that `illusion` has no place yet.
 pub fn lay_line(illusion: &UnplacedIllusion) -> BriefingLine {
     BriefingLine::LayIllusion {
@@ -117,6 +146,31 @@ mod tests {
             json!({"kind": "mark_gone", "mark": "squeal", "name": "a squeal"}),
         ));
         assert!(at_squeal(&came).is_empty());
+    }
+
+    #[test]
+    fn of_two_illusions_the_named_one_is_laid() {
+        let held = |by: &str, name: &str, within_ft: u32| UnplacedIllusion {
+            by: Handle(by.into()),
+            effect: format!("nat20_core::effect.{name}"),
+            name: name.into(),
+            within_ft,
+        };
+        let both = [
+            held("ilsa", "Silent Image", 60),
+            held("kit", "Minor Illusion", 30),
+            held("kit", "Silent Image", 60),
+        ];
+        let laid = |by, spell| to_lay(&both, by, spell).map(|u| u.within_ft);
+        assert_eq!(laid("kit", "silent image"), Ok(60));
+        assert_eq!(laid("kit", "Minor Illusion"), Ok(30));
+        assert_eq!(laid("ilsa", ""), Ok(60));
+        for spell in ["", "Phantasmal Force"] {
+            let why = laid("kit", spell).expect_err("not guessed");
+            assert!(why.ends_with("Minor Illusion or Silent Image"), "{why}");
+        }
+        let why = laid("bren", "").expect_err("nothing cast");
+        assert!(why.contains("the spell is cast first"), "{why}");
     }
 
     #[test]

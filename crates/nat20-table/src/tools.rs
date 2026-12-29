@@ -2514,26 +2514,24 @@ impl DmTools {
             return Ok(missing);
         }
         let state = self.game.engine.request("dm", Command::GetState {}).await?;
-        let effect = match &state.result {
+        let unplaced = match &state.result {
             Some(CommandResult::GetState {
                 state: State::Dm {
                     unplaced_illusions, ..
                 },
-            }) => unplaced_illusions.iter().find(|u| u.by.0 == by),
-            _ => None,
+            }) => unplaced_illusions.as_slice(),
+            _ => &[],
         };
-        let Some(effect) = effect else {
-            return Ok(plain_refusal(&format!(
-                "{by} holds up no illusion that still needs a place: the spell is cast first, and \
-                 what it put somewhere stays there until it is cast again"
-            )));
+        let effect = match crate::marks::to_lay(unplaced, by, str_of(&input["spell"]).trim()) {
+            Ok(illusion) => illusion.effect.clone(),
+            Err(why) => return Ok(plain_refusal(&why)),
         };
         let mark = str_of(&input["mark"]);
         let name = str_of(&input["name"]).trim();
         let mut cmd = json!({
             "cmd": "lay_mark",
             "by": by,
-            "effect": effect.effect,
+            "effect": effect,
             "handle": mark,
             "name": name,
             "kind": input["kind"],
