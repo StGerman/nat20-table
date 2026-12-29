@@ -759,6 +759,11 @@ impl PlayerTools {
             .await
     }
 
+    /// What it heard and said in this scene before `briefing`.
+    pub fn said_before(&self, briefing: &[BriefingLine]) -> Vec<String> {
+        self.game.with(|s| s.said_before(&self.me.0, briefing))
+    }
+
     /// What it sees now.
     pub async fn look(&self) -> Outcome {
         if let Some(held) = self.held(false, true) {
@@ -1760,6 +1765,11 @@ impl DmTools {
     /// `scene` opens, and `who` is here this time, if anyone is to be placed (API-98).
     pub(crate) fn opens_with(&self, scene: &str, who: Option<&str>) {
         self.with(|d| d.who_here = who.map(|w| (scene.into(), w.into())));
+    }
+
+    /// What the Narrator heard and told in this scene before `briefing`.
+    pub(crate) fn said_before(&self, briefing: &[BriefingLine]) -> Vec<String> {
+        self.game.with(|s| s.said_before("dm", briefing))
     }
 
     /// Who is here in the scene being played, once it has opened: a new session's to know, since
