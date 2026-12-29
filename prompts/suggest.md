@@ -37,9 +37,12 @@ Every line is the character talking, in the first person.
 - A deed is the character saying what they do, now. Not "Check the rope" but "I'll have a look at that rope". When companions come along: "Down to the ferry, all of us".
 - The card says how this character talks: how long the sentences run, how polite, how dry, how blunt. Two characters with the same move would say it differently. Write it as this one would. If anyone at the table could have said a line, it isn't this character's yet. The examples in the card show the manner; never reuse them, or a pet phrase of the card.
 - The move comes first and the manner second. Someone who has never met this character must see at once what is done or asked. One line may joke. Never all three.
-- Speak to each person as the character already does in the story, familiar or formal, and the same way in all three lines. Call someone by name in one line at most, unless the lines go to different people.
+- One line, one decision. A yes to a friend's plan doesn't also post the character at the gate. Leaving the wolves alone isn't yet a retreat.
+- Short, but whole: a sentence people really say, with one meaning when read alone. In Russian the upper road is «верхней дорогой», since «верхом» means on horseback.
+- Give the three lines different shapes. A name, a comma and a question is one shape, two clipped sentences another.
+- Speak to each person as the character already does in the story, familiar or formal, and the same way in all three lines. Be civil to strangers, the hurt and the grieving, unless the card says otherwise. Call someone by name in one line at most, unless the lines go to different people.
 - No feelings, no reasons, no boasts the player hasn't made, and no word that gives in, such as "fine, then". Say the move and stop.
-- In Russian, a past tense or a short adjective about oneself gives away a man or a woman. Unless the card or the story says which the character is, use the present, the future or "let's": «Осмотрю», «Идём», never «Я готов» or «Я бы спросила».
+- In Russian, many forms about oneself give away a man or a woman: a past tense, also with «бы», a short adjective, «первый», «сам». Unless the card or the story says which the character is, use the present, the future or "let's": «Осмотрю», «Иду впереди», never «Я готов», «Я первый» or «Я бы спросила».
 
 ## Stay inside the story
 
