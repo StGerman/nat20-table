@@ -71,6 +71,8 @@ Contract first (Rule 1), all on the lobby, all with the account token. These are
 | `GET /adventures` | the stories a player may open, each with its title and one line about it |
 | `GET /heroes`, `GET /heroes/{id}/face` | the account's made heroes, in the shapes `/admin/heroes` has today |
 
+The phone knows a cloud story by the id that `/open` and `GET /stories` return: every opening gives a new token and a new run. A story on a Mac is known by its table's token, which `saves-design.md` keeps across a restart.
+
 **Many stories, one table running.** R3's "one open table per account" becomes one *running* table per account. Opening another story saves the running one and stops its Machine first, so an account still costs one Machine at most.
 
 **The New story screen.** Who you play: the heroes you made, the story's own hero, and "New hero", which opens the arrivals book. Which story: the list. Then "Begin". The camera stays behind a small button, "Scan a code". Until the lobby is built, that button is all there is, as the scan is today.

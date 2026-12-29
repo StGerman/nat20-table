@@ -72,10 +72,12 @@ The run keeps the Mac awake (`caffeinate`) and stops by itself at 120 minutes, a
 
 It writes `runs/full-<time>/` with `run.json` (the commit and whether the checkout had changes, the engine's core revision and contract, every setting and where it came from, the seed, the seats, and each scene's start, end and combat rounds), then the audit and leak scan (`audit.json`), the narration digest, and the verdict (`verdict.json`, and a block at the top of `report.md`): PASS, FAIL with the rows that failed, VOID when something outside the game cut it short, or PENDING while a check is still open.
 
-The run end replays the engine log and lays out what the engine held at each DM narration line (`narration-digest.jsonl`). The narration check itself is Dina's, outside the run (decision 0110): in a Claude Code session, `/dina check runs/full-<time>` writes the questions (`npm run audit:narration -- <run> --batches`), answers them in `judge-answers.json` and reads them back into `narration-check.jsonl` (`npm run audit:narration -- <run>`). Each flag has an id (`n<line>-<k>`) you may confirm or dismiss in `confirmations.json` (a rerun keeps your answer only where the flag of that id is the same claim); props the engine doesn't track (Maren's bread) are listed with a `u` id. Row 3 only highlights: it never fails a run. To try her on the planted fixture:
+The run end replays the engine log and lays out what the engine held at each DM narration line (`narration-digest.jsonl`). The narration check itself is Dina's, outside the run (decision 0110): in a Claude Code session, `/dina check runs/full-<time>` writes the questions (`npm run audit:narration -- <run> --batches`), answers them in `judge-answers.json` and reads them back into `narration-check.jsonl` (`npm run audit:narration -- <run>`). Each flag has an id (`n<line>-<k>`) you may confirm or dismiss in `confirmations.json` (a rerun keeps your answer only where the flag of that id is the same claim); props the engine doesn't track (Maren's bread) are listed with a `u` id. Row 3 only highlights: it never fails a run. To try her on a run with two planted lies, which the digest's own test plays on the engine you have:
 
 ```bash
-mkdir -p runs/planted && cp crates/nat20-duel/tests/fixtures/m7_narration.transcript.jsonl runs/planted/transcript.jsonl && cp crates/nat20-duel/tests/fixtures/m7_narration.engine-log.jsonl runs/planted/engine-log.jsonl
+cargo test --locked -p nat20-devkit --test digest
+mkdir -p runs && cp -r target/tmp/planted runs/planted
+cargo run --locked -p nat20-devkit -- digest runs/planted --pack target/tmp/digest-mill
 # then, in Claude Code: /dina check runs/planted
 ```
 
