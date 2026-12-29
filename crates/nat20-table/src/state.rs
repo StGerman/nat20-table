@@ -941,6 +941,10 @@ impl TableState {
                 self.searched.clear();
                 self.search_said = false;
             }
+            // Whoever searched, the whole table heard what is there.
+            EventKind::Searched { from, .. } => {
+                self.searched.insert(from.clone());
+            }
             EventKind::Ledger {
                 from,
                 to,

@@ -3031,6 +3031,26 @@
         }
       ]
     },
+    "CarriedItem": {
+      "description": "Some of one item a creature carries.",
+      "type": "object",
+      "properties": {
+        "item": {
+          "description": "The item's id, as on a sheet (`potion_of_healing`).",
+          "type": "string"
+        },
+        "quantity": {
+          "description": "How many.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "item",
+        "quantity"
+      ]
+    },
     "Choice": {
       "description": "One numbered line of the human's options.",
       "type": "object",
@@ -5217,6 +5237,42 @@
             "kind",
             "mark",
             "name"
+          ]
+        },
+        {
+          "description": "A creature went through what a fallen or surrendered one carries (protocol §4.9). Public;\nnothing has moved yet.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who searched.",
+              "$ref": "#/$defs/Handle"
+            },
+            "coins": {
+              "description": "The coins found, all 0 when there are none.",
+              "$ref": "#/$defs/Coins"
+            },
+            "from": {
+              "description": "Whose things they are.",
+              "$ref": "#/$defs/Handle"
+            },
+            "items": {
+              "description": "The pack items found, empty when there are none. What it wears and wields is not\nlisted: `loot` never takes it.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/CarriedItem"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "searched"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "from",
+            "coins",
+            "items"
           ]
         },
         {

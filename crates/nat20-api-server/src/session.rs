@@ -1456,9 +1456,33 @@ impl Session {
         })
     }
 
-    /// `loot`: everything a fallen or surrendered creature carries; one `ledger` entry each.
-    pub fn loot(&mut self, actor: &str, from: &str) -> Result<CommandResult, ApiError> {
-        let result = self.game_mut()?.loot(actor, from);
+    /// `search`: what a fallen or surrendered creature carries, named to everyone. The caravan's
+    /// owner is not searched: what becomes of that purse is the road card's to ask (§4.17).
+    pub fn search(&mut self, actor: &str, from: &str) -> Result<CommandResult, ApiError> {
+        if self
+            .campaign
+            .as_ref()
+            .is_some_and(|campaign| campaign.npc_owner() == Some(from))
+        {
+            return Err(rejected(
+                RejectReason::InvalidTarget,
+                format!("{from} owns the caravan: that purse is the road card's to tell."),
+            ));
+        }
+        let result = self.game_mut()?.search(actor, from);
+        self.after_decision(result.clone())?;
+        Ok(CommandResult::Search {})
+    }
+
+    /// `loot`: what is named of a fallen or surrendered creature's things, or all of them; one
+    /// `ledger` entry each.
+    pub fn loot(
+        &mut self,
+        actor: &str,
+        from: &str,
+        what: Option<&Goods>,
+    ) -> Result<CommandResult, ApiError> {
+        let result = self.game_mut()?.loot(actor, from, what);
         self.after_decision(result.clone())?;
         Ok(CommandResult::Loot {})
     }

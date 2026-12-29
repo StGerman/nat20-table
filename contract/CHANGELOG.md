@@ -3,6 +3,12 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.116, `search` names what the fallen carry and `loot` takes what is named (API-116, 2026-12-29)
+- Additive (protocol §4.9, decision 0174): `search { actor, from }`, the DM's, names the coins and the things a fallen or surrendered creature within reach carries, in the public event `searched`. It moves nothing and rolls nothing, and an empty body is an answer, not an error.
+- Additive: `loot` gains an optional `what`, coins or one item, as in `give` and `steal`. Without it `loot` takes everything, as before.
+- `goods.jsonl` is recorded again with the search refused on a goblin that still stands and from a player, a purse taken in part, a thing taken by name, more than there is, a thing that is not there, and a body with nothing left. Its earlier steps answer as before under new ids. `errors.jsonl` is recorded again for the list of commands in one message.
+- Seat wire: it carries the engine's events, so its hash changes with them; the app and the table are updated together.
+
 ## Engine contract unchanged, a walk cut short no longer counts as reaching its target (ENG-104, 2026-12-29)
 - No wire change: the core pin moves to fork `master` 1a2e5420, which adds core #291. A walk towards a target that ends early, because another creature stands on the last spot, said the target was in reach when it was not: the creature took no second look, its attack was refused, and its turn was lost. Now the walk says how far it really got, so `legal_actions` offers no strike that can't land, and a scripted creature uses its turn.
 - `m3_trail.jsonl` is recorded again at its seed: only the options and targets of five `legal_actions` change.

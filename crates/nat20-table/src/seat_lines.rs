@@ -17,10 +17,10 @@ use indexmap::IndexMap;
 
 use nat20_api_contract::state::CombatOverReason;
 use nat20_api_contract::{
-    Ability, ArrivalPurse, AttunementEnd, CardTarget, ConcentrationEndReason, Condition,
-    DamageType, DiceRolled, Event, EventKind, Handle, LedgerGoods, LedgerReason, LifeState,
-    Lodging, MarkKind, NightView, RestKind, RollKind, RollOutcome, RollView, Side, Skill, Watch,
-    WorldPosition,
+    Ability, ArrivalPurse, AttunementEnd, CardTarget, CarriedItem, Coins, ConcentrationEndReason,
+    Condition, DamageType, DiceRolled, Event, EventKind, Handle, LedgerGoods, LedgerReason,
+    LifeState, Lodging, MarkKind, NightView, RestKind, RollKind, RollOutcome, RollView, Side,
+    Skill, Watch, WorldPosition,
 };
 use nat20_seat_contract::Language;
 use serde::Deserialize;
@@ -920,11 +920,48 @@ pub fn coin_phrase(copper: u32) -> String {
     .filter(|(n, _)| *n > 0)
     .map(|(n, metal)| format!("{n} {metal} piece{}", if n == 1 { "" } else { "s" }))
     .collect();
-    match parts.as_slice() {
-        [] => "nothing".into(),
-        [one] => one.clone(),
-        [head @ .., last] => format!("{} and {last}", head.join(", ")),
+    joined_en(&parts).unwrap_or_else(|| "nothing".into())
+}
+
+/// A purse's own coins in English, by denomination, none for an empty one: "1 platinum piece and
+/// 3 gold pieces".
+fn purse_en(coins: &Coins) -> Option<String> {
+    let parts: Vec<String> = [
+        (coins.pp, "platinum"),
+        (coins.gp, "gold"),
+        (coins.ep, "electrum"),
+        (coins.sp, "silver"),
+        (coins.cp, "copper"),
+    ]
+    .into_iter()
+    .filter(|(n, _)| *n > 0)
+    .map(|(n, metal)| format!("{n} {metal} piece{}", if n == 1 { "" } else { "s" }))
+    .collect();
+    joined_en(&parts)
+}
+
+/// "a", "a and b", "a, b and c"; none for nothing.
+fn joined_en(parts: &[String]) -> Option<String> {
+    match parts {
+        [] => None,
+        [one] => Some(one.clone()),
+        [head @ .., last] => Some(format!("{} and {last}", head.join(", "))),
     }
+}
+
+/// The items a search turned up, by their names at the seat, each with how many there are.
+fn found_things(items: &[CarriedItem], names: &SeatNames) -> Vec<String> {
+    items
+        .iter()
+        .map(|line| {
+            let thing = names.thing(&line.item, &titled(&line.item));
+            if line.quantity > 1 {
+                format!("{thing} ×{}", line.quantity)
+            } else {
+                thing
+            }
+        })
+        .collect()
 }
 
 /// What an engine event did for the human's own character, as one plain line the human sees at
@@ -1250,6 +1287,7 @@ fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         | EventKind::ItemUnequipped { .. }
         | EventKind::ItemUsed { .. }
         | EventKind::ItemDestroyed { .. }
+        | EventKind::Searched { .. }
         | EventKind::ItemPickedUp { .. } => thing_en(event, ctx),
         EventKind::Attuned { .. } | EventKind::AttunementEnded { .. } => serves_en(event, ctx),
         // The map shows it and the Narrator tells it; `/log` keeps the line.
@@ -1350,6 +1388,24 @@ fn thing_en(event: &Event, ctx: &SeatContext) -> Option<String> {
         // The last charge's own line says that the thing crumbled, and a thing its owner breaks is
         // the Narrator's to tell (Vera on API-94: a second line only repeats it).
         EventKind::ItemDestroyed { .. } if seat => return None,
+        EventKind::Searched {
+            actor,
+            from,
+            coins,
+            items,
+        } => {
+            let who = format!("{} searches {}", n.person(&actor.0), n.who(&from.0));
+            let mut found = Vec::new();
+            if let Some(purse) = purse_en(coins) {
+                found.push(format!("a purse with {purse} in it"));
+            }
+            found.extend(found_things(items, n));
+            if found.is_empty() {
+                format!("{who} and finds nothing worth taking.")
+            } else {
+                format!("{who}: {}.", found.join(", "))
+            }
+        }
         EventKind::ItemPickedUp { actor, item, .. } if seat => format!(
             "{} takes the {}.",
             n.person(&actor.0),
@@ -1634,6 +1690,7 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         | K::ItemEquipped { .. }
         | K::ItemUnequipped { .. }
         | K::ItemDestroyed { .. }
+        | K::Searched { .. }
         | K::ItemPickedUp { .. }
         | K::Ledger { .. }
         | K::TheftNoticed { .. } => thing_ru(event, ctx),
@@ -1937,6 +1994,26 @@ fn thing_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
         EventKind::ItemDestroyed { item, .. } => {
             return (ctx.site == SeatSite::Log)
                 .then(|| format!("{}: этой вещи больше нет.", n.thing(item, &titled(item))));
+        }
+        // The seat has no name but the nominative, so the one searched stands after a colon.
+        EventKind::Searched {
+            actor,
+            from,
+            coins,
+            items,
+        } => {
+            let purse = purse_ru(coins.pp, coins.gp, coins.ep, coins.sp, coins.cp);
+            let mut found = Vec::new();
+            if !purse.is_empty() {
+                found.push(format!("кошель, а в нём {purse}"));
+            }
+            found.extend(found_things(items, n));
+            let found = if found.is_empty() {
+                "Ничего стоящего.".to_owned()
+            } else {
+                format!("Нашлось: {}.", found.join(", "))
+            };
+            format!("{} обыскивает: {}. {found}", who(actor), n.who(&from.0))
         }
         // Taken off the ground or off a post alike: the line names who has it now.
         EventKind::ItemPickedUp { actor, item, .. } if you(actor) => {
@@ -2629,6 +2706,46 @@ mod tests {
         let resolved = thaumaturgy(None);
         assert_eq!(told_line(&resolved), event_line(&resolved));
         assert_eq!(narrated_words(&resolved, &names(Language::En)), None);
+    }
+
+    /// What a search turned up, at the seat: a purse, things with how many, or nothing (API-116).
+    #[test]
+    fn a_search_names_what_the_fallen_carry() {
+        let line = |language, coins: serde_json::Value, items: serde_json::Value| {
+            let names = SeatNames::new(language, Vec::new(), PeopleBook::default());
+            let event: Event = serde_json::from_value(serde_json::json!({
+                "seq": 1, "scene": "cellar", "text": "the engine's own line", "kind": "searched",
+                "visibility": {"scope": "public"},
+                "actor": "bren", "from": "goblin_5", "coins": coins, "items": items,
+            }))
+            .expect("an event");
+            let ctx = SeatContext {
+                names: &names,
+                human: Some("bren"),
+                site: SeatSite::Seat,
+                party: None,
+                card: None,
+            };
+            seat_line(&event, &ctx).expect("a line")
+        };
+        let purse = serde_json::json!({ "cp": 0, "sp": 2, "ep": 0, "gp": 1, "pp": 0 });
+        let empty = serde_json::json!({ "cp": 0, "sp": 0, "ep": 0, "gp": 0, "pp": 0 });
+        let things = serde_json::json!([{ "item": "potion_of_healing", "quantity": 2 }]);
+        let none = serde_json::json!([]);
+        assert_eq!(
+            line(Language::En, purse.clone(), things.clone()),
+            "Bren searches goblin 5: a purse with 1 gold piece and 2 silver pieces in it, Potion of Healing ×2."
+        );
+        assert_eq!(
+            line(Language::En, empty.clone(), none.clone()),
+            "Bren searches goblin 5 and finds nothing worth taking."
+        );
+        let ru = line(Language::Ru, purse, things);
+        assert!(ru.contains("кошель, а в нём 1 золотой"), "{ru}");
+        assert!(ru.ends_with(" ×2."), "{ru}");
+        assert!(!ru.contains(|c: char| c.is_ascii_alphabetic()), "{ru}");
+        let ru = line(Language::Ru, empty, none);
+        assert!(ru.ends_with(". Ничего стоящего."), "{ru}");
     }
 
     /// A Ritual is named apart from the same spell cast from a slot (ENG-83).
