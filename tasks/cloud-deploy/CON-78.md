@@ -9,7 +9,7 @@ state: todo
 area: "8. Agents, game loop, interface (all new)"
 ---
 
-Done: `docs/design/cloud-host-fly-design.md` §2 to §4 and §8: `deploy/fly/` with the front's `fly.toml` (region `iad`, a volume for SQLite and the held and queued chunks, scale to zero), the `nat20-tables` app and the reconciler's schedule, secrets set with `fly secrets`, none in the repo; `deploy/aws/` in Terraform: one S3 bucket in `us-east-1` (private, encrypted, public access blocked), a key for the game Machines that can only write under `accounts/`, a key for the front that can also list and delete, and an AWS budget alert. Stas runs `terraform apply` and `fly launch` once in his accounts, and sets Fly's monthly spending limit and alert.
+Done: `docs/design/cloud-host-fly-design.md` §2 to §4 and §8: `deploy/fly/` with the lobby's `fly.toml` (region `iad`, a volume for SQLite and the held and queued chunks, scale to zero), the `nat20-tables` app and the reconciler's schedule, secrets set with `fly secrets`, none in the repo; `deploy/aws/` in Terraform: one S3 bucket in `us-east-1` (private, encrypted, public access blocked), a key for the game Machines that can only write under `accounts/`, a key for the lobby that can also list and delete, and an AWS budget alert. Stas runs `terraform apply` and `fly launch` once in his accounts, and sets Fly's monthly spending limit and alert.
 
 ## Status
 
