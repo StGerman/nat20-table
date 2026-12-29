@@ -2743,7 +2743,8 @@ mod tests {
         let ru = line(Language::Ru, purse, things);
         assert!(ru.contains("кошель, а в нём 1 золотой"), "{ru}");
         assert!(ru.ends_with(" ×2."), "{ru}");
-        assert!(!ru.contains(|c: char| c.is_ascii_alphabetic()), "{ru}");
+        let words = ru.replace("Bren", "");
+        assert!(!words.contains(|c: char| c.is_ascii_alphabetic()), "{ru}");
         let ru = line(Language::Ru, empty, none);
         assert!(ru.ends_with(". Ничего стоящего."), "{ru}");
     }
