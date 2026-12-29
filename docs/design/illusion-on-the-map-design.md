@@ -1,6 +1,6 @@
 # An illusion on the map, and who heard it: design
 
-Status: Proposed, 2026-12-29. Decision: 0171. Asked for by Stas while playing *The Silent Mill* (2026-12-29): he wants to see Kit's Minor Illusion on Who's where, and the wolves' reaction to it. The arrow on the token's rim is his pick, on a card the same evening. No task rows and no code until this is accepted.
+Status: accepted by Stas, 2026-12-29 (project thread). Decision: 0171. Rows: ENG-103, API-115, AGT-209, CON-141. Asked for by Stas while playing *The Silent Mill* (2026-12-29): he wants to see Kit's Minor Illusion on Who's where, and the wolves' reaction to it. The arrow on the token's rim is his pick, on a card the same evening.
 
 ## 1. Summary
 
@@ -97,7 +97,7 @@ The table names the chance; the Narrator decides who hears and who goes. No coun
 - **Other told spells** (Dancing Lights, Mage Hand, Thaumaturgy). A spell joins when core has its range and somebody misses it on the map.
 - **Range rings, ears and ghosts.** [Mark of the Ninja](https://www.gamedeveloper.com/design/mark-of-the-ninja-s-five-stealth-design-rules) uses a ring for how far a sound carries. The SRD gives no such number, so a ring would promise a rule we don't have.
 
-## 9. PRs, after acceptance
+## 9. PRs
 
 1. `core:` the range as a number on the two spells.
 2. `table:` the core pin.
