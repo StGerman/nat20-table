@@ -261,7 +261,7 @@ impl AgentWire {
             number,
             mind,
             rules,
-            answered: AtomicBool::new(false),
+            answered: Arc::default(),
             running: Mutex::default(),
         }
     }
@@ -682,8 +682,8 @@ pub struct AgentSession {
     /// What it thinks with, when the player chose it.
     mind: Option<AgentMind>,
     rules: WakeRules,
-    /// Whether a wake of it ended well.
-    answered: AtomicBool,
+    /// Whether its model has answered: a wake of it wrote a call, made one or ended well.
+    answered: Arc<AtomicBool>,
     /// The wakes not over yet, a settled one that still drains included.
     running: Mutex<Vec<Running>>,
 }
@@ -753,6 +753,7 @@ impl AgentSession {
             tools,
             cut: cut.clone(),
             answer: Arc::new(Mutex::new(Some(answer))),
+            answered: self.answered.clone(),
         };
         {
             let mut running = lock(&self.running);
@@ -775,8 +776,8 @@ impl AgentSession {
         answer
     }
 
-    /// The model the player chose for it, while no wake of it has ended well: one that fails now
-    /// may be a model their sign-in no longer has.
+    /// The model the player chose for it, while that model has answered nothing: a wake that failed
+    /// may have asked for one their sign-in no longer has, and it has changed nothing yet.
     pub fn unproven_model(&self) -> Option<&str> {
         let mind = self.mind.as_ref()?;
         (!self.answered.load(Ordering::Relaxed)).then_some(&mind.model)
@@ -842,6 +843,8 @@ struct WakeRun {
     tools: Arc<dyn ToolSet>,
     cut: Cut,
     answer: Answer,
+    /// Its session's own.
+    answered: Arc<AtomicBool>,
 }
 
 impl WakeRun {
@@ -965,6 +968,12 @@ impl WakeRun {
     }
 
     async fn hear(&self, message: RuntimeMessage, turn: Option<&Arc<HeardTurn>>) {
+        if matches!(
+            message,
+            RuntimeMessage::Writing { .. } | RuntimeMessage::ToolCalls { .. }
+        ) {
+            self.answered.store(true, Ordering::Relaxed);
+        }
         if let RuntimeMessage::Writing {
             epoch,
             wake,

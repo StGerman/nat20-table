@@ -1266,7 +1266,8 @@ impl ModelDm {
                     lost = wake_error(e);
                 }
                 // The model the player chose may be one their sign-in no longer has: the scene is
-                // told on the table's own.
+                // told on the table's own. One that has answered is there, and what its calls did
+                // stands: the briefing is not told twice.
                 Err(TurnError::Failed(why)) if let Some(model) = session.unproven_model() => {
                     tools.log(&format!("The Narrator goes on without {model}: {why}"));
                     self.close_session().await;
@@ -1760,8 +1761,13 @@ mod tests {
         tools.start_wake();
         tools.load_scene("m3_s1_green", None).await.expect("loaded");
         let line = r#"{"audience": "table", "text": "The green is quiet."}"#;
+        let broken = std::sync::atomic::AtomicUsize::new(0);
         let fake = Arc::new(FakeTransport::new(move |body, _| {
-            if body["model"] == "gone" {
+            let model = body["model"].as_str().unwrap_or_default();
+            if model == "breaks" && broken.fetch_add(1, Ordering::SeqCst) == 0 {
+                return call("legal_actions", "{}");
+            }
+            if model == "gone" || model == "breaks" {
                 let end = nat20_runtime::CallEnd::of(400, Some("model_not_found"));
                 return ScriptedAnswer {
                     events: Vec::new(),
@@ -1780,7 +1786,12 @@ mod tests {
             .expect("the prompt pack");
         let (choose, minds) = watch::channel(crate::seat::Minds::default());
         wire.follow_minds(minds);
-        for (chosen, asked) in [("gone", vec!["gone", "own"]), ("theirs", vec!["theirs"])] {
+        // A model that answered once is there: what it did stands, and nothing is told twice.
+        for (chosen, asked, tells) in [
+            ("gone", vec!["gone", "own"], true),
+            ("theirs", vec!["theirs"], true),
+            ("breaks", vec!["breaks", "breaks"], false),
+        ] {
             choose.send_modify(|minds| minds.narrator_model = Some(chosen.into()));
             let before = fake.bodies().len();
             dm.new_scene("").await;
@@ -1788,7 +1799,7 @@ mod tests {
             let briefing = [data("Narrate.")];
             let told = dm.wake(DmWake::Narrate, &briefing, &tools);
             let told = tokio::time::timeout(std::time::Duration::from_secs(10), told).await;
-            assert_eq!(told.expect("the wake ends"), Ok(None), "{chosen}");
+            assert_eq!(told.expect("the wake ends").is_ok(), tells, "{chosen}");
             let bodies = fake.bodies();
             let models: Vec<_> = bodies[before..].iter().map(|b| &b["model"]).collect();
             assert_eq!(models, asked);
