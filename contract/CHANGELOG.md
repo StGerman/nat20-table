@@ -3,6 +3,13 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, a walk cut short no longer counts as reaching its target (ENG-104, 2026-12-29)
+- No wire change: the core pin moves to fork `master` 1a2e5420, which adds core #291. A walk towards a target that ends early, because another creature stands on the last spot, said the target was in reach when it was not: the creature took no second look, its attack was refused, and its turn was lost. Now the walk says how far it really got, so `legal_actions` offers no strike that can't land, and a scripted creature uses its turn.
+- `m3_trail.jsonl` is recorded again at its seed: only the options and targets of five `legal_actions` change.
+- `m5_fights.jsonl` moves to seed 30 (was 176), recorded with a new policy driver: both fights are won, the rats arrive on round 3, and every step is legal.
+- `merchant_death.jsonl` moves to seed 261 (was 17): the dog kills the grey wolf, Old Tobin and Bren die, Maren wins the fight and has the only say on the purse.
+- `allies.jsonl`: the first session moves to seed 261 (was 17) and no longer kills a horse, so a third session, seed 7, does: the dog and the horse die, and the wagon is lost. The second session is unchanged.
+
 ## Seat wire, a told illusion on the human's map (AGT-209, 2026-12-29)
 - Additive (protocol §10, §4.24, decision 0171): `SeatPositions` gains `marks`, what is heard or seen at a place of the scene, with who heeds it and where each creature that walked to it came from. Left out when there is none, so no recorded seat event moves.
 - The agent wire's `BriefingLine::lay_illusion` is new: the wake that tells a cast which can carry a mark asks the Narrator to give it a place. The Narrator has the tools `lay_mark` and `notice_mark`, and `move` takes a `mark`.

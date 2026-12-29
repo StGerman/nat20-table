@@ -70,7 +70,7 @@ nat20-world = { path = "crates/nat20-world" }
 # 9d2803e = fork `master` after core #164 to #172: fixes for Stas's 14 bestiary review findings.
 # 94782d6 = fork `master` after core #178 (Paladin levels 1 and 2, ENG-74) and core #179 (Magic
 # Initiate casts with slots, ENG-75).
-nat20_core = { git = "https://github.com/StGerman/nat20", rev = "6b64abf4e656de1d2944624ba46fb8f192ba146e" }
+nat20_core = { git = "https://github.com/StGerman/nat20", rev = "1a2e542055f5128a564570e86376d253ea1ec9b0" }
 indexmap = { version = "2.14.2", features = ["serde"] }
 schemars = "1.2.1"
 serde = { version = "1.0.228", features = ["derive"] }
