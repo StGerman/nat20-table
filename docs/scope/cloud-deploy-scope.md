@@ -6,7 +6,7 @@ Order: after the cutover. CON-55 (table #713, open) and CON-56 gate every change
 
 ## 1. Goal
 
-A friend with only the Fine Print app from the App Store signs up and opens their own table and plays from anywhere, on a server that is always on and holds several tables at once, with no Mac of Stas's in the room. A story they leave waits for them without a limit (added 2026-12-29).
+A friend with only the Fine Print app from the App Store signs up and opens their own table and plays from anywhere, on a server that is always on and holds several tables at once, with no Mac of Stas's in the room. A story they leave waits for them with no time limit (added 2026-12-29).
 
 ## 2. In
 
@@ -29,12 +29,12 @@ What ships:
 5. **Runs kept off the host**: every ended table's run folder goes to the private runs repo, with the upload's secret scan; nothing a run needs stays only on the host.
 6. **Continuous deployment with hot reload**: every merge to main reaches the host within minutes as a new generation that takes all new tables; older generations keep their open tables until they end (design §2.9).
 7. **The admin stays loopback**: Stas reaches `nat20 ls`, `stop` and the account list over SSH, not over the internet.
-8. **Saves** (Stas, 2026-12-29): a story the player left lives without a limit and survives a server failure, a deploy and an update of the app, in the cloud and on a Mac.
+8. **Saves** (Stas, 2026-12-29): a story the player left has no time limit and survives a server failure, in the cloud and on a Mac. After a merge that changes the rules it opens at the start of its scene. Old builds are not kept, and before v1.0 a save that a new build cannot read is deleted, with the version said.
 
 ## 3. Out
 
 - All-AI tables in the cloud: the host has no token (0105); all-AI runs stay on Stas's Mac on `DirectTransport`.
-- Several saves of one story, going back to an earlier moment, and moving a story between a Mac and the cloud (saves themselves came in on 2026-12-29).
+- Several saves of one story, going back to an earlier moment, and moving a story between a Mac and the cloud: CON-145, in the backlog (saves themselves came in on 2026-12-29).
 - Passwords, profiles beyond the Apple id, email and a name, and any use of the account but telemetry.
 - Korean, and any language but English and Russian.
 - More than one host, autoscaling, a load balancer, regions.
@@ -56,8 +56,8 @@ Each row names its lowest layer (decision 0080). The order of the last three row
 7. Vera (fallback) reads the sign-up screen with its recording line, the error lines, the idle-end line and the update-end line, in English, and stops nowhere: a person.
 8. Stas, on his own phone away from his home network, signs up and opens a table on the cloud build and plays Mill scene 1, while a merge is deployed under it; the game goes on; audit passes; the run folder is in the runs repo; `/admin` answers nothing through Caddy: a live run smaller than the exit run.
 9. All-AI half: an all-AI full *Silent Mill* on `DirectTransport` on Stas's Mac at the same commit as the cloud build, within 120 minutes, every roll cited (rust-table exit row 4 at this commit): a full run (Stas, 2026-12-12: kept).
-10. A person who is not Stas and not a developer installs the app from the App Store, signs up, plays Mill scene 1 on the cloud build, leaves in the middle of a later scene and goes on from the same turn another day, while a second live table runs on the same host (Stas on his phone); the audit passes on both; both run folders are off the host: a person. Played only after rows 1 to 9 and 11 passed on the same build, and after the store release (§3).
-11. Saves (added 2026-12-29): a scripted game stopped and opened again at every beat ends with the same rolls and page as one nobody stopped; a lost host costs one beat at most; two tables never write one story; a save of each release opens on every later build; a story whose image is retired opens at its scene's start: test, no model. Then one story left overnight on Fly opens the next day at its turn, inside the times of the saves design §4: a live run smaller than the exit run.
+10. A person who is not Stas and not a developer installs the app from the App Store, signs up, plays Mill scene 1 on the cloud build, leaves in the middle of a later scene and goes on from the same turn another day (no merge that changes the rules is deployed in between), while a second live table runs on the same host (Stas on his phone); the audit passes on both; both run folders are off the host: a person. Played only after rows 1 to 9 and 11 passed on the same build, and after the store release (§3).
+11. Saves (added 2026-12-29): a scripted game stopped and opened again at every beat ends with the same rolls and page as one nobody stopped; a lost host costs one beat at most; two tables never write one story; a story whose rules have changed opens at its scene's start; one with another format number is deleted with its line, and no other failure deletes anything: test, no model. Then one story left overnight on Fly opens the next day at its turn, on the same build, inside the times of the saves design §4: a live run smaller than the exit run.
 
 ## 5. Scope litmus
 
@@ -68,7 +68,7 @@ Phrases a player would really type or say at the table, and whether play gets be
 | "I can play tonight from my sofa, Stas's Mac is off" | Yes: the table no longer needs his Mac or his home network |
 | "My sister wants her own game at the same time" | Yes: a second table on the same host, each on its own plan |
 | "I locked the phone to make tea, am I still in?" | Yes, since 2026-12-29: a pause, and past the idle limit the story is saved and goes on at the same turn |
-| "I am back after a month. Where were we?" | Yes, since 2026-12-29: at the same turn |
+| "I am back after a month. Where were we?" | Yes, since 2026-12-29: mostly at the start of the scene, unless a merge broke saves |
 | "I search the mill for the missing miller" | No change: the game is the cutover's |
 | "Ask the goblin who sent him" | No change |
 
@@ -89,7 +89,7 @@ Calibration, from GitHub only: the Rust port merged about 40 PRs from 2026-12-06
 | The friend | row 10, about 0.75 h, one evening |
 | Calendar | 3 to 6 days from the design's merge, after the cutover, at the port's pace |
 | Hosting, unverified | one small EC2 instance (2 vCPU, 4 GB), an Elastic IP, a small EBS volume and a domain: tens of USD a month, not priced here; memory per open table is not measured (design §2.6) |
-| Saves (added 2026-12-29) | 8 to 10 PRs more, Claude's guess, three of them large (saves design §10); one design for his `/lgtm`; v1.0 ships later by that much, and he took that on the card |
+| Saves (added 2026-12-29) | 6 to 8 PRs more, Claude's guess, three of them large (saves design §10); one design for his `/lgtm`; v1.0 ships later by that much, and he took that on the card |
 | Model calls | none on the host: each player's own ChatGPT plan |
 
 Cheapest saving: row 8 on Stas's phone before row 10. A failed row 10 costs a friend's evening and Stas's goodwill, which no re-run buys back.
