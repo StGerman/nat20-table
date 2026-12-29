@@ -2543,8 +2543,55 @@ impl DmTools {
             }
         }
         let guard = name_guard(self.game.clone(), "lay_mark", Some(name));
-        let ok = format!("{mark} is there now; everyone reads it as: {name}");
-        send(&self.game, "dm", cmd, |_| ok, Some(guard), None).await
+        let ok = |r: &Response| {
+            let beside = match &r.result {
+                Some(CommandResult::LayMark { state }) => crate::marks::beside(state, mark),
+                _ => String::new(),
+            };
+            format!("{mark} is there now{beside}; everyone reads it as: {name}")
+        };
+        send(&self.game, "dm", cmd, ok, Some(guard), None).await
+    }
+
+    /// Out of combat: who notices a mark now, the whole list each time, and who of them goes to it,
+    /// in one call (protocol §4.24). It answers with each who could not go, and who stands by.
+    pub async fn heed_mark(&self, mark: &str, noticed: &[String], go: &[String]) -> Outcome {
+        let strangers: Vec<&str> = go
+            .iter()
+            .filter(|who| !noticed.contains(who))
+            .map(String::as_str)
+            .collect();
+        if !strangers.is_empty() {
+            return Ok(plain_refusal(&format!(
+                "only who notices {mark} goes to it: put {} in noticed too",
+                strangers.join(", ")
+            )));
+        }
+        let mut told = self.notice_mark(mark, noticed).await?;
+        if !told.ok || go.is_empty() {
+            return Ok(told);
+        }
+        let (mut went, mut stayed) = (Vec::new(), String::new());
+        for who in go {
+            let moved = self
+                .move_to(who, &json!({"kind": "mark", "mark": mark}))
+                .await?;
+            if moved.ok {
+                went.push(who.as_str());
+            } else {
+                stayed.push_str(&format!("; {who} did not go: {}", moved.text));
+            }
+        }
+        if !went.is_empty() {
+            told.text.push_str("; at it now: ");
+            told.text.push_str(&went.join(", "));
+        }
+        told.text.push_str(&stayed);
+        let state = self.game.engine.request("dm", Command::GetState {}).await?;
+        if let Some(CommandResult::GetState { state }) = &state.result {
+            told.text.push_str(&crate::marks::beside(state, mark));
+        }
+        Ok(told)
     }
 
     /// Out of combat: who notices a mark now, the whole list each time (protocol §4.24).

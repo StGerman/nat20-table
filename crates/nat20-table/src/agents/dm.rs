@@ -478,10 +478,11 @@ fn goods_tools() -> Vec<ToolDef> {
         ),
         tool(
             "notice_mark",
-            "Out of combat: say who notices a mark now, the whole list each time, so leave out whoever lost interest or saw through it. The map turns each of them to it. It rolls nothing: whether a trick fools somebody who could doubt it is a check first. Whoever goes to look is moved there with move.",
+            "Out of combat: say who notices a mark now, the whole list each time, so leave out whoever lost interest or saw through it. The map turns each of them to it. It rolls nothing: whether a trick fools somebody who could doubt it is a check first. Whoever goes to look is in go too, and is there when it answers: no move for them.",
             Shape::new(vec![
                 ("mark", string().describe("The mark's name.")),
                 ("noticed", array(handle_prop())),
+                ("go", array(handle_prop()).optional().describe("Who of them goes to it now.")),
             ]),
         ),
         tool(
@@ -1023,7 +1024,10 @@ impl DmSeat {
                     .await
             }
             "lay_mark" => t.lay_mark(a).await,
-            "notice_mark" => t.notice_mark(str_of("mark"), &strings(&a["noticed"])).await,
+            "notice_mark" => {
+                let (noticed, go) = (strings(&a["noticed"]), strings(&a["go"]));
+                t.heed_mark(str_of("mark"), &noticed, &go).await
+            }
             "pick_up" => t.pick_up(str_of("actor"), str_of("item")).await,
             "request_check" => request_check(t, a).await,
             "help" => help(t, a).await,

@@ -48,15 +48,11 @@ impl DmAgent for Lays {
                 });
                 let laid = tools.lay_mark(&squeal).await?;
                 assert!(laid.ok, "{}", laid.text);
-                let heard = tools
-                    .notice_mark("squeal", &WOLVES.map(String::from))
-                    .await?;
+                let wolves = WOLVES.map(String::from);
+                let heard = tools.heed_mark("squeal", &wolves, &wolves).await?;
                 assert!(heard.ok, "{}", heard.text);
-                for wolf in WOLVES {
-                    let to = json!({"kind": "mark", "mark": "squeal"});
-                    let went = tools.move_to(wolf, &to).await?;
-                    assert!(went.ok, "{}", went.text);
-                }
+                let there = format!("at it now: {}", WOLVES.join(", "));
+                assert!(heard.text.contains(&there), "{}", heard.text);
             }
             tools
                 .narrate("Something squeals by the hedge.", None)
@@ -196,4 +192,36 @@ async fn a_mark_needs_a_cast() {
         "{}",
         refused.text
     );
+}
+
+/// A sound laid at the company's feet says so, and only who notices it can go to it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_narrator_hears_who_stands_by_the_mark() {
+    let (table, _) = yard(Arc::new(Lays::default())).await;
+    cast(&table).await;
+    let squeal = json!({
+        "by": "kit", "mark": "squeal", "name": "a hare's squeal", "kind": "sound",
+        "near": "kit", "toward": "bren", "ft": 30
+    });
+    let laid = table.dm_tools.lay_mark(&squeal).await.expect("an answer");
+    assert!(laid.ok, "{}", laid.text);
+    assert!(
+        laid.text.contains("right by kit (5 ft), bren (0 ft)"),
+        "{}",
+        laid.text
+    );
+    let (all, first) = (WOLVES.map(String::from), [WOLVES[0].to_string()]);
+    let refused = table
+        .dm_tools
+        .heed_mark("squeal", &first, &all)
+        .await
+        .expect("an answer");
+    assert!(!refused.ok, "{}", refused.text);
+    let went = table
+        .dm_tools
+        .heed_mark("squeal", &all, &first)
+        .await
+        .expect("an answer");
+    let told = format!("at it now: {}, right by kit", WOLVES[0]);
+    assert!(went.ok && went.text.contains(&told), "{}", went.text);
 }

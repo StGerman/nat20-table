@@ -80,6 +80,40 @@ pub fn to_lay<'a>(
     }
 }
 
+/// How near a mark somebody stands for the Narrator to be told of them, in feet.
+const BESIDE_FT: f32 = 10.0;
+
+/// Who stands by `mark` without minding it, as the end of a tool's answer: a sound laid at the
+/// party's feet brings whoever heeds it there, and the Narrator says so. Empty when nobody does.
+pub fn beside(state: &State, mark: &str) -> String {
+    let State::Dm {
+        creatures, marks, ..
+    } = state
+    else {
+        return String::new();
+    };
+    let Some(mark) = marks.iter().find(|m| m.handle.0 == mark) else {
+        return String::new();
+    };
+    let near: Vec<String> = creatures
+        .iter()
+        .filter(|c| !mark.noticed.contains(&c.handle))
+        .filter_map(|c| {
+            let (dx, dy) = (
+                c.position_ft.x_ft - mark.position_ft.x_ft,
+                c.position_ft.y_ft - mark.position_ft.y_ft,
+            );
+            let feet = dx.hypot(dy);
+            (feet <= BESIDE_FT).then(|| format!("{} ({feet:.0} ft)", c.handle.0))
+        })
+        .collect();
+    if near.is_empty() {
+        String::new()
+    } else {
+        format!(", right by {}", near.join(", "))
+    }
+}
+
 /// The reminder that `illusion` has no place yet.
 pub fn lay_line(illusion: &UnplacedIllusion) -> BriefingLine {
     BriefingLine::LayIllusion {
