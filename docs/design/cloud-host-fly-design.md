@@ -28,7 +28,7 @@ iPhone ──TLS──► lobby (Fly app nat20-lobby: nat20 serve --lobby, scale
   - A failed S3 upload retries on the Machine with backoff for about 30 seconds. Then the Machine hands the chunk to the lobby, and the table goes on. The lobby keeps those chunks in an upload queue on its volume and owns their retries.
   - The lobby stops when idle, so the reconciler (§3) wakes it every 10 minutes while its queue is not empty.
   - Before a Machine exits (end, idle limit, `/stop`), it hands over anything still unsent and waits for the lobby's acknowledgement.
-  - A Machine lost with its host ends its game (no restore before CON-93). Its record stops at the last whole wake; only the wake in progress is missing.
+  - A Machine lost with its host costs the beat in hand: the story opens again from its save (`saves-design.md`, CON-150; until 2026-12-29 the game ended here). Its record stops at the last whole wake; only the wake in progress is missing.
 - **Deletion (App Store 5.1.1(v)).** `DELETE /account` runs in this order, so no writer can recreate a record after the purge:
   1. Mark the account `deleting` in SQLite and revoke its token. This mark is durable. From here `/open`, reconnects and chunk handoffs (§2) refuse the account.
   2. Destroy the account's game Machine through the Fly API and wait until Fly reports it gone. Its in-flight uploads die with it.
@@ -42,7 +42,7 @@ iPhone ──TLS──► lobby (Fly app nat20-lobby: nat20 serve --lobby, scale
 
 ## 3. Keeping the bill honest
 
-- **Heartbeat and idle limit.** The phone's sockets are the heartbeat. Thirty minutes with no phone ends the table (R6); the Machine writes its closing marker and exits.
+- **Heartbeat and idle limit.** The phone's sockets are the heartbeat. Thirty minutes with no phone stops the table (R6): its last piece is stored, the story waits (`saves-design.md` §6) and the Machine exits.
 - **Reconciler.** A scheduled Fly Machine, every 10 minutes, lists `nat20-tables` and stops any Machine with no heartbeat for 40 minutes or no matching open table in the lobby's database. A stuck game cannot run for days. On the same tick it wakes the lobby when the lobby's upload queue is not empty or an account is still marked `deleting`, and the lobby drains the queue and finishes the deletions (§2).
 - **Caps.** At most N open games across the service (`--max-tables`, 8 to start) and one per account; past it, `/open` answers `host_busy`.
 - **Spending alert.** A monthly limit and alert in Fly's billing. A budget alert on the AWS account for S3.
