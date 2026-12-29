@@ -11,6 +11,7 @@
 //! counts; the runtime then finishes on its own, and its late calls still run.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
@@ -22,8 +23,9 @@ use nat20_runtime::{
     wake_name, wires,
 };
 use nat20_seat_contract::{
-    AgentPack, BriefingLine, CLOSE_AGENTS_OUTDATED, CLOSE_AGENTS_REFUSED, CLOSE_AGENTS_REPLACED,
-    HeldSession, PACK_VERSIONS, RefereeMessage, RuntimeMessage, WakeKind,
+    AgentMind, AgentPack, BriefingLine, CLOSE_AGENTS_OUTDATED, CLOSE_AGENTS_REFUSED,
+    CLOSE_AGENTS_REPLACED, HeldSession, PACK_VERSIONS, PlayersEffort, RefereeMessage,
+    RuntimeMessage, WakeKind,
 };
 use serde_json::Value;
 use tokio::sync::{mpsc, oneshot, watch};
@@ -34,6 +36,7 @@ use crate::heard_turns::{self, HeardTurn};
 use crate::referee::{
     DEADLINE_GRACE, MAX_ARGUMENTS, Referee, TakenOver, TurnEnd, WakeSpec, epoch_of,
 };
+use crate::seat::Minds;
 
 /// The largest frame a runtime may send: a batch of calls, each up to [`MAX_ARGUMENTS`] characters.
 pub const MAX_FRAME: usize = 1024 * 1024;
@@ -68,6 +71,8 @@ struct Inner {
     nobody: CancellationToken,
     /// The table's prompt pack, once its agents are seated: the same for the game's life.
     pack: watch::Sender<Option<CarriedPack>>,
+    /// How the player asked the agents to think; nobody asks at an all-AI table.
+    minds: OnceLock<watch::Receiver<Minds>>,
     revision: Arc<Revision>,
     /// Who is told of each finished turn; nobody when none.
     traces: Option<TurnTraces>,
@@ -173,6 +178,7 @@ impl AgentWire {
                 held: watch::Sender::new(true),
                 nobody: CancellationToken::new(),
                 pack: watch::Sender::new(None),
+                minds: OnceLock::new(),
                 revision,
                 traces,
             }),
@@ -225,8 +231,23 @@ impl AgentWire {
         self.inner.pack(id)
     }
 
-    /// Opens a new session for `agent`; its session before is over.
+    /// The human's window, whose `minds` new sessions think as.
+    pub fn follow_minds(&self, minds: watch::Receiver<Minds>) {
+        let _ = self.inner.minds.set(minds);
+    }
+
+    /// Opens a new session for `agent`, which thinks as the player asked; its session before is
+    /// over.
     pub fn open(&self, agent: &str, rules: WakeRules) -> AgentSession {
+        self.open_with(agent, rules, self.inner.asked_mind(agent))
+    }
+
+    /// The same, on the table's own model and effort whatever the player asked.
+    pub fn open_own(&self, agent: &str, rules: WakeRules) -> AgentSession {
+        self.open_with(agent, rules, None)
+    }
+
+    fn open_with(&self, agent: &str, rules: WakeRules, mind: Option<AgentMind>) -> AgentSession {
         let mut state = lock(&self.inner.state);
         state.next_session += 1;
         let number = state.next_session;
@@ -238,7 +259,9 @@ impl AgentWire {
             wire: self.clone(),
             agent: agent.into(),
             number,
+            mind,
             rules,
+            answered: Arc::default(),
             running: Mutex::default(),
         }
     }
@@ -342,6 +365,26 @@ async fn run_local(wire: Weak<Inner>, runtime: AgentRuntime, mut outbox: mpsc::R
 }
 
 impl Inner {
+    /// How the player asked `agent` to think, when it is not as the pack says: the Narrator's
+    /// model, or an AI player's effort. The suggester is nobody at the table, so it is not asked.
+    fn asked_mind(&self, agent: &str) -> Option<AgentMind> {
+        let minds = self.minds.get()?.borrow().clone();
+        let read = self.pack.borrow().as_ref()?.read.clone();
+        let own = &read.setup(agent)?.config;
+        let mind = match own.role.as_deref()? {
+            "dm" => AgentMind {
+                model: minds.narrator_model?,
+                effort: own.effort.clone(),
+            },
+            "player" => AgentMind {
+                model: own.model.clone(),
+                effort: effort_name(minds.players_effort?).into(),
+            },
+            _ => return None,
+        };
+        (mind.model != own.model || mind.effort != own.effort).then_some(mind)
+    }
+
     fn pack(&self, id: &str) -> Option<Bytes> {
         let carried = self.pack.borrow();
         let carried = carried.as_ref().filter(|pack| pack.id == id)?;
@@ -636,7 +679,11 @@ pub struct AgentSession {
     wire: AgentWire,
     agent: String,
     number: u64,
+    /// What it thinks with, when the player chose it.
+    mind: Option<AgentMind>,
     rules: WakeRules,
+    /// Whether its model has answered: a wake of it wrote a call, made one or ended well.
+    answered: Arc<AtomicBool>,
     /// The wakes not over yet, a settled one that still drains included.
     running: Mutex<Vec<Running>>,
 }
@@ -695,6 +742,7 @@ impl AgentSession {
             spec: WakeSpec {
                 agent: self.agent.clone(),
                 session: self.number,
+                mind: self.mind.clone(),
                 kind,
                 events: Vec::new(),
                 context,
@@ -705,6 +753,7 @@ impl AgentSession {
             tools,
             cut: cut.clone(),
             answer: Arc::new(Mutex::new(Some(answer))),
+            answered: self.answered.clone(),
         };
         {
             let mut running = lock(&self.running);
@@ -718,11 +767,20 @@ impl AgentSession {
             });
         }
         let cancelled = || TurnError::Cancelled(format!("{}: turn cancelled", self.agent));
-        tokio::select! {
+        let answer = tokio::select! {
             biased;
             answer = answered => answer.unwrap_or_else(|_| Err(cancelled())),
             () = cut.token().cancelled() => Err(cut.why().unwrap_or_else(cancelled)),
-        }
+        };
+        self.answered.fetch_or(answer.is_ok(), Ordering::Relaxed);
+        answer
+    }
+
+    /// The model the player chose for it, while that model has answered nothing: a wake that failed
+    /// may have asked for one their sign-in no longer has, and it has changed nothing yet.
+    pub fn unproven_model(&self) -> Option<&str> {
+        let mind = self.mind.as_ref()?;
+        (!self.answered.load(Ordering::Relaxed)).then_some(&mind.model)
     }
 
     /// Stops the latest wake; one that settled just stops draining.
@@ -756,6 +814,15 @@ fn holds(state: &State, agent: &str, number: u64) -> bool {
         .is_some_and(|now| now.number == number)
 }
 
+/// An effort as the pack names it.
+pub fn effort_name(effort: PlayersEffort) -> &'static str {
+    match effort {
+        PlayersEffort::Low => "low",
+        PlayersEffort::Medium => "medium",
+        PlayersEffort::High => "high",
+    }
+}
+
 /// The agent's session is another now.
 struct SessionGone;
 
@@ -776,6 +843,8 @@ struct WakeRun {
     tools: Arc<dyn ToolSet>,
     cut: Cut,
     answer: Answer,
+    /// Its session's own.
+    answered: Arc<AtomicBool>,
 }
 
 impl WakeRun {
@@ -899,6 +968,12 @@ impl WakeRun {
     }
 
     async fn hear(&self, message: RuntimeMessage, turn: Option<&Arc<HeardTurn>>) {
+        if matches!(
+            message,
+            RuntimeMessage::Writing { .. } | RuntimeMessage::ToolCalls { .. }
+        ) {
+            self.answered.store(true, Ordering::Relaxed);
+        }
         if let RuntimeMessage::Writing {
             epoch,
             wake,
@@ -1297,6 +1372,81 @@ mod tests {
         let next = soon(wake(&session, Arc::default())).await.unwrap();
         assert_eq!(next, Ok("And again.".into()));
         assert_eq!(answers(&anew), [json!("it lands")]);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    /// A seated table whose human asks for its agents' `minds`.
+    fn asked(minds: Minds) -> (AgentWire, watch::Sender<Minds>) {
+        let table = seated(AgentWire::new());
+        let (ask, minds) = watch::channel(minds);
+        table.follow_minds(minds);
+        (table, ask)
+    }
+
+    fn effort(effort: PlayersEffort) -> Minds {
+        Minds {
+            narrator_model: Some("another".into()),
+            players_effort: Some(effort),
+        }
+    }
+
+    /// The model and effort of each request.
+    fn thought_with(model: &FakeTransport) -> Vec<(Value, Value)> {
+        let bodies = model.bodies();
+        let of = |body: &Value| (body["model"].clone(), body["reasoning"]["effort"].clone());
+        bodies.iter().map(of).collect()
+    }
+
+    /// An AI player thinks as hard as the human asked when its session began, through a change and
+    /// an app the system killed, and as they ask now in the next one. The Narrator's model is not
+    /// theirs (CON-142).
+    #[tokio::test]
+    async fn a_session_keeps_the_effort_it_began_with() {
+        let folder = folder("minds");
+        let (table, ask) = asked(effort(PlayersEffort::High));
+        let first = model(&["strike"], "I hit it.");
+        let closed = keeping(&table, first.clone(), &folder);
+        let link = connect(&table, 1, &closed).await;
+        let session = open(&table);
+        let said = soon(wake(&session, Arc::default())).await.unwrap();
+        assert_eq!(said, Ok("I hit it.".into()));
+        let high = (json!("m"), json!("high"));
+        assert_eq!(thought_with(&first), [high.clone(), high.clone()]);
+        ask.send_replace(effort(PlayersEffort::Medium));
+        drops(&table, 1, link).await;
+        closed.stop();
+
+        let anew = model(&[], "And again.");
+        let _link = connect(&table, 2, &keeping(&table, anew.clone(), &folder)).await;
+        let _ = soon(wake(&session, Arc::default())).await.unwrap();
+        let _ = soon(wake(&open(&table), Arc::default())).await.unwrap();
+        assert_eq!(thought_with(&anew), [high, (json!("m"), json!("medium"))]);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    /// An app killed while its call ran ends the turn as hard as it began it.
+    #[tokio::test]
+    async fn a_killed_app_keeps_its_agents_mind() {
+        let folder = folder("killed-mind");
+        let (table, _ask) = asked(effort(PlayersEffort::High));
+        let killed = keeping(&table, model(&["strike"], "Never said."), &folder);
+        let link = connect(&table, 1, &killed).await;
+        let session = open(&table);
+        let go = Arc::new(Notify::new());
+        let strike = Arc::new(Strike {
+            slow: Some(go.clone()),
+            ..Strike::default()
+        });
+        let waking = wake(&session, strike.clone());
+        soon(strike.started.notified()).await;
+        drops(&table, 1, link).await;
+        killed.stop();
+        go.notify_one();
+
+        let anew = model(&[], "It is done.");
+        let _link = connect(&table, 2, &keeping(&table, anew.clone(), &folder)).await;
+        assert_eq!(soon(waking).await.unwrap(), Ok("It is done.".into()));
+        assert_eq!(thought_with(&anew), [(json!("m"), json!("high"))]);
         std::fs::remove_dir_all(folder).unwrap();
     }
 

@@ -9,6 +9,8 @@ use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
+use nat20_seat_contract::AgentMind;
+
 use crate::pack::pack_id;
 use crate::session::Checkpoint;
 
@@ -20,6 +22,9 @@ const KEPT_FOR: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 pub(crate) struct Kept {
     pub(crate) agent: String,
     pub(crate) session: u64,
+    /// What the session thinks with, when not its pack's model and effort.
+    #[serde(default)]
+    pub(crate) mind: Option<AgentMind>,
     pub(crate) wake: String,
     pub(crate) limit_ms: u64,
     /// How many of the turn's calls the table has answered.

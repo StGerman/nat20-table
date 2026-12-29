@@ -16,8 +16,8 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
 use nat20_seat_contract::{
-    AgentToolCall, AgentToolResult, BriefingLine, CallRefusal, HeldSession, PACK_VERSIONS,
-    RefereeMessage, RuntimeMessage, TurnFailure, WakeKind,
+    AgentMind, AgentToolCall, AgentToolResult, BriefingLine, CallRefusal, HeldSession,
+    PACK_VERSIONS, RefereeMessage, RuntimeMessage, TurnFailure, WakeKind,
 };
 
 use crate::body::{FunctionTool, TurnError};
@@ -106,6 +106,8 @@ struct Agent {
 /// A wake on its way to its agent.
 struct Job {
     wake: String,
+    /// What the session it opens thinks with, when not the pack's.
+    mind: Option<AgentMind>,
     work: Work,
     limit: Duration,
     cut: Cut,
@@ -392,6 +394,7 @@ impl Inner {
                 wake,
                 agent,
                 session,
+                mind,
                 kind,
                 context,
                 deadline_ms,
@@ -399,6 +402,7 @@ impl Inner {
             } => {
                 let job = Job {
                     wake,
+                    mind,
                     work: Work::Think(kind, context),
                     limit: Duration::from_millis(deadline_ms),
                     cut: Cut::default(),
@@ -463,6 +467,7 @@ impl Inner {
         let Some(kept) = kept else { return };
         let job = Job {
             wake: kept.wake,
+            mind: kept.mind,
             work: Work::GoOn(Box::new(kept.turn.clone())),
             limit: Duration::from_millis(kept.limit_ms),
             cut: Cut::default(),
@@ -504,7 +509,9 @@ impl Inner {
                 Some(held) => Some(held.wakes.clone()),
                 None => {
                     let pack = state.pack.clone();
-                    let opened = pack.and_then(|pack| self.open(&agent, session, pack, before));
+                    let mind = job.mind.clone();
+                    let opened =
+                        pack.and_then(|pack| self.open(&agent, (session, mind), pack, before));
                     opened.inspect(|wakes| {
                         let wakes = wakes.clone();
                         state.agents.insert(agent.clone(), Agent { session, wakes });
@@ -521,8 +528,14 @@ impl Inner {
         }
     }
 
-    /// Keeps `agent`'s turn as it stands.
-    fn keep(&self, agent: &str, session: u64, wake: &str, turn: Checkpoint) {
+    /// Keeps `agent`'s turn as it stands, with its session's number and mind.
+    fn keep(
+        &self,
+        agent: &str,
+        (session, mind): (u64, Option<AgentMind>),
+        wake: &str,
+        turn: Checkpoint,
+    ) {
         let Some(shelf) = &self.shelf else { return };
         let run = {
             let state = self.state();
@@ -532,6 +545,7 @@ impl Inner {
             shelf.keep(&Kept {
                 agent: agent.into(),
                 session,
+                mind,
                 wake: wake.into(),
                 limit_ms: limit.as_millis().try_into().unwrap_or(u64::MAX),
                 ops,
@@ -541,15 +555,19 @@ impl Inner {
     }
 
     /// Opens a session for `agent`: a task that takes its wakes one at a time, until a newer
-    /// session replaces it.
+    /// session replaces it. It thinks with `mind`, or as the pack says.
     fn open(
         self: &Arc<Self>,
         agent: &str,
-        session: u64,
+        (session, mind): (u64, Option<AgentMind>),
         pack: Arc<Pack>,
         before: Option<Checkpoint>,
     ) -> Option<mpsc::UnboundedSender<Job>> {
         let mut setup = pack.setup(agent)?.clone();
+        if let Some(mind) = mind.clone() {
+            setup.config.model = mind.model;
+            setup.config.effort = mind.effort;
+        }
         setup.config.held = Some(self.paused.subscribe());
         setup.config.tracer.clone_from(&self.traces);
         let inner = Arc::downgrade(self);
@@ -572,6 +590,7 @@ impl Inner {
             let (tools, agent) = (tools.clone(), agent.to_string());
             setup.config.keeper = Some(Arc::new(move |turn| {
                 let wake = lock(&tools.wake).clone();
+                let session = (session, mind.clone());
                 tools.inner.keep(&agent, session, &wake, turn);
             }));
         }
