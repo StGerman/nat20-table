@@ -1,6 +1,6 @@
 # What never worked at the table: six mechanics: design
 
-Status: Proposed. Lev Neiman, 2026-12-29, branch `table/what-never-worked-design`, main 3c8032e, core 6b64abf4, studio fa704a2. Decision: 0174 (Proposed). No scope document: the goals are Stas's six picks in the project thread on 2026-12-29 (1 A, 2 B, 3 A, 4 B, 5 half, 6 B), made after his game of *The Silent Mill* (`the_silent_mill-2026-12-28T19-46-29-542Z`, he played Bren, in Russian). Author's read: this page carries no verdict on itself. Zoya's board check and Vera's read of §7 are in §16.
+Status: Accepted (Stas, 2026-12-29, in the project thread: «Ок», every default of §15 taken). Lev Neiman, 2026-12-29, branch `table/what-never-worked-design`, main 3c8032e, core 6b64abf4, studio fa704a2. Decision: 0174 (Accepted). No scope document: the goals are Stas's six picks in the project thread on 2026-12-29 (1 A, 2 B, 3 A, 4 B, 5 half, 6 B), made after his game of *The Silent Mill* (`the_silent_mill-2026-12-28T19-46-29-542Z`, he played Bren, in Russian). Author's read: this page carries no verdict on itself. Zoya's board check and Vera's read of §7 are in §16.
 
 Goals, from the ask:
 
@@ -280,7 +280,7 @@ From Zoya's board of `wend`, with this draft among her files:
 11. `studio:` the Mill. `adventure.md` loses "Loot is not part of this adventure"; Scenes 3 to 6 and `snitt.md` lose the knot's bookkeeping and read the engine's; Scene 2 and Scene 3 get a clause for a surprise lost to noise; the bible's Consequence 5 example names the engine's knot. Zoya's list is in §16.
 12. `table:` the content lock.
 
-Row ids, sizes and prices are Yan's.
+The rows are `tasks/what-never-worked/`.
 
 ## 13. Exit rows
 
@@ -311,9 +311,9 @@ Row ids, sizes and prices are Yan's.
 - **Less for a rout.** Today `fled` pays in full. X1 pays half for those who ran.
 - **The other half in the Mill.** I don't know whether a format 1 pack can fight the same foes again after a truce: its Narrator has no `start_fight`, and I did not check `start_combat` on an encounter that has ended. If it cannot, X3 is out of reach there. PR 7 checks and says.
 
-## 15. Questions for Stas
+## 15. Questions for Stas, answered
 
-Answered on 2026-12-29 in the thread: oil that takes fire sets its wearer burning, and surprise stays the 2024 rule, Disadvantage on Initiative. The rest are open, each with the default we go on with.
+Answered on 2026-12-29 in the thread: oil that takes fire sets its wearer burning, and surprise stays the 2024 rule, Disadvantage on Initiative. The six below were answered the same night with one «Ок»: each default stands.
 
 1. **Beating a fire out while standing** (an action, Dexterity check DC 14, from A5E's alchemist's fire). It was told to you with the other two ways. I would leave it out: the SRD has its own rule for this, so it would be a second variant, for a choice a level 2 hero seldom meets. Default: not built. F4 and F5 are.
 2. **A burning scripted foe drops and rolls at once** (F6). Default: yes. Otherwise fire is 1d4 a turn and nothing a player would retell.
