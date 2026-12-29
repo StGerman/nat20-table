@@ -994,11 +994,11 @@ mod tests {
             ])
         };
         let mut game = engine();
-        let saved = saved_wizard(&file, choices("alarm"));
+        let saved = saved_wizard(&file, choices("detect_magic"));
         let ilsa = spawn_saved(&mut game, &file, &saved).unwrap();
         let (_, spells) = super::super::sheet::spellcasting(&game, ilsa);
         let ready = |id: &str| spells.iter().any(|s| s.id == id && s.prepared);
-        assert!(ready("burning_hands") && ready("sleep") && !ready("alarm"));
+        assert!(ready("burning_hands") && ready("sleep") && !ready("detect_magic"));
 
         let mut game = engine();
         let refused = spawn_saved(&mut game, &file, &saved_wizard(&file, choices("fly")));

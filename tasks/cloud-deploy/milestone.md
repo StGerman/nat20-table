@@ -19,6 +19,8 @@ Scope §9's letters map to ids: CON-a CON-73, CON-b CON-74, CON-c CON-75, CON-d 
 
 Order: CON-94 (rig R2, after AGT-181) first, then CON-95, whose test with no model gates CON-96 to CON-99 (0140 §9). CON-73 and CON-75 carry the seat contract and go early, beside them; CON-74, CON-76, CON-77 and CON-78 side by side after them, CON-100 after CON-77 and CON-78; CON-79 after CON-75 merges (it needs `tls=1`), CON-80 after CON-73; CON-82 any time after CON-56; CON-101 any time (it serves the table on a player's own Mac too), CON-102 with CON-98, CON-103 beside CON-78, CON-104 after CON-77 and CON-103, CON-105 after CON-101 and CON-73; CON-81 last. All wait on the cutover (CON-55, CON-56); CON-81 also on the store release, CON-82 and OpenAI's answer to the interest form.
 
+Your stories (`docs/design/your-stories-design.md`, decision 0175) adds CON-143 (the app over Mac tables, needs nothing else), CON-144 after CON-73, and CHR-35; it widens CON-73 and CON-80 and raises CON-129 to P1. Saves get their rows with their own design.
+
 # Status
 
 open, no number. Scope, design and decision 0128 merged in table #718 on Stas's `/lgtm` (2026-12-12), with his answers of 11:27Z and 17:55Z and his review comment on the table's language. Rows written the same day. Scope, design and 0128 marked Accepted in table #736. Place in the order: `docs/roadmap.md`, "Order now". Rows rewritten on 2026-12-15 for decisions 0139, 0140 and 0141.

@@ -1,8 +1,8 @@
 # 0175. The app opens on the story played last, and the phone keeps the list itself
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-29
-- **Decided by:** Stas for part 1 (card in the project thread, 2026-12-29 21:27Z); part 3 is his name, picked by Claude at his ask from the two he gave (21:31Z); part 4 is his (card, 21:39Z; Claude recommended B); part 2 is Claude's proposal, with the design
+- **Decided by:** Stas for part 1 (card in the project thread, 2026-12-29 21:27Z); part 3 is his name, picked by Claude at his ask from the two he gave (21:31Z); part 4 is his (card, 21:39Z; Claude recommended B); part 2 is Claude's proposal, taken with the design (card, 21:44Z)
 
 ## Context
 

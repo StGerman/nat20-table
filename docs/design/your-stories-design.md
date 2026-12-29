@@ -1,10 +1,10 @@
 # Your stories, on one screen: design
 
-- **Status:** Proposed. Decision: [0175](../decisions/0175-the-phone-keeps-its-stories.md). No rows until Stas accepts it.
+- **Status:** Accepted by Stas (card in the project thread, 2026-12-29 21:44Z). Decision: [0175](../decisions/0175-the-phone-keeps-its-stories.md). Rows: §8.
 - **Asked for by Stas** (project thread, 2026-12-29): can the app show the open tables, "where each table is, who it is played as and which chapter it is at", with two sides to it: the look of the lobby, and how it fits Fly and the v1 scope. He picked the look the same evening, on a card: A, the latest story is the page. On a second card he put saves into v1, so a left story waits without a limit.
 - **Two words.** *The lobby* is a server: the small one of ours the phone asks first, `nat20-lobby` on Fly, called "the front" in 0141 and 0142 (renamed by Stas, 2026-12-29). It keeps the accounts, starts a Machine for each game and hands the phone its link. No game runs on it. *Your stories* is the screen this page designs.
 - **Drawn:** the app canvas, page [Lobby](https://claude.ai/artifact/QdTgMytUhzNxjBbZvYmtXw#page-lobby).
-- **Changes, once accepted:** the choice recorded in CON-105 on 2026-12-17 ("No player-facing screen"; CON-105 stays Stas's own admin list); `cloud-deploy-design.md` §2.2 (`/open`); `cloud-host-fly-design.md` §2 and §3 (what the lobby stores, the reconciler); the spec's R3 and R6 (§6); nat20-app `docs/picture-book-spec.md` §5.3 and §5.10.
+- **Changes:** the choice recorded in CON-105 on 2026-12-17 ("No player-facing screen"; CON-105 stays Stas's own admin list); `cloud-deploy-design.md` §2.2 (`/open`); `cloud-host-fly-design.md` §2 and §3 (what the lobby stores, the reconciler); the spec's R3 and R6 (§6); nat20-app `docs/picture-book-spec.md` §5.3 and §5.10.
 
 ## 1. Summary
 
@@ -158,12 +158,10 @@ What the look stands on (Nina's search, links opened): no rule picks between the
 | 7 | app, table | CON-129, raised to a v1.0 need | M | its own row |
 | 8 | studio, app | Painted faces for made heroes: the 26 fighters into the game, then the other trades | M | a test with no model: every people, trade and pronoun gets a painted face |
 
+The rows are CON-143 (1), CON-73 (3), CON-144 (4), CON-80 (6), CON-129 (7) and CHR-35 (8). Saving and starting from a save (2 and 5) get theirs with the saves design.
+
 Row 1 is worth having by itself: it replaces "Last table: MacBook Air" with the story's name, the hero and the place.
 
 ## 9. Not here
 
 How a save is made (its own design); starting a new story on a Mac from the phone; one hero on both a Mac and the cloud; a shelf of finished stories; notifications; other people's tables.
-
-## 10. Open with Stas
-
-Is this design accepted, so its rows can be written? Row 1 can start at once and does not wait for saves.
