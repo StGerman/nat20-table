@@ -1,6 +1,6 @@
 {
   "agent": {
-    "hash": "a8312512e047837b4e7a2f4f22defd45ef041b586c739ece23213389818fd798",
+    "hash": "5f600f127d84468d8502e44288617ec7e690cfe1f896bd944a43afcc7072a6d3",
     "version": 4
   },
   "relay": {
@@ -8,7 +8,7 @@
     "version": 1
   },
   "seat": {
-    "hash": "90fae7783d6ae43bc141dd08a7fd7467ca8ef5eed49700809614f74abe8334df",
+    "hash": "e3e7865bb0adeffc5c858a4adf9913d7953bee7371283725db28e9af3fd68b7b",
     "version": 1
   }
 }

@@ -900,7 +900,9 @@ impl TableLoop {
                 search,
                 light,
                 situation: situation.map(Box::new),
-                positions: player.and_then(|p| positions_of(p, &s.names)).map(Box::new),
+                positions: player
+                    .and_then(|p| positions_of(p, &s.names, &s.came))
+                    .map(Box::new),
                 road,
                 death_saves: down
                     .map(|d| crate::tools::value(&d.death_saves))

@@ -460,6 +460,8 @@ pub struct TableState {
     /// The words of what the engine did not resolve and no narration has told yet, for the seat
     /// when the Narrator fails to (CON-112).
     unspoken: Vec<(u64, String)>,
+    /// Who walked to a mark of the scene, and from where (AGT-209).
+    pub came: crate::marks::Came,
     screen_turn: Option<Handle>,
     /// The holds on the party, as the seat was told of them.
     holds: Holds,
@@ -562,6 +564,7 @@ impl GameState {
             unnarrated: false,
             cut_short: false,
             unspoken: Vec::new(),
+            came: crate::marks::Came::default(),
             screen_turn: None,
             holds: Holds::default(),
             untold: Vec::new(),
@@ -1087,6 +1090,11 @@ impl TableState {
     /// read beside a player's `end_turn`), so the older answer can arrive last; its `awaiting`
     /// would bring back a turn that is over.
     pub fn observe(&mut self, response: &Response) {
+        // The map is drawn from the engine's state at any moment, before a flush too, so who came
+        // to a mark is taken in with the answer that moved them.
+        for event in &response.events {
+            self.came.note(&event.kind);
+        }
         if response.log_head < self.awaiting_head {
             return;
         }

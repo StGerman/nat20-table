@@ -144,6 +144,10 @@ Still waiting for the floor: {{who}}. They speak first in the next round.
 
 Narrate what the players just did, in one to three sentences.
 
+# lay_illusion
+
+{{by}}'s {{spell}} lasts and has no place yet: the map can't show it and nobody can go to it. When it is heard or seen somewhere, put it there with lay_mark before you tell it, within {{feet}} feet of {{by}}. If it is meant to fool somebody, first the check, if one is due. Then say with notice_mark who notices it, and move whoever goes to look, each to the mark. Tell the sound or the sight and what they do about it together, now, not in the next beat.
+
 # raise_hand
 
 Do you raise your hand? Answer PASS, ACT: and what you do without a word, SPEAK: and your line, finished, or BOTH: and your line, then on the next line what you do. Call no tool.

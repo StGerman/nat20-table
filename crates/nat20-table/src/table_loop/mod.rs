@@ -17,6 +17,8 @@ mod fight;
 mod human;
 mod lost_turns;
 #[cfg(test)]
+mod mark_tests;
+#[cfg(test)]
 mod morning_tests;
 mod place;
 #[cfg(test)]
@@ -1593,6 +1595,7 @@ impl TableLoop {
         if let Some(who) = &who {
             lines.push(BriefingLine::WhoIsHere { who: who.clone() });
         }
+        lines.extend(self.lay_lines(wake, &told).await);
         let briefing = self.dm_briefing(wake, heard, &told, lines, facts);
         let on = words::Ui(self.language()).dm_thinking().to_string();
         self.wait_for(Wait {
@@ -1721,6 +1724,19 @@ impl TableLoop {
             format!("the DM's {name} is skipped; the engine lines stand alone")
         };
         self.log(RecordKind::Fallback, &what, "dm", about(Some(cause)));
+    }
+
+    /// The reminder to give each illusion just cast its place (AGT-209); none when nothing told in
+    /// this wake laid an effect, or the wake only sums up.
+    async fn lay_lines(&self, wake: DmWake, told: &[Event]) -> Vec<BriefingLine> {
+        let laid = |e: &Event| matches!(e.kind, EventKind::EffectStarted { .. });
+        if wake == DmWake::Summary || !told.iter().any(laid) {
+            return Vec::new();
+        }
+        match self.dm_state().await {
+            Ok(Some(state)) => crate::marks::lay_lines(told, &state),
+            _ => Vec::new(),
+        }
     }
 
     /// The adjacency line from the DM's state now; none when the state can't be read.

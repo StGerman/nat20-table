@@ -1341,6 +1341,36 @@
           ]
         },
         {
+          "description": "The Narrator: a cast that lasts and may be heard or seen somewhere has no place yet\n(AGT-209, decision 0171).",
+          "type": "object",
+          "properties": {
+            "by": {
+              "description": "The caster's handle.",
+              "type": "string"
+            },
+            "feet": {
+              "description": "How far from the caster it can be put, in feet.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "line": {
+              "type": "string",
+              "const": "lay_illusion"
+            },
+            "spell": {
+              "description": "The spell's name.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "line",
+            "by",
+            "spell",
+            "feet"
+          ]
+        },
+        {
           "description": "A player: raise a hand or pass.",
           "type": "object",
           "properties": {
@@ -9875,6 +9905,49 @@
         }
       ]
     },
+    "SeatMark": {
+      "description": "A sound or a sight at a place of the scene, with who minds it. It never says that it is an\nillusion or whose.",
+      "type": "object",
+      "properties": {
+        "came": {
+          "description": "Who walked to it and stands there, by handle, with where each set out from.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/PointFt"
+          }
+        },
+        "handle": {
+          "description": "Its handle.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "Whether it is heard or seen.",
+          "$ref": "#/$defs/MarkKind"
+        },
+        "name": {
+          "description": "What is heard or seen there, in the Narrator's words.",
+          "type": "string"
+        },
+        "noticed": {
+          "description": "Who notices it now, by handle: the window turns each of them to it.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "position_ft": {
+          "description": "Where it is.",
+          "$ref": "#/$defs/PointFt"
+        }
+      },
+      "required": [
+        "handle",
+        "name",
+        "kind",
+        "position_ft",
+        "noticed"
+      ]
+    },
     "SeatPicture": {
       "description": "A place's picture.",
       "type": "object",
@@ -10058,6 +10131,13 @@
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/PointFt"
+          }
+        },
+        "marks": {
+          "description": "What is heard or seen at a place of the scene (protocol §4.24), as it pretends to be.\nEmpty, and left out, when there is none.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SeatMark"
           }
         },
         "me": {

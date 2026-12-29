@@ -3,6 +3,12 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat wire, a told illusion on the human's map (AGT-209, 2026-12-29)
+- Additive (protocol §10, §4.24, decision 0171): `SeatPositions` gains `marks`, what is heard or seen at a place of the scene, with who heeds it and where each creature that walked to it came from. Left out when there is none, so no recorded seat event moves.
+- The agent wire's `BriefingLine::lay_illusion` is new: the wake that tells a cast which can carry a mark asks the Narrator to give it a place. The Narrator has the tools `lay_mark` and `notice_mark`, and `move` takes a `mark`.
+- New fixture `contract/seat/marks.jsonl` with its tape: a hare's squeal by the woodpile, two wolves that run to it and one that only looks, their loss of interest, and the end of the spell. The seat wire's hash changes; the goldens are stamped by `xtask gen` and the Swift types regenerate. The app and the table are updated together.
+- The engine contract is unchanged.
+
 ## 1.0.0-dev.115, a told illusion has a mark in the scene (API-115, 2026-12-29)
 - Additive (protocol §4.24, decision 0171): `lay_mark` and `notice_mark`, `move.to` with `kind: mark`, `marks` in the state of the DM and of a player, the public events `mark_laid`, `mark_noticed` and `mark_gone`, and `mark` on `moved`. Both states leave `marks` out when there is none. The DM's state also lists `unplaced_illusions`, the lasting illusions that have no mark yet, so the table can remind the Narrator; it is left out too when there is none. No recorded state moves.
 - Whose illusion it is (`by`, `effect`) is in the DM's state only; the leak scan looks for both on a mark.
