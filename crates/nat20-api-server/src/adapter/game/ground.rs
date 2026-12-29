@@ -214,7 +214,7 @@ impl Game {
         Ok(())
     }
 
-    /// Whether a creature, a spawn yet to come or an item on the ground of this scene has
+    /// Whether a creature, a spawn yet to come, an item on the ground or a mark of this scene has
     /// `handle`.
     pub(super) fn handle_taken(&self, handle: &str) -> bool {
         self.scene.creatures.iter().any(|c| c.handle == handle)
@@ -224,6 +224,7 @@ impl Game {
                 .iter()
                 .any(|s| s.creatures.iter().any(|c| c.handle.0 == handle))
             || self.scene.ground.iter().any(|g| g.handle == handle)
+            || self.marks().iter().any(|m| m.handle.0 == handle)
     }
 
     /// The first free `<item>_<n>` handle, counting from 1.

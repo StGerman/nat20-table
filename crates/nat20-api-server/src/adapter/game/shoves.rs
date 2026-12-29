@@ -89,6 +89,7 @@ impl Game {
                     from: from_core_point(shove.from),
                     to: from_core_point(landed),
                     anchor: shove.anchor,
+                    mark: None,
                     forced: shove.forced.then_some(true),
                     pulled: shove.pulled.then_some(true),
                 },

@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "965369b0135dbe81a66b2b830f0b6fef82c7d7ea9b67090c4380d0a6a9f2dccc"
+    public static let hash = "90fae7783d6ae43bc141dd08a7fd7467ca8ef5eed49700809614f74abe8334df"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -1760,6 +1760,13 @@ public enum Wire {
         case itemDropped(ItemDroppedBody)
         /// An item was laid at an anchor for the scene (protocol §4.19). Public.
         case itemPlaced(ItemPlacedBody)
+        /// Something is heard or seen at a place of the scene now (protocol §4.24). Public: it says
+        /// what it pretends to be, never whose it is or that it is an illusion.
+        case markLaid(MarkLaidBody)
+        /// Who notices a mark changed (protocol §4.24). Public.
+        case markNoticed(MarkNoticedBody)
+        /// A mark is gone: nothing is heard or seen there any more (protocol §4.24). Public.
+        case markGone(MarkGoneBody)
         /// A creature picked up an item lying on the ground (protocol §4.19). Public.
         case itemPickedUp(ItemPickedUpBody)
         /// A creature put on an item it carried, or took it in hand (protocol §4.20). Public.
@@ -2406,6 +2413,62 @@ public enum Wire {
             }
         }
 
+        /// Something is heard or seen at a place of the scene now (protocol §4.24). Public: it says
+        /// what it pretends to be, never whose it is or that it is an illusion.
+        public struct MarkLaidBody: Equatable, Sendable, Codable {
+            /// The mark's handle.
+            public let mark: Handle
+            /// Whether it is heard or seen.
+            public let markKind: MarkKind
+            /// What is heard or seen there.
+            public let name: String
+            /// Where it is, in feet.
+            public let positionFt: PointFt
+
+            public init(mark: Handle, markKind: MarkKind, name: String, positionFt: PointFt) {
+                self.mark = mark
+                self.markKind = markKind
+                self.name = name
+                self.positionFt = positionFt
+            }
+
+            private enum CodingKeys: String, CodingKey {
+                case mark
+                case markKind = "mark_kind"
+                case name
+                case positionFt = "position_ft"
+            }
+        }
+
+        /// Who notices a mark changed (protocol §4.24). Public.
+        public struct MarkNoticedBody: Equatable, Sendable, Codable {
+            /// The mark's handle.
+            public let mark: Handle
+            /// What is heard or seen there.
+            public let name: String
+            /// Everyone who notices it now; empty when nobody does any more.
+            public let noticed: [Handle]
+
+            public init(mark: Handle, name: String, noticed: [Handle]) {
+                self.mark = mark
+                self.name = name
+                self.noticed = noticed
+            }
+        }
+
+        /// A mark is gone: nothing is heard or seen there any more (protocol §4.24). Public.
+        public struct MarkGoneBody: Equatable, Sendable, Codable {
+            /// The handle it had.
+            public let mark: Handle
+            /// What was heard or seen there.
+            public let name: String
+
+            public init(mark: Handle, name: String) {
+                self.mark = mark
+                self.name = name
+            }
+        }
+
         /// A creature picked up an item lying on the ground (protocol §4.19). Public.
         public struct ItemPickedUpBody: Equatable, Sendable, Codable {
             /// Who picked it up.
@@ -2564,17 +2627,20 @@ public enum Wire {
             public let forced: Bool?
             /// From, in feet.
             public let from: PointFt
+            /// The mark it moved to (protocol §4.24), when it moved to one and got there.
+            public let mark: Handle?
             /// True when it was drawn toward whoever moved it (an Ettercap's Reel), beside `forced`.
             /// Absent when it was driven away.
             public let pulled: Bool?
             /// To, in feet.
             public let to: PointFt
 
-            public init(actor: Handle, anchor: String? = nil, forced: Bool? = nil, from: PointFt, pulled: Bool? = nil, to: PointFt) {
+            public init(actor: Handle, anchor: String? = nil, forced: Bool? = nil, from: PointFt, mark: Handle? = nil, pulled: Bool? = nil, to: PointFt) {
                 self.actor = actor
                 self.anchor = anchor
                 self.forced = forced
                 self.from = from
+                self.mark = mark
                 self.pulled = pulled
                 self.to = to
             }
@@ -3137,6 +3203,9 @@ public enum Wire {
             case "item_used": self = .itemUsed(try ItemUsedBody(from: decoder))
             case "item_dropped": self = .itemDropped(try ItemDroppedBody(from: decoder))
             case "item_placed": self = .itemPlaced(try ItemPlacedBody(from: decoder))
+            case "mark_laid": self = .markLaid(try MarkLaidBody(from: decoder))
+            case "mark_noticed": self = .markNoticed(try MarkNoticedBody(from: decoder))
+            case "mark_gone": self = .markGone(try MarkGoneBody(from: decoder))
             case "item_picked_up": self = .itemPickedUp(try ItemPickedUpBody(from: decoder))
             case "item_equipped": self = .itemEquipped(try ItemEquippedBody(from: decoder))
             case "item_unequipped": self = .itemUnequipped(try ItemUnequippedBody(from: decoder))
@@ -3271,6 +3340,15 @@ public enum Wire {
                 try body.encode(to: encoder)
             case .itemPlaced(let body):
                 try container.encode("item_placed", forKey: .kind)
+                try body.encode(to: encoder)
+            case .markLaid(let body):
+                try container.encode("mark_laid", forKey: .kind)
+                try body.encode(to: encoder)
+            case .markNoticed(let body):
+                try container.encode("mark_noticed", forKey: .kind)
+                try body.encode(to: encoder)
+            case .markGone(let body):
+                try container.encode("mark_gone", forKey: .kind)
                 try body.encode(to: encoder)
             case .itemPickedUp(let body):
                 try container.encode("item_picked_up", forKey: .kind)
@@ -4287,6 +4365,43 @@ public enum Wire {
         }
     }
 
+    /// Whether a mark is heard or seen.
+    public enum MarkKind: Hashable, Sendable, Codable {
+        /// A sound comes from there.
+        case sound
+        /// Something is seen there.
+        case image
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .sound: "sound"
+            case .image: "image"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "sound": self = .sound
+            case "image": self = .image
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+
     /// Whether the session is out of combat or in initiative order.
     public enum Mode: Hashable, Sendable, Codable {
         /// Exploration and social play: no initiative, checks on request.
@@ -4343,6 +4458,8 @@ public enum Wire {
         case anchor(AnchorBody)
         /// Within 5 feet of a creature.
         case creature(CreatureBody)
+        /// Within 5 feet of a mark (protocol §4.24), out of a fight only (`wrong_mode`).
+        case mark(MarkBody)
         /// An exact point.
         case point(PointBody)
         /// A `kind` this build does not know: skipped by a reader, never sent.
@@ -4368,6 +4485,16 @@ public enum Wire {
             }
         }
 
+        /// Within 5 feet of a mark (protocol §4.24), out of a fight only (`wrong_mode`).
+        public struct MarkBody: Equatable, Sendable, Codable {
+            /// The mark, by its handle.
+            public let mark: Handle
+
+            public init(mark: Handle) {
+                self.mark = mark
+            }
+        }
+
         /// An exact point.
         public struct PointBody: Equatable, Sendable, Codable {
             /// The point, in feet.
@@ -4387,6 +4514,7 @@ public enum Wire {
             switch tag {
             case "anchor": self = .anchor(try AnchorBody(from: decoder))
             case "creature": self = .creature(try CreatureBody(from: decoder))
+            case "mark": self = .mark(try MarkBody(from: decoder))
             case "point": self = .point(try PointBody(from: decoder))
             default: self = .unknown(tag)
             }
@@ -4400,6 +4528,9 @@ public enum Wire {
                 try body.encode(to: encoder)
             case .creature(let body):
                 try container.encode("creature", forKey: .kind)
+                try body.encode(to: encoder)
+            case .mark(let body):
+                try container.encode("mark", forKey: .kind)
                 try body.encode(to: encoder)
             case .point(let body):
                 try container.encode("point", forKey: .kind)

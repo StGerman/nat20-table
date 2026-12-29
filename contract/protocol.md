@@ -144,6 +144,8 @@ A scene creature with `pregen: "<id>"` is built from the build whose `id` is `<i
 | `attune` | `actor`, `item`, `end?` | `{}` | DM, out of combat; it happens at the actor's next `short_rest` (§4.21) |
 | `place_item` | `item`, `handle`, `at` (an anchor) | `{}` | DM (§4.19) |
 | `pick_up` | `actor`, `item` (a ground item's handle) | `{}` | DM, out of combat (§4.19) |
+| `lay_mark` | `by`, `effect`, `handle`, `name`, `kind: sound\|image`, `near`, `toward?`, `ft?` | `State` | DM (§4.24) |
+| `notice_mark` | `mark`, `noticed[]` | `State` | DM, out of combat (§4.24) |
 | `place_creature` | `handle`, `monster`, `side`, `at`, `name?`, `carries?`, `npc?` | `{state, handle}` | DM (§4.10) |
 | `start_fight` | `participants[]`, `surprised?`, `surrender?`, `end_reasons?`, `on_end?` | `State` | DM, for a fight no authored encounter fits, under the terms the DM names (§4.4) |
 | `start_campaign` | `party[]`, `human?` (the human's creature, a party member) | `State` with `world` | game loop as DM, once (§4.11) |
@@ -160,7 +162,7 @@ A scene creature with `pregen: "<id>"` is built from the build whose `id` is `<i
 
 ### 4.1 Moving
 
-- `to` is an anchor of the scene, a point, or a creature (the move ends within 5 ft of it). An anchor the scene doesn't define answers `unknown_anchor`; the DM's error carries the scene's anchor ids in `hint.known_ids`, a player's carries none.
+- `to` is an anchor of the scene, a point, a creature (the move ends within 5 ft of it), or, out of a fight, a mark (§4.24; within 5 ft of it too). An anchor the scene doesn't define answers `unknown_anchor`; the DM's error carries the scene's anchor ids in `hint.known_ids`, a player's carries none.
 - **Explore mode.** Anyone may be moved and `prompt_id` is ignored. The creature walks the whole route on the map at no movement cost and provokes nobody, since nobody is fighting. A creature at 0 HP can't move (`rejected`, `condition_prevents`).
 - **Combat.** `move` is a decision at the actor's action prompt, so it needs that prompt's id (`bad_request` without one, `stale_prompt` for an old one) and gets a new prompt like `submit`. The whole route must fit in the movement left this turn, else `rejected` with `insufficient_resource` and nobody moves. With `partial: true` (API-35, `1.0.0-dev.37`) such a route is walked as far as the movement left goes instead, stepped back to the last free spot along it, since a creature can't end its move in another's space; the result's `reached` is then `false`. A partial move that can't get anywhere (no movement left, or no free spot before it) is still `rejected` with `insufficient_resource` and keeps its prompt, so a caller never mistakes standing still for a move. In explore mode `partial` is ignored: there is no movement to run out of. A move whose route reaches a point or an anchor where a creature stands, in either mode, ends on the last free spot along its route with `reached` `false` and `taken` `true` (ENG-21, `1.0.0-dev.70`); with no free spot on the way, nothing moves and it is `rejected` with `no_path`. A partial move the movement left cuts short before it gets there is the `insufficient_resource` case above, without `taken`. `reached` is `true` for every move that isn't cut short, including one an opportunity attack holds on the way. Leaving a creature's reach offers it an opportunity attack, an ally's included, as SRD 5.2.1 allows one against any creature the reactor can see: the attack interrupts the move, it doesn't end it (SRD 5.2.1, Opportunity Attacks). The mover pauses where it provoked while the reaction is open. `provoked` names every creature the move gave a window during the command, in prompt order, including one a scripted creature settled inside it, and `moved_ft` is the distance covered by the time of the response. Once the reaction is resolved, taken or declined, the mover walks on along its route to the goal; that walk is logged as its own `moved` in the response that resolves the reaction, after the reaction's entries, and its movement is spent. Each creature gets one chance per move, and leaving a further creature's reach on the way pauses the walk again for that creature's reaction. A creature that can't see the mover where it leaves its reach gets no reaction, and the walk doesn't pause for it. When a scripted creature resolves the reaction inside the `move` itself, the creature walks on before the response, and `moved_ft` counts that walk too. A creature the attack drops, or leaves unable to move, walks no further. A creature can move through another creature's space but can't end its move there (SRD 5.2.1, Moving Around Other Creatures); a route always ends on a free spot. A scripted monster takes an opportunity attack only against a creature hostile to it; a client decides for its own creatures.
 - No route to the goal (off the map, or blocked) answers `rejected` with `no_path`.
@@ -496,6 +498,21 @@ After a Long Rest some classes may change what they have ready (SRD 5.2.1; core 
 - **A fight ends it.** A fight that starts while the choice is open closes it and changes nothing.
 - **In the roster** each change is a line of the character's `choices`: `prompt_id` `choice.morning_spells` or `choice.morning_cantrip`, `picks` the spell put away and the one taken, `level` the character's. Loading makes them again in their order, before the next level's choices. A roster without them loads as before.
 
+### 4.24 A told illusion's mark
+
+A spell the engine leaves to the Narrator's words (`narrated`) may put something at a place: a sound, an image. The engine knows only its lasting effect on the caster; a **mark** says where it is, so a creature can walk to it and every view can show it (API-115, decision 0171, `1.0.0-dev.115`). The state lists `marks` in the order they were laid. Both commands are the DM's: sent with any other viewer they are `not_visible`. Nothing here rolls: whether a trick works is a check of its own.
+
+- **`lay_mark{by, effect, handle, name, kind, near, toward?, ft?}`** gives the illusion of `by` its place. `effect` is the id of a lasting effect `by` carries now, as in its `effects` (`spell/minor_illusion`); one that puts nothing at a place, or that `by` doesn't carry, is `bad_request`. An effect holds one mark: a second `lay_mark` for it is `bad_request`. `handle` is the DM's: a plain name no creature, spawn yet to come, item on the ground or mark of the scene uses. `name` is what is heard or seen there, in the words everyone reads ("a hare's squeal"), and never says that it is an illusion.
+  - **Where.** At `near`, an anchor or a creature of the scene, where it stands now; with `toward` and `ft` together, that many feet from `near` in a straight line to the anchor or creature `toward`, and never past it. A name the scene doesn't have is `unknown_anchor`, with the anchors and the creatures in `hint.known_ids`. A mark doesn't follow a creature it was laid at.
+  - **How far.** Within the spell's range of its caster when it is laid, by core's own number (30 feet for Minor Illusion, 60 for Silent Image); farther is `rejected`, `out_of_range`, and the message names both distances. The caster may walk away afterwards.
+  - It logs a public `mark_laid{mark, name, mark_kind, position_ft}`.
+- **`unplaced_illusions`** in the DM's state lists the lasting illusions somebody holds up that have no mark yet, each with `by`, `effect`, the spell's `name` and `within_ft`: what a `lay_mark` can be sent for now.
+- **`notice_mark{mark, noticed}`** says who notices the mark now: the whole list each time, and an empty one clears it. Each must be conscious (`condition_prevents`) and in the scene (`unknown_creature`). `wrong_mode` in a fight; a mark the scene doesn't have is `bad_request`. When the list changed it logs a public `mark_noticed{mark, name, noticed}`.
+- **`move{to: {kind: mark, mark}}`** walks a creature to within 5 feet of the mark, as to a creature (§4.1): each stops on a free spot of its own, and with no way there it is `rejected`, `no_path`. Out of a fight only (`wrong_mode`). Its `moved` carries `mark` when the creature got there.
+- **A fight** that starts empties every `noticed` (a `mark_noticed` with an empty list, before `combat_started`). The marks stay, and a scripted creature chooses its targets without them.
+- **The end.** A mark goes with its effect: the spell ran out, was cast again, lost its Concentration, or the scene changed. It logs a public `mark_gone{mark, name}`, and the handle is free.
+- **Whose it is** (`by`, `effect`) is in the DM's state only: a player reads what the mark pretends to be, a foe's as well as a friend's.
+
 ## 5. Visibility (projection per `viewer`)
 
 | Data | `dm` | Owner (viewer = that creature) | Other player viewer |
@@ -527,6 +544,9 @@ After a Long Rest some classes may change what they have ready (SRD 5.2.1; core 
 | Scenario data: the scene file's check DCs, hazards, encounters, surrender conditions, flags, spawns; in state, `flags`, `checks`, `encounters` (with `surrender_available` and `surrendering`) and `spawns`; the events `check_resolved`, `flag_set`, `hazard_triggered` and `spawned` | yes | no | no |
 | Anchors: id, name, position | yes | yes, with `distance_ft` from the viewer | yes, with `distance_ft` from the viewer |
 | Items on the ground (`ground_items`: handle, item, name, position) and the events `item_dropped`, `item_placed`, `item_picked_up` (§4.19) | yes | yes, with `distance_ft` from the viewer | yes, with `distance_ft` from the viewer (what lies on the ground is seen) |
+| A mark: its handle, name, kind and position, and the events `mark_laid` and `mark_gone` (§4.24) | yes | yes, with `distance_ft` from the viewer | yes, with `distance_ft` from the viewer (it is heard or seen there) |
+| Who notices a mark (`noticed`, the event `mark_noticed`), and that a creature walked to one (`moved.mark`) | yes | yes | yes, for creatures the viewer perceives (all of them until vision exists): a turned head is seen |
+| Whose spell a mark is and the effect that holds it (`by`, `effect`), and an illusion with no mark yet (`unplaced_illusions`) | yes | no; the caster's own `effects` say what they hold up | no (it reads as what it pretends to be) |
 | What a creature puts on, takes in hand or puts away (`item_equipped`, `item_unequipped`, §4.20) | yes | yes | yes (a cloak put on or a blade drawn is seen); the sheet's `equipment` stays the owner's and the DM's |
 | `known_ids` in an error hint (the scene's anchor ids after `unknown_anchor`, its check ids after `unknown_check`, its encounter ids after `unknown_encounter`) | yes | no | no |
 | `unavailable` reasons in `legal_actions` | yes | yes | no (`legal_actions` for another actor is `not_visible`) |
@@ -612,8 +632,11 @@ Every event: `{ seq, kind, round?, scene?, visibility, text }` plus a kind-speci
 | `item_destroyed` | `actor`, `item` (public; §4.21) |
 | `item_placed` | `item`, `handle`, `at` (public; §4.19) |
 | `item_picked_up` | `actor`, `item`, `handle` (public; the handle is gone, §4.19) |
+| `mark_laid` | `mark`, `name`, `mark_kind: sound\|image`, `position_ft` (public; §4.24) |
+| `mark_noticed` | `mark`, `name`, `noticed[]` (public; everyone who notices it now, empty when nobody does, §4.24) |
+| `mark_gone` | `mark`, `name` (public; the handle is free, §4.24) |
 | `life_state` | `target`, `state: conscious\|unconscious\|stable\|dead` |
-| `moved` | `actor`, `from`, `to` (ft), `anchor?`, `forced?` (a blow or a spell shoved it), `pulled?` (it was dragged, not driven) |
+| `moved` | `actor`, `from`, `to` (ft), `anchor?`, `mark?` (the mark it walked to, §4.24), `forced?` (a blow or a spell shoved it), `pulled?` (it was dragged, not driven) |
 | `check_resolved` | `check_id?`, `actor`, `roll_id`, `success` (DM only) |
 | `flag_set` | `flag` (DM only) |
 | `hazard_triggered` | `hazard_id`, `actor` (DM only) |

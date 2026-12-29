@@ -19,7 +19,7 @@ use nat20_api_contract::state::CombatOverReason;
 use nat20_api_contract::{
     Ability, ArrivalPurse, AttunementEnd, CardTarget, ConcentrationEndReason, Condition,
     DamageType, DiceRolled, Event, EventKind, Handle, LedgerGoods, LedgerReason, LifeState,
-    Lodging, NightView, RestKind, RollKind, RollOutcome, RollView, Side, Skill, Watch,
+    Lodging, MarkKind, NightView, RestKind, RollKind, RollOutcome, RollView, Side, Skill, Watch,
     WorldPosition,
 };
 use nat20_seat_contract::Language;
@@ -1252,6 +1252,10 @@ fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         | EventKind::ItemDestroyed { .. }
         | EventKind::ItemPickedUp { .. } => thing_en(event, ctx),
         EventKind::Attuned { .. } | EventKind::AttunementEnded { .. } => serves_en(event, ctx),
+        // The map shows it and the Narrator tells it; `/log` keeps the line.
+        EventKind::MarkLaid { .. } | EventKind::MarkNoticed { .. } | EventKind::MarkGone { .. } => {
+            (ctx.site == SeatSite::Log).then(|| event_line(event))
+        }
         EventKind::Roll { roll } => Some(roll_en(event, &Roll::of(roll), ctx)),
         EventKind::FormChanged { .. } if ctx.site == SeatSite::Seat => shape_line(event, ctx),
         EventKind::EffectStarted { .. } | EventKind::EffectEnded { .. }
@@ -1260,6 +1264,29 @@ fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
             mastery_line(event, ctx).or_else(|| Some(road_en(event, ctx)))
         }
         _ => Some(road_en(event, ctx)),
+    }
+}
+
+/// The log's Russian line for a sound or a sight at a place of the scene (protocol §4.24).
+fn mark_ru(kind: &EventKind, names: &SeatNames) -> Option<String> {
+    match kind {
+        EventKind::MarkLaid {
+            name, mark_kind, ..
+        } => {
+            let sense = match mark_kind {
+                MarkKind::Sound => "Слышно",
+                MarkKind::Image => "Видно",
+            };
+            Some(format!("{sense}: {name}."))
+        }
+        EventKind::MarkNoticed { name, noticed, .. } if noticed.is_empty() => {
+            Some(format!("Больше никто не замечает: {name}."))
+        }
+        EventKind::MarkNoticed { name, noticed, .. } => {
+            Some(format!("Замечают ({name}): {}.", names.list(noticed)))
+        }
+        EventKind::MarkGone { name, .. } => Some(format!("Больше нет: {name}.")),
+        _ => None,
     }
 }
 
@@ -1563,6 +1590,12 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         | K::SceneEnded { .. }
         | K::OwnMoveSet { .. }
         | K::NpcNamed { .. } => None,
+        // What is heard or seen somewhere, and who heeds it: the map shows it, the Narrator tells
+        // it; `/log` keeps the line.
+        K::MarkLaid { .. } | K::MarkNoticed { .. } | K::MarkGone { .. } => (ctx.site
+            == SeatSite::Log)
+            .then(|| mark_ru(&event.kind, ctx.names))
+            .flatten(),
         K::CombatStarted { .. }
         | K::Surrendered { .. }
         | K::TurnedHostile { .. }
@@ -3114,6 +3147,49 @@ mod tests {
         assert!(line(Language::Ru, on, "scimitar").ends_with(" берёт в руки: сабля."));
         assert!(line(Language::Ru, on, "cloak").contains(" надевает: "));
         assert!(line(Language::Ru, off, "scimitar").ends_with(" убирает: сабля."));
+    }
+
+    /// A sound laid at a place (API-115): the log has its line in both languages, the story none,
+    /// since the map shows it and the Narrator tells it.
+    #[test]
+    fn the_log_keeps_what_is_heard_and_who_heeds_it() {
+        let line = |language: Language, site: SeatSite, kind: serde_json::Value| {
+            let mut event = serde_json::json!({
+                "mark": "squeal", "name": "визг зайца", "scene": "s3", "seq": 1,
+                "text": "engine text", "visibility": {"scope": "public"}
+            });
+            let more = kind.as_object().expect("fields").clone();
+            event.as_object_mut().expect("an object").extend(more);
+            let event: Event = serde_json::from_value(event).expect("a mark event");
+            let names = SeatNames::new(language, Vec::new(), PeopleBook::default());
+            let ctx = SeatContext {
+                names: &names,
+                human: Some("maren"),
+                site,
+                party: None,
+                card: None,
+            };
+            seat_line(&event, &ctx)
+        };
+        let laid = serde_json::json!({
+            "kind": "mark_laid", "mark_kind": "sound",
+            "position_ft": {"x_ft": 0.0, "y_ft": 0.0, "z_ft": 0.0}
+        });
+        let heeded = serde_json::json!({"kind": "mark_noticed", "noticed": ["kit"]});
+        let ignored = serde_json::json!({"kind": "mark_noticed", "noticed": []});
+        let gone = serde_json::json!({"kind": "mark_gone"});
+        for (kind, starts) in [
+            (laid, "Слышно: визг зайца."),
+            (heeded, "Замечают (визг зайца): "),
+            (ignored, "Больше никто не замечает: визг зайца."),
+            (gone, "Больше нет: визг зайца."),
+        ] {
+            let ru = line(Language::Ru, SeatSite::Log, kind.clone()).expect("a Russian line");
+            assert!(ru.starts_with(starts), "{ru}");
+            assert!(line(Language::En, SeatSite::Log, kind.clone()).is_some());
+            assert_eq!(line(Language::Ru, SeatSite::Seat, kind.clone()), None);
+            assert_eq!(line(Language::En, SeatSite::Seat, kind), None);
+        }
     }
 
     /// The lines for a thing's bond, its last charge and its end (API-94): "serves", never

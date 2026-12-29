@@ -11,7 +11,8 @@
 //! (`check_resolved`, `flag_set`, `hazard_triggered`, `spawned`) whatever its visibility; a
 //! `recharge` roll in any view; another
 //! creature's `hit_points` event; a margin note's trigger (`when`, `show`, `over`, `shows`) or
-//! `check`; an AC or DC number in free text. A place picture's `shows` is its caption, which the
+//! `check`; whose spell a mark is (`by` or `effect` on an entry of `marks` or on a `mark_…` event);
+//! an AC or DC number in free text. A place picture's `shows` is its caption, which the
 //! seat is given with the picture, and is no leak.
 
 use serde_json::Value;
@@ -29,6 +30,8 @@ pub const HIDDEN_KEYS: &[&str] = &[
     "spawns",
     "known_ids",
     "advantage_sources",
+    // An illusion the DM has not placed yet, with whose it is (protocol §4.24).
+    "unplaced_illusions",
     // What a creature carries before it is looted (AGT-78): scene and placement data only.
     "carries",
     // The living world (API-41): a road's deck zone, an NPC owner's route, and whether a place
@@ -109,6 +112,26 @@ fn is_picture_caption(path: &str, key: &str) -> bool {
     key == "shows" && path.ends_with(".picture")
 }
 
+/// Whose illusion a mark is (protocol §4.24, rule K8): never on a mark a player is shown, nor on
+/// an event about one.
+fn whose_mark(path: &str, map: &serde_json::Map<String, Value>) -> Vec<String> {
+    let shown = path
+        .rsplit_once('[')
+        .is_some_and(|(list, _)| list.ends_with(".marks"));
+    let told = map
+        .get("kind")
+        .and_then(Value::as_str)
+        .is_some_and(|kind| kind.starts_with("mark_"));
+    if !shown && !told {
+        return Vec::new();
+    }
+    ["by", "effect"]
+        .iter()
+        .filter(|key| map.contains_key(**key))
+        .map(|key| format!("{path}.{key} of a mark"))
+        .collect()
+}
+
 fn scan(viewer: &str, node: &Value, path: &str, found: &mut Vec<String>) {
     match node {
         Value::Object(map) => {
@@ -125,6 +148,7 @@ fn scan(viewer: &str, node: &Value, path: &str, found: &mut Vec<String>) {
                     found.push(format!("{path}.{hidden}"));
                 }
             }
+            found.extend(whose_mark(path, map));
             for hidden in NATURE_KEYS {
                 if map.contains_key(*hidden) && !path.contains(".revealed[") {
                     found.push(format!("{path}.{hidden}"));
@@ -222,6 +246,24 @@ mod tests {
         assert!(json_leaks("bren", &own).is_empty());
         let other = json!({"others": [{"handle": "goblin_1", "hp": 7}]});
         assert_eq!(json_leaks("bren", &other), ["$.others[0].hp of goblin_1"]);
+    }
+
+    /// A foe's illusion reads as what it pretends to be (protocol §4.24).
+    #[test]
+    fn whose_illusion_a_mark_is_leaks() {
+        let marks = |mark: Value| json!({"state": {"marks": [mark]}});
+        let seen = json!({"handle": "squeal", "name": "a squeal", "noticed": []});
+        assert!(json_leaks("bren", &marks(seen)).is_empty());
+        let full = json!({"handle": "squeal", "by": "kit", "effect": "spell/minor_illusion"});
+        assert_eq!(
+            json_leaks("bren", &marks(full)),
+            [
+                "$.state.marks[0].by of a mark",
+                "$.state.marks[0].effect of a mark"
+            ]
+        );
+        let told = json!({"kind": "mark_laid", "mark": "squeal", "by": "kit"});
+        assert_eq!(json_leaks("bren", &told), ["$.by of a mark"]);
     }
 
     /// What a hunter learned of a quarry stands on the hunter's own sheet and nowhere else.

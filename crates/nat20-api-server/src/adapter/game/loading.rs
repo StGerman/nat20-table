@@ -347,6 +347,7 @@ impl Game {
             pregens,
             allies: HashSet::new(),
             ground: Vec::new(),
+            marks: Vec::new(),
         };
         self.scene_encounter = None;
         self.winner = None;

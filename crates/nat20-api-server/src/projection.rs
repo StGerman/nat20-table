@@ -10,9 +10,10 @@ use std::collections::{BTreeMap, HashSet};
 use nat20_api_contract::{
     Anchor, AnchorObserved, AnchorView, CardChoiceView, CardDm, CardPlayer, CheckView, Condition,
     CreatureFull, CreatureObserved, DeedDm, EncounterView, Event, EventKind, GroundItem,
-    GroundItemObserved, Handle, Light, MarginNote, MarginNoteDm, Mode, NpcDm, NpcHeard, NpcKnown,
-    OwnMovePlayer, PeopleView, PlaceKnown, PointFt, ReachView, RoadDm, RoadKnown, RoadUnexplored,
-    RollView, Sheet, SpawnView, State, TripView, Visibility, WorldDm, WorldPlayer, WorldPosition,
+    GroundItemObserved, Handle, Light, MarginNote, MarginNoteDm, MarkObserved, MarkView, Mode,
+    NpcDm, NpcHeard, NpcKnown, OwnMovePlayer, PeopleView, PlaceKnown, PointFt, ReachView, RoadDm,
+    RoadKnown, RoadUnexplored, RollView, Sheet, SpawnView, State, TripView, UnplacedIllusion,
+    Visibility, WorldDm, WorldPlayer, WorldPosition,
 };
 
 use crate::render;
@@ -49,6 +50,10 @@ pub struct FullState {
     pub anchors: Vec<Anchor>,
     /// Items lying on the ground in the scene, in the order they came there (protocol §4.19).
     pub ground_items: Vec<GroundItem>,
+    /// Told illusions with a place in the scene, in the order they were laid (protocol §4.24).
+    pub marks: Vec<MarkView>,
+    /// Lasting illusions with no mark yet: the DM's to place.
+    pub unplaced_illusions: Vec<UnplacedIllusion>,
     /// Session flags, sorted.
     pub flags: Vec<String>,
     /// The scene's checks with whether each was rolled.
@@ -122,6 +127,8 @@ pub fn state(viewer: &Viewer, full: FullState) -> Option<State> {
         creatures,
         anchors,
         ground_items,
+        marks,
+        unplaced_illusions,
         flags,
         checks,
         encounters,
@@ -147,6 +154,8 @@ pub fn state(viewer: &Viewer, full: FullState) -> Option<State> {
                     })
                     .collect(),
                 ground_items,
+                marks,
+                unplaced_illusions,
                 flags,
                 checks,
                 encounters,
@@ -158,7 +167,7 @@ pub fn state(viewer: &Viewer, full: FullState) -> Option<State> {
         Viewer::Creature(handle) => handle,
     };
     let me = creatures.iter().find(|c| c.handle.0 == *handle)?.clone();
-    let others = creatures
+    let others: Vec<CreatureObserved> = creatures
         .iter()
         .filter(|c| c.handle.0 != *handle)
         .map(|c| observed(&me, c))
@@ -190,11 +199,33 @@ pub fn state(viewer: &Viewer, full: FullState) -> Option<State> {
                 position_ft: g.position_ft,
             })
             .collect(),
+        marks: marks_seen(&me, &others, marks),
         me,
         others,
         world: world.map(|w| world_for(handle, w)),
         notes: notes_shown(notes),
     })
+}
+
+/// The marks as `me` sees them: what each pretends to be and who, of the creatures `me` perceives,
+/// notices it; never whose spell it is (protocol §5).
+fn marks_seen(
+    me: &CreatureFull,
+    others: &[CreatureObserved],
+    marks: Vec<MarkView>,
+) -> Vec<MarkObserved> {
+    let seen = |h: &Handle| *h == me.handle || others.iter().any(|c| c.handle == *h);
+    marks
+        .into_iter()
+        .map(|m| MarkObserved {
+            distance_ft: distance_ft(me.position_ft, m.position_ft),
+            handle: m.handle,
+            name: m.name,
+            kind: m.kind,
+            position_ft: m.position_ft,
+            noticed: m.noticed.into_iter().filter(seen).collect(),
+        })
+        .collect()
 }
 
 /// The margin notes a party seat sees (decision 0104): those that show, each with its hand,

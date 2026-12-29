@@ -3,6 +3,12 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.115, a told illusion has a mark in the scene (API-115, 2026-12-29)
+- Additive (protocol §4.24, decision 0171): `lay_mark` and `notice_mark`, `move.to` with `kind: mark`, `marks` in the state of the DM and of a player, the public events `mark_laid`, `mark_noticed` and `mark_gone`, and `mark` on `moved`. Both states leave `marks` out when there is none. The DM's state also lists `unplaced_illusions`, the lasting illusions that have no mark yet, so the table can remind the Narrator; it is left out too when there is none. No recorded state moves.
+- Whose illusion it is (`by`, `effect`) is in the DM's state only; the leak scan looks for both on a mark.
+- New fixture `illusion_mark.jsonl` with the scene `squeal_yard`: a hare's squeal ten feet from a kennel, refused out of range and before the spell is cast, three wolves that walk to it and stop on three spots, a recast and a new scene that end it, and a fight in which nobody notices it. `errors.jsonl` is recorded again for the list of commands in one message.
+- Seat wire: it carries the engine's events, so its hash changes with them; the app and the table are updated together.
+
 ## Seat and agent wires, the player chooses how the agents think (CON-142, 2026-12-29)
 - Additive (protocol §10): `PageMessage` gains `minds { narrator_model?, players_effort? }`, with the new `PlayersEffort` (`low`|`medium`|`high`): the Narrator's model, by the `slug` the player's sign-in lists it under, and how hard every AI player thinks. Sent before each `voice` and on each change; nothing answers it, and a name no model could have is `refused`. A field left out is the table's own.
 - Additive: the agent wire's `wake` gains an optional `mind { model, effort }`, the same on every wake of one session: what that session thinks with instead of its pack entry. A device keeps it with the agent's last turn, so an app the system killed goes on with it.

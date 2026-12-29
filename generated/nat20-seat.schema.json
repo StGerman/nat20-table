@@ -5103,6 +5103,93 @@
           ]
         },
         {
+          "description": "Something is heard or seen at a place of the scene now (protocol §4.24). Public: it says\nwhat it pretends to be, never whose it is or that it is an illusion.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "mark_laid"
+            },
+            "mark": {
+              "description": "The mark's handle.",
+              "$ref": "#/$defs/Handle"
+            },
+            "mark_kind": {
+              "description": "Whether it is heard or seen.",
+              "$ref": "#/$defs/MarkKind"
+            },
+            "name": {
+              "description": "What is heard or seen there.",
+              "type": "string"
+            },
+            "position_ft": {
+              "description": "Where it is, in feet.",
+              "$ref": "#/$defs/PointFt"
+            }
+          },
+          "required": [
+            "kind",
+            "mark",
+            "name",
+            "mark_kind",
+            "position_ft"
+          ]
+        },
+        {
+          "description": "Who notices a mark changed (protocol §4.24). Public.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "mark_noticed"
+            },
+            "mark": {
+              "description": "The mark's handle.",
+              "$ref": "#/$defs/Handle"
+            },
+            "name": {
+              "description": "What is heard or seen there.",
+              "type": "string"
+            },
+            "noticed": {
+              "description": "Everyone who notices it now; empty when nobody does any more.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Handle"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "mark",
+            "name",
+            "noticed"
+          ]
+        },
+        {
+          "description": "A mark is gone: nothing is heard or seen there any more (protocol §4.24). Public.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "mark_gone"
+            },
+            "mark": {
+              "description": "The handle it had.",
+              "$ref": "#/$defs/Handle"
+            },
+            "name": {
+              "description": "What was heard or seen there.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "mark",
+            "name"
+          ]
+        },
+        {
           "description": "A creature picked up an item lying on the ground (protocol §4.19). Public.",
           "type": "object",
           "properties": {
@@ -5369,6 +5456,17 @@
             "kind": {
               "type": "string",
               "const": "moved"
+            },
+            "mark": {
+              "description": "The mark it moved to (protocol §4.24), when it moved to one and got there.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Handle"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "pulled": {
               "description": "True when it was drawn toward whoever moved it (an Ettercap's Reel), beside `forced`.\nAbsent when it was driven away.",
@@ -7230,6 +7328,21 @@
         }
       ]
     },
+    "MarkKind": {
+      "description": "Whether a mark is heard or seen.",
+      "oneOf": [
+        {
+          "description": "A sound comes from there.",
+          "type": "string",
+          "const": "sound"
+        },
+        {
+          "description": "Something is seen there.",
+          "type": "string",
+          "const": "image"
+        }
+      ]
+    },
     "Mode": {
       "description": "Whether the session is out of combat or in initiative order.",
       "oneOf": [
@@ -7301,6 +7414,24 @@
           "required": [
             "kind",
             "handle"
+          ]
+        },
+        {
+          "description": "Within 5 feet of a mark (protocol §4.24), out of a fight only (`wrong_mode`).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "mark"
+            },
+            "mark": {
+              "description": "The mark, by its handle.",
+              "$ref": "#/$defs/Handle"
+            }
+          },
+          "required": [
+            "kind",
+            "mark"
           ]
         },
         {

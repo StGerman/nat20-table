@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Ability, ApiError, Awaiting, Carries, Coins, EndRule, Event, Handle, LegView, LevelUpChoice,
-    Lodging, NightView, OptionId, Pace, Placement, PointFt, PromptId, RollId, Roster, Sheet, Side,
-    Site, Skill, State, SurrenderCondition, TimeSpan, V1, Viewer,
+    Lodging, MarkKind, NightView, OptionId, Pace, Placement, PointFt, PromptId, RollId, Roster,
+    Sheet, Side, Site, Skill, State, SurrenderCondition, TimeSpan, V1, Viewer,
     state::{ActionOption, Driven, TurnBudget, UnavailableOption},
 };
 
@@ -324,6 +324,41 @@ pub enum Command {
         /// The anchor it lies at.
         at: String,
     },
+    /// Gives a told illusion its place in the scene (protocol §4.24, decision 0171): a mark at an
+    /// anchor or a creature, or some feet from it toward another. The caster must carry the
+    /// spell's lasting effect, which holds one mark, and the mark must lie within the spell's
+    /// range of the caster (`out_of_range` otherwise). The DM's command. Logs a public
+    /// `mark_laid`. The mark goes with the effect and with the scene.
+    LayMark {
+        /// Whose spell it is.
+        by: Handle,
+        /// The effect that holds it, as in the caster's `effects` (`spell/minor_illusion`).
+        effect: String,
+        /// A new handle for it, unique in the scene's creatures, items and marks: a plain name.
+        handle: Handle,
+        /// What is heard or seen there, as everyone reads it ("a hare's squeal"); never that it
+        /// is an illusion.
+        name: String,
+        /// Whether it is heard or seen.
+        kind: MarkKind,
+        /// The anchor or the creature it is laid at.
+        near: String,
+        /// The anchor or the creature it lies toward, seen from `near`; with `ft`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        toward: Option<String>,
+        /// How many feet from `near` it lies, at most as far as `toward`; with `toward`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ft: Option<f32>,
+    },
+    /// Says who notices a mark now (protocol §4.24): the whole list each time, and an empty one
+    /// clears it. Out of a fight only (`wrong_mode`). The DM's command. Rolls nothing. Logs a
+    /// public `mark_noticed` when the list changed.
+    NoticeMark {
+        /// The mark, by its handle.
+        mark: Handle,
+        /// Every creature that notices it, by handle; each conscious and in the scene.
+        noticed: Vec<Handle>,
+    },
     /// Picks up an item lying within 5 feet into the actor's pack, out of a fight (protocol
     /// §4.19); in a fight the actor's `pick_up` option does it. Logs a public `item_picked_up`.
     PickUp {
@@ -590,6 +625,11 @@ pub enum MoveTarget {
     Creature {
         /// The creature to move next to.
         handle: Handle,
+    },
+    /// Within 5 feet of a mark (protocol §4.24), out of a fight only (`wrong_mode`).
+    Mark {
+        /// The mark, by its handle.
+        mark: Handle,
     },
     /// An exact point.
     Point {
@@ -882,6 +922,16 @@ pub enum CommandResult {
     Attune {},
     /// The item lies at the anchor; `item_placed` is in `events`.
     PlaceItem {},
+    /// The state with the mark in it; `mark_laid` is in `events`.
+    LayMark {
+        /// Projected for the request's `viewer`.
+        state: State,
+    },
+    /// The state with who notices the mark; `mark_noticed` is in `events`.
+    NoticeMark {
+        /// Projected for the request's `viewer`.
+        state: State,
+    },
     /// The item is in the actor's pack; `item_picked_up` is in `events`.
     PickUp {},
     /// The state after initiative, in combat mode.
