@@ -1,8 +1,8 @@
 # 0171. An illusion has a place in the engine, and an arrow shows who noticed it
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-29
-- **Decided by:** Stas picked how the map shows it (2 A, a card in the project thread, 2026-12-29); where the place lives (1) waits for his `/lgtm`
+- **Decided by:** Stas: 2 A on a card in the project thread (2026-12-29 18:07Z), 1 A with the design, in the same thread (18:18Z)
 
 ## Context
 
