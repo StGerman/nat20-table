@@ -1561,6 +1561,12 @@ pub struct DmTools {
 }
 
 impl DmTools {
+    /// Writes a line of the table's own into the run.
+    pub fn log(&self, line: &str) {
+        self.game
+            .with(|s| s.log(RecordKind::System, line, "table", About::default()));
+    }
+
     /// The DM's tools on `game`, with the run's scene passes.
     pub fn new(game: Arc<GameState>, passes: Option<ScenePasses>) -> Self {
         DmTools {

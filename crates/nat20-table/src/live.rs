@@ -22,7 +22,7 @@ use tokio::task::JoinHandle;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
-use crate::agent_wire::AgentWire;
+use crate::agent_wire::{AgentWire, effort_name};
 use crate::agents::dm::{ModelDm, ModelDmConfig};
 use crate::agents::player::{Human, ModelPlayer, ModelPlayerConfig, Speech, card_name};
 use crate::agents::{PlayerAgent, Seat};
@@ -39,7 +39,7 @@ use crate::roster::{Party, RosterRecord};
 use crate::run_record::{
     self, CampaignRecord, EngineLogFile, RUN_FORMAT, RunRecord, SceneRecord, Seats,
 };
-use crate::seat::SeatHandle;
+use crate::seat::{Minds, SeatHandle};
 use crate::seat_lines::{PackPerson, PartyPerson, PeopleBook, SeatNames};
 use crate::state::{About, GameState, StopKind, TableEngine, TableOptions, write_out};
 use crate::suggest::{Suggester, SuggesterConfig};
@@ -709,12 +709,13 @@ pub async fn play(
         game.with(|s| s.log(RecordKind::System, &party.line(), "table", About::default()));
     }
     let asking = seat.clone();
-    let voice_log = seat
-        .as_ref()
-        .map(|seat| log_voice(seat.voice(), game.clone()));
+    if let Some(seat) = &seat {
+        agents.follow_minds(seat.minds());
+    }
+    let choices_log = seat.as_ref().map(|seat| log_choices(seat, game.clone()));
     // An early return or a panic ends the observer too: left running it holds the game and the
     // transcript's senders, and the writer would wait on it for good.
-    let _voice_guard = voice_log
+    let _choices_guard = choices_log
         .as_ref()
         .map(|observer| AbortOnDrop(observer.abort_handle()));
     let seat: Option<Arc<dyn Seat>> = seat.map(|s| Arc::new(s) as Arc<dyn Seat>);
@@ -761,9 +762,9 @@ pub async fn play(
         }
     }
     drop(table);
-    // The voice's observer holds the game, and with it the transcript's senders: it ends here, or
+    // The choices' observer holds the game, and with it the transcript's senders: it ends here, or
     // the writer below would wait on it for a table that is over.
-    if let Some(observer) = voice_log {
+    if let Some(observer) = choices_log {
         observer.abort();
         let _ = observer.await;
     }
@@ -868,24 +869,38 @@ fn table_options(
     Ok(table)
 }
 
-/// The run says which voice the window chose, and each change, so a reader can tell whether the
-/// phone's choice reached the table (AGT-184).
-fn log_voice(
-    mut chosen: watch::Receiver<Option<NarratorVoice>>,
-    game: Arc<GameState>,
-) -> JoinHandle<()> {
+/// The run says which voice the window chose and how it asked the agents to think, and each
+/// change, so a reader can tell whether the phone's choice reached the table (AGT-184, CON-142).
+fn log_choices(seat: &SeatHandle, game: Arc<GameState>) -> JoinHandle<()> {
+    let (mut voice, mut minds) = (seat.voice(), seat.minds());
     tokio::spawn(async move {
-        while chosen.changed().await.is_ok() {
-            let Some(now) = *chosen.borrow_and_update() else {
-                continue;
+        loop {
+            let line = tokio::select! {
+                Ok(()) = voice.changed() => voice.borrow_and_update().map(voice_line),
+                Ok(()) = minds.changed() => Some(minds_line(&minds.borrow_and_update())),
+                else => break,
             };
-            let line = format!(
-                "The Narrator's voice: {}.",
-                crate::agents::dm::voice_name(now)
-            );
-            game.with(|s| s.log(RecordKind::System, &line, "table", About::default()));
+            if let Some(line) = line {
+                game.with(|s| s.log(RecordKind::System, &line, "table", About::default()));
+            }
         }
     })
+}
+
+fn voice_line(voice: NarratorVoice) -> String {
+    let name = crate::agents::dm::voice_name(voice);
+    format!("The Narrator's voice: {name}.")
+}
+
+fn minds_line(minds: &Minds) -> String {
+    let model = minds.narrator_model.as_deref();
+    let effort = minds.players_effort.map(effort_name);
+    let own = "the table's own";
+    format!(
+        "From the next scene on, the Narrator's model: {}; the AI players' effort: {}.",
+        model.unwrap_or(own),
+        effort.unwrap_or(own)
+    )
 }
 
 /// The scene the game starts in: a campaign's start place, with the party fresh in it, or the

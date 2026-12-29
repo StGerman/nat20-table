@@ -32,6 +32,10 @@ impl HeardTurn {
     /// device fails that wake.
     pub fn new(pack: &Pack, spec: &WakeSpec, first: bool) -> Option<Self> {
         let config = &pack.setup(&spec.agent)?.config;
+        let (model, effort) = spec
+            .mind
+            .as_ref()
+            .map_or((&config.model, &config.effort), |m| (&m.model, &m.effort));
         let started = now();
         let purpose = wake_name(spec.kind);
         let sent = TracedTurn {
@@ -43,7 +47,7 @@ impl HeardTurn {
             final_text: String::new(),
             started,
             ended: started,
-            usage: unsaid(&spec.agent, &config.model, &config.effort, purpose),
+            usage: unsaid(&spec.agent, model, effort, purpose),
             calls: Vec::new(),
             tools: Vec::new(),
         };
