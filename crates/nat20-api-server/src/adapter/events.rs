@@ -313,6 +313,7 @@ impl LogWriter<'_> {
                     from: from_core_point(from),
                     to: from_core_point(to),
                     anchor: None,
+                    mark: None,
                     forced: None,
                     pulled: None,
                 })

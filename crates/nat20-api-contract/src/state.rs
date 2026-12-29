@@ -40,6 +40,14 @@ pub enum State {
         /// there. Public. Empty, and left out, when none lies there.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         ground_items: Vec<GroundItem>,
+        /// Told illusions with a place in the scene (protocol §4.24), in the order they were
+        /// laid. Empty, and left out, when there is none.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        marks: Vec<MarkView>,
+        /// Lasting illusions somebody holds up that have no mark yet, and may have one
+        /// (`lay_mark`, protocol §4.24). Empty, and left out, when there is none.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        unplaced_illusions: Vec<UnplacedIllusion>,
         /// Scene flags set this session, sorted. They persist across scenes.
         flags: Vec<String>,
         /// The loaded scene's checks, in scene file order.
@@ -86,6 +94,10 @@ pub enum State {
         /// lies there.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         ground_items: Vec<GroundItemObserved>,
+        /// What is heard or seen at a place of the scene (protocol §4.24), in the order it came
+        /// there, with the distance from the viewer. Empty, and left out, when there is none.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        marks: Vec<MarkObserved>,
         /// The living world, once `start_campaign` ran.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         world: Option<WorldPlayer>,
@@ -196,6 +208,67 @@ pub struct GroundItemObserved {
     pub position_ft: PointFt,
     /// Straight-line distance from the viewer's creature, in feet.
     pub distance_ft: f32,
+}
+
+/// Whether a mark is heard or seen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MarkKind {
+    /// A sound comes from there.
+    Sound,
+    /// Something is seen there.
+    Image,
+}
+
+/// A told illusion's place in the scene as the DM sees it (protocol §4.24).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct MarkView {
+    /// Its handle, the `mark` a `move` and a `notice_mark` name: a plain name, unique in the
+    /// scene.
+    pub handle: Handle,
+    /// What is heard or seen there, as everyone reads it.
+    pub name: String,
+    /// Whether it is heard or seen.
+    pub kind: MarkKind,
+    /// Where it is, in feet.
+    pub position_ft: PointFt,
+    /// Who notices it now, as the DM last said; empty once a fight starts.
+    pub noticed: Vec<Handle>,
+    /// Whose spell it is. DM only.
+    pub by: Handle,
+    /// The effect that holds it, as in the caster's `effects`. DM only.
+    pub effect: String,
+}
+
+/// A lasting illusion with no place in the scene yet (protocol §4.24). DM only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct UnplacedIllusion {
+    /// Whose spell it is, the `by` of a `lay_mark`.
+    pub by: Handle,
+    /// The effect that holds it, the `effect` of a `lay_mark`.
+    pub effect: String,
+    /// The spell's name (`Minor Illusion`).
+    pub name: String,
+    /// How far from `by` a mark can be laid, in feet.
+    pub within_ft: u32,
+}
+
+/// A mark as one player sees it: what it pretends to be, and how far away. It never says that it
+/// is an illusion or whose.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct MarkObserved {
+    /// Its handle.
+    pub handle: Handle,
+    /// What is heard or seen there.
+    pub name: String,
+    /// Whether it is heard or seen.
+    pub kind: MarkKind,
+    /// Where it is, in feet.
+    pub position_ft: PointFt,
+    /// Straight-line distance from the viewer's creature, in feet.
+    pub distance_ft: f32,
+    /// Who notices it now, of the creatures the viewer perceives and the viewer's own.
+    pub noticed: Vec<Handle>,
 }
 
 /// Who laid one of a creature's conditions (CON-71): the holder of a grapple, whoever frightens

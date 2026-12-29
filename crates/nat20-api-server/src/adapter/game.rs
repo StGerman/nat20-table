@@ -13,11 +13,11 @@ use nat20_api_contract::{
     CheckSpec, CheckTest, CheckView, CombatOverReason, ConcentrationEndReason, Condition,
     Consequence, Control, CreatureFull, DcSource, Encounter, EncounterView, EndCombatReason,
     EndRule, EndWhen, ErrorCode, ErrorHint, EventKind, Handle, Hazard, HealthBand, HelpSpec,
-    HitDiceSpend, HitPointsRegained, Light, Mode, MoveTarget, OptionArea, OptionId, OptionVariant,
-    Placement, PointFt, PoolCost, PregenFile, ReactionOption, RejectReason, RollId, RollKind,
-    RollView, RosterCharacter, RosterChoice, ScenarioCheck, SceneFile, Sheet, Side, Spawn,
-    SpawnUnless, SpawnView, SpawnWhen, SurrenderCondition, SurrenderTrigger, TargetCandidate,
-    Targeting, TurnBudget, UnavailableOption, Visibility,
+    HitDiceSpend, HitPointsRegained, Light, MarkKind, Mode, MoveTarget, OptionArea, OptionId,
+    OptionVariant, Placement, PointFt, PoolCost, PregenFile, ReactionOption, RejectReason, RollId,
+    RollKind, RollView, RosterCharacter, RosterChoice, ScenarioCheck, SceneFile, Sheet, Side,
+    Spawn, SpawnUnless, SpawnView, SpawnWhen, SurrenderCondition, SurrenderTrigger,
+    TargetCandidate, Targeting, TurnBudget, UnavailableOption, Visibility,
 };
 use nat20_core::components::vision::LightLevel;
 use nat20_core::hecs::{self, Entity};
@@ -33,7 +33,7 @@ use nat20_core::{
         d20::D20CheckDC,
         damage::DamageRoll,
         dice::DiceSet,
-        effects::compelled::CompulsionEnd,
+        effects::{compelled::CompulsionEnd, effect::EffectInstanceId},
         faction::{Attitude, AttitudeOverride, FactionSet},
         health::{hit_point_dice::HitPointDice, hit_points::HitPoints, life_state::LifeState},
         id::{
@@ -87,6 +87,8 @@ mod forms;
 mod ground;
 mod level_up;
 mod loading;
+mod marks;
+pub use marks::NewMark;
 mod night;
 mod npcs;
 mod on_self;
@@ -225,6 +227,9 @@ struct Scene {
     /// Items lying on the ground, in the order they came there (protocol §4.19). Gone with the
     /// scene.
     ground: Vec<ground::GroundEntry>,
+    /// Where told illusions are put, in the order they were laid (protocol §4.24). Each is gone
+    /// with the effect that holds it, and all with the scene.
+    marks: Vec<marks::Mark>,
 }
 
 /// What `request_check` returns: the roll's local key, its total and whether it succeeded.
@@ -480,6 +485,7 @@ impl Game {
                 pregens: HashMap::new(),
                 allies: HashSet::new(),
                 ground: Vec::new(),
+                marks: Vec::new(),
             },
             encounter: None,
             scene_encounter: None,
@@ -648,6 +654,7 @@ impl Game {
                     from,
                     to,
                     anchor,
+                    mark: None,
                     forced: None,
                     pulled: None,
                 },
@@ -777,6 +784,7 @@ impl Game {
         }
         self.shown = now;
         self.let_go.clear();
+        self.drop_spent_marks();
     }
 
     /// Where an effect's end goes: after the turn entry that ran it out, or after its caster's
@@ -1606,6 +1614,10 @@ impl Game {
             ));
         }
         let (goal, anchor, goal_in_reach) = self.goal(entity, to, combat, partial)?;
+        let mark = match to {
+            MoveTarget::Mark { mark } => Some(mark.clone()),
+            _ => None,
+        };
         let from = systems::geometry::get_foot_position(&self.engine.world, entity)
             .expect("scene creatures have a position");
         let route = systems::movement::path(&self.engine, entity, &goal, partial, combat)
@@ -1640,12 +1652,7 @@ impl Game {
         // may not come closer to the source of its fear. In a fight the engine checks that walk
         // itself when it is submitted.
         if !combat {
-            let walked = route.full_path.trim_to_length(uom::si::f32::Length::new::<
-                uom::si::length::meter,
-            >(walked_m));
-            if systems::frightened::refuses_path(&self.engine, entity, &walked) {
-                return Err(too_frightened(actor));
-            }
+            self.walk_past_fear(entity, actor, &route.full_path, walked_m)?;
         }
 
         // A walk toward whoever compels it stops beside them, wherever it was sent.
@@ -1683,6 +1690,7 @@ impl Game {
                 from: from_core_point(from),
                 to: from_core_point(landed),
                 anchor: anchor.filter(|_| arrived),
+                mark: mark.filter(|_| arrived && reached),
                 forced: None,
                 pulled: None,
             },
@@ -1711,6 +1719,23 @@ impl Game {
             moved_m
         };
         Ok((round_ft(moved_m), provoked, reached, taken))
+    }
+
+    /// Refuses a walk of `walked_m` along `path` that comes closer to the source of `entity`'s fear.
+    fn walk_past_fear(
+        &self,
+        entity: Entity,
+        actor: &str,
+        path: &WorldPath,
+        walked_m: f32,
+    ) -> Result<(), ApiError> {
+        let walked = path.trim_to_length(uom::si::f32::Length::new::<uom::si::length::meter>(
+            walked_m,
+        ));
+        if systems::frightened::refuses_path(&self.engine, entity, &walked) {
+            return Err(too_frightened(actor));
+        }
+        Ok(())
     }
 
     /// Has the engine walk `entity` toward `end` in a fight, until it stops or a reaction holds
@@ -1811,46 +1836,68 @@ impl Game {
                     entity: EntityIdentifier::from_world(&self.engine.world, target),
                     point_on_entity: None,
                 };
-                let reach = uom::si::f32::Length::new::<uom::si::length::foot>(5.0);
-                let near = systems::movement::path_in_range_of_target(
-                    &self.engine,
-                    entity,
-                    &target,
-                    reach,
-                    partial,
-                    LineOfSight::ignore(),
-                    combat,
-                )
-                .map_err(|e| match e {
-                    MovementError::InsufficientSpeed => rejected(
-                        RejectReason::InsufficientResource,
-                        "Not enough movement left this turn to get next to that creature.",
-                    ),
-                    MovementError::ConditionPrevents => rejected(
-                        RejectReason::ConditionPrevents,
-                        "Too frightened to move closer to the source of its fear.",
-                    ),
-                    _ => rejected(
-                        RejectReason::NoPath,
-                        format!("There is no route to {}.", handle.0),
-                    ),
-                })?;
-                let here = systems::geometry::get_foot_position(&self.engine.world, entity)
-                    .expect("scene creatures have a position");
-                let end = near
-                    .path_result
-                    .full_path
-                    .points
-                    .last()
-                    .copied()
-                    .unwrap_or(here);
-                let target_point = target
-                    .position(&self.engine.world)
-                    .expect("a scene creature has a position");
-                let in_reach = self.stands_beside(entity, &end, &target_point);
-                Ok((end, None, in_reach))
+                self.spot_beside(entity, &target, &handle.0, combat, partial)
+            }
+            MoveTarget::Mark { mark } => {
+                if combat {
+                    return Err(error(
+                        ErrorCode::WrongMode,
+                        "A creature is moved to a mark out of a fight only.",
+                    ));
+                }
+                let target = TargetInstance::Point(to_core_point(self.mark_position(&mark.0)?));
+                self.spot_beside(entity, &target, &mark.0, combat, partial)
             }
         }
+    }
+
+    /// Where a walk to within 5 feet of `target`, called `name`, ends, and whether it is within
+    /// those 5 feet there.
+    fn spot_beside(
+        &self,
+        entity: Entity,
+        target: &TargetInstance,
+        name: &str,
+        combat: bool,
+        partial: bool,
+    ) -> Result<(Point3<f32>, Option<String>, bool), ApiError> {
+        let near = systems::movement::path_in_range_of_target(
+            &self.engine,
+            entity,
+            target,
+            uom::si::f32::Length::new::<uom::si::length::foot>(5.0),
+            partial,
+            LineOfSight::ignore(),
+            combat,
+        )
+        .map_err(|e| match e {
+            MovementError::InsufficientSpeed => rejected(
+                RejectReason::InsufficientResource,
+                "Not enough movement left this turn to get next to that creature.",
+            ),
+            MovementError::ConditionPrevents => rejected(
+                RejectReason::ConditionPrevents,
+                "Too frightened to move closer to the source of its fear.",
+            ),
+            _ => rejected(
+                RejectReason::NoPath,
+                format!("There is no route to {name}."),
+            ),
+        })?;
+        let here = systems::geometry::get_foot_position(&self.engine.world, entity)
+            .expect("scene creatures have a position");
+        let end = near
+            .path_result
+            .full_path
+            .points
+            .last()
+            .copied()
+            .unwrap_or(here);
+        let target_point = target
+            .position(&self.engine.world)
+            .expect("a scene creature and a point have a position");
+        let in_reach = self.stands_beside(entity, &end, &target_point);
+        Ok((end, None, in_reach))
     }
 
     /// Whether `entity`, standing at `feet`, is within 5 feet of `point` the way core measures
@@ -1971,6 +2018,7 @@ impl Game {
         // Whatever happened before this fight is already in the log.
         self.drain();
         self.morning_over();
+        self.nobody_notices();
         entities.extend(self.place(&arriving)?);
         let surprised: HashSet<Entity> = entities
             .iter()
@@ -4366,6 +4414,7 @@ impl Game {
                 from: from_core_point(here),
                 to: from_core_point(landed),
                 anchor: None,
+                mark: None,
                 forced: None,
                 pulled: None,
             },

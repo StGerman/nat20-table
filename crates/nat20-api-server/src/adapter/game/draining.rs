@@ -209,6 +209,7 @@ impl Game {
                             .anchor
                             .filter(|(_, end)| (landed - end).norm() < 0.05)
                             .map(|(anchor, _)| anchor),
+                        mark: None,
                         forced: None,
                         pulled: None,
                     },

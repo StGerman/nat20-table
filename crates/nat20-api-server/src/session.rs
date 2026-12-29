@@ -26,7 +26,8 @@ use crate::{
     adapter::{
         events::Pending,
         game::{
-            DAYS_FOOD_QUARTER_LB, FightTerms, Game, SHORT_REST_MINUTES, TriggerCause, Wait, With,
+            DAYS_FOOD_QUARTER_LB, FightTerms, Game, NewMark, SHORT_REST_MINUTES, TriggerCause,
+            Wait, With,
         },
     },
     campaign::{Campaign, SiteWorld, clock_view},
@@ -1509,6 +1510,57 @@ impl Session {
         Ok(CommandResult::PlaceItem {})
     }
 
+    /// `lay_mark` (protocol §4.24).
+    pub fn lay_mark(
+        &mut self,
+        command: &Command,
+        viewer: &Viewer,
+    ) -> Result<CommandResult, ApiError> {
+        let Command::LayMark {
+            by,
+            effect,
+            handle,
+            name,
+            kind,
+            near,
+            toward,
+            ft,
+        } = command
+        else {
+            unreachable!("only lay_mark is sent here");
+        };
+        let result = self.game_mut()?.lay_mark(&NewMark {
+            by: &by.0,
+            effect,
+            handle: &handle.0,
+            name,
+            kind: *kind,
+            near,
+            toward: toward.as_deref(),
+            ft: *ft,
+        });
+        self.push_entries();
+        result?;
+        Ok(CommandResult::LayMark {
+            state: self.state_for(viewer)?,
+        })
+    }
+
+    /// `notice_mark` (protocol §4.24).
+    pub fn notice_mark(
+        &mut self,
+        mark: &str,
+        noticed: &[Handle],
+        viewer: &Viewer,
+    ) -> Result<CommandResult, ApiError> {
+        let result = self.game_mut()?.notice_mark(mark, noticed);
+        self.push_entries();
+        result?;
+        Ok(CommandResult::NoticeMark {
+            state: self.state_for(viewer)?,
+        })
+    }
+
     /// `pick_up` out of a fight (protocol §4.19).
     pub fn pick_up(&mut self, actor: &str, item: &str) -> Result<CommandResult, ApiError> {
         let result = self.game_mut()?.pick_up(actor, item);
@@ -1882,6 +1934,8 @@ impl Session {
             creatures: game.creatures(),
             anchors: game.anchors().to_vec(),
             ground_items: game.ground_items(),
+            marks: game.marks(),
+            unplaced_illusions: game.unplaced_illusions(),
             flags: game.flags(),
             checks: game.checks(),
             encounters: game.encounters(),

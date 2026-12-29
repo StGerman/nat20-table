@@ -1252,6 +1252,10 @@ fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         | EventKind::ItemDestroyed { .. }
         | EventKind::ItemPickedUp { .. } => thing_en(event, ctx),
         EventKind::Attuned { .. } | EventKind::AttunementEnded { .. } => serves_en(event, ctx),
+        // The map shows it and the Narrator tells it; `/log` keeps the line.
+        EventKind::MarkLaid { .. } | EventKind::MarkNoticed { .. } | EventKind::MarkGone { .. } => {
+            (ctx.site == SeatSite::Log).then(|| event_line(event))
+        }
         EventKind::Roll { roll } => Some(roll_en(event, &Roll::of(roll), ctx)),
         EventKind::FormChanged { .. } if ctx.site == SeatSite::Seat => shape_line(event, ctx),
         EventKind::EffectStarted { .. } | EventKind::EffectEnded { .. }
@@ -1563,6 +1567,8 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         | K::SceneEnded { .. }
         | K::OwnMoveSet { .. }
         | K::NpcNamed { .. } => None,
+        // What is heard or seen somewhere, and who heeds it: the map shows it, the Narrator tells it.
+        K::MarkLaid { .. } | K::MarkNoticed { .. } | K::MarkGone { .. } => None,
         K::CombatStarted { .. }
         | K::Surrendered { .. }
         | K::TurnedHostile { .. }
