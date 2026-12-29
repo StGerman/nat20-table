@@ -1,4 +1,4 @@
-# 0173. Six mechanics that never worked at the table: fire by the rules, taking by name, one deed before a fight, foes that come, XP by how each foe ended, a knot on the record
+# 0174. Six mechanics that never worked at the table: fire by the rules, taking by name, one deed before a fight, foes that come, XP by how each foe ended, a knot on the record
 
 - **Status:** Proposed
 - **Date:** 2026-12-29

@@ -1,6 +1,6 @@
 # What never worked at the table: six mechanics: design
 
-Status: Proposed. Lev Neiman, 2026-12-29, branch `table/what-never-worked-design`, main 3c8032e, core 6b64abf4, studio fa704a2. Decision: 0173 (Proposed). No scope document: the goals are Stas's six picks in the project thread on 2026-12-29 (1 A, 2 B, 3 A, 4 B, 5 half, 6 B), made after his game of *The Silent Mill* (`the_silent_mill-2026-12-28T19-46-29-542Z`, he played Bren, in Russian). Author's read: this page carries no verdict on itself. Zoya's board check and Vera's read of §7 are in §16.
+Status: Proposed. Lev Neiman, 2026-12-29, branch `table/what-never-worked-design`, main 3c8032e, core 6b64abf4, studio fa704a2. Decision: 0174 (Proposed). No scope document: the goals are Stas's six picks in the project thread on 2026-12-29 (1 A, 2 B, 3 A, 4 B, 5 half, 6 B), made after his game of *The Silent Mill* (`the_silent_mill-2026-12-28T19-46-29-542Z`, he played Bren, in Russian). Author's read: this page carries no verdict on itself. Zoya's board check and Vera's read of §7 are in §16.
 
 Goals, from the ask:
 
@@ -68,7 +68,7 @@ Core owns a rule on a creature (Rule 5, decision 0057). The table owns who is as
 | --- | --- | --- |
 | F1 | A creature carrying a lit Torch can strike with it as a Simple Melee weapon: a hit deals 1 Fire damage (SRD 5.2.1). It costs the action. Unlit, the option is listed unavailable with that reason. | core |
 | F2 | Oil is unchanged: covered in it, the next Fire damage is 5 more, and the oil is gone (SRD). | core, exists |
-| F3 | That creature also starts burning, whatever dealt the Fire damage: a torch, Fire Bolt, Burning Hands. Without oil none of them sets a creature burning. This is our rule over the SRD (Stas, 2026-12-29), labelled "oil catches" in core and on at every table by decision 0173. | core |
+| F3 | That creature also starts burning, whatever dealt the Fire damage: a torch, Fire Bolt, Burning Hands. Without oil none of them sets a creature burning. This is our rule over the SRD (Stas, 2026-12-29), labelled "oil catches" in core and on at every table by decision 0174. | core |
 | F4 | Burning is 1d4 Fire at the start of each turn until put out. Drop and roll: an action, sure, the creature ends on the ground (SRD). | core, exists |
 | F5 | A creature carrying a Waterskin, a Bucket or a Blanket can put out the fire on itself or on a creature within 5 feet: an action, sure, nobody falls, nothing is used up (SRD: "doused, submerged, or suffocated"). | core |
 | F6 | A scripted creature that starts its turn burning drops and rolls before anything else. | table |
@@ -322,7 +322,7 @@ Answered on 2026-12-29 in the thread: oil that takes fire sets its wearer burnin
 5. **One preparation only when the party surprises the foes**, or before every fight the party is not surprised in? Default, on Zoya's advice: only when it surprises them. When the bows are already up, a free deed for each hero takes the threat out of the scene. The cost: a run declared in front of the enemy is a first turn, not a preparation.
 6. **A failed noise check takes the surprise away even when a deed earned it.** Default: yes. The line before the choice shows the stake, and the Narrator says what earned the surprise and what lost it.
 
-The Mill needs no answer: loot was out of the Demo Run's scope, which is closed (decision 0059), and 0173 records that the Mill gains taking. Zoya found nobody there who carries anything beyond what the party gave, and no creature that must hold a post.
+The Mill needs no answer: loot was out of the Demo Run's scope, which is closed (decision 0059), and 0174 records that the Mill gains taking. Zoya found nobody there who carries anything beyond what the party gave, and no creature that must hold a post.
 
 ## 16. Zoya's board check and Vera's read
 
