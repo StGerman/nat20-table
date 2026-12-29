@@ -1,19 +1,20 @@
-# Saves: a story waits without a limit
+# Saves: a story waits for its player
 
-- **Status:** Proposed. Decision: [0176](../decisions/0176-a-story-opens-on-its-own-build-or-at-its-scene.md). No rows and no code until Stas accepts it.
-- **Asked for by Stas** (card, 2026-12-29 21:39Z): saves go into v1, knowing that v1 ships later for it. A story the player left lives without a limit and survives a server failure.
+- **Status:** Accepted by Stas (project thread, 2026-12-29 22:47Z), with four things dropped (§12), to be built now, with the lobby. Decision: [0176](../decisions/0176-a-story-opens-where-it-stopped-or-at-its-scene.md). Rows: §10.
+- **Asked for by Stas** (card, 2026-12-29 21:39Z): saves go into v1, knowing that v1 ships later for it. A story the player left has no time limit and survives a server failure. Changed on his answers of 22:25Z: old builds are not kept, and before v1.0 a save that a new build cannot read is deleted, with the version said.
 - **Takes from CON-93** its saves half. The serverless table in the same row stays after v1.
 - **Goes with** [Your stories](https://github.com/StGerman/nat20-table/pull/1137) (table #1137), which designs the screen and says what the lobby needs from a save. *The lobby* is the small server the phone asks first ("the front" in decision 0141).
-- **Changes, once accepted:** `cloud-host-fly-design.md` §2 and §3 (a lost Machine and 30 idle minutes no longer end a game), spec R3, R6 and R8, the cloud scope's exit rows 3 and 11. The spec, the scope and the roadmap are edited in this PR.
+- **Changes:** `cloud-host-fly-design.md` §2 and §3 (a lost Machine and 30 idle minutes no longer end a game), spec R3, R6 and R8, the cloud scope's exit rows 3 and 11.
 
 ## 1. Summary
 
 The table writes a save after every beat. When the player comes back, tonight or in a year, a table starts from it:
 
-1. **On the build the story was played on**, the story opens exactly where it stopped: the same turn, the same dice to come.
-2. **When that build cannot open it**, the story opens on today's build **at the start of the scene it stopped in**. Everything before that scene stands.
+1. **Where it stopped:** the same turn, the same dice to come. This works as long as the rules have not changed under the story.
+2. **If they have, at the start of the scene it stopped in.** Everything before that scene stands.
+3. **If today's build cannot read the save at all,** the player is told which version the story was played on and which one runs now, and the save is deleted.
 
-The second way is the promise "without a limit". The first is what the player gets nearly always.
+There is one build, today's. By the runs in §2, a story left for a day or two opens where it stopped, and one left for a week mostly at its scene's start. Before v1.0 nobody promises old saves (Stas); after it, not decided.
 
 The retelling: "I asked the girl about her father, and my phone died. The next evening I pressed Continue and she answered."
 
@@ -30,19 +31,24 @@ On table main 5472fae3, a release build on a 4-core cloud container. The runs ar
 | Does an engine roster (`save_roster`) hold a story? | No. It has no Hit Points and no scene, and loading it gives a Long Rest |
 | What does an agent's new session know? | The scene as it stands, its notes and the summaries of earlier scenes. **Nothing said in this scene.** After a night the Narrator would have forgotten the conversation |
 | Will an updated app sit down at an old table? | No. Seat and agent wires are compared by hash, so any change of theirs shuts the other side out |
-| Does Fly keep an old image? | [Only while some Machine uses it](https://docs.fly.io/blueprints/using-base-images-for-faster-deployments), a stopped one included |
 
-So a save that is only a log to replay would last about a week of our merges. That is why there are two ways to open a story.
+So a save that is only a log to replay would last about a week of our merges. That is why there is a second, coarser one.
 
 ## 3. The two saves
 
 | | **The exact save** | **The scene save** |
 | --- | --- | --- |
 | Written | after every beat | when a scene opens |
-| Holds | the engine's requests from the seed on; the table's own state at the last beat, the time played included; the seat's log; the player's answer, if one was given since | the party as it entered the scene (level, gear, purse, Hit Points, spent spells and uses, conditions); what the world remembers; the scene's id; the agents' notes and summaries; the page so far, as plain told lines |
-| Opened by | a build that gives the same answers to the same requests, as the story's own does | every build from v1.0 on |
-| The player loses | nothing, or the beat in hand after a crash | what happened in this scene |
-| Format | private to the build; one number, no promise | a contract: it only grows, under Rules 1 and 2 |
+| Holds | the requests that changed something, each with its `ok`, log head and rolls; the table's state at the last beat; the player's answer, if one was given since | the party and its world as a roster (`save_roster`, contract §4.15), as it is today; the scene's id; the part of the table's state that belongs to the story |
+| Opened by | a build that gives the same answers to the same requests | a build with the same format number |
+| The player loses | nothing, or the beat in hand after a crash | what happened in this scene; the party comes to it rested |
+| Format | the hash of its own schema; another hash is no harm, the scene save is next | a number, raised by hand when an old one can no longer be read |
+
+**One state file, not two.** Every field of the table's state says one of three things: *story* (goes into both saves), *scene* (into the exact one) or *not saved*. A new field does not compile until someone says which.
+
+**What is on disk already is not written again.** The seat's log is `seat-wire.jsonl` and the transcript is `transcript.jsonl`; the state only says how many lines of each it stands on. Lines past that count are the beat that was lost: they stay in the record, and the audit reads up to the count (Rule 4).
+
+**The scene save is taken at the end of the step that opened the scene.** The table asks for the roster then; the engine and its contract stay as they are. A roster keeps no Hit Points and no spent spells, and loading one is a Long Rest, so a scene that starts again starts with a rested party (Stas dropped the exact numbers, §12). Row 4 settles two things a roster does not say: a hero who died stays dead, which the table's state knows, and opening a story again is not a new visit, so a site's day and contract count do not move.
 
 **A beat** is one step of the table's loop: the player's move, what the companions and foes do about it, and the telling. The Mill of 12-28 had 105.
 
@@ -50,126 +56,130 @@ So a save that is only a log to replay would last about a week of our merges. Th
 
 **The player's answer is saved as it arrives.** A phone that locks right after "Send" is the ordinary way to leave. The story opens at the last beat, takes the saved answer to the first question it asks, if it is still that question, and goes on.
 
-**Dice.** The rebuilt engine stands at the same place in its dice, so closing the app after a bad roll and coming back gives the same roll for the same move. A beat that was lost is struck out whole: its rolls and lines are kept aside in the record, marked as struck, and the audit reads the story as it stands (Rule 4).
+**Dice.** The rebuilt engine stands at the same place in its dice, so closing the app after a bad roll and coming back gives the same roll for the same move.
 
 ## 4. Opening a story
 
-1. Read the exact save. If it is damaged, or its format number is not this build's, go to step 5.
+1. Read the exact save. If it is damaged, or its schema's hash is not this build's, go to step 5.
 2. Send the seat's log to the phone at once, so the page is there to read while the rest starts. The seat's `hello` names a new run, `<run>.<opening>`; the app already draws a new run from an empty page.
-3. Replay the engine's requests, comparing each answer's `ok`, log head and rolls with the record. The first difference goes to step 5.
+3. Replay the engine's requests, comparing each answer's `ok`, log head and rolls with the save. The first difference goes to step 5. Dina's digest has this loop; it moves into the table and both use it.
 4. Put back the table's state, start every agent on a new session, and take the next step.
-5. **The scene save:** start the engine with the party as it was, load the scene, and tell the player in one line (§8). The page is drawn anew, up to the scene's first paragraph.
-6. If that fails too, nothing is written, the save stays as it was and the lobby tells the player their story is safe.
+5. **The scene save:** start the engine with the roster, load the scene, and tell the player in one line (§8). The page is drawn anew, up to the scene's first paragraph.
+6. **Deleted:** the scene save has another format number. The player is told both versions (§8), and the save goes. The game's record stays, as R8 says.
+7. Anything else that goes wrong deletes nothing: a file that did not arrive, a crash, no room for a Machine, or an engine that refuses the party though the number is right. That last one is our bug, and it must not wipe every story opened that day. The player is told the story is safe and to try later.
 
-**Agents always start on new sessions.** The phone keeps an agent's history for 7 days, but that history may hold a beat the table has struck. A new session is told what it is told today, **and this scene's lines as that agent heard them** (its own viewer, Rule 3). That is new, and it also mends today's new phone in the middle of a scene.
+A save names the build that wrote it as `run.json` does, with a number counted as the app counts its own.
 
-**The time.** From Continue: the page in 10 s, the player's turn in 20 s, for 19 openings of 20. These are targets to be measured on Fly by the first row that starts a Machine. If the replay misses them, the engine skips working out legal moves while it replays; that is where the time goes.
+**Agents always start on new sessions.** The phone keeps an agent's history for 7 days, but that history may hold a beat the table has struck. A new session is told what it is told today, **and this scene's lines as that agent heard them** (its own viewer, Rule 3). 0140 already asks for this when a new phone comes in the middle of a scene; the code sends only the tool calls.
 
-## 5. Which build opens a story
+**The time** has no target. Row 5 measures once on Fly how long the page and the player's turn take after Continue. If that is too long, the engine can skip working out legal moves while it replays; that is where the time goes.
 
-| Where | Rule |
-| --- | --- |
-| Cloud | The story remembers its image. The lobby starts that image as long as the player's app speaks its wires and Stas has not retired it. Otherwise it starts today's image, which opens the scene save |
-| Mac | There is one build: the one installed. It tries the exact save, and after an update that changed the rules it falls back to the scene save. Whoever updates the Mac finishes the scene first, or replays it |
+## 5. When we change the game
 
-The lobby answers "which build" from its own row for the story (image, wire versions), with no Machine started.
+- A change to rules, scenes or heroes needs nothing. A story that it touches opens at its scene's start by itself.
+- A change that makes old scene saves unreadable raises the format number, and the PR says so. No migration is written.
+- A test opens the scene save of the last merge, so nobody breaks saves without noticing. It is not a promise: the PR that breaks them on purpose replaces the fixture.
+- The seat and agent wires stay compared by hash. The table and the app are both today's.
 
-Three things make this hold:
-
-- **Images are kept.** For each image that a saved story names, one stopped Machine keeps it in Fly's registry, at [$0.15 per GB a month](https://docs.fly.io/about/billing). The reconciler removes it with the last such story.
-- **Wires grow, they do not break.** From v1.0 the seat and agent wires follow Rule 2, and the two sides compare the version, not the hash. That needs more than the check gone, because today a table refuses any message with a field it does not know (`deny_unknown_fields`), and an old image can't be taught later. So before v1.0 both sides pass over fields and messages they do not know, and each `hello` says the wire's minor version, so the newer side sends the older one only what it knows. The hash check stays until this is built and tested. A change that an old table could not play with is a major version, and its stories open from the scene save. Saves are not the only reason: today every change of a wire shuts out each friend whose app has not updated yet.
-- **Old scene saves are tested for ever.** Each release adds one scene save to the fixtures, and every build must open all of them. A pack offered to players keeps its scene ids; a scene that is taken out names the one that stands for it.
-
-`nat20 retire <image>` is for a build with a security hole or a bug that stops stories. Its stories go on at their scene's start.
+**Before v1.0 ships this is decided again.** We will be merging every day then too, and a friend's story would live by the same rules.
 
 ## 6. In the cloud
 
 ```
-every beat     Machine ── new lines, then the table's state ──► S3  accounts/<account>/<story>/<opening>/
-                       └─ "beat n is stored" ──► the lobby's row for the story
+every beat     Machine ── the beat's lines and the table's state, one object ──► S3  accounts/<account>/<story>/<opening>/
 
-30 min alone   Machine ── last beat stored ──► the lobby marks the story saved and destroys the Machine
+30 min alone   Machine ── "the last beat is stored" ──► the lobby marks the story saved and destroys the Machine
 
-Continue       lobby ── starts one Machine with read links to this story's files ──► it opens the story (§4)
+Continue       lobby ── starts one Machine of today's build with read links to this story's files ──► it opens the story (§4)
 ```
 
-- **Most of it is there already in the design.** 0141 stores the record beat by beat and starts nothing new until the last piece is stored. A save adds the table's state, the scene save and the seat's log to the same pieces.
-- **The state goes last** and says how many lines of each file it stands on. A half-written piece is never read.
-- **One table writes a story.** The lobby starts a new Machine only when Fly says the old one is gone. Each opening writes its own folder, and the lobby takes "stored" only from the Machine it started last, so a Machine that comes back from the dead changes nothing.
+- **Most of it is there already in the design.** 0141 stores the record piece by piece during play. A save adds the table's state and the scene save.
+- **One object a beat,** the new lines and the state together, so a half-written beat is never read. It goes up while the player reads, and only the next beat waits for it. 0141 waits before every wake; a lost beat is struck whole, so that buys nothing.
+- **One table writes a story.** The lobby starts a new Machine only when Fly says the old one is gone. Each opening writes its own folder and says which beat of the one before it started from, and the lobby keeps only the id of the newest, so a Machine that comes back from the dead changes nothing. On Continue the lobby finds the last beat in S3; it is not called at every beat.
 - **A lost host** costs the beat in hand. The phone asks the lobby for its story, as with Continue.
-- **A piece the secret scan refuses** stays with the lobby as today, and the lobby hands it to the next Machine, so the save has no hole.
+- **A piece the secret scan refuses** stays with the lobby as today and is missing from the save, so that story opens at the start of its scene, from the newest scene save that was stored.
 - **No token is in a save.** `/open` gives new ones each time. So the phone knows a cloud story by its id, which `/open` and `GET /stories` give it, and never by its token.
 - **Deleting** a story deletes everything under it; deleting the account deletes every story (0141's order stands). When a story ends, its table state and scene save go and its record stays, as R8 says.
-- **Cost.** All the files of the 12-28 Mill are 15 MB, so a thousand such stories are 15 GB in S3, well under a dollar a month. An image is not measured; at 0.5 GB, a kept one costs 7.5 cents a month.
+- **Cost.** All the files of the 12-28 Mill are 15 MB, so a thousand such stories are 15 GB in S3, well under a dollar a month.
 
 ## 7. On the Mac
 
 - Saves are in `~/.nat20/stories/<story>/`, for this user only.
-- **A restarted server knows its stories.** It lists them, and opens one when its phone comes. Nothing is replayed before that.
+- **A restarted server knows its stories** and opens one when its phone comes. Nothing is replayed before that.
 - **The phone's link goes on working:** the story keeps its table id and its tokens (in a file beside the save, never in it), and the server takes its last port again. The phone knows a Mac's story by that token. If something else holds the port, a link that works only at home is dead until its code is scanned again; a link over iroh names the Mac, not the port, and goes on working.
-- A table with no phone for 30 minutes is put away, as in the cloud.
-- `nat20 stop` puts a table away; `nat20 delete` is what removes a story. `nat20 ls` shows the saved ones.
+- `nat20 stop` puts a table away, and its story stays. A story is removed by removing its folder. A table with no phone stays in memory until the server stops, as today.
 - All-AI games are not saved. Nobody left them.
 
-Would Vera lose a story on a Mac? Only by deleting it.
+Would Vera lose a story on a Mac? By deleting it, or by an update that breaks saves.
 
 ## 8. The words
 
 English first; the Russian says «ты».
 
-| When | Line |
-| --- | --- |
-| The story is opening | the page as it was, and "Opening your story…" |
-| Put away after 30 minutes | nothing. It opens where it was |
-| A beat was lost in a crash | "The connection failed and the last moment was lost. Everything before it is kept." Then the story goes on from the player's saved answer, so nobody types it twice |
-| Opened at the scene's start | "The Silent Mill has changed since you last played, and this scene starts again. Your talks and fights in it are still to come, and you are as you were when you arrived. Everything before this scene is kept." |
-| It did not open | the lobby's: "Your story is safe, but it did not open. Give it a few minutes." |
+| When | English | Russian |
+| --- | --- | --- |
+| The story is opening | the page as it was, and "Opening your story…" | «Открываем твою историю…» |
+| Put away after 30 minutes | nothing. It opens where it was | ничего |
+| A beat was lost in a crash | "The connection failed and the last moment was lost. Everything before it is kept." Then the story goes on from the player's saved answer, so nobody types it twice | «Связь прервалась, и последний момент потерялся. Всё, что было до него, сохранилось.» |
+| Opened at the scene's start | "The Silent Mill has changed since you last played, and this scene starts again. Your talks and fights in it are still to come, and everyone in your party has rested. Everything before this scene is kept." | «Пока тебя не было, „Тихая мельница“ изменилась, и эта сцена начинается заново. Разговоры и бои в ней ещё впереди, и весь отряд отдохнул. Всё, что случилось до этой сцены, сохранилось.» |
+| The save is deleted | "The Silent Mill can't go on. We have changed the game since you played: it is version 231 now, and it can't open a story from version 216. Nothing you did caused it." · New story | «Продолжить „Тихую мельницу“ не получится. Пока тебя не было, мы изменили игру: сейчас это версия 231, и историю из версии 216 она открыть не может. Ты тут ни при чём.» · Новая история |
+| It did not open for another reason | the lobby's: "Your story is safe, but it did not open. Give it a few minutes." | «Твоя история цела, но не открылась. Подожди несколько минут.» |
 
-Would Vera get through this alone? The first way, yes; the second, only just. She read two drafts on 2026-12-29 (the `vera` agent, only the words on the screens):
+Would Vera get through this alone? The first way, yes; the second, only just; the third ends her evening. She read the drafts on 2026-12-29 (the `vera` agent, only the words on the screens):
 
 | Vera | So |
 | --- | --- |
 | The answered question: "the girl answering a day late, as if she had been thinking it over all night" made her smile | the player's answer is saved as it arrives (§3) |
 | The lost beat: "it says the connection failed, not me", but "I don't see my own words offered back to me" | the saved answer is used after a crash too |
-| The scene again: "Losing progress is what makes me quit. After a year I hardly remember the fight, so I would sigh and go on. **After a week I would have closed it there.**" | the scene's start is the last resort, never the ordinary way. The cloud keeps a story's build as long as the story (§5) |
-| "'You are as well' first sounded to me like 'you are too'"; "the 'you' changes person in the middle of the sentence" | reworded as above |
+| The scene again: "Losing progress is what makes me quit. After a year I hardly remember the fight, so I would sigh and go on. **After a week I would have closed it there.**" | known, and taken by Stas for now («Ок», 2026-12-29). It is the main reason to decide again before v1.0 (§5) |
+| The deleted story: "the numbers came before the news", and "'stories that old'… about a story from last night". "This is where I close the app for the evening." | the news comes first, and nothing calls the story old |
+| "'You are as well' first sounded to me like 'you are too'"; "the 'you' changes person in the middle of the sentence" | the sentence is gone: the party has rested |
 
-The two reworded lines go to her once more before the app PR.
+The reworded lines, English and Russian, go to her once more before the app PR.
 
 ## 9. What a player would really do
 
 | | Does it work? |
 | --- | --- |
 | "I sent my move and locked the phone. I am back tomorrow" | Yes: the move is answered |
-| "I have been away for half a year" | Yes: at the same turn while the build stands, otherwise at the scene's start |
+| "I have been away for a week" | Mostly at the scene's start |
+| "I have been away for half a year" | At the scene's start, or not at all if a merge broke saves |
 | "The bus went into a tunnel in the middle of a fight" | Yes, as today: a pause |
 | "The server fell over" | Yes: one beat is played again |
 | "That roll was terrible. I will close the app and try again" | The same move gives the same roll |
-| "Let me go back to before I hit the reeve" | No. A story has one save, the present |
+| "Let me go back to before I hit the reeve" | No. A story has one save, the present (CON-145) |
 
 ## 10. Order, and what tests it
 
-Every row but the last two is tested with no model (decision 0080).
+Every row but the last is tested with no model (decision 0080). Rows 1 to 4 need nothing in the cloud and go first.
 
-| # | Where | What | Size | Test |
+| # | Task | What | Size | Test |
 | --- | --- | --- | --- | --- |
-| 1 | table | The table's state as a file. Every field is named as saved or not, so a new one does not compile until someone says which | L | scripted games: at **every** beat save, throw the table away, open, go on. The log, page and rolls end the same as in a game nobody stopped |
-| 2 | table | Agents' new sessions are told this scene's lines | S | each agent is told what its viewer heard and no more |
-| 3 | table | The Mac: stories in a folder, a restarted server, the link | M | kill the server in mid-beat and start it on the same folder; the same link sits down |
-| 4 | table | The scene save: the engine's contract first (the party without a Long Rest), then the table | L | open the Mill at every scene; every view is the same as in the running game. A fixture for each release |
-| 5 | table, app | Wires that read what they do not know, then compared by version. Must be in the first v1.0 image | M | the recorded tapes with unknown fields and messages put in, read by both sides; an app one minor version ahead and one behind play a scripted scene |
-| 6 | table | The cloud: pieces to S3, the lobby's row, one writer, kept images. Joins CON-76, CON-78 and CON-100 | L | against a stand-in for Fly and S3: a lost Machine, two Machines at once, a damaged file, a retired image |
-| 7 | app | The two lines, and the page before the table is ready | S | recorded seats |
-| 8 | | A story left overnight on Fly, opened the next day, with the times of §4 | | a live run smaller than the exit run |
-| 9 | | The friend leaves the Mill in the middle and finishes it another day | | a person, inside the cloud exit's row 10 |
+| 1 | CON-146 | The exact save: the table's state as a file, each field *story*, *scene* or *not saved*, and the replay shared with the digest | L | scripted games: at **every** beat the state is written and read back the same; at a few beats of each scene the table is thrown away and opened again. The log, page and rolls end the same as in a game nobody stopped |
+| 2 | CON-147 | Agents' new sessions are told this scene's lines | S | each agent is told what its viewer heard and no more |
+| 3 | CON-148 | The Mac: stories in a folder, a restarted server, the link | M | kill the server in mid-beat and start it on the same folder; the same link sits down |
+| 4 | CON-149 | The scene save, and the deletion | M | open the Mill at every scene: the same scene, party and story, rested; a fallen hero stays fallen. A changed rule opens at the scene, another format number deletes, a missing file and a refused party delete nothing |
+| 5 | CON-150 | The cloud: pieces to S3, the lobby's row, one writer. After CON-73, CON-76 and CON-78 | L | against a stand-in for Fly and S3: a lost Machine, two Machines at once, a damaged file, a held piece. Then one story left overnight on Fly and opened the next day, its times written down: a live run smaller than the exit run |
+| 6 | CON-151 | The app: the lines of §8, and the page before the table is ready | S | recorded seats |
+| 7 | CON-81 | The friend leaves the Mill in the middle and finishes it another day | | a person, inside the cloud exit's row 10 |
 
-Rows 1 to 3 give Stas saves on his Mac before there is a cloud. Rows 1, 4 and 6 are the large ones; Claude's guess is 8 to 10 PRs in all.
+Rows 1 to 3 give Stas saves on his Mac before there is a cloud. Rows 1 and 5 are the large ones; Claude's guess is 6 PRs in all.
 
 ## 11. Not here
 
-The serverless table (after v1, CON-93); several saves of one story, or going back; a scene save that also holds what was done in the scene (who fell, what was taken), which is the next step if stories in the cloud do open at a scene's start; moving a story between a Mac and the cloud; saving all-AI games.
+The serverless table (after v1, CON-93); saving all-AI games; old builds kept for old stories. Several saves of one story, going back, and moving a story between a Mac and the cloud are a task of their own, CON-145 (Stas, 2026-12-29).
 
-## 12. Open with Stas
+## 12. Dropped, and still open
 
-1. Is the design accepted, so its rows can be written?
-2. Is it right that a story whose build is gone goes on from the start of its scene, and not from the very turn? Claude's recommendation: yes. The exact turn on every later build would mean that no merge may ever change what an old game did, and the check in §2 shows that a week of our merges does.
+`/simplify` read this design at Stas's ask, and he chose from its list (2026-12-29 22:47Z). Four things are out, and wait in the backlog as CON-152:
+
+| Dropped | So |
+| --- | --- |
+| Hit Points and spent spells in the scene save | a scene that starts again starts with a rested party |
+| On the Mac: putting a table away after 30 minutes, `nat20 delete`, saved stories in `nat20 ls` | nothing changes in play |
+| Time targets for opening | measured once, on Fly |
+| The lobby handing on a piece the secret scan held | that story opens at its scene's start |
+
+Kept from the same list: the page before the table is ready, the scene save, the exact save, and saves on the Mac.
+
+**Open:** may a merge still delete a friend's story after v1.0? Asked before v1.0 ships (spec §10).
