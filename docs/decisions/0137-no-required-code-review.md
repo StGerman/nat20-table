@@ -1,6 +1,6 @@
 # 0137. No required code review before merge
 
-- **Status:** Accepted; supersedes [0125](0125-auto-merge-behind-green-review.md) in part (the `green-review` check and the per-PR `/code-review high`) and [0133](0133-one-lgtm-holds-for-the-pr.md) in part (the 🟢 carry-over)
+- **Status:** Accepted; supersedes [0125](0125-auto-merge-behind-green-review.md) in part (the `green-review` check and the per-PR `/code-review high`) and [0133](0133-one-lgtm-holds-for-the-pr.md) in part (the 🟢 carry-over); superseded in part by [0173](0173-stas-reads-a-design-before-or-after-it-merges.md) (a design path no longer waits for `/lgtm`)
 - **Date:** 2026-12-12
 - **Decided by:** Stas (project chat, 2026-12-12 18:37Z: «Отменям правило по code-review»; «вообще перестань его делать без запроса»)
 
