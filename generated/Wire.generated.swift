@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "654d120ea05bd3eaff0ea31bb4f845c0836d4adad0fda3dbd33f1d5e1db52ef0"
+    public static let hash = "f02d4ce205ec1158ab38cfc833ee8bdc324721a40d03d4641bcf79d3dbffc5c4"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -6116,6 +6116,41 @@ public enum Wire {
         }
     }
 
+    /// A sound or a sight at a place of the scene, with who minds it. It never says that it is an
+    /// illusion or whose.
+    public struct SeatMark: Equatable, Sendable, Codable {
+        /// Who walked to it and stands there, by handle, with where each set out from.
+        public let came: [String: PointFt]?
+        /// Its handle.
+        public let handle: String
+        /// Whether it is heard or seen.
+        public let kind: MarkKind
+        /// What is heard or seen there, in the Narrator's words.
+        public let name: String
+        /// Who notices it now, by handle: the window turns each of them to it.
+        public let noticed: [String]
+        /// Where it is.
+        public let positionFt: PointFt
+
+        public init(came: [String: PointFt]? = nil, handle: String, kind: MarkKind, name: String, noticed: [String], positionFt: PointFt) {
+            self.came = came
+            self.handle = handle
+            self.kind = kind
+            self.name = name
+            self.noticed = noticed
+            self.positionFt = positionFt
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case came
+            case handle
+            case kind
+            case name
+            case noticed
+            case positionFt = "position_ft"
+        }
+    }
+
     /// A place's picture.
     public struct SeatPicture: Equatable, Sendable, Codable {
         /// Its art path, `places/<world>/<file>`, fetched at the table's art route (`GET /art/…` on the
@@ -6229,12 +6264,16 @@ public enum Wire {
         public let anchors: [SeatAnchor]
         /// Every other creature the human perceives, by handle.
         public let creatures: [String: PointFt]
+        /// What is heard or seen at a place of the scene (protocol §4.24), as it pretends to be.
+        /// Empty, and left out, when there is none.
+        public let marks: [SeatMark]?
         /// The human's own character.
         public let me: PointFt
 
-        public init(anchors: [SeatAnchor], creatures: [String: PointFt], me: PointFt) {
+        public init(anchors: [SeatAnchor], creatures: [String: PointFt], marks: [SeatMark]? = nil, me: PointFt) {
             self.anchors = anchors
             self.creatures = creatures
+            self.marks = marks
             self.me = me
         }
     }

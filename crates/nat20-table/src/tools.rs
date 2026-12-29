@@ -1395,11 +1395,8 @@ fn sides_refused(state: &Value, participants: &[String]) -> Option<String> {
 }
 
 /// A name reaches every view, so it passes the narration guard: no game statistic in it.
-fn name_guard(
-    game: Arc<GameState>,
-    tool: &'static str,
-    name: Option<String>,
-) -> SendGuard<'static> {
+fn name_guard(game: Arc<GameState>, tool: &'static str, name: Option<&str>) -> SendGuard<'static> {
+    let name = name.map(str::to_owned);
     Box::pin(async move {
         let Some(given) = name else {
             return Ok(None);
@@ -2218,11 +2215,7 @@ impl DmTools {
         } else {
             format!("{handle} is here{moved}")
         };
-        let guard = name_guard(
-            self.game.clone(),
-            "place_creature",
-            given.map(str::to_string),
-        );
+        let guard = name_guard(self.game.clone(), "place_creature", given);
         // Placing a person is how the DM learns the world remembers them dead: that answer is no slip.
         let asked = person.map(|_| "person_dead");
         let placed = send(&self.game, "dm", cmd, |_| ok, Some(guard), asked).await?;
@@ -2545,7 +2538,7 @@ impl DmTools {
                 cmd[key] = input[key].clone();
             }
         }
-        let guard = name_guard(self.game.clone(), "lay_mark", Some(name.to_owned()));
+        let guard = name_guard(self.game.clone(), "lay_mark", Some(name));
         let ok = format!("{mark} is there now; everyone reads it as: {name}");
         send(&self.game, "dm", cmd, |_| ok, Some(guard), None).await
     }

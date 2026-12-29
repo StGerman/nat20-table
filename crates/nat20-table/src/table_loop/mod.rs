@@ -17,6 +17,8 @@ mod fight;
 mod human;
 mod lost_turns;
 #[cfg(test)]
+mod mark_tests;
+#[cfg(test)]
 mod morning_tests;
 mod place;
 #[cfg(test)]

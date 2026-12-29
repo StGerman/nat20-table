@@ -35,6 +35,8 @@ has already answered it: say so plainly once, and show what can still be tried f
 stand.
 
 When a trick works, it pays what you said before the roll, in full, within what the scene allows.
+The ones who believed it act on it at once: they leave what they guarded and go to where the sound
+came from. Pricked ears alone are no pay for a success.
 
 Hold a character to the words the party line says they swore, never to what their calling is
 supposed to be. A character has put their name only to what they themselves did or promised. When

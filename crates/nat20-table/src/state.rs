@@ -1090,6 +1090,11 @@ impl TableState {
     /// read beside a player's `end_turn`), so the older answer can arrive last; its `awaiting`
     /// would bring back a turn that is over.
     pub fn observe(&mut self, response: &Response) {
+        // The map is drawn from the engine's state at any moment, before a flush too, so who came
+        // to a mark is taken in with the answer that moved them.
+        for event in &response.events {
+            self.came.note(&event.kind);
+        }
         if response.log_head < self.awaiting_head {
             return;
         }
@@ -1250,7 +1255,6 @@ impl TableState {
                 self.cards_shown.push((e.seq, card.clone()));
             }
             self.note_loot(&e.kind);
-            self.came.note(&e.kind);
             self.dm_lines.push(e.clone());
         }
         let mut limit = self.flush_limit.map_or(i64::MAX, seq_of);
