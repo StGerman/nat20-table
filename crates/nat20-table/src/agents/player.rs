@@ -68,6 +68,11 @@ pub fn prompt_card(card: &str) -> String {
     }
 }
 
+/// How the character speaks Russian: the body of the card's Russian voice, when it has one.
+pub fn card_russian_voice(card: &str) -> Option<&str> {
+    russian_voice(card).map(|(_, body)| str::trim(&card[body]))
+}
+
 static NAME: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(r"(?m)^#{}+([^\n\r\x{{2028}}\x{{2029}}]+)", r"\s")).expect("pattern")
 });

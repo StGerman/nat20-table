@@ -33,7 +33,7 @@ use serde_json::{Value, json};
 use tokio_util::task::AbortOnDropHandle;
 
 use crate::agent_wire::{AgentSession, AgentWire, WakeRules};
-use crate::agents::player::{card_name, prompt_card};
+use crate::agents::player::{card_name, card_russian_voice, prompt_card};
 use crate::agents::prompt::paragraph;
 use crate::briefing::data;
 use crate::prompts::{Prompt, PromptName};
@@ -409,6 +409,12 @@ fn head(config: &SuggesterConfig) -> String {
         lines.push(card);
         lines.push(String::new());
     }
+    let voice = card_russian_voice(&config.card).filter(|_| config.language == Language::Ru);
+    if let Some(voice) = voice {
+        lines.push(format!("How {name} speaks Russian, from the same card:"));
+        lines.push(voice.into());
+        lines.push(String::new());
+    }
     lines.join("\n")
 }
 
@@ -586,7 +592,7 @@ mod tests {
         let prompts = crate::prompts::prompts_dir();
         Suggester::new(SuggesterConfig {
             hero: Handle("bren".into()),
-            card: "# Bren\n\nA farrier's son.".into(),
+            card: "# Bren\n\nA farrier's son.\n\n## Voice in Russian\n\nКоротко.\n".into(),
             language,
             names: vec!["bren: Брен (Брена)".into()],
             model: "m".into(),
@@ -623,10 +629,12 @@ mod tests {
         assert_eq!(read.sees.trim(), "Scene s1, explore.");
         assert_eq!(read.story.trim(), "dm: Лёд.");
         assert!(second.contains("\n- Осмотреть лёд\n") && !first.contains("offered"));
-        assert!(
-            !suggester(Language::En)
-                .message("", "", &[], &[])
-                .contains("Брен")
-        );
+        // The rows are the character's own words, so the Russian voice of the card is read in
+        // Russian; in English there is nothing Russian to read.
+        let voice = "\n\nHow Bren speaks Russian, from the same card:\nКоротко.\n\n";
+        assert_eq!(first.matches("Коротко.").count(), 1);
+        assert!(first[..same].contains(voice));
+        let en = suggester(Language::En).message("", "", &[], &[]);
+        assert!(!en.contains("Брен") && !en.contains("Коротко"));
     }
 }
