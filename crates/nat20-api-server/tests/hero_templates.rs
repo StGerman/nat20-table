@@ -170,6 +170,17 @@ fn picked_what_the_template_recommends(api: &mut Api, t: &HeroTemplate, what: &s
         if of_the_book && !t.hero.recommended.iter().any(names_a_book) {
             continue;
         }
+        // A template of before the oath recommends a spell the oath of level 3 now always
+        // prepares (ENG-76), so the engine offers another.
+        let oaths = |r: &PregenRecommendation| {
+            u64::from(r.level) == level
+                && level > 3
+                && r.prompt_id == prompt
+                && r.picks == ["protection_from_evil_and_good"]
+        };
+        if t.trade == "paladin" && t.hero.recommended.iter().any(oaths) {
+            continue;
+        }
         let picks: Vec<String> = serde_json::from_value(c["picks"].clone()).unwrap();
         assert!(
             t.hero
