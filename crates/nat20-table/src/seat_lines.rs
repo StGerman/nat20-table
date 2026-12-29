@@ -23,7 +23,7 @@ use nat20_api_contract::{
     WorldPosition,
 };
 use nat20_seat_contract::Language;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::arrivals::Pronoun;
 use crate::words::{plural, skill_ru, titled};
@@ -162,7 +162,7 @@ fn spell_of(option_id: &str) -> Option<&str> {
 /// A road card as the seat reads it: the card an event belongs to (the card named by the latest
 /// `card_shown` at or before the event), with its choices' words in the run's language and the
 /// own move's words, so advice names a choice, not its id.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CardOnSeat {
     /// The card's id, from the Narrator's `card_shown`, when the seat saw it.
     pub id: Option<String>,
@@ -177,7 +177,7 @@ pub struct CardOnSeat {
 }
 
 /// One of the party in the people book: their names and looks from `campaign.json`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct PartyPerson {
     /// Their handle.
     pub handle: String,
@@ -195,7 +195,7 @@ pub struct PartyPerson {
 }
 
 /// One of the pack's own people a scene places as a creature (`npc` on a scene creature).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct PackPerson {
     /// Their id, which is the creature's handle.
     pub id: String,
@@ -206,7 +206,7 @@ pub struct PackPerson {
 /// What the seat knows of people beyond the engine's view (AGT-107): the run-language lines the
 /// engine sends in English, and the party's own forms and looks. A table with no campaign has
 /// none.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PeopleBook {
     /// Each person's run-language lines, keyed by [`line_key`].
     pub lines: HashMap<String, String>,
@@ -222,7 +222,7 @@ pub fn line_key(id: &str, en: &str) -> String {
 }
 
 /// How the seat names things in one run: Russian names by id from the pack and the world.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeatNames {
     /// The run's language.
     pub language: Language,

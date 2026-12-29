@@ -1413,6 +1413,7 @@ impl TableLoop {
                 (c.id.clone(), t)
             })
             .collect();
+        let words = self.words();
         self.table(|s| {
             let seen_card = CardSeen {
                 choices: shown_choices
@@ -1426,7 +1427,7 @@ impl TableLoop {
                     .collect(),
                 own_move: card.own_move.as_ref().map(|m| (&m.actor, m.skill)),
             };
-            card_choices(&seen_card, self.words(), Some(human), &s.names).0
+            card_choices(&seen_card, words, Some(human), &s.names).0
         })
     }
 

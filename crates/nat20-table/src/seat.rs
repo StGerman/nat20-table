@@ -8,10 +8,10 @@
 //! table never waits for a window: what it shows while none is here is kept for the next.
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap, VecDeque},
     fs::{File, OpenOptions},
     io::Write,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
@@ -22,12 +22,13 @@ use nat20_seat_contract::{
     CLOSE_REPLACED, HostMessage, HumanPrompt, Language, NarratorVoice, PageCommand, PageMessage,
     PlayerIntent, PlayersEffort, SeatCommand, SuggestState, SuggestionsMet, TableEvent,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::art::ArtGate;
+use crate::save::Save;
 use nat20_runtime::{Outbox, Outgoing, wires};
 
 /// The largest frame a window may send: a bigger one drops the window, not the table.
@@ -70,6 +71,10 @@ pub struct SeatStatus {
     /// A window has connected at least once.
     pub ever_seated: bool,
 }
+
+/// The run folder's answers, each as it arrived: `{ask, intent}`. A story that closed before the
+/// table was done with one opens with it (saves design §3).
+pub const ANSWERS_JSONL: &str = "answers.jsonl";
 
 enum SeatMsg {
     Connect {
@@ -183,6 +188,13 @@ fn quit() -> Answer {
 impl SeatHandle {
     /// Starts the seat actor; it ends when `stop` is cancelled or every handle is dropped.
     pub fn spawn(config: SeatConfig, stop: CancellationToken) -> Self {
+        Self::reopen(config, Past::default(), stop)
+    }
+
+    /// As [`SeatHandle::spawn`], at the seat of a story opened again: the window that comes is
+    /// sent the page as it was. `config.run` must be another than before, or the window would
+    /// think it has the page already, with the beat that was struck.
+    pub fn reopen(config: SeatConfig, past: Past, stop: CancellationToken) -> Self {
         let (tx, rx) = mpsc::channel(256);
         let gate = ArtGate::default();
         let (chosen, voice) = watch::channel(None);
@@ -190,6 +202,9 @@ impl SeatHandle {
         let ended = CancellationToken::new();
         let mut seat = Seat::new(config, gate.clone(), chosen, quit.clone());
         seat.ended = ended.clone();
+        let asks = past.log.asks();
+        past.log.events().for_each(|event| seat.gate.see(event));
+        (seat.log, seat.unplayed) = (past.log, past.unplayed);
         let idle = seat.idle.subscribe();
         let minds = seat.minds.subscribe();
         tokio::spawn(seat.run(rx, stop));
@@ -201,7 +216,7 @@ impl SeatHandle {
             idle,
             quit,
             ended,
-            asks: Arc::new(AtomicU64::new(0)),
+            asks: Arc::new(AtomicU64::new(asks)),
         }
     }
 
@@ -373,6 +388,89 @@ enum TapeLine<'a> {
     },
 }
 
+/// A line of `seat-wire.jsonl` as it is read back.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum TapeRead {
+    Event { event: TableEvent },
+    Message { message: HostMessage },
+}
+
+/// A line of `answers.jsonl`.
+#[derive(Serialize, Deserialize)]
+struct Given {
+    ask: String,
+    intent: PlayerIntent,
+}
+
+/// An answer the player gave in the beat that was struck, with the question it was to.
+#[derive(Debug)]
+struct Unplayed {
+    prompt: HumanPrompt,
+    /// The list the window showed.
+    list: Option<TableEvent>,
+    intent: PlayerIntent,
+}
+
+/// What the seat of a story opened again starts with.
+#[derive(Debug, Default)]
+pub struct Past {
+    log: SeatLog,
+    unplayed: VecDeque<Unplayed>,
+}
+
+impl Past {
+    /// The seat as `save` in `dir` left it, and the answers the player gave after it.
+    pub fn read(dir: &Path, save: &Save) -> Result<Past, String> {
+        let (told, struck) = save.halves(dir, SEAT_WIRE_JSONL)?;
+        let (_, given) = save.halves(dir, ANSWERS_JSONL)?;
+        let mut log = SeatLog::default();
+        log.read(&told)?;
+        let mut after = SeatLog::default();
+        after.read(&struck)?;
+        let mut list = log.list().cloned();
+        let mut asked = HashMap::new();
+        for entry in after.entries {
+            match entry {
+                Entry::Event { event, .. } if matches!(event, TableEvent::Options { .. }) => {
+                    list = Some(event);
+                }
+                Entry::Placed {
+                    message: HostMessage::Ask { id, prompt },
+                    ..
+                } => {
+                    asked.insert(id, (prompt, list.clone()));
+                }
+                _ => {}
+            }
+        }
+        let mut unplayed = VecDeque::new();
+        for line in given.lines() {
+            let given: Given =
+                serde_json::from_str(line).map_err(|e| format!("{ANSWERS_JSONL}: {e}"))?;
+            // One who left by the menu comes back to play.
+            if given.intent == quit().intent {
+                break;
+            }
+            let Some((prompt, list)) = asked.remove(&given.ask) else {
+                break;
+            };
+            unplayed.push_back(Unplayed {
+                prompt,
+                list,
+                intent: given.intent,
+            });
+        }
+        // Whatever stood on the screen then belongs to the process that is gone.
+        let log = SeatLog {
+            entries: log.entries,
+            events: log.events,
+            ..SeatLog::default()
+        };
+        Ok(Past { log, unplayed })
+    }
+}
+
 /// The run's `seat-wire.jsonl`.
 enum Tape {
     Unopened(PathBuf),
@@ -390,6 +488,10 @@ struct Seat {
     idle: watch::Sender<bool>,
     /// `seat-wire.jsonl`, opened at the first line; `None` once it failed, said once.
     tape: Option<Tape>,
+    /// `answers.jsonl`, beside it.
+    answers: Option<Tape>,
+    /// The struck beat's answers not taken yet; the first question that is not theirs drops them.
+    unplayed: VecDeque<Unplayed>,
     client: Option<(u64, Outbox)>,
     /// The window at the seat already resumed: one resume per connection, so a window that
     /// repeats it cannot queue the log again and again.
@@ -412,6 +514,8 @@ impl Seat {
         quit: CancellationToken,
     ) -> Self {
         let tape = config.tape.clone().map(Tape::Unopened);
+        let beside = |tape: &PathBuf| Tape::Unopened(tape.with_file_name(ANSWERS_JSONL));
+        let answers = config.tape.as_ref().map(beside);
         Self {
             config,
             log: SeatLog::default(),
@@ -420,6 +524,8 @@ impl Seat {
             minds: watch::Sender::default(),
             idle: watch::Sender::new(true),
             tape,
+            answers,
+            unplayed: VecDeque::new(),
             client: None,
             resumed: false,
             ever_seated: false,
@@ -480,11 +586,18 @@ impl Seat {
                     let _ = reply.send(quit());
                     return;
                 }
+                let given = self.unplayed_to(&prompt);
                 self.open = Some(OpenAsk {
                     id: id.clone(),
                     reply,
                 });
-                self.emit(HostMessage::Ask { id, prompt });
+                self.emit(HostMessage::Ask {
+                    id: id.clone(),
+                    prompt,
+                });
+                if let Some(intent) = given {
+                    self.answered(&id, intent, None);
+                }
             }
             SeatMsg::Busy(waits) => self.emit(waits.message()),
             SeatMsg::StopAsking(why) => {
@@ -574,19 +687,11 @@ impl Seat {
                 id,
                 intent,
                 suggestions,
-            } => match self.open.take() {
-                Some(open) if open.id == id => {
-                    self.log.closed();
-                    let _ = open.reply.send(Answer {
-                        intent,
-                        suggestions,
-                    });
-                }
-                other => {
-                    self.open = other;
+            } => {
+                if !self.answered(&id, intent, suggestions) {
                     self.refuse(&format!("no open ask {id}"));
                 }
-            },
+            }
             PageMessage::Voice { voice } => {
                 self.voice.send_replace(Some(voice));
             }
@@ -620,6 +725,40 @@ impl Seat {
         }
     }
 
+    /// Closes the ask `id` with `intent`, written down first; false when it is not the open one.
+    fn answered(
+        &mut self,
+        id: &str,
+        intent: PlayerIntent,
+        suggestions: Option<SuggestionsMet>,
+    ) -> bool {
+        let Some(open) = self.open.take_if(|open| open.id == id) else {
+            return false;
+        };
+        let given = Given {
+            ask: open.id,
+            intent,
+        };
+        write(&mut self.answers, &given);
+        self.log.closed();
+        let _ = open.reply.send(Answer {
+            intent: given.intent,
+            suggestions,
+        });
+        true
+    }
+
+    /// The struck beat's answer to this question, when it is still that question: the same prompt
+    /// over the same list. The first that is not drops the rest, since the game went another way.
+    fn unplayed_to(&mut self, prompt: &HumanPrompt) -> Option<PlayerIntent> {
+        let next = self.unplayed.pop_front()?;
+        if next.prompt == *prompt && next.list.as_ref() == self.log.list() {
+            return Some(next.intent);
+        }
+        self.unplayed.clear();
+        None
+    }
+
     fn refuse(&mut self, why: &str) {
         self.send(&HostMessage::Refused {
             why: why.to_owned(),
@@ -651,18 +790,18 @@ impl Seat {
     }
 }
 
-/// Appends one line to `seat-wire.jsonl`. A tape that cannot be written is said once on stderr
-/// and then left: the table plays on, and the run's audit finds the tape short.
-fn write(tape: &mut Option<Tape>, line: &TapeLine<'_>) {
+/// Appends one line to `seat-wire.jsonl` or `answers.jsonl`. A tape that cannot be written is said
+/// once on stderr and then left: the table plays on, and the run's audit finds the tape short.
+fn write(tape: &mut Option<Tape>, line: &impl Serialize) {
     let Some(open) = tape.take() else {
         return;
     };
     let file = match open {
         Tape::Open(file) => Ok(file),
-        Tape::Unopened(path) => OpenOptions::new()
+        Tape::Unopened(ref path) => OpenOptions::new()
             .create(true)
             .append(true)
-            .open(&path)
+            .open(path)
             .map_err(|error| format!("{}: {error}", path.display())),
     };
     // Written straight from the types, never through a `Value`, which would widen an `f32`.
@@ -674,7 +813,7 @@ fn write(tape: &mut Option<Tape>, line: &TapeLine<'_>) {
     });
     match written {
         Ok(file) => *tape = Some(Tape::Open(file)),
-        Err(error) => eprintln!("seat-wire.jsonl not written, the tape stops here: {error}"),
+        Err(error) => eprintln!("the seat's tape is not written, it stops here: {error}"),
     }
 }
 
@@ -776,6 +915,50 @@ impl SeatLog {
             HostMessage::Suggest { .. } => self.suggest = Some(message.clone()),
             _ => {}
         }
+    }
+
+    /// Reads the lines of a tape, as if they had just been sent.
+    fn read(&mut self, tape: &str) -> Result<(), String> {
+        for line in tape.lines() {
+            match serde_json::from_str(line).map_err(|e| format!("{SEAT_WIRE_JSONL}: {e}"))? {
+                TapeRead::Event { event } => {
+                    self.event(event);
+                }
+                TapeRead::Message { message } => self.message(&message),
+            }
+        }
+        Ok(())
+    }
+
+    /// Every event, in order.
+    fn events(&self) -> impl Iterator<Item = &TableEvent> {
+        self.entries.iter().filter_map(|entry| match entry {
+            Entry::Event { event, .. } => Some(event),
+            Entry::Placed { .. } => None,
+        })
+    }
+
+    /// The last list the window was sent.
+    fn list(&self) -> Option<&TableEvent> {
+        let mut back = self.entries.iter().rev();
+        back.find_map(|entry| match entry {
+            Entry::Event { event, .. } if matches!(event, TableEvent::Options { .. }) => {
+                Some(event)
+            }
+            _ => None,
+        })
+    }
+
+    /// The number of the last ask.
+    fn asks(&self) -> u64 {
+        let number = |entry: &Entry| match entry {
+            Entry::Placed {
+                message: HostMessage::Ask { id, .. },
+                ..
+            } => id.strip_prefix('a')?.parse().ok(),
+            _ => None,
+        };
+        self.entries.iter().rev().find_map(number).unwrap_or(0)
     }
 
     fn place(&mut self, message: &HostMessage) {

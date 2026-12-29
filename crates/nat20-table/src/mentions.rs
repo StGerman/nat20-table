@@ -6,14 +6,14 @@
 use std::sync::LazyLock;
 
 use regex::Regex;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// A letter or a digit, which may not stand beside a form: TS `[\p{L}\p{N}]`.
 static LETTER_OR_DIGIT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[\p{L}\p{N}]$").expect("compiles"));
 
 /// A roster person and every form the world file lists for their name.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct RosterNames {
     /// The person's id.
     pub id: String,
