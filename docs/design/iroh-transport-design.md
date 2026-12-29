@@ -2,7 +2,7 @@
 
 - **Status:** Accepted by Stas (thread, 2026-12-17 11:28Z: "1. C 2. Fly 3. Now"), with decision [0142](../decisions/0142-iroh-carries-the-table-wires.md): iroh for local and cloud tables alike, our own relay on Fly, the spike now. Rows follow the spike.
 - **Asked by:** Stas, 2026-12-17: use iroh (https://www.iroh.computer/) for the connection between the iPhone app and the table, for remote play, with the table running both on a player's own machine and in the cloud. Align with the Sign in with ChatGPT terms.
-- **Builds on:** decision 0140 and `agents-on-device-design.md` (agents on the phone, tools on the server: the agent wire); decision 0141 and `cloud-host-fly-design.md` (one Fly Machine per game behind a front); nat20-app `docs/picture-book-spec.md` §5.3 (the table link is a QR code the app scans); decision 0139 (ChatGPT sign-in only).
+- **Builds on:** decision 0140 and `agents-on-device-design.md` (agents on the phone, tools on the server: the agent wire); decision 0141 and `cloud-host-fly-design.md` (one Fly Machine per game behind a lobby server); nat20-app `docs/picture-book-spec.md` §5.3 (the table link is a QR code the app scans); decision 0139 (ChatGPT sign-in only).
 
 ## 1. The problem
 
@@ -10,7 +10,7 @@ Two ways to reach a table exist today, and the second one is still on paper.
 
 | | Local table (`nat20 serve` on the player's Mac) | Cloud table (0141) |
 |---|---|---|
-| How the phone gets there | The QR link holds the Mac's LAN address, port and seat token (`crates/nat20-table/src/link.rs`) | HTTPS to the front, which answers `fly-replay` to the game's Machine |
+| How the phone gets there | The QR link holds the Mac's LAN address, port and seat token (`crates/nat20-table/src/link.rs`) | HTTPS to the lobby, which answers `fly-replay` to the game's Machine |
 | Off the home network | Does not work: the address is a private one | Works |
 | Encryption | None: plain `ws://`, the token crosses the network in the clear | TLS at Fly's edge |
 | Known since | `swiftui-shell-design.md` and `sign-in-with-chatgpt-system-design.md`: "pairing and TLS come before anyone outside the project plays on a phone" | |
@@ -44,7 +44,7 @@ The seat wire and the agent wire are JSON messages with their own schemas and ha
 - One connection per table, ALPN `fineprint/1`. One bidirectional stream per wire, each message a line, exactly as on the WebSocket today.
 - The table server keeps both carriers behind one seam: `axum` WebSocket (the browser-free LAN path, the cloud path, tests) and an iroh endpoint. The messages, ordering and resume rules (`agents-on-device-design.md` §3) do not know which one carried them.
 - **Art and packs ride the same connection.** On the LAN the phone fetches pictures, plans and portraits from the Mac with `GET /table/{id}/art/<path>` and the seat token (`art.rs`, `ArtGate`), and under 0140 the prompt pack from `/table/{id}/pack/{version}`. An off-LAN phone has no HTTP route to the Mac, so the iroh connection carries these too: a third stream kind, one per request, holding the same path and seat token and answering with the file's bytes, its ETag, or the same 404. It goes through the same handler, so `ArtGate`'s rule (only what this seat's events have named) and the token check do not change. Iroh's HTTP-over-QUIC is one way to do it; a small request line and a length-prefixed answer is another; the spike picks.
-- The front's HTTP routes (`/signup`, `/open`, `/account`) stay HTTPS. They are request and answer, not a session, and the front is reachable anyway.
+- The lobby's HTTP routes (`/signup`, `/open`, `/account`) stay HTTPS. They are request and answer, not a session, and the lobby is reachable anyway.
 
 ### 3.3 The link
 
@@ -67,10 +67,10 @@ The seat wire and the agent wire are JSON messages with their own schemas and ha
 Here iroh buys less, and costs something.
 
 - Fly delivers UDP only to an app with a dedicated IPv4, bound to `fly-global-services`, and to the nearest Machine of the app, not to a named one (docs.fly.io, "Running apps on UDP and TCP"). A phone cannot hole-punch to one game Machine. So a cloud table over iroh would always go through a relay.
-- That is fine for latency if the relay sits in `iad` beside the Machines (one hop in one metro). It changes routing: the front returns the Machine's endpoint id from `/open` instead of answering `fly-replay`, and the Machine dials the relay outward.
+- That is fine for latency if the relay sits in `iad` beside the Machines (one hop in one metro). It changes routing: the lobby returns the Machine's endpoint id from `/open` instead of answering `fly-replay`, and the Machine dials the relay outward.
 - What it costs: the relay becomes one more always-on part. If it is down, every cloud game is down; today only Fly's own proxy has to be up. fly-replay is free and already designed.
 
-So the one-path idea holds, but in the cloud it trades a free, built-in route for a part we run. Stas chose that (0142, option C): one connection path for the phone, wherever the table runs. The relay's uptime is therefore watched like the front's (the reconciler checks it), and the spike's relayed numbers are the cloud's numbers.
+So the one-path idea holds, but in the cloud it trades a free, built-in route for a part we run. Stas chose that (0142, option C): one connection path for the phone, wherever the table runs. The relay's uptime is therefore watched like the lobby's (the reconciler checks it), and the spike's relayed numbers are the cloud's numbers.
 
 ## 4. The relay
 
