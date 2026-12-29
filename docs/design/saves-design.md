@@ -179,7 +179,7 @@ The serverless table (after v1, CON-93); saving all-AI games; old builds kept fo
 | | Can be dropped | What is lost | Claude |
 | --- | --- | --- | --- |
 | 1 | Hit Points and spent spells in the scene save: today's roster is enough | when a scene starts again, the party comes to it rested | drop |
-| 2 | On the Mac: putting a table away after 30 minutes, `nat20 delete`, saved stories in `nat20 ls`, the same port | nothing in play. A home-only link needs its code scanned again after a restart | drop |
+| 2 | On the Mac: putting a table away after 30 minutes, `nat20 delete`, saved stories in `nat20 ls` | nothing in play. A story is deleted by deleting its folder. Taking the last port again stays: it is small, and without it a home-only story can't be reopened from the phone's list | drop |
 | 3 | The page before the table is ready | in a long story, 6 s or more of "Opening your story…" | drop |
 | 4 | The time targets of §4 | nothing. The times are still measured once on Fly | drop |
 | 5 | The lobby handing on a piece the secret scan held | such a story opens at its scene's start | drop |
