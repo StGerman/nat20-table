@@ -228,7 +228,7 @@ async fn a_captive_nobody_asked_about_is_asked_about_once() {
         .expect("the state");
     let creatures: Vec<_> = serde_json::from_value(state["creatures"].clone()).expect("read");
     let facts = crate::pack::pick::facts_of(&creatures, &[], None, &[], None);
-    assert_eq!(facts.flags, [crate::pack::pick::CAPTIVE_BOUND]);
+    assert_eq!(facts.flags, [crate::pack::pick::CAPTIVE_ROPED]);
     let party = ["bren", "maren"].map(String::from);
     let freed = ["goblin_3".to_string()];
     let asked = held(
