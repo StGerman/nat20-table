@@ -101,6 +101,8 @@ struct Table {
     table: Arc<TableLoop>,
     engine: Arc<crate::engine::GameEngine>,
     writer: JoinHandle<Result<(), String>>,
+    /// The seat, whose tape is whole once it is settled.
+    seat: SeatHandle,
     _window: mpsc::Receiver<nat20_runtime::Outgoing>,
 }
 
@@ -196,6 +198,7 @@ impl Story {
         let mut at = live::table_options(cast, &engine, true, Language::En).expect("the table");
         at.clock = Some(Box::new(|| "now".into()));
         let (game, emits) = GameState::new(at);
+        let handle = seat.clone();
         let seat: Arc<dyn Seat> = Arc::new(AtTheSeat {
             seat,
             person: self.person.clone(),
@@ -225,6 +228,7 @@ impl Story {
             table,
             engine,
             writer,
+            seat: handle,
             _window: window,
         }
     }
@@ -236,6 +240,7 @@ impl Story {
         let report = at.table.run(first, None).await.expect("the run");
         drop(at.table);
         at.writer.await.expect("the writer").expect("the record");
+        at.seat.settled().await;
         let tape = std::fs::read_to_string(self.dir.join(SEAT_WIRE_JSONL)).expect("the tape");
         let last: Value = serde_json::from_str(tape.lines().last().expect("a line")).expect("JSON");
         assert_eq!(last["event"]["kind"], "end");
@@ -255,6 +260,7 @@ impl Story {
                 assert_eq!(ended.expect("the run").stop, None);
                 drop(at.table);
                 at.writer.await.expect("the writer").expect("the record");
+                at.seat.settled().await;
                 false
             }
             () = self.dm.dead.notified() => {
