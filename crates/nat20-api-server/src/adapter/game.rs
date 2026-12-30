@@ -4552,6 +4552,7 @@ impl Game {
 
         let melee: ActionId = "nat20_core::action.melee_attack".parse().ok()?;
         let ranged: ActionId = "nat20_core::action.ranged_attack".parse().ok()?;
+        let walks = !self.holds_its_place(actor);
         let engine = &mut self.engine;
         let available = match ActionBuilder::available(engine, actor).state() {
             Ok(ActionBuilderState::Action { actions }) => actions.clone(),
@@ -4559,7 +4560,7 @@ impl Game {
         };
 
         // (action, allow moving first)
-        for (action_id, allow_move) in [(&melee, false), (&ranged, false), (&melee, true)] {
+        for (action_id, allow_move) in [(&melee, false), (&ranged, false), (&melee, walks)] {
             let Some(contexts) = available.get(action_id) else {
                 continue;
             };
