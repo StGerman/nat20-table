@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.116"
+    "version": "1.0.0-dev.117"
   },
   "$defs": {
     "Ability": {
@@ -1892,6 +1892,19 @@
             "cmd",
             "roll_id",
             "success"
+          ]
+        },
+        {
+          "description": "What was found is in the `searched` event.",
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "search"
+            }
+          },
+          "required": [
+            "cmd"
           ]
         },
         {
@@ -4576,6 +4589,42 @@
           ]
         },
         {
+          "description": "A creature went through what a fallen or surrendered one carries (protocol §4.9). Public;\nnothing has moved yet.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who searched.",
+              "$ref": "#/$defs/Handle"
+            },
+            "coins": {
+              "description": "The coins found, all 0 when there are none.",
+              "$ref": "#/$defs/Coins"
+            },
+            "from": {
+              "description": "Whose things they are.",
+              "$ref": "#/$defs/Handle"
+            },
+            "items": {
+              "description": "The pack items found, empty when there are none. What it wears and wields is not\nlisted: `loot` never takes it.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/CarriedItem"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "searched"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "from",
+            "coins",
+            "items"
+          ]
+        },
+        {
           "description": "A creature picked up an item lying on the ground (protocol §4.19). Public.",
           "type": "object",
           "properties": {
@@ -5824,7 +5873,7 @@
       ]
     },
     "Goods": {
-      "description": "What `give` and `steal` move.",
+      "description": "What `give`, `steal` and `loot` move.",
       "oneOf": [
         {
           "description": "Coins.",
@@ -8661,7 +8710,30 @@
           ]
         },
         {
-          "description": "Takes everything a fallen or surrendered creature within 5 feet carries, in explore mode\n(protocol §4.9): its coins and items, one public `ledger` entry each, reason `loot`.",
+          "description": "Goes through what a fallen or surrendered creature within 5 feet carries, in explore mode\n(protocol §4.9). Nothing moves: the public `searched` names its coins and pack items, and\nnothing found is an answer too. The DM's command. A caravan's owner is refused\n(`invalid_target`): what becomes of that purse is a road card's to ask.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who searches.",
+              "$ref": "#/$defs/Handle"
+            },
+            "cmd": {
+              "type": "string",
+              "const": "search"
+            },
+            "from": {
+              "description": "The fallen or surrendered creature.",
+              "$ref": "#/$defs/Handle"
+            }
+          },
+          "required": [
+            "cmd",
+            "actor",
+            "from"
+          ]
+        },
+        {
+          "description": "Takes what a fallen or surrendered creature within 5 feet carries, in explore mode\n(protocol §4.9): its coins and items, one public `ledger` entry each, reason `loot`.",
           "type": "object",
           "properties": {
             "actor": {
@@ -8675,6 +8747,17 @@
             "from": {
               "description": "The fallen or surrendered creature.",
               "$ref": "#/$defs/Handle"
+            },
+            "what": {
+              "description": "The coins or the one item taken; everything it carries when left out.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Goods"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [

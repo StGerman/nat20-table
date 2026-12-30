@@ -69,6 +69,7 @@ impl Session {
             },
             Command::Give { actor, .. }
             | Command::Steal { actor, .. }
+            | Command::Search { actor, .. }
             | Command::Loot { actor, .. }
             | Command::Drop { actor, .. }
             | Command::Equip { actor, .. }

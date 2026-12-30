@@ -138,7 +138,8 @@ A scene creature with `pregen: "<id>"` is built from the build whose `id` is `<i
 | `help` | `actor`, `help: {assist_check} \| {stabilize}` | `{}` | DM, out of combat (§4.7) |
 | `give` | `actor`, `to`, `what: Goods` | `{}` | DM, out of combat (§4.9) |
 | `steal` | `actor`, `target`, `what: Goods` | `{roll_id, success}` (thief and DM only) | DM, out of combat (§4.9) |
-| `loot` | `actor`, `from` | `{}` | DM, out of combat (§4.9) |
+| `search` | `actor`, `from` | `{}` | DM, out of combat (§4.9) |
+| `loot` | `actor`, `from`, `what?` | `{}` | DM, out of combat (§4.9) |
 | `drop` | `actor`, `item` | `{handle}` | DM, in a fight or out of one (§4.19) |
 | `equip`, `unequip` | `actor`, `item` | `{}` | DM, out of combat or on the actor's own turn; the actor's viewer, on its own turn (§4.20) |
 | `attune` | `actor`, `item`, `end?` | `{}` | DM, out of combat; it happens at the actor's next `short_rest` (§4.21) |
@@ -298,7 +299,8 @@ Out of combat (`wrong_mode` in a fight), between two creatures within 5 feet of 
 - **What moves.** `Goods` is `{kind:"coins", coins}` (any mix of CP, SP, EP, GP and PP) or `{kind:"item", item}` (one of a carried item, by its registry id without the namespace, such as `potion_of_healing`). A purse pays with change: 5 SP can come out of a purse holding only gold, as SRD coins convert. Each move is all or nothing: a purse that holds less than the amount, counted with change, answers `insufficient_funds`; an item that isn't carried answers `not_carried`. A `coins` with nothing in it, or an unknown item id, is `bad_request`.
 - **`give{actor, to, what}`** hands `what` to `to`, conscious or not but alive (`invalid_target` for a dead creature). The giver must be conscious (`condition_prevents`). It logs one public `ledger` entry with `reason: "trade"`. The result is empty.
 - **`steal{actor, target, what}`** is a Dexterity (Sleight of Hand) check against the target's passive Perception (core's `passive_score`, ENG-32), logged with `dc_source: "passive"`. The roll is visible to the thief and the DM only. On a success `what` moves to the thief and one `ledger` entry with `reason: "theft"` cites the roll; it is visible to the thief and the DM only, so the victim's own view shows nothing. A success against a target that doesn't carry `what` takes nothing and logs no entry: the thief finds out from their sheet. On a failure nothing moves and a public `theft_noticed` names the thief and the target; what the target does about it is the fiction's. The result is `{roll_id, success}`, so only the thief's own viewer and `dm` may send it: any other creature viewer gets `not_visible` and nothing is rolled. Out of combat a target that is down can still be robbed, and the check is still rolled.
-- **`loot{actor, from}`** takes everything `from` carries: every coin and every pack item, from a creature that is dead, at 0 Hit Points, or one that surrendered (`not_fallen` for one still on its feet; `nothing_carried` when there is nothing). It logs one public `ledger` entry for the coin (`reason: "loot"`) and one per item stack. The result is empty.
+- **`search{actor, from}`** goes through what `from` carries: a creature that is dead, at 0 Hit Points, or one that surrendered (`not_fallen` for one still on its feet). Nothing moves. It logs one public `searched{actor, from, coins, items}` with every coin and every pack item; nothing found is an answer, with empty `coins` and `items`, never an error. What it wears and wields is not listed. A caravan's owner is refused (`invalid_target`): its purse is the road card's to tell (§4.17). It is the DM's to send (`not_visible` for any other viewer). The result is empty.
+- **`loot{actor, from, what?}`** takes `what` from such a creature: some of its coins (`insufficient_funds` when it holds less) or one pack item (`not_carried`). With no `what` it takes everything: every coin and every pack item (`nothing_carried` when there is nothing). It logs one public `ledger` entry for the coin (`reason: "loot"`) and one per item stack. The result is empty.
 - **Purses on the sheet.** `get_sheet` carries `purse`: the coins by kind and `total_cp`, the whole purse in copper pieces. It is the owner's and the DM's (§5).
 - **Monsters' purses.** A scene creature may carry `carries`: coins and items it holds when placed (§2.1). Monsters have no purse otherwise. What a monster carries is the scene's, DM-only data, until it moves to someone in a `ledger` entry.
 
@@ -559,6 +561,7 @@ A spell the engine leaves to the Narrator's words (`narrated`) may put something
 | Which person of the story a creature is (`npc`: scene file, or `place_creature`'s) | no view carries it; the DM's client sent it | no | no |
 | A `start_fight`'s terms (`surprised`, `surrender`, `end_reasons`, `on_end`) | the DM's client sent them; state shows `surrender_available` and `surrendering` as for any encounter | no; the Disadvantage on an `initiative` roll shows, as under an authored surprise | no; as the owner |
 | `creature_placed` (the stat block id) | yes | no | no (the creature itself is in state) |
+| What a searched creature carries (`searched`, §4.9) | yes | yes | yes (whoever stands by sees what is turned out) |
 | `ledger` entries for `trade` and `loot`, and `theft_noticed` | yes | yes | yes (handing over or picking up is seen) |
 | A `steal`'s Sleight of Hand roll and its `theft` ledger entry | yes | the thief only | no (the victim doesn't know) |
 | `world.clock`, `world.at`, `world.today`, `world.caravan` (wagons, limits, loads, cargo) | yes | yes | yes |
@@ -642,6 +645,7 @@ Every event: `{ seq, kind, round?, scene?, visibility, text }` plus a kind-speci
 | `hazard_triggered` | `hazard_id`, `actor` (DM only) |
 | `rest` | `participants`, `rest: short\|long` |
 | `ledger` | `from`, `to` (holder strings: a handle, `world`, `wagon:<n>`, `market:<place>`, `npc:<id>`), `what` (`coins{copper}` or `item{item, quantity}`), `reason: trade\|wage\|loot\|toll\|inn\|theft\|reward`, `roll_id?` (public, except `theft`: the thief and the DM) |
+| `searched` | `actor`, `from`, `coins` (by denomination, all 0 when there are none), `items` (`item`, `quantity`; empty when there are none) (public, §4.9) |
 | `theft_noticed` | `thief`, `target` (public) |
 
 - `concentration_started` follows the cast that applied the spell's effect, once per cast however many targets it has. `concentration_ended` comes when the engine ends it: a failed Concentration save after damage (`failed_save`; the save is logged first, a Constitution save with `dc_source: "rule"` and DC 10 or half the damage), dropping to 0 Hit Points (`incapacitated`), or casting another Concentration spell (`replaced`, logged before the new cast's `action` and its `concentration_started`). When the spell's duration runs out (`expired`), its effects end and so does the Concentration: in a fight that is at the start of the caster's turn, and the entry comes right after that `turn_start`; between scenes it comes right before `scene_loaded` (§2).

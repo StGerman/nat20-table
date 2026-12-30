@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "bba685dc5572837e4e5919d84372fba8d4f2671543d7aa9edbf343d53509ac66"
+    public static let hash = "61277d2864edde773259a1bb83116dc08306d58de257b5ea597f0ecfdf474e3c"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -684,6 +684,19 @@ public enum Wire {
         public func encode(to encoder: Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(rawValue)
+        }
+    }
+
+    /// Some of one item a creature carries.
+    public struct CarriedItem: Equatable, Sendable, Codable {
+        /// The item's id, as on a sheet (`potion_of_healing`).
+        public let item: String
+        /// How many.
+        public let quantity: Int
+
+        public init(item: String, quantity: Int) {
+            self.item = item
+            self.quantity = quantity
         }
     }
 
@@ -1852,6 +1865,9 @@ public enum Wire {
         case markNoticed(MarkNoticedBody)
         /// A mark is gone: nothing is heard or seen there any more (protocol §4.24). Public.
         case markGone(MarkGoneBody)
+        /// A creature went through what a fallen or surrendered one carries (protocol §4.9). Public;
+        /// nothing has moved yet.
+        case searched(SearchedBody)
         /// A creature picked up an item lying on the ground (protocol §4.19). Public.
         case itemPickedUp(ItemPickedUpBody)
         /// A creature put on an item it carried, or took it in hand (protocol §4.20). Public.
@@ -2551,6 +2567,27 @@ public enum Wire {
             public init(mark: Handle, name: String) {
                 self.mark = mark
                 self.name = name
+            }
+        }
+
+        /// A creature went through what a fallen or surrendered one carries (protocol §4.9). Public;
+        /// nothing has moved yet.
+        public struct SearchedBody: Equatable, Sendable, Codable {
+            /// Who searched.
+            public let actor: Handle
+            /// The coins found, all 0 when there are none.
+            public let coins: Coins
+            /// Whose things they are.
+            public let from: Handle
+            /// The pack items found, empty when there are none. What it wears and wields is not
+            /// listed: `loot` never takes it.
+            public let items: [CarriedItem]
+
+            public init(actor: Handle, coins: Coins, from: Handle, items: [CarriedItem]) {
+                self.actor = actor
+                self.coins = coins
+                self.from = from
+                self.items = items
             }
         }
 
@@ -3291,6 +3328,7 @@ public enum Wire {
             case "mark_laid": self = .markLaid(try MarkLaidBody(from: decoder))
             case "mark_noticed": self = .markNoticed(try MarkNoticedBody(from: decoder))
             case "mark_gone": self = .markGone(try MarkGoneBody(from: decoder))
+            case "searched": self = .searched(try SearchedBody(from: decoder))
             case "item_picked_up": self = .itemPickedUp(try ItemPickedUpBody(from: decoder))
             case "item_equipped": self = .itemEquipped(try ItemEquippedBody(from: decoder))
             case "item_unequipped": self = .itemUnequipped(try ItemUnequippedBody(from: decoder))
@@ -3434,6 +3472,9 @@ public enum Wire {
                 try body.encode(to: encoder)
             case .markGone(let body):
                 try container.encode("mark_gone", forKey: .kind)
+                try body.encode(to: encoder)
+            case .searched(let body):
+                try container.encode("searched", forKey: .kind)
                 try body.encode(to: encoder)
             case .itemPickedUp(let body):
                 try container.encode("item_picked_up", forKey: .kind)

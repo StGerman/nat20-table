@@ -259,13 +259,26 @@ pub enum Command {
         /// What it tries to take.
         what: Goods,
     },
-    /// Takes everything a fallen or surrendered creature within 5 feet carries, in explore mode
+    /// Goes through what a fallen or surrendered creature within 5 feet carries, in explore mode
+    /// (protocol §4.9). Nothing moves: the public `searched` names its coins and pack items, and
+    /// nothing found is an answer too. The DM's command. A caravan's owner is refused
+    /// (`invalid_target`): what becomes of that purse is a road card's to ask.
+    Search {
+        /// Who searches.
+        actor: Handle,
+        /// The fallen or surrendered creature.
+        from: Handle,
+    },
+    /// Takes what a fallen or surrendered creature within 5 feet carries, in explore mode
     /// (protocol §4.9): its coins and items, one public `ledger` entry each, reason `loot`.
     Loot {
         /// Who takes.
         actor: Handle,
         /// The fallen or surrendered creature.
         from: Handle,
+        /// The coins or the one item taken; everything it carries when left out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        what: Option<Goods>,
     },
     /// Puts one item a creature carries or wields down at its feet, where it lies as an item on
     /// the ground with a new handle (protocol §4.19). Dropping takes no action, in a fight or out
@@ -586,7 +599,7 @@ pub enum Command {
     },
 }
 
-/// What `give` and `steal` move.
+/// What `give`, `steal` and `loot` move.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Goods {
@@ -906,6 +919,8 @@ pub enum CommandResult {
         /// Whether the goods were taken unseen. The engine decides, never the caller.
         success: bool,
     },
+    /// What was found is in the `searched` event.
+    Search {},
     /// What was taken is in `events`: one `ledger` entry for the coins and one per item.
     Loot {},
     /// The item lies on the ground under this handle.
