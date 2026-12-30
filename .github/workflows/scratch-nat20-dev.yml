@@ -1,0 +1,27 @@
+# Scratch, never merged (AGT-214): builds nat20-dev on a Mac runner, because the Mac that plays has
+# no room to build it.
+name: scratch-nat20-dev
+on:
+  push:
+    branches: [claude/project-thread-rkvbah]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: cargo build --release --locked -p nat20-devkit
+      - run: cd target/release && strip nat20-dev && shasum -a 256 nat20-dev | tee nat20-dev.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nat20-dev
+          path: |
+            target/release/nat20-dev
+            target/release/nat20-dev.sha256
+          if-no-files-found: error
+          retention-days: 3
