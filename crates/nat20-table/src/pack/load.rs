@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 
 use super::adventure::Adventure;
 use super::campaign::read_campaign;
+use super::company;
 use super::places::{pack_place_problems, scene_places};
 use super::read::{PackText, pack_world, read_pack, skeleton_file, world_people};
 use super::text_scene::{Blocks, TextScene, backticked, file_of};
@@ -40,6 +41,12 @@ pub struct LoadReport {
 
 /// Loads the pack in `dir`: the table's reader, the files its records name, then the engine.
 pub fn load_pack(dir: &Path) -> LoadReport {
+    load_pack_with(dir, &super::characters::characters_dir())
+}
+
+/// [`load_pack`], the companions' cards and builds read in `characters`: a pack seated by role
+/// is checked against them ([`company::problems`]).
+pub(crate) fn load_pack_with(dir: &Path, characters: &Path) -> LoadReport {
     let mut report = LoadReport {
         pack: dir.display().to_string(),
         ..LoadReport::default()
@@ -53,7 +60,11 @@ pub fn load_pack(dir: &Path) -> LoadReport {
     };
     report.title = Some(pack.adventure.title.clone());
     report.problems = file_problems(&pack);
-    seated_characters(dir, &pack.adventure, &mut report.problems);
+    report.problems.extend(company::problems(&pack, characters));
+    let by_role = company::seated_by_role(&pack.text_scenes);
+    if !by_role {
+        seated_characters(dir, &pack.adventure, &mut report.problems);
+    }
     // The table reads each seat's card before play (`live.rs`); one that is missing stops it.
     for seat in &pack.adventure.party {
         if let Some(card) = &seat.card
@@ -72,7 +83,7 @@ pub fn load_pack(dir: &Path) -> LoadReport {
             .extend(route_problems(&pack.adventure, &text));
     }
     if report.problems.is_empty() {
-        engine_load(dir, &pack.adventure, &mut report);
+        engine_load(&pack, by_role.then_some(characters), &mut report);
     }
     report
 }
@@ -389,9 +400,11 @@ fn refusal(r: &Value) -> String {
         .to_string()
 }
 
-/// Every scene loads in order with the party carried in; a campaign starts; every stat block
-/// entry places. The deck's warnings are kept.
-fn engine_load(dir: &Path, adventure: &Adventure, report: &mut LoadReport) {
+/// Every scene loads in order with the party carried in, or in a pack seated by role with the
+/// party each route joins ([`routes`]); a campaign starts; every stat block entry places. The
+/// deck's warnings are kept.
+fn engine_load(pack: &PackText, by_role: Option<&Path>, report: &mut LoadReport) {
+    let (dir, adventure) = (pack.dir.as_path(), &pack.adventure);
     let warnings = Arc::new(Mutex::new(Vec::new()));
     let into = Arc::clone(&warnings);
     let sink = Box::new(move |message: &str| {
@@ -404,7 +417,13 @@ fn engine_load(dir: &Path, adventure: &Adventure, report: &mut LoadReport) {
     let data = std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf());
     let result = Engine::spawn_with_log("pack-load", data, sink)
         .map_err(|e| e.to_string())
-        .and_then(|engine| run(&mut Table { engine, next: 0 }, dir, adventure, report));
+        .and_then(|engine| {
+            let table = &mut Table { engine, next: 0 };
+            match by_role {
+                Some(characters) => routes::run(table, pack, characters, report),
+                None => run(table, dir, adventure, report),
+            }
+        });
     if let Err(e) = result {
         report
             .problems
@@ -415,13 +434,8 @@ fn engine_load(dir: &Path, adventure: &Adventure, report: &mut LoadReport) {
     }
 }
 
-fn run(
-    table: &mut Table,
-    dir: &Path,
-    adventure: &Adventure,
-    report: &mut LoadReport,
-) -> Result<(), String> {
-    let campaign = skeleton_file(dir).ends_with("campaign.json");
+/// Starts the load's session, at the pack's site when it has one and no campaign.
+fn new_session(table: &mut Table, adventure: &Adventure, campaign: bool) -> Result<(), String> {
     let mut session = json!({"cmd": "new_session", "seed": 1});
     if let Some(site) = adventure.site.as_ref().filter(|_| !campaign) {
         session["site"] = serde_json::to_value(site).map_err(|e| e.to_string())?;
@@ -433,6 +447,17 @@ fn run(
             refusal(&started)
         ));
     }
+    Ok(())
+}
+
+fn run(
+    table: &mut Table,
+    dir: &Path,
+    adventure: &Adventure,
+    report: &mut LoadReport,
+) -> Result<(), String> {
+    let campaign = skeleton_file(dir).ends_with("campaign.json");
+    new_session(table, adventure, campaign)?;
     let party: Vec<&str> = adventure.party.iter().map(|p| p.handle.as_str()).collect();
     for (index, scene) in adventure.scenes.iter().enumerate() {
         let mut load = json!({"cmd": "load_scene", "scene_id": scene.id});
@@ -534,6 +559,8 @@ fn place_stat_blocks(
     }
     Ok(())
 }
+
+mod routes;
 
 #[cfg(test)]
 mod tests {

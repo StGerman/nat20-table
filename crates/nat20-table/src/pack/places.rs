@@ -207,7 +207,8 @@ pub struct BareScene {
     /// Where the header's finds lie (MAP-73): anchors of the place.
     pub finds_at: Vec<String>,
     /// The pack's first scene only: the party it seats, each handle with the build it is made
-    /// from. Every later scene has the party carried in.
+    /// from. Every later scene has the party carried in, and a pack seated by role seats nobody
+    /// in a file ([`super::company`]).
     pub party: Vec<(String, String)>,
 }
 
@@ -254,6 +255,8 @@ pub fn scene_places(
     adventure: &super::adventure::Adventure,
     text: &IndexMap<String, super::text_scene::TextScene>,
 ) -> Vec<ScenePlace> {
+    // A pack seated by role places no party: the table joins it, scene by scene (rule S4).
+    let seated = super::company::seated_by_role(text);
     adventure
         .scenes
         .iter()
@@ -270,7 +273,11 @@ pub fn scene_places(
                 endings: t.header.endings.clone(),
                 stands: t.header.stands.keys().cloned().collect(),
                 finds_at: t.header.finds.iter().map(|f| f.at.clone()).collect(),
-                party: if i == 0 { seats(adventure) } else { vec![] },
+                party: if i == 0 && !seated {
+                    seats(adventure)
+                } else {
+                    vec![]
+                },
             }),
         })
         .collect()

@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::adventure::{Beat, Rest, plain_id};
+use super::company::Role;
 use super::json::Json;
 use super::place::snake_id;
 
@@ -131,6 +132,19 @@ pub struct Header {
         skip_serializing_if = "Option::is_none"
     )]
     pub decision: Option<IndexMap<String, Json>>,
+    /// Who of the company stands in the scene beside the hero (CON-153; rule S1 of
+    /// `docs/design/prologue-party-and-handoff-design.md`): `saltmouth`, `halfway`, both or
+    /// neither. A pack one of whose headers has it is seated by role, and then every header has.
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub company: Option<Vec<Role>>,
+    /// The endings of this scene after which the pack's `then` still follows when the whole
+    /// party is down (rule H3 of that design).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub closes: Vec<String>,
 }
 
 /// A text scene as read: its header, and the prose after it, trimmed.
@@ -255,6 +269,12 @@ fn problems(h: &Header) -> Vec<String> {
             .enumerate()
             .map(|(i, c)| (format!("checks.{i}.id"), c.get("id").and_then(Json::as_str))),
     );
+    ids.extend(
+        h.closes
+            .iter()
+            .enumerate()
+            .map(|(i, e)| (format!("closes.{i}"), Some(e.as_str()))),
+    );
     for (at, text) in ids {
         if !text.is_some_and(snake_id) {
             out.push(format!("{at}: {snake}"));
@@ -276,6 +296,10 @@ fn problems(h: &Header) -> Vec<String> {
     let people: Vec<&str> = h.here.iter().chain(&h.later).map(String::as_str).collect();
     if unique(&people) != people.len() {
         out.push("here: a person is listed twice in here and later".into());
+    }
+    let company: Vec<&str> = h.company.iter().flatten().map(|r| r.word()).collect();
+    if unique(&company) != company.len() {
+        out.push("company: a role is listed twice".into());
     }
     out
 }

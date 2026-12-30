@@ -9,6 +9,7 @@
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
+use super::company::NpcRole;
 use super::json::Json;
 use super::place::{AnchorUsed, Spot};
 
@@ -112,6 +113,14 @@ pub struct Adventure {
         skip_serializing_if = "Option::is_none"
     )]
     pub site: Option<Site>,
+    /// The pack that follows this one at the same table, by its id (CON-153; rule H3 of
+    /// `docs/design/prologue-party-and-handoff-design.md`): a pack on this pack's map.
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub then: Option<String>,
 }
 
 /// Where a pack with no campaign is played (ENG-44, decision 0075).
@@ -266,6 +275,15 @@ pub struct Npc {
         skip_serializing_if = "Option::is_none"
     )]
     pub creatures: Option<Vec<NpcCreature>>,
+    /// `left` for the companion who left the company (CON-153; rule O1 of
+    /// `docs/design/prologue-party-and-handoff-design.md`): the entry has no name of its own, and
+    /// the table gives it that character's.
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub role: Option<NpcRole>,
 }
 
 /// A scene creature an NPC may be.
@@ -659,6 +677,12 @@ pub fn problems(a: &Adventure) -> Vec<String> {
         f.id("site.map", &site.map);
         f.id("site.place", &site.place);
     }
+    if let Some(then) = &a.then {
+        f.id("then", then);
+        if *then == a.id {
+            f.fault("then", "a pack is not followed by itself");
+        }
+    }
     f.0
 }
 
@@ -698,7 +722,16 @@ impl Faults {
             self.id(format!("{at}.creatures.{j}.scene"), &c.scene);
             self.id(format!("{at}.creatures.{j}.handle"), &c.handle);
         }
-        if n.person.is_none() && n.name.is_none() {
+        if n.role.is_some() {
+            // The one who left (rule O1): the table reads who they are from that character.
+            let own = n.person.is_some() || n.name.is_some() || n.name_ru.is_some();
+            if own || n.names.is_some() {
+                self.fault(
+                    format!("{at}.role"),
+                    "the one who left has no person, name, name_ru or names of its own",
+                );
+            }
+        } else if n.person.is_none() && n.name.is_none() {
             self.fault(format!("{at}.name"), "an NPC with no person needs a name");
         }
         if n.person.is_some() && (n.name.is_some() || n.name_ru.is_some()) {
