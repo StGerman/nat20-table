@@ -69,11 +69,27 @@ impl Game {
     }
 
     /// Whether `actor` means to leave each of `targets` alive, from this option on: an
-    /// Opportunity Attack that follows holds to the last word on that creature.
-    pub(super) fn mean_to_spare(&mut self, actor: Entity, targets: &[Entity], spare: bool) {
-        for target in targets {
-            systems::knock_out::spare(&mut self.engine.world, actor, *target, spare);
+    /// Opportunity Attack that follows holds to the last word on that creature. Returns those it
+    /// meant otherwise for until now.
+    pub(super) fn mean_to_spare(
+        &mut self,
+        actor: Entity,
+        targets: &[Entity],
+        spare: bool,
+    ) -> Vec<Entity> {
+        let mut changed = Vec::new();
+        for &target in targets {
+            let news = if spare {
+                self.spared.insert((actor, target))
+            } else {
+                self.spared.remove(&(actor, target))
+            };
+            if news {
+                systems::knock_out::spare(&mut self.engine.world, actor, target, spare);
+                changed.push(target);
+            }
         }
+        changed
     }
 
     /// The creatures of the fight's surrender condition that ended it knocked out: alive in the

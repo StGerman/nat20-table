@@ -64,9 +64,7 @@ use nat20_core::{rerecast, uom};
 use crate::{
     adapter::{
         conditions,
-        events::{
-            HpTracker, LogWriter, Pending, RollKeys, combat_over, concentrating_on, wire_life_state,
-        },
+        events::{HpTracker, LogWriter, Pending, RollKeys, combat_over, concentrating_on},
         monster, names, pregen, sheet,
     },
     errors::{error, rejected},
@@ -423,6 +421,9 @@ pub struct Game {
     /// The creatures the area option being submitted catches, so its `action` entry names them
     /// even when the area kills some before the log is written.
     area_caught: Vec<Entity>,
+    /// Who means to leave whom alive, as core holds it, so a refused option can take back its word
+    /// on that (API-119).
+    spared: HashSet<(Entity, Entity)>,
     /// The option a client's walk is on its way to take, until the log shows it taken or the
     /// walker stops without it; then the log says so with `action_dropped` (API-31).
     walk_then_act: Option<WalkThenAct>,
@@ -521,6 +522,7 @@ impl Game {
             concentrating: HashMap::new(),
             shown: HashMap::new(),
             area_caught: Vec::new(),
+            spared: HashSet::new(),
             walk_then_act: None,
             walks: Vec::new(),
             shoves: Vec::new(),
@@ -3210,7 +3212,7 @@ impl Game {
             self.pick_option(entity, actor, option_id, targets, with)?;
         self.may_spare(entity, &option, variant.as_ref(), with.spare)?;
         self.keep_words(entity, &option.option, with.words)?;
-        self.mean_to_spare(entity, &target_entities, with.spare);
+        let meant = self.mean_to_spare(entity, &target_entities, with.spare);
         if area.is_some() {
             self.area_caught.clone_from(&target_entities);
         }
@@ -3226,6 +3228,7 @@ impl Game {
         if submitted.is_err() {
             self.area_caught.clear();
             self.told = None;
+            self.mean_to_spare(entity, &meant, !with.spare);
         } else {
             self.shoves.extend(leap);
         }
@@ -3300,7 +3303,7 @@ impl Game {
         self.spare_the_party(&option, &target_entities)?;
         sparing?;
         self.keep_words(entity, &option.option, with.words)?;
-        self.mean_to_spare(entity, &target_entities, with.spare);
+        let meant = self.mean_to_spare(entity, &target_entities, with.spare);
         self.next_explore_turn(entity);
         if area.is_some() {
             self.area_caught.clone_from(&target_entities);
@@ -3317,6 +3320,7 @@ impl Game {
         if submitted.is_err() {
             self.area_caught.clear();
             self.told = None;
+            self.mean_to_spare(entity, &meant, !with.spare);
         } else {
             self.shoves.extend(leap);
         }
@@ -5468,13 +5472,7 @@ fn reaction_cost(map: &HashMap<ResourceId, ResourceAmount>) -> Option<ActionCost
 }
 
 fn life_state_of(engine: &EngineState, entity: Entity) -> nat20_api_contract::LifeState {
-    match engine.world.get::<&LifeState>(entity) {
-        Ok(_) if life_state_name(engine, entity) == "knocked_out" => {
-            nat20_api_contract::LifeState::KnockedOut
-        }
-        Ok(state) => wire_life_state(&state),
-        Err(_) => nat20_api_contract::LifeState::Dead,
-    }
+    super::sheet::life(&engine.world, entity).0
 }
 
 /// Whether an event is a blow struck in a fight: an attack, a saving throw or a damage roll, or
@@ -5801,6 +5799,26 @@ mod tests {
             vines.targets.iter().any(|t| t.handle.0 == "bren"),
             "Bren may break the vines that hold him"
         );
+    }
+
+    /// A refused option leaves the word on whom to spare as it was (API-119).
+    #[test]
+    fn a_refused_option_takes_back_its_word_on_sparing() {
+        let (mut game, _) = bren_in_the_zombie_yard();
+        let bren = game.entity("bren").unwrap();
+        let zombie = game.scene.creatures.iter().find(|c| c.handle != "bren");
+        let zombie = zombie.expect("a foe").clone();
+        assert_eq!(game.mean_to_spare(bren, &[zombie.entity], true).len(), 1);
+        let wrong = game.submit(
+            "bren",
+            "second_wind",
+            std::slice::from_ref(&zombie.handle),
+            With::default(),
+        );
+        assert!(wrong.is_err(), "Second Wind takes no foe");
+        assert!(game.spared.contains(&(bren, zombie.entity)));
+        // Asked again with the same word, nothing changes.
+        assert!(game.mean_to_spare(bren, &[zombie.entity], true).is_empty());
     }
 
     /// True Strike is cast with a weapon in hand (core #251), so its option says which.

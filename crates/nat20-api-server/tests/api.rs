@@ -4087,11 +4087,27 @@ fn a_second_blow_out_of_a_fight_can_be_held_back_too() {
     assert_eq!(loaded["ok"], true, "{loaded}");
     std::fs::remove_dir_all(dir).unwrap();
     for _ in 0..2 {
-        let hit = api.call(
-            "dm",
-            json!({ "cmd": "submit", "actor": "bren", "option_id": "melee_attack/longsword",
-                "targets": ["maren"], "spare": true }),
-        );
+        let hit = api.call("dm", held_back());
         assert_eq!(hit["ok"], true, "{hit}");
     }
+    // Knocked out, she is so in the state and on her own sheet alike.
+    let maren = json!({ "cmd": "get_sheet", "actor": "maren" });
+    for _ in 0..40 {
+        if api.call("maren", maren.clone())["result"]["sheet"]["life_state"] == "knocked_out" {
+            break;
+        }
+        api.call("dm", held_back());
+    }
+    let state = api.call("dm", json!({ "cmd": "get_state" }));
+    let seen = state["result"]["state"]["creatures"].as_array().unwrap();
+    let seen = seen.iter().find(|c| c["handle"] == "maren").unwrap();
+    assert_eq!(seen["life_state"], "knocked_out", "{seen}");
+    let sheet = api.call("maren", maren);
+    assert_eq!(sheet["result"]["sheet"]["life_state"], "knocked_out");
+}
+
+/// Bren's blow at Maren, held back.
+fn held_back() -> Value {
+    json!({ "cmd": "submit", "actor": "bren", "option_id": "melee_attack/longsword",
+        "targets": ["maren"], "spare": true })
 }
