@@ -1517,7 +1517,7 @@ pub struct OwnMoveSpec {
 }
 
 /// A fight's terms as the DM names them (MAP-45).
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FightTerms {
     /// `party` or `foes`.
     pub surprised: Option<String>,
@@ -1528,7 +1528,7 @@ pub struct FightTerms {
 }
 
 /// A fight's surrender terms.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SurrenderTerms {
     /// Who may give up.
     pub creatures: Vec<String>,
@@ -1592,6 +1592,11 @@ crate::save::keeps!(DmInner {
         own_load,
         driving,
         who_here,
+        woke_at,
+        before_fight,
+        refused_deed,
+        told_lost,
+        captives_asked,
     ],
     not_saved: [],
 });
@@ -3631,11 +3636,13 @@ impl DmTools {
     }
 }
 
-/// A scene has just loaded: its opening is not told, and nobody is anyone but those carried in.
+/// A scene has just loaded: its opening is not told, nobody is anyone but those carried in, and a
+/// fight held in the scene before it is not for this one.
 fn scene_begins(d: &mut DmInner, carried: &[String]) {
     d.person_of.retain(|(h, _)| carried.contains(h));
     d.dead.clear();
     d.opened = false;
+    d.before_fight = None;
 }
 
 /// A refusal with no word on retrying, as TS writes `{ ok: false, text }`.

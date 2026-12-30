@@ -218,6 +218,19 @@ async fn a_held_fight_starts_when_the_narrator_is_gone_and_is_let_go_when_not_ca
     assert!(!dm.holds_a_fight() && fights(&game));
 }
 
+/// A fight held in one scene is not carried into the next.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_held_fight_stays_in_its_scene() {
+    let (game, dm) = yard().await;
+    ok(game.declare("maren", "I bless the three of us.").await);
+    held(&game, dm.start_combat("yard").await, "maren");
+    let party = ["bren", "maren"].map(String::from);
+    ok(dm.leave_for("deeds_home", Some(&party), &[]).await);
+    assert!(!dm.holds_a_fight());
+    dm.after_the_wake(false).await.expect("over");
+    assert!(dm.fight_waits().await.expect("the lines").is_empty());
+}
+
 /// The foes see it coming: no window, and what was declared is the hero's first turn.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn with_no_surprise_a_fight_starts_at_once() {

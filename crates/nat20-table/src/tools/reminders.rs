@@ -16,7 +16,7 @@ const CAST: &str = "cast/";
 
 /// A fight the Narrator called while its foes are about to be surprised, held for the party's
 /// last quick deeds. It starts at the next call that nothing holds back.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct BeforeFight {
     /// The start as it was called.
     pub start: Start,
@@ -30,7 +30,7 @@ pub(super) struct BeforeFight {
 }
 
 /// A call that starts a fight.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) enum Start {
     /// `start_combat`, one of the scene's encounters.
     Encounter(String),

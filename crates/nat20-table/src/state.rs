@@ -521,6 +521,8 @@ crate::save::keeps!(TableState {
         dm_to_human,
         human_rejections,
         fallbacks,
+        // Whom the party left behind, for the scenes after it.
+        left_behind,
     ],
     scene: [
         names,
@@ -554,7 +556,10 @@ crate::save::keeps!(TableState {
         addresses,
         spoke_this_round,
         declared_this_round,
+        undone,
+        spares,
         taken,
+        playing,
         searched,
         search_said,
         screen,

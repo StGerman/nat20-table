@@ -5,7 +5,7 @@
 use super::*;
 
 /// The human's wishes to spare.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Spares {
     /// The foes who are to live.
     wished: HashSet<Handle>,
