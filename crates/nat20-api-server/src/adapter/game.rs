@@ -2011,7 +2011,10 @@ impl Game {
         found
             .surprise
             .as_ref()
-            .filter(|surprise| self.flags.contains(&surprise.when_flag))
+            .filter(|surprise| {
+                std::env::var_os("NAT20_BENCH_SURPRISE").is_some()
+                    || self.flags.contains(&surprise.when_flag)
+            })
             .map(|surprise| surprise.surprised)
     }
 

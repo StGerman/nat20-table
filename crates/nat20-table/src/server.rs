@@ -1277,7 +1277,7 @@ fn way_to_the_model(
     phone: bool,
     relay: &RelayHandle,
 ) -> Result<SharedTransport, String> {
-    if phone {
+    if phone && std::env::var_os("NAT20_BENCH_DIRECT").is_none() {
         return Ok(Arc::new(RelayTransport::new(relay.clone())));
     }
     let (Some(file), Some(direct)) = (&shared.config.token_file, &shared.direct) else {
