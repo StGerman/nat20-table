@@ -761,17 +761,7 @@ impl Campaign {
                 .filter_map(|id| self.offered_card(id))
                 .collect(),
             scout: state.scout.clone().map(Handle),
-            deeds: state
-                .deeds
-                .iter()
-                .map(|(id, d)| DeedDm {
-                    deed: id.clone(),
-                    by: d.by.iter().cloned().map(Handle).collect(),
-                    day: d.day,
-                    contract: d.contract,
-                    saw: d.saw.clone(),
-                })
-                .collect(),
+            deeds: deeds_dm(&state.deeds),
             escort: self.escort_view().map(|contract| EscortDm {
                 contract,
                 purse_cp: state.escort.as_ref().map_or(0, |e| e.purse_cp),
@@ -1346,6 +1336,20 @@ pub fn reads(
 /// The hour a site session's world stands at: a pack with no campaign names none.
 const SITE_HOUR: u32 = 8;
 
+/// The deeds a world remembers, by id, as the DM sees them (API-52, API-121).
+fn deeds_dm(deeds: &world::DeedBook) -> Vec<DeedDm> {
+    deeds
+        .iter()
+        .map(|(id, d)| DeedDm {
+            deed: id.clone(),
+            by: d.by.iter().cloned().map(Handle).collect(),
+            day: d.day,
+            contract: d.contract,
+            saw: d.saw.clone(),
+        })
+        .collect()
+}
+
 /// The world memory of a session played at a site, for a pack with no campaign (ENG-44,
 /// decision 0075): its scene deeds go here, and `save_roster` saves it with no contract part.
 /// Its clock does not move during the session.
@@ -1366,6 +1370,11 @@ pub struct SiteWorld {
 }
 
 impl SiteWorld {
+    /// The deeds the memory holds, as the DM sees them (API-121).
+    pub fn deeds(&self) -> Vec<DeedDm> {
+        deeds_dm(&self.memory.deeds)
+    }
+
     /// The margin notes as the DM sees them (decision 0104): the party knows what the map knows
     /// from the start, the site it stands at and what the memory discovered, and the world
     /// remembers the deeds the memory holds.

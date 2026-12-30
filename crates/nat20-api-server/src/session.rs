@@ -2022,6 +2022,10 @@ impl Session {
                 reach: c.reach(),
                 trip: c.trip(),
             }),
+            site_deeds: match (&self.campaign, &self.site) {
+                (None, Some(site)) => site.deeds(),
+                _ => Vec::new(),
+            },
             notes: match (&self.campaign, &self.site) {
                 (Some(c), _) => c.notes(),
                 (None, Some(site)) => site.notes(),

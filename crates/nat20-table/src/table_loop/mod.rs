@@ -1440,6 +1440,12 @@ impl TableLoop {
         if let Some(shows) = shows {
             lines.push(BriefingLine::PlacePicture { shows });
         }
+        // At a run's first scene, what the world of a site session remembers from the runs
+        // before, as data: the Narrator was told nothing of it (API-121, prologue party
+        // design H6). A later scene's deeds came to him as events.
+        if first && let Some(State::Dm { site_deeds, .. }) = self.dm_state().await? {
+            lines.extend(crate::view::deeds_line(&site_deeds).map(data));
+        }
         if pay_later {
             lines.push(BriefingLine::PayComesNext);
         }
