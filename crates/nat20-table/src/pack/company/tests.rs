@@ -108,7 +108,7 @@ impl Small {
     }
 
     /// Rewrites a file of the pack.
-    fn edit(&self, file: &str, change: impl Fn(&str) -> String) {
+    pub(crate) fn edit(&self, file: &str, change: impl Fn(&str) -> String) {
         let at = self.pack().join(file);
         let text = std::fs::read_to_string(&at).expect("the file");
         std::fs::write(at, change(&text)).expect("written");

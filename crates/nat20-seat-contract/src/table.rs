@@ -172,6 +172,12 @@ pub enum TableEvent {
         /// and at a table that saves nothing.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         story: Option<StoryLeft>,
+        /// The title of the adventure that follows at this same table (CON-155, prologue party
+        /// design H3), when one does: the game is not over, so the window shows no end page and
+        /// connects again with the link it has, and the new run answers with its own `hello`.
+        /// Absent when nothing follows.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        then: Option<String>,
     },
     /// What the human sent, as the seat echoes it (AGT-140).
     Said {

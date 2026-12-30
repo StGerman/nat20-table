@@ -1,4 +1,4 @@
-{"message":{"handle":"bren","hash":"4ff93375d2e4a7d0e3b7a859b433f99cba6e49bbb9627eb66095646f36a03545","language":"ru","names":{"bren":"Bren","ilsa":"Ilsa"},"run":"narrated-fight-ru","title":"","type":"hello","wire":1}}
+{"message":{"handle":"bren","hash":"4a235b1f32b40ea1032b63a2ee3891c0d3887654d13752cb4970182db07c7e25","language":"ru","names":{"bren":"Bren","ilsa":"Ilsa"},"run":"narrated-fight-ru","title":"","type":"hello","wire":1}}
 {"message":{"on":"Рассказчик думает","type":"busy"},"seat":"bren"}
 {"message":{"type":"busy"},"seat":"bren"}
 {"event":{"event":{"days":0,"from":"wendmouth","kind":"trip_to_start","scene":"twb_wendmouth","seq":4,"text":"The new contract starts where the last one ended, at wendmouth.","visibility":{"scope":"public"}},"kind":"engine","names":{},"seq":4,"text":"Новый подряд начинается там, где кончился прошлый: Солтмут."},"seat":"bren","seq":1}

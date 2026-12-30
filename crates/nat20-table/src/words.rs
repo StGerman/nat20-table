@@ -905,6 +905,36 @@ impl Seat {
         }
     }
 
+    /// The party is not saved, so the adventure that follows, `title`, does not open (CON-155,
+    /// prologue party design §6): its file could not be written, or that adventure did not take
+    /// the party and the file is left as it was. What the book made of the hero is kept
+    /// whatever happens to the party's file.
+    pub fn next_not_saved(self, title: &str) -> String {
+        if self.ru() {
+            format!(
+                "Следующая история, «{title}», сейчас не откроется: игра не смогла сохранить то, что эта история дала твоему герою и спутникам. Сам герой, созданный тобой, цел."
+            )
+        } else {
+            format!(
+                "The next story, {title}, can't open now: the game failed to save what this story gave your hero and companions. The hero you made is kept."
+            )
+        }
+    }
+
+    /// The party is saved and taken, and the adventure that follows, `title`, does not start
+    /// (CON-155).
+    pub fn next_not_opened(self, title: &str) -> String {
+        if self.ru() {
+            format!(
+                "Следующая история, «{title}», не открылась. Ничего не пропало: твой герой и спутники сохранены такими, какими вышли из этой."
+            )
+        } else {
+            format!(
+                "The next story, {title}, did not open. Nothing is lost: your hero and companions are saved as they came out of this one."
+            )
+        }
+    }
+
     /// A story this build can't open, saved by version `then` (saves design §8).
     pub fn cannot_go_on(self, title: &str, then: &str, now: &str) -> String {
         if self.ru() {

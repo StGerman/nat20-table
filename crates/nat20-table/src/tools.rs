@@ -1354,6 +1354,9 @@ pub struct TextSceneTerms {
     pub blocks: HashMap<String, String>,
     /// Who is here in each of its variants, by the id the engine names (API-98).
     pub stands: HashMap<String, String>,
+    /// Its endings after which a party all down still goes on to the adventure that follows
+    /// (`closes`, prologue party design H3).
+    pub closes: Vec<String>,
 }
 
 impl TextSceneTerms {
@@ -1363,7 +1366,8 @@ impl TextSceneTerms {
         npcs: &[crate::pack::adventure::Npc],
     ) -> HashMap<String, Self> {
         let terms = crate::pack::text_scene::terms(scenes, npcs, false);
-        let of = |t: crate::pack::text_scene::SceneTerms| Self {
+        let closes = |id: &str| scenes.get(id).map(|s| s.header.closes.clone());
+        let of = |id: &str, t: crate::pack::text_scene::SceneTerms| Self {
             here: t.here,
             later: t.later,
             on_end: t
@@ -1374,8 +1378,10 @@ impl TextSceneTerms {
             names: t.names.into_iter().collect(),
             blocks: t.blocks.into_iter().collect(),
             stands: t.stands.into_iter().collect(),
+            closes: closes(id).unwrap_or_default(),
         };
-        terms.into_iter().map(|(id, t)| (id, of(t))).collect()
+        let terms = terms.into_iter();
+        terms.map(|(id, t)| (id.clone(), of(&id, t))).collect()
     }
 }
 
@@ -1494,6 +1500,9 @@ fn name_guard(game: Arc<GameState>, tool: &'static str, name: Option<&str>) -> S
 /// Told the scene passed over and the scene loaded instead.
 pub type PassedOver = Box<dyn Fn(&str, &str) + Send + Sync>;
 
+/// Why a run ended when the adventure's last exit fired and nobody turned it down.
+pub(crate) const OVER: &str = "the adventure is over";
+
 /// Scenes the run passes over, and what the DM's tools read of the pack (TS `ScenePasses`).
 #[derive(Default)]
 pub struct ScenePasses {
@@ -1598,6 +1607,8 @@ struct DmInner {
     told_lost: Option<Value>,
     /// The scenes left over a captive nobody had been asked about, once told (rule C5).
     captives_asked: HashSet<String>,
+    /// The written ending the scene was closed on, if it was (API-79).
+    ended_on: Option<String>,
 }
 
 crate::save::keeps!(DmInner {
@@ -1622,6 +1633,7 @@ crate::save::keeps!(DmInner {
         refused_deed,
         told_lost,
         captives_asked,
+        ended_on,
     ],
     not_saved: [],
 });
@@ -2270,7 +2282,7 @@ impl DmTools {
     /// ending's deed and gives its story XP, once. The scene stays loaded.
     pub async fn end_scene(&self, ending: &str) -> Outcome {
         let cmd = json!({"cmd": "end_scene", "ending": ending});
-        self.send(cmd, |_| {
+        let ended = self.send(cmd, |_| {
             // Whoever nobody introduced is with the company at the scene's ending (rule S6).
             let came = self.game.meet_held(self.game.engine.log_head());
             let came: Vec<&str> = came.iter().map(|h| h.0.as_str()).collect();
@@ -2285,8 +2297,12 @@ impl DmTools {
             format!(
                 "the scene ended ({ending}); the engine has written what the world remembers of it. Nothing in it is left to settle: narrate its close, then load the scene its text goes on to as soon as nobody waits for an answer.{met}"
             )
-        })
-        .await
+        });
+        let ended = ended.await?;
+        if ended.ok {
+            self.with(|d| d.ended_on = Some(ending.to_owned()));
+        }
+        Ok(ended)
     }
 
     /// Ends the fight. A surrender is the human's to accept (AGT-30): the DM takes it only while
@@ -3837,6 +3853,36 @@ impl DmTools {
         Ok(!ours.is_empty() && ours.iter().all(|c| c["hp"].as_f64() == Some(0.0)))
     }
 
+    /// Whether the adventure ended as the one that follows it asks (rule H3 of
+    /// `docs/design/prologue-party-and-handoff-design.md`): in play, by its last exit and not
+    /// turned down, with the human's character alive, after its last scene or with the whole
+    /// party down after an ending its scene's header lists under `closes`.
+    pub(crate) async fn goes_on(&self) -> Result<bool, String> {
+        let over = self
+            .game
+            .with(|s| s.stop.is_none() && s.ended.as_deref() == Some(OVER));
+        let Some(human) = self.human().filter(|_| over) else {
+            return Ok(false);
+        };
+        let r = self.game.engine.request("dm", Command::GetState {}).await?;
+        let Some(CommandResult::GetState { state }) = &r.result else {
+            return Ok(false);
+        };
+        let state = value(state);
+        let hero = creatures(&state).find(|c| c["handle"] == human.0.as_str());
+        if hero.is_none_or(|c| c["life_state"] == "dead") {
+            return Ok(false);
+        }
+        let finale = self.passes.as_ref().and_then(|p| p.finale.clone());
+        if finale.is_some() && self.current() == finale {
+            return Ok(true);
+        }
+        let closes = self.text_scene().map(|t| t.closes).unwrap_or_default();
+        let closed = self.with(|d| d.ended_on.clone());
+        let closed = closed.is_some_and(|ending| closes.contains(&ending));
+        Ok(closed && self.party_down().await?)
+    }
+
     /// The adventure's last exit has fired, or the human turned the adventure down for good
     /// (`refused`, AGT-195): the closing narration, then the run ends. A table with no human plays
     /// to the last scene.
@@ -3860,7 +3906,7 @@ impl DmTools {
             let why = if refused {
                 "the adventure is over: the company turned it down"
             } else {
-                "the adventure is over"
+                OVER
             };
             self.game.with(|s| s.end(why, None));
             return Ok(ToolOutcome::ok("the adventure is over"));
@@ -3885,6 +3931,7 @@ fn scene_begins(d: &mut DmInner, carried: &[String]) {
     d.dead.clear();
     d.opened = false;
     d.before_fight = None;
+    d.ended_on = None;
 }
 
 /// A refusal with no word on retrying, as TS writes `{ ok: false, text }`.

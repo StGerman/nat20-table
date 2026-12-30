@@ -5,3 +5,4 @@
 {"host":{"type":"event","seq":2,"event":{"kind":"end","text":"The game has stopped: your ChatGPT subscription has reached its limit. You can play again at 21:40.","story":"waits"}}}
 {"host":{"type":"event","seq":3,"event":{"kind":"end","text":"Your story in The Silent Mill can't be opened any more. We have changed the game: this is version 0.4.0+812, and it can't read a story from version 0.4.0+790. This is our doing, not yours. If you like, you can begin The Silent Mill anew.","story":"lost"}}}
 {"host":{"type":"event","seq":4,"event":{"kind":"end","text":"The end."}}}
+{"host":{"type":"event","seq":5,"event":{"kind":"end","text":"The road ends here.","then":"The Silent Mill"}}}

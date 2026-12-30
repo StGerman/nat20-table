@@ -3,6 +3,13 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat wire, an `end` line names the adventure that follows (CON-155, 2026-12-30)
+- Additive (protocol §10): `end` gains an optional `then`, the title of the adventure that follows at the same table. A window that reads it shows no end page and connects again with the link it has; the new run answers with its own `hello`. Absent when nothing follows, which is every `end` until now.
+- Behaviour: the table sends `then` only once the next adventure has taken the party, the party is saved and the run's log is written; when one of them fails, the `end` line's text says so and carries no `then`, and a party that is not taken is not written. A level earned and not taken is offered before the next adventure's first scene opens, which waits for it, also when that scene starts again from its start. When the next adventure does not start after all, or the run fails in its last writes, one more `end` with no `then` takes the first back.
+- `/admin`: no field changes. `source.hero` of an adventure says in its doc that a hero with a saved party of their own plays it: an adventure seated by role starts that party new, once for each hero, any other goes on with it, and a hero who died is refused. Its test is `crates/nat20-table/tests/hero_party.rs`: a recorded fixture has no hero's folder.
+- `contract/seat/stories.jsonl` and its tape gain an `end` with `then`.
+- The seat wire's hash changes; the app and the table are updated together. The engine contract, the relay and the agent wires are unchanged.
+
 ## Relay behaviour, one cache key for every session of a prompt (AGT-214, 2026-12-30; engine contract unchanged)
 - No wire type changes and no hash changes: a call's body stays opaque. `prompt_cache_key`, and with it the headers `session-id` and `session_id`, is now the same in every session of one agent's prompt (protocol §10).
 
