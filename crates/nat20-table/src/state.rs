@@ -602,6 +602,23 @@ crate::save::keeps!(TableState {
     ],
 });
 
+/// The transcript, each line sent to the writer as it is written.
+fn transcript_to(
+    out: &Outbox,
+    engine: &Arc<dyn TableEngine>,
+    clock: Option<Box<dyn Fn() -> String + Send>>,
+) -> Transcript {
+    let sink = out.clone();
+    let head = engine.clone();
+    Transcript::new(
+        Some(Box::new(move |line: &str| {
+            let _ = sink.send(Emit::Transcript(line.into()));
+        })),
+        move || head.log_head(),
+        clock.unwrap_or_else(|| Box::new(nat20_runtime::now_iso)),
+    )
+}
+
 /// One game's state, shared by its tasks (design §7.4).
 pub struct GameState {
     /// The engine.
@@ -625,17 +642,7 @@ impl GameState {
     pub fn new(options: TableOptions) -> (Arc<GameState>, mpsc::UnboundedReceiver<Emit>) {
         let (out, emits) = mpsc::unbounded_channel();
         let engine = options.engine;
-        let sink = out.clone();
-        let head = engine.clone();
-        let transcript = Transcript::new(
-            Some(Box::new(move |line: &str| {
-                let _ = sink.send(Emit::Transcript(line.into()));
-            })),
-            move || head.log_head(),
-            options
-                .clock
-                .unwrap_or_else(|| Box::new(nat20_runtime::now_iso)),
-        );
+        let transcript = transcript_to(&out, &engine, options.clock);
         let players = options.players;
         let state = TableState {
             human: options.human,
