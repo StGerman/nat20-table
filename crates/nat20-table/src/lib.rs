@@ -98,6 +98,7 @@ pub mod seat_lines;
 pub mod seat_map;
 pub mod seat_views;
 pub mod server;
+mod sheet_text;
 pub mod situation;
 pub mod state;
 pub mod stories;

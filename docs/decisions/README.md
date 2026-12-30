@@ -189,6 +189,7 @@ Why the project is shaped the way it is: one record per decision that had real a
 | [0177](0177-a-hero-who-says-so-spares-a-life.md) | A melee blow knocks out instead of killing when the hero's words say so (A); not a question at every last blow (B), not a second option beside each attack (C) | Accepted | 2026-12-29 | Stas (card, 2026-12-29), as Claude recommended |
 | [0179](0179-a-wake-ends-at-the-last-word.md) | The model is asked nothing after an agent's last word: a narration ends a table turn and a scene opening unless it says `more` is coming (B); not every narration (A), not a cheaper empty call (C); amends 0053 | Proposed | 2026-12-30 | Stas asked for it (project chat, 2026-12-30), Claude chose how |
 | [0180](0180-one-cache-of-a-prompt-for-the-whole-game.md) | Every session of an agent's prompt shares a cache key and a fixed first message, and the two are sent once by themselves (C); not a marked breakpoint, which the ChatGPT sign-in refuses (A), not one session a game (B) | Proposed | 2026-12-30 | Stas asked for it (project chat, 2026-12-30), Claude chose how |
+| [0181](0181-a-sheet-reads-as-plain-lines.md) | The players and the suggester read a character's sheet as plain lines (D); not JSON (A), not TOON (B), not TRON (C), which Sol reads as well and which are longer | Accepted | 2026-12-30 | Stas (card, 2026-12-30), as Claude recommended |
 
 ## Open questions to watch
 
