@@ -77,6 +77,16 @@ pub enum Command {
         /// pregen; else `bad_request`.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         cast: Vec<CastSeat>,
+        /// Party creatures that enter at this scene from a build the scene file does not name
+        /// (API-120, prologue party design §5): each entry adds the party creature `handle`,
+        /// decided by the client, built from `pregen` and from the session roster's entry of
+        /// that handle if there is one. They stand at the scene's `party_start` anchors after
+        /// those carried in `party`, in order, the last anchor taking any extra. A handle
+        /// carried in, defined by the scene or its spawns, or listed twice is `bad_request`,
+        /// and so is a scene with no `party_start`; an unknown build is `bad_scene`. A scene
+        /// that places no creature of its own loads with `join` alone.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        join: Vec<CastSeat>,
         /// Captives the party lets go before it leaves, for `dm` only: each a living creature of
         /// the current scene that surrendered or is tied up, and is not in `party`; else
         /// `bad_request`. Every other such creature stays behind as it is. Each gets its
@@ -1100,12 +1110,15 @@ pub struct HitPointsRegained {
     pub amount: u32,
 }
 
-/// One party seat of a scene and who sits in it (`load_scene.cast`, CON-92).
+/// One party seat of a scene and who sits in it (`load_scene.cast`, CON-92), or one party
+/// creature that enters at a scene (`load_scene.join`, API-120).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CastSeat {
-    /// The party creature's handle in the scene file, e.g. `bren`.
+    /// The party creature's handle: in `cast` the scene file's, e.g. `bren`; in `join` the
+    /// handle the new creature takes.
     pub handle: Handle,
-    /// The pregen id the creature is built from instead, e.g. a made hero's.
+    /// The pregen id the creature is built from, e.g. a made hero's: in `cast` instead of the
+    /// scene file's.
     pub pregen: String,
 }

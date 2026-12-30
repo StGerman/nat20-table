@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.122"
+    "version": "1.0.0-dev.123"
   },
   "$defs": {
     "Ability": {
@@ -1194,15 +1194,15 @@
       }
     },
     "CastSeat": {
-      "description": "One party seat of a scene and who sits in it (`load_scene.cast`, CON-92).",
+      "description": "One party seat of a scene and who sits in it (`load_scene.cast`, CON-92), or one party\ncreature that enters at a scene (`load_scene.join`, API-120).",
       "type": "object",
       "properties": {
         "handle": {
-          "description": "The party creature's handle in the scene file, e.g. `bren`.",
+          "description": "The party creature's handle: in `cast` the scene file's, e.g. `bren`; in `join` the\nhandle the new creature takes.",
           "$ref": "#/$defs/Handle"
         },
         "pregen": {
-          "description": "The pregen id the creature is built from instead, e.g. a made hero's.",
+          "description": "The pregen id the creature is built from, e.g. a made hero's: in `cast` instead of the\nscene file's.",
           "type": "string"
         }
       },
@@ -8449,6 +8449,13 @@
             "cmd": {
               "type": "string",
               "const": "load_scene"
+            },
+            "join": {
+              "description": "Party creatures that enter at this scene from a build the scene file does not name\n(API-120, prologue party design §5): each entry adds the party creature `handle`,\ndecided by the client, built from `pregen` and from the session roster's entry of\nthat handle if there is one. They stand at the scene's `party_start` anchors after\nthose carried in `party`, in order, the last anchor taking any extra. A handle\ncarried in, defined by the scene or its spawns, or listed twice is `bad_request`,\nand so is a scene with no `party_start`; an unknown build is `bad_scene`. A scene\nthat places no creature of its own loads with `join` alone.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/CastSeat"
+              }
             },
             "party": {
               "description": "Creatures carried in from the previous scene, with their HP, resources and conditions,\nplaced at the scene's `party_start` anchors in order (the last anchor takes any extra).\nEmpty for a scene that places its own creatures; required by a scene that places none.",

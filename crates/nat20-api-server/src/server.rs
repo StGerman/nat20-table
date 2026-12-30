@@ -405,8 +405,9 @@ fn play(
             scene_id,
             party,
             cast,
+            join,
             released,
-        } => session.load_scene(scene_id, party, cast, released, viewer),
+        } => session.load_scene(scene_id, party, (cast, join), released, viewer),
         Command::StartCombat {
             encounter_id,
             alerted,
