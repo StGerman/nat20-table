@@ -95,7 +95,7 @@ Owed to the writers, none of it drafted here: `company` and `closes` in the head
 
 **Pack format** (the table's reader, studio `scenarios/README.md` and its schema): header `company` and `closes`; `npcs[].role`; skeleton `then`; two card sections a route. A pack with none of them reads as today.
 
-**What `pack load` checks, with no model:** S1, S2, S8's one text, O1 (a pronoun included), O2; that `closes` names endings of its own scene; H2's `site`; that `then` names a pack on this pack's map whose first scene stands the four seats; that the cast of a pack seated by role finds every companion's class (S5); H5's two sums; that every deed a prologue ending writes for the Mill has a line in the Mill that names it; each card's notes; and, once for each route with that trade's level 1 template as the hero, that the engine loads every scene in order with the party and joins of S3.
+**What `pack load` checks, with no model:** S1, S2, S8's one text, O1 (a pronoun included), O2; that `closes` names endings of its own scene; H2's `site`; that `then` names a pack on this pack's map whose first scene stands the four seats; that the cast of a pack seated by role finds every companion's class (S5); H5's two sums; that every deed a prologue ending writes for the Mill has a line in the Mill that names it (as built, MAP-93: a deed is for the Mill when a person of the world remembers it and the Mill's text names that person; a deed only the Mill's prose reads, such as `walked_with_the_tail`, has no such check); each card's notes; and, once for each route with that trade's level 1 template as the hero, that the engine loads every scene in order with the party and joins of S3.
 
 ## 6. Failure
 

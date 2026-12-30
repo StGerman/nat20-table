@@ -567,9 +567,10 @@ fn site_problem(
     ))
 }
 
-/// Rules H3 and H5 for a pack that names the one after it: `then` is a pack on this pack's map
-/// whose first scene stands the four seats, and the hero comes to it with level 2's XP on both
-/// ways it starts.
+/// Rules H3, H5 and H7 for a pack that names the one after it: `then` is a pack on this pack's
+/// map whose first scene stands the four seats, the hero comes to it with level 2's XP on both
+/// ways it starts, and it has a line for each deed of this pack that a person it names
+/// remembers ([`reads`]).
 fn then_problems(
     dir: &Path,
     adventure: &Adventure,
@@ -583,7 +584,11 @@ fn then_problems(
         None => out.push(format!(
             "then: {then} follows only a pack with a site: the party and its deeds cross on one map"
         )),
-        Some(site) => out.extend(next_pack_problem(dir, then, &site.map)),
+        Some(site) => {
+            out.extend(next_pack_problem(dir, then, &site.map));
+            let deeds = reads::ending_deeds(text);
+            out.extend(reads::problems(dir, then, &site.map, &deeds));
+        }
     }
     out.extend(xp_problems(adventure, text, then));
     out
@@ -732,6 +737,8 @@ pub(crate) fn problems_of(dir: &Path, characters: &Path) -> Vec<String> {
     let pack = super::read::read_pack(dir).expect("the pack reads");
     problems(&pack, characters)
 }
+
+mod reads;
 
 #[cfg(test)]
 pub(crate) mod tests;
