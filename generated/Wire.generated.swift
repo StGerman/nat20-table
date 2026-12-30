@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "916746f18472618c186c5e65ce5d6bc8b8cd11ca30e40a0816db10de6ef5a0ad"
+    public static let hash = "61277d2864edde773259a1bb83116dc08306d58de257b5ea597f0ecfdf474e3c"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -1370,6 +1370,91 @@ public enum Wire {
         }
     }
 
+    /// The SRD's kinds of creature (SRD 5.2.1, Creature Type).
+    public enum CreatureType: Hashable, Sendable, Codable {
+        /// An utterly alien being.
+        case aberration
+        /// An animal of the natural world.
+        case beast
+        /// A creature of the Upper Planes.
+        case celestial
+        /// A made thing.
+        case construct
+        /// A dragon, or its kin.
+        case dragon
+        /// A creature of the Elemental Planes.
+        case elemental
+        /// A creature of the Feywild.
+        case fey
+        /// A creature of the Lower Planes: a demon, a devil.
+        case fiend
+        /// A giant, or its kin.
+        case giant
+        /// A person of any people.
+        case humanoid
+        /// A monster in the strictest sense, not natural.
+        case monstrosity
+        /// A gelatinous creature.
+        case ooze
+        /// A walking plant or fungus.
+        case plant
+        /// A dead creature that walks.
+        case undead
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .aberration: "aberration"
+            case .beast: "beast"
+            case .celestial: "celestial"
+            case .construct: "construct"
+            case .dragon: "dragon"
+            case .elemental: "elemental"
+            case .fey: "fey"
+            case .fiend: "fiend"
+            case .giant: "giant"
+            case .humanoid: "humanoid"
+            case .monstrosity: "monstrosity"
+            case .ooze: "ooze"
+            case .plant: "plant"
+            case .undead: "undead"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "aberration": self = .aberration
+            case "beast": self = .beast
+            case "celestial": self = .celestial
+            case "construct": self = .construct
+            case "dragon": self = .dragon
+            case "elemental": self = .elemental
+            case "fey": self = .fey
+            case "fiend": self = .fiend
+            case "giant": self = .giant
+            case "humanoid": self = .humanoid
+            case "monstrosity": self = .monstrosity
+            case "ooze": self = .ooze
+            case "plant": self = .plant
+            case "undead": self = .undead
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+
     /// SRD damage types.
     public enum DamageType: Hashable, Sendable, Codable {
         /// Acid.
@@ -1842,9 +1927,8 @@ public enum Wire {
         case cardResolved(CardResolvedBody)
         /// A road card added or took goods from the caravan. Public.
         case cargoChanged(CargoChangedBody)
-        /// A character gained Experience Points for a fight its side did not lose (SRD 5.2.1: the XP
-        /// of the defeated foes, split evenly; a foe that got away pays half, protocol §4.14). Owner
-        /// and DM only.
+        /// A character gained Experience Points for a fight its side won (SRD 5.2.1: the XP of the
+        /// defeated foes, split evenly). Owner and DM only.
         case xpAwarded(XpAwardedBody)
         /// A character reached a new level (`level_up`). Public.
         case leveledUp(LeveledUpBody)
@@ -2863,33 +2947,24 @@ public enum Wire {
             }
         }
 
-        /// A character gained Experience Points for a fight its side did not lose (SRD 5.2.1: the XP
-        /// of the defeated foes, split evenly; a foe that got away pays half, protocol §4.14). Owner
-        /// and DM only.
+        /// A character gained Experience Points for a fight its side won (SRD 5.2.1: the XP of the
+        /// defeated foes, split evenly). Owner and DM only.
         public struct XpAwardedBody: Equatable, Sendable, Codable {
             /// The character.
             public let actor: Handle
             /// It has the points for its next level.
             public let canLevelUp: Bool
-            /// The foes that paid only half their worth in this fight: they left it, or stood at its
-            /// end. Empty, and left out, when none did.
-            public let halfFor: [Handle]?
             /// `story` when a scene's ending gave it (API-79); absent for a won fight's share.
             public let reason: XpReason?
-            /// The foes that paid the rest of their worth in this fight, having paid half in an
-            /// earlier one. Empty, and left out, when none did.
-            public let restFor: [Handle]?
             /// Experience Points now.
             public let total: Int
             /// Experience Points gained.
             public let xp: Int
 
-            public init(actor: Handle, canLevelUp: Bool, halfFor: [Handle]? = nil, reason: XpReason? = nil, restFor: [Handle]? = nil, total: Int, xp: Int) {
+            public init(actor: Handle, canLevelUp: Bool, reason: XpReason? = nil, total: Int, xp: Int) {
                 self.actor = actor
                 self.canLevelUp = canLevelUp
-                self.halfFor = halfFor
                 self.reason = reason
-                self.restFor = restFor
                 self.total = total
                 self.xp = xp
             }
@@ -2897,9 +2972,7 @@ public enum Wire {
             private enum CodingKeys: String, CodingKey {
                 case actor
                 case canLevelUp = "can_level_up"
-                case halfFor = "half_for"
                 case reason
-                case restFor = "rest_for"
                 case total
                 case xp
             }
@@ -5390,8 +5463,9 @@ public enum Wire {
         }
     }
 
-    /// What one feature has shown a creature of another. A list left out is empty: the creature has
-    /// none of that kind, and its knower knows so.
+    /// What one feature has shown a creature of another. With no `creature_type` a list left out is
+    /// empty: the creature has none of that kind, and its knower knows so. With one, the feature shows
+    /// the type and the distance and nothing else, and the lists say nothing.
     public struct Revealed: Equatable, Sendable, Codable {
         /// The creature it is about.
         public let about: Handle
@@ -5399,6 +5473,11 @@ public enum Wire {
         public let by: String
         /// The conditions it can't have. Exhaustion, which the wire keeps as a level, is not listed.
         public let conditionImmunities: [Condition]?
+        /// What kind of creature it is, for a feature that shows that (Divine Sense, ENG-76).
+        public let creatureType: CreatureType?
+        /// How far it is from the knower now, in whole feet, for a feature that shows where it is
+        /// (Divine Sense). Its position is in the state.
+        public let distanceFt: Int?
         /// The damage that does nothing to it.
         public let immunities: [DamageType]?
         /// The damage it takes half of.
@@ -5406,10 +5485,12 @@ public enum Wire {
         /// The damage it takes double of.
         public let vulnerabilities: [DamageType]?
 
-        public init(about: Handle, by: String, conditionImmunities: [Condition]? = nil, immunities: [DamageType]? = nil, resistances: [DamageType]? = nil, vulnerabilities: [DamageType]? = nil) {
+        public init(about: Handle, by: String, conditionImmunities: [Condition]? = nil, creatureType: CreatureType? = nil, distanceFt: Int? = nil, immunities: [DamageType]? = nil, resistances: [DamageType]? = nil, vulnerabilities: [DamageType]? = nil) {
             self.about = about
             self.by = by
             self.conditionImmunities = conditionImmunities
+            self.creatureType = creatureType
+            self.distanceFt = distanceFt
             self.immunities = immunities
             self.resistances = resistances
             self.vulnerabilities = vulnerabilities
@@ -5419,6 +5500,8 @@ public enum Wire {
             case about
             case by
             case conditionImmunities = "condition_immunities"
+            case creatureType = "creature_type"
+            case distanceFt = "distance_ft"
             case immunities
             case resistances
             case vulnerabilities
@@ -6743,8 +6826,9 @@ public enum Wire {
         /// action, reaction) is not listed; `legal_actions` reports it.
         public let resources: [ResourcePool]
         /// What its features have shown it of other creatures, each entry for as long as the feature
-        /// holds (Hunter's Lore: while its Hunter's Mark is on the quarry). Stat-block data that no
-        /// other view carries (protocol §5). Left out when none.
+        /// holds (Hunter's Lore: while its Hunter's Mark is on the quarry; Divine Sense: while it lasts
+        /// and the creature is within 60 feet). Stat-block data that no other view carries (protocol
+        /// §5). Left out when none.
         public let revealed: [Revealed]?
         /// Which side it is on.
         public let side: Side

@@ -47,6 +47,7 @@
 //!   and the AI players (`nat20 new <adventure>`).
 //! - [`link`], [`qr`]: the `fineprint://` link and its QR code.
 //! - [`home`] reads and writes `~/.nat20/server.json`.
+//! - [`save`]: what the table keeps after every beat, so a story opens where it stopped (CON-146).
 //! - [`token`] makes and compares tokens.
 //!
 //! Wire types come from `nat20_seat_contract` (Rule 1); this crate defines none.
@@ -88,6 +89,7 @@ pub mod responses;
 pub mod revealed_lines;
 pub mod roster;
 pub mod run_record;
+pub mod save;
 pub mod scripted;
 pub mod seat;
 pub mod seat_data;
