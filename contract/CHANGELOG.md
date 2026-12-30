@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, the Paladin's levels 3 and 4 (API-86, 2026-12-30)
+- No wire change: the core pin moves to core #292 (ENG-76). A Paladin at level 3 has Channel Divinity (`paladin.channel_divinity`, 2 uses, one back on a Short Rest) with the options `paladin/divine_sense` and `paladin/devotion/sacred_weapon`, and the Oath of Devotion's spells always prepared; at level 4 a feat. Sacred Weapon is part of the Attack action: once it is submitted in a fight, the creature's Action is owed to an attack.
+- Divine Sense lasts and ends as the SRD says, but `revealed` doesn't name what it finds yet: that is an additive change of its own.
+- No fixture changes.
+
 ## Engine contract unchanged, a walk cut short no longer counts as reaching its target (ENG-104, 2026-12-29)
 - No wire change: the core pin moves to fork `master` 1a2e5420, which adds core #291. A walk towards a target that ends early, because another creature stands on the last spot, said the target was in reach when it was not: the creature took no second look, its attack was refused, and its turn was lost. Now the walk says how far it really got, so `legal_actions` offers no strike that can't land, and a scripted creature uses its turn.
 - `m3_trail.jsonl` is recorded again at its seed: only the options and targets of five `legal_actions` change.
