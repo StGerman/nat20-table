@@ -1599,9 +1599,11 @@ impl TableLoop {
     }
 
     /// Whether the Narrator answered a scene's opening and the player was told nothing: they
-    /// would stand in a place nobody described (AGT-212).
+    /// would stand in a place nobody described (AGT-212). A wake that went on to another scene has
+    /// left this one, and the next is opened as any other.
     fn opened_on_nothing(&self) -> bool {
         !self.st(|st| st.dm_wake_failed)
+            && !self.dm_tools.walked_on()
             && self.table(|s| !s.wake_narrated && !s.exhausted("dm") && s.ended.is_none())
     }
 

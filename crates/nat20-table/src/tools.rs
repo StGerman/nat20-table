@@ -1791,6 +1791,11 @@ impl DmTools {
         });
     }
 
+    /// Whether this wake loaded another scene, which opens in the wake after it.
+    pub(crate) fn walked_on(&self) -> bool {
+        self.with(|d| d.loaded_this_wake)
+    }
+
     /// The scene being played, as `load_scene` or the loop last loaded it.
     fn current(&self) -> Option<String> {
         self.with(|d| d.loaded.clone()).or_else(|| {

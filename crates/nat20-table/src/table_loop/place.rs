@@ -317,8 +317,17 @@ mod tests {
     struct Heard {
         dm: TrailDm,
         openings: Mutex<Vec<String>>,
-        /// Whether it lets its first opening go by without a word.
-        mute_once: bool,
+        first: First,
+    }
+
+    /// What the Narrator does with its first opening.
+    #[derive(Clone, Copy, Default, PartialEq)]
+    enum First {
+        #[default]
+        Tells,
+        LetsItGoBy,
+        /// Goes on to the yard without a word.
+        WalksOn,
     }
 
     impl DmAgent for Heard {
@@ -331,8 +340,17 @@ mod tests {
             if wake == DmWake::SceneOpen {
                 let mut openings = self.openings.lock().unwrap_or_else(PoisonError::into_inner);
                 openings.push(render(briefing));
-                if self.mute_once && openings.len() == 1 {
-                    return Box::pin(async { Ok(None) });
+                if self.first != First::Tells && openings.len() == 1 {
+                    let on = self.first == First::WalksOn;
+                    return Box::pin(async move {
+                        if on {
+                            let went = tools
+                                .load_scene("m3_s3_yard", Some(&["bren".to_string()]))
+                                .await?;
+                            assert!(went.ok, "{}", went.text);
+                        }
+                        Ok(None)
+                    });
                 }
             }
             self.dm.wake(wake, briefing, tools)
@@ -417,7 +435,7 @@ mod tests {
             ),
             ("m3_s3_yard".to_string(), yard),
         ]);
-        let (places, openings, opened_at) = play(pictures, false).await;
+        let (places, openings, opened_at) = play(pictures, First::Tells).await;
         // Each place is named before its opening is told, so the page turns under the last words
         // told on the way and not above them (Stas's phone run of 2026-12-23).
         assert_eq!(
@@ -476,7 +494,7 @@ mod tests {
             told, 1,
             "the yard's opening, and no other, is told what the picture shows"
         );
-        let (plain, ..) = play(IndexMap::new(), false).await;
+        let (plain, ..) = play(IndexMap::new(), First::Tells).await;
         assert!(
             plain.iter().all(Option::is_none),
             "a table with no places tells none"
@@ -487,11 +505,16 @@ mod tests {
     /// player sees where they are.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn an_opening_with_no_word_is_asked_for_again() {
-        let (_, plain, told) = play(IndexMap::new(), false).await;
-        let (_, asked, told_again) = play(IndexMap::new(), true).await;
+        let (_, plain, told) = play(IndexMap::new(), First::Tells).await;
+        let (_, asked, told_again) = play(IndexMap::new(), First::LetsItGoBy).await;
         assert_eq!(asked.len(), plain.len() + 1);
         assert!(asked[1].contains("Open it for the table"), "{}", asked[1]);
         assert_eq!(told_again.len(), told.len(), "an opening was never told");
+
+        // One that went on to another scene has left the first, and opens the next once.
+        let (_, asked, _) = play(IndexMap::new(), First::WalksOn).await;
+        let of = |scene: &str| asked.iter().filter(|b| b.contains(scene)).count();
+        assert_eq!([of("Scene m3_s1_green"), of("Scene m3_s3_yard")], [1, 1]);
     }
 
     /// The Silent Mill at its site, with a phone's art: the green opens on Wendford's chapter
@@ -625,7 +648,7 @@ mod tests {
     /// seat had last heard of as each opening was told.
     async fn play(
         pictures: IndexMap<String, ScenePictures>,
-        mute_once: bool,
+        first: First,
     ) -> (Vec<Option<SeatPlace>>, Vec<String>, Vec<Option<String>>) {
         let data = crate::pack::repo().join("crates/nat20-api-server/data");
         let engine = Arc::new(
@@ -644,7 +667,7 @@ mod tests {
             Some(seat.clone() as Arc<dyn Seat>),
         ));
         let dm = Arc::new(Heard {
-            mute_once,
+            first,
             ..Heard::default()
         });
         let mut lo = LoopOptions::new(
