@@ -76,6 +76,19 @@ impl Game {
         }
     }
 
+    /// The creatures of the fight's surrender condition that ended it knocked out: alive in the
+    /// party's hands, as one that gave up is, so an `on_end` surrender rule counts them.
+    pub(super) fn taken_alive(&self, encounter: &Encounter) -> Vec<String> {
+        let could = encounter.surrender.iter().flat_map(|s| &s.creatures);
+        could
+            .filter(|h| {
+                self.entity(&h.0)
+                    .is_ok_and(|e| systems::knock_out::is_knocked_out(&self.engine.world, e))
+            })
+            .map(|h| h.0.clone())
+            .collect()
+    }
+
     /// Logs the `life_state` of a creature that was knocked out, or has come to. Core keeps its
     /// life state as it was, above 0 Hit Points, so it logs neither. One brought to 0 while it
     /// lay there has its own entry.

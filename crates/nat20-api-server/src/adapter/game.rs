@@ -589,7 +589,7 @@ impl Game {
 
     /// Works out what a scene fight's end writes (API-57): `None` for a fight that is not the
     /// scene's, that the party did not win, or where no `on_end` rule holds. `surrendered` are the
-    /// creatures that gave up, if it ended so.
+    /// creatures that gave up, if it ended so; one that could have and was knocked out counts too.
     fn end_deeds(&self, winner: Option<Side>, surrendered: &[Entity]) -> Option<FightEnd> {
         let encounter = self
             .scene_encounter
@@ -608,7 +608,8 @@ impl Game {
         {
             return None;
         }
-        let yielded: Vec<String> = surrendered.iter().map(|e| self.handle_of(*e)).collect();
+        let mut yielded: Vec<String> = surrendered.iter().map(|e| self.handle_of(*e)).collect();
+        yielded.extend(self.taken_alive(encounter));
         let deed = encounter
             .on_end
             .iter()
