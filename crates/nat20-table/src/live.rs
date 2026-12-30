@@ -44,7 +44,9 @@ use crate::seat::{Minds, Past, SeatHandle};
 use crate::seat_lines::{PackPerson, PartyPerson, PeopleBook, SeatNames};
 use crate::state::{About, GameState, StopKind, TableEngine, TableOptions, write_out};
 use crate::suggest::{Suggester, SuggesterConfig};
-use crate::table_loop::{CampaignLoop, LoopOptions, OnNight, RunReport, SceneTime, TableLoop};
+use crate::table_loop::{
+    CampaignLoop, LoopOptions, NoNext, OnNight, Ready, RunReport, SceneTime, TableLoop, Then,
+};
 use crate::tools::TextSceneTerms;
 use crate::transcript::RecordKind;
 
@@ -86,6 +88,10 @@ pub struct LiveOptions {
     pub reopen: Option<Box<Save>>,
     /// The story goes on in a new run from this save of a scene's start (CON-149).
     pub again: Option<Box<SceneSave>>,
+    /// The made hero whose own saved party `party` is (CON-155), by id: a level the hero is owed
+    /// is offered before the first scene opens, and the adventure the pack names as `then`
+    /// follows at the same table (prologue party design H3, H5).
+    pub own: Option<String>,
 }
 
 /// Why a game failed.
@@ -136,6 +142,7 @@ impl Default for LiveOptions {
             language: Language::En,
             reopen: None,
             again: None,
+            own: None,
         }
     }
 }
@@ -963,6 +970,8 @@ pub async fn play(
         LoopOptions::new(game.clone(), Arc::new(at.dm), at.players, seat),
     )?;
     lo.run_dir = Some(run_dir.to_path_buf());
+    let handed = Handed::default();
+    lo.then = next_of(&cast, &options, &engine, &record.run_id, &handed);
     // Nobody leaves an all-AI game to come back to it.
     lo.saves = asking.is_some();
     lo.suggester = at.suggester;
@@ -989,7 +998,11 @@ pub async fn play(
     // so does a run that never began (its first scene or its campaign refused): the engine would
     // save the party without the journey it was loaded with.
     if let (Some(party), Some(roster)) = (party, &mut record.roster) {
-        if table.started() {
+        let handed = handed.lock().unwrap_or_else(PoisonError::into_inner).take();
+        if let Some(sha) = handed {
+            // The save the adventure that follows starts from.
+            roster.saved_sha256 = Some(sha);
+        } else if table.started() {
             save_party(party, &engine, &record.run_id, roster, &night_save).await;
         } else {
             roster.not_saved =
@@ -1345,6 +1358,10 @@ pub(crate) fn loop_options(
     lo.seating = cast.seating.clone();
     lo.route_line = cast.route_line.clone();
     lo.fallen_line = cast.fallen_line.clone();
+    // A made hero comes to an adventure with what the one before gave (rule H5); a story opened
+    // again is past its first scene.
+    lo.level_up_first =
+        options.own.is_some() && options.reopen.is_none() && options.again.is_none();
     lo.max_steps = options.max_steps;
     lo.stall_rounds = options.stall_rounds;
     lo.campaign = cast.campaign.as_ref().map(|c| CampaignLoop {
@@ -1486,6 +1503,58 @@ impl Watcher {
             eprintln!("{}: the stop watcher panicked: {e}", run_dir.display());
         }
     }
+}
+
+/// The save a hand-off made, when it did: the run's own save on exit is that one.
+type Handed = Arc<Mutex<Option<String>>>;
+
+/// The adventure that follows `cast`'s at the same table, for a made hero's own party (rule H3
+/// of `docs/design/prologue-party-and-handoff-design.md`): its title, and what must hold before
+/// the seat is told of it. The party is saved, and the next adventure's first scene stands it:
+/// the next adventure never opens without the roster.
+fn next_of(
+    cast: &Cast,
+    options: &LiveOptions,
+    engine: &Arc<GameEngine>,
+    run_id: &str,
+    handed: &Handed,
+) -> Option<Then> {
+    let (hero, party) = (options.own.clone()?, options.party.clone()?);
+    let then = cast.pack.adventure.then.clone()?;
+    let title = cast.then_title_in(options.language)?;
+    let (repo, language) = (cast.repo.clone(), options.language);
+    let (engine, run_id, handed) = (engine.clone(), run_id.to_owned(), handed.clone());
+    let ready: Ready = Arc::new(move || {
+        let (hero, party, then, repo) = (hero.clone(), party.clone(), then.clone(), repo.clone());
+        let (engine, run_id, handed) = (engine.clone(), run_id.clone(), handed.clone());
+        Box::pin(async move {
+            let saved = party.save(&engine, &run_id).await;
+            let sha = saved.map_err(NoNext::NotSaved)?;
+            *handed.lock().unwrap_or_else(PoisonError::into_inner) = Some(sha);
+            let taken = takes(&repo, &then, &hero, &party, language).await;
+            taken.map_err(NoNext::NotTaken)
+        })
+    });
+    Some(Then { title, ready })
+}
+
+/// Checks that the adventure `then` takes `hero`'s party as its file holds it now, as that
+/// adventure's own start will: its cast, the engine's session from the roster, and nobody at the
+/// seats of its dead.
+pub async fn takes(
+    repo: &Path,
+    then: &str,
+    hero: &str,
+    party: &Party,
+    language: Language,
+) -> Result<(), String> {
+    let now = party.as_saved()?;
+    let cast = cast_hero_without(repo, then, hero, NOBODY_DEAD)?;
+    let empty = check_party(&cast, &now).await?;
+    if !empty.is_empty() {
+        cast_hero_without(repo, then, hero, (&empty, language))?;
+    }
+    Ok(())
 }
 
 /// Saves the party as the run ends, and records it.

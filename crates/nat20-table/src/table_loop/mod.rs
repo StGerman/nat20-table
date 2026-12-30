@@ -16,6 +16,8 @@ mod driven;
 #[cfg(test)]
 mod driven_tests;
 mod fight;
+#[cfg(test)]
+mod hand_off_tests;
 mod human;
 mod keep;
 #[cfg(test)]
@@ -142,6 +144,11 @@ pub struct LoopOptions {
     /// The Narrator's line of the saved party's dead, whose seats are empty (API-122), told
     /// with every scene's opening.
     pub fallen_line: Option<String>,
+    /// The adventure that follows this one at the same table, when one does (rule H3).
+    pub then: Option<Then>,
+    /// Whether a level the human's character has the experience for is offered before the first
+    /// scene opens (rule H5): a made hero's own party comes to an adventure with what it earned.
+    pub level_up_first: bool,
     /// Who suggests three moves to the human at an open question (AGT-181); nobody by default.
     pub suggester: Option<Suggester>,
     /// Whether the table is saved into the run's folder after every beat (CON-146).
@@ -149,6 +156,30 @@ pub struct LoopOptions {
     /// The run goes on from the start of this scene of a story (CON-149); a new story, or one
     /// [`TableLoop::take_back`] puts back, when absent.
     pub again: Option<Box<SceneSave>>,
+}
+
+/// Why the adventure that follows does not open.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NoNext {
+    /// The party could not be saved: its file stays as it was.
+    NotSaved(String),
+    /// The party is saved, and the next adventure does not take it.
+    NotTaken(String),
+}
+
+/// What must hold before the seat is told that another adventure follows: the party saved, and
+/// the next adventure's first scene standing it.
+pub type Ready =
+    Arc<dyn Fn() -> futures_util::future::BoxFuture<'static, Result<(), NoNext>> + Send + Sync>;
+
+/// The adventure that follows this one at the same table (rule H3 of
+/// `docs/design/prologue-party-and-handoff-design.md`).
+#[derive(Clone)]
+pub struct Then {
+    /// Its title, in the run's language.
+    pub title: String,
+    /// Asked once, when this adventure ended as rule H3 says.
+    pub ready: Ready,
 }
 
 /// What runs after each night (TS `onNight`): a save, a progress line.
@@ -202,6 +233,8 @@ impl LoopOptions {
             seating: None,
             route_line: None,
             fallen_line: None,
+            then: None,
+            level_up_first: false,
             suggester: None,
             saves: false,
             again: None,
@@ -321,6 +354,10 @@ pub struct RunReport {
     /// Which stop ended the run early.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stop: Option<StopKind>,
+    /// The title of the adventure that follows at the same table, when one does (rule H3 of the
+    /// prologue party design).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub then: Option<String>,
     /// The DM's suggested cards at a living world's end (AGT-91).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub suggested_cards: Option<SuggestedCards>,
@@ -553,6 +590,8 @@ pub struct TableLoop {
     route_line: Option<String>,
     /// The Narrator's line of the saved party's dead (API-122).
     fallen_line: Option<String>,
+    then: Option<Then>,
+    level_up_first: bool,
     suggester: Option<Suggester>,
     saves: bool,
     /// Taken when the run begins.
@@ -838,6 +877,8 @@ impl TableLoop {
             chapter: options.chapter,
             route_line: options.route_line,
             fallen_line: options.fallen_line,
+            then: options.then,
+            level_up_first: options.level_up_first,
             suggester: options.suggester,
             saves: options.saves,
             again: Mutex::new(options.again),
@@ -1020,6 +1061,34 @@ impl TableLoop {
         }
     }
 
+    /// The title of the adventure that follows, once this one ended as rule H3 asks and the party
+    /// is saved for it; or the seat's line that says why it does not open. Neither when none
+    /// follows.
+    async fn follows(&self, played: bool) -> (Option<String>, Option<String>) {
+        let Some(then) = self.then.as_ref().filter(|_| played) else {
+            return (None, None);
+        };
+        match self.dm_tools.goes_on().await {
+            Ok(true) => {}
+            Ok(false) => return (None, None),
+            Err(why) => {
+                self.system(&format!("{} does not follow: {why}", then.title));
+                return (None, None);
+            }
+        }
+        let (why, sorry) = match (then.ready)().await {
+            Ok(()) => {
+                self.system(&format!("{} follows at this table", then.title));
+                return (Some(then.title.clone()), None);
+            }
+            Err(NoNext::NotSaved(why)) => (why, self.words().next_not_saved(&then.title)),
+            Err(NoNext::NotTaken(why)) => (why, self.words().next_not_opened(&then.title)),
+        };
+        let line = format!("{} does not follow: {why}", then.title);
+        self.log(RecordKind::Error, &line, "table", About::default());
+        (None, Some(sorry))
+    }
+
     /// Plays from `first_scene`, or from where [`TableLoop::take_back`] put the table, until the
     /// adventure ends, the human quits, or the run is stopped.
     pub async fn run(
@@ -1073,7 +1142,14 @@ impl TableLoop {
         let stop = self.table(|s| s.stop);
         let text = self.words().ended(&ended, stop.map(words_stop));
         let story = (stop.is_some() && self.saved_in().is_some()).then_some(StoryLeft::Waits);
-        self.show(TableEvent::End { text, story });
+        let (then, sorry) = self.follows(failure.is_none()).await;
+        let text = sorry.unwrap_or(text);
+        let told = then.clone();
+        self.show(TableEvent::End {
+            text,
+            story,
+            then: told,
+        });
         let logged = self.write_log().await;
         self.dm.close().await;
         for agent in &self.agents {
@@ -1105,6 +1181,7 @@ impl TableLoop {
                 .map(|r| r.lock().unwrap_or_else(PoisonError::into_inner).clone())
                 .collect(),
             stop,
+            then,
             suggested_cards,
             campaign_days: st.first_day.map(|start| CampaignDays {
                 start,
@@ -1420,6 +1497,9 @@ impl TableLoop {
                 "scene {scene_id} opens after the road card met on the way"
             ));
             return Ok(());
+        }
+        if first && self.level_up_first {
+            self.level_up_owed().await?;
         }
         self.open_scene(scene_id, pay_next, &passed, first).await
     }

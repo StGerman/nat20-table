@@ -61,6 +61,7 @@ use crate::prompts::Prompts;
 use crate::roster::{Party, PartyChoice};
 use crate::save::{SAVE_JSON, SCENE_SAVE_JSON, Save, SavedBy, SceneSave, SceneStart};
 use crate::stories::{self, Hold, Shelf, Story};
+use crate::table_loop::RunReport;
 use crate::tracing::{TraceRun, Tracer};
 use crate::{
     admin_lists, arrivals,
@@ -149,6 +150,10 @@ struct Table {
 
 /// The id of the hero an arrivals game saved, set once by the game and read by `/admin`.
 type Saved = Arc<std::sync::OnceLock<String>>;
+
+/// The number of the table a game was put at, set once it is: the game's own task reads it when
+/// the adventure that follows opens in its place (CON-155).
+type Placed = Arc<std::sync::OnceLock<u64>>;
 
 /// The registry and what every route needs.
 struct Shared {
@@ -1005,6 +1010,7 @@ fn register(
         saved: game.saved,
     };
     let (info, link) = (info(&table), opened(shared, &table));
+    let _ = game.at.set(n);
     if let Some(before) = registry.tables.insert(n, table) {
         before.stop.cancel();
     }
@@ -1055,6 +1061,8 @@ struct Game {
     saved: Saved,
     /// The run's folder of a game its player can come back to.
     story: Option<PathBuf>,
+    /// The table it is put at.
+    at: Placed,
 }
 
 /// A recorded tape played to the phone.
@@ -1097,6 +1105,7 @@ fn replay_game(
         task,
         saved: Saved::default(),
         story: None,
+        at: Placed::default(),
     })
 }
 
@@ -1198,6 +1207,7 @@ fn arrivals_game(
         task,
         saved,
         story: None,
+        at: Placed::default(),
     })
 }
 
@@ -1306,7 +1316,7 @@ impl OwnParty {
     /// The run is over, `played` to its report or failed: the table's record beside the party
     /// says whether it ended in play and whether the hero died in it. Only then is the party
     /// let go.
-    fn over(self, played: Option<&crate::table_loop::RunReport>) {
+    fn over(self, played: Option<&RunReport>) {
         let ended = played.is_some_and(|report| report.stop.is_none());
         if let Err(why) = hero_party::over(&self.dir, &self.pack, ended, &self.seat) {
             eprintln!("{}: the party's record is not written: {why}", self.pack);
@@ -1540,6 +1550,7 @@ async fn start_live(
         adventure,
         seat,
         language,
+        hero,
         ..
     } = source
     else {
@@ -1584,6 +1595,7 @@ async fn start_live(
         language,
         reopen,
         again,
+        own: own.as_ref().and(hero.clone()),
         ..live::LiveOptions::for_seat(phone)
     };
     let seated = if phone { "phone" } else { "ai" };
@@ -1592,35 +1604,27 @@ async fn start_live(
     let agents = AgentWire::here_traced(transport, traces);
     agents.number_from(opening);
     let kept = shelf.map(|_| run_dir.clone());
+    let at = Placed::default();
+    let after = After {
+        shared: shared.clone(),
+        own,
+        run_dir: run_dir.clone(),
+        kept: kept.is_some(),
+        stop: stop.clone(),
+        then: cast
+            .pack
+            .adventure
+            .then
+            .clone()
+            .map(|then| (then, at.clone())),
+        source: source.clone(),
+    };
     let task = tokio::spawn({
         let (seat, stop, agents) = (seat.clone(), stop.clone(), agents.clone());
-        let (shared, table_stop, kept_here) = (shared.clone(), stop.clone(), kept.is_some());
         async move {
             let at = phone.then_some(seat);
-            let played = live::play(cast, options, &run_dir, agents, at, stop).await;
-            if let Some(own) = own {
-                own.over(played.as_ref().ok());
-            }
-            match played {
-                Ok(report) => {
-                    eprintln!("{}: the run ended: {}", run_dir.display(), report.ended);
-                    // Stopped early, by whatever, it goes on when its player comes back.
-                    if report.stop.is_none() {
-                        shared.story_over(&run_dir);
-                    }
-                }
-                Err(failed) => {
-                    eprintln!("{}: the run failed: {failed}", run_dir.display());
-                    if failed.outdated {
-                        shared.outdated(&run_dir);
-                    }
-                    // No game is left to ask or to say anything: the phone is let go and may
-                    // come back, to a story that opens again.
-                    if kept_here {
-                        table_stop.cancel();
-                    }
-                }
-            }
+            let played = live::play(cast, options, &run_dir, agents, at.clone(), stop).await;
+            after.over(played, at).await;
             drop(hold);
             traces_out(tracer).await;
         }
@@ -1635,6 +1639,152 @@ async fn start_live(
         task,
         saved: Saved::default(),
         story: kept,
+        at,
+    })
+}
+
+/// What a live game's task does once the game is over.
+struct After {
+    shared: Arc<Shared>,
+    own: Option<OwnParty>,
+    run_dir: PathBuf,
+    /// Whether the story is kept for its player to come back to.
+    kept: bool,
+    /// The table's own stop.
+    stop: CancellationToken,
+    /// The adventure the pack names as the one that follows, and the table this game is at.
+    then: Option<(String, Placed)>,
+    source: TableSource,
+}
+
+impl After {
+    /// The game is over, `played` to its report or failed: the hero's party gets its record, the
+    /// story is forgotten once it came to its end, and the adventure that follows opens at this
+    /// same table when the run said one does (CON-155, prologue party design H3).
+    async fn over(mut self, played: Result<RunReport, live::Failed>, seat: Option<SeatHandle>) {
+        // The party is let go here, before the adventure that follows takes it.
+        if let Some(own) = self.own.take() {
+            own.over(played.as_ref().ok());
+        }
+        let report = match played {
+            Ok(report) => report,
+            Err(failed) => {
+                eprintln!("{}: the run failed: {failed}", self.run_dir.display());
+                if failed.outdated {
+                    self.shared.outdated(&self.run_dir);
+                }
+                // No game is left to ask or to say anything: the phone is let go and may
+                // come back, to a story that opens again.
+                if self.kept {
+                    self.stop.cancel();
+                }
+                return;
+            }
+        };
+        eprintln!(
+            "{}: the run ended: {}",
+            self.run_dir.display(),
+            report.ended
+        );
+        // Stopped early, by whatever, it goes on when its player comes back.
+        if report.stop.is_some() {
+            return;
+        }
+        let Some(title) = &report.then else {
+            self.shared.story_over(&self.run_dir);
+            return;
+        };
+        let opened = match self.next() {
+            Some((n, source)) => go_on(self.shared.clone(), n, source, self.run_dir.clone()).await,
+            None => Err("this table is not in the registry".to_string()),
+        };
+        if let Err(why) = opened {
+            eprintln!("{}: {title} did not open: {why}", self.run_dir.display());
+            self.shared.story_over(&self.run_dir);
+            // The page was told that a game follows: its last line takes that back.
+            if let Some(seat) = seat {
+                let text = words::Seat(seat_language(&self.source)).next_not_opened(title);
+                let (story, then) = (None, None);
+                seat.show(TableEvent::End { text, story, then }).await;
+            }
+        }
+    }
+
+    /// The table this game is at and the game that follows there: the same seat, hero and
+    /// language, in the adventure the pack names, with the hero's own party.
+    fn next(&self) -> Option<(u64, TableSource)> {
+        let (then, at) = self.then.as_ref()?;
+        let TableSource::Adventure {
+            seat,
+            hero,
+            language,
+            ..
+        } = &self.source
+        else {
+            return None;
+        };
+        let source = TableSource::Adventure {
+            adventure: then.clone(),
+            seat: *seat,
+            party: None,
+            table: None,
+            hero: hero.clone(),
+            language: *language,
+        };
+        Some((*at.get()?, source))
+    }
+}
+
+/// The language a table of `source` plays in.
+fn seat_language(source: &TableSource) -> Language {
+    match source {
+        TableSource::Adventure { language, .. } => language.unwrap_or(Language::En),
+        _ => Language::En,
+    }
+}
+
+/// Opens the adventure of `source` at table `n`, in place of the one that ended there in the run
+/// `before` (CON-155, prologue party design H3): the same link and tokens, a new run. The game
+/// is started and its story written down under its new run and adventure before the table is
+/// put there, as a story opened again is: a game that can't be written down stops, and the
+/// table stays as it was. Boxed: a game's task opens the next game, whose task may open another.
+fn go_on(
+    shared: Arc<Shared>,
+    n: u64,
+    source: TableSource,
+    before: PathBuf,
+) -> futures_util::future::BoxFuture<'static, Result<(), String>> {
+    Box::pin(async move {
+        let said = |(_, Json(error)): (StatusCode, Json<AdminError>)| error.message;
+        let tokens = {
+            let registry = shared.tables.lock().expect("registry lock");
+            let table = registry.tables.get(&n).ok_or("the table is gone")?;
+            (table.seat_token.clone(), table.relay_token.clone())
+        };
+        let stop = shared.stop.child_token();
+        let unopened = stop.clone().drop_guard();
+        let relay = RelayHandle::spawn(stop.clone());
+        let game = live_game(&shared, &source, None, &relay, &stop)
+            .await
+            .map_err(said)?;
+        if let Some(run_dir) = game.story.clone() {
+            shared.keep_story(Story {
+                table: n,
+                seat_token: tokens.0.clone(),
+                relay_token: tokens.1.clone(),
+                run_dir,
+                openings: 0,
+                outdated: false,
+                title: game.title.clone(),
+                source,
+            })?;
+        }
+        if let Some(shelf) = &shared.shelf {
+            shelf.forget(&before);
+        }
+        unopened.disarm();
+        register(&shared, Some(n), tokens, game, relay, stop);
+        Ok(())
     })
 }
 
@@ -1712,7 +1862,8 @@ fn no_way_back(
         let run_dir = story.run_dir.clone();
         async move {
             let story = Some(StoryLeft::Lost);
-            seat.show(TableEvent::End { text, story }).await;
+            let then = None;
+            seat.show(TableEvent::End { text, story, then }).await;
             tokio::select! {
                 sent = seat.page_sent() => if sent {
                     shared.story_over(&run_dir);
@@ -1731,6 +1882,7 @@ fn no_way_back(
         task,
         saved: Saved::default(),
         story: Some(story.run_dir.clone()),
+        at: Placed::default(),
     }
 }
 

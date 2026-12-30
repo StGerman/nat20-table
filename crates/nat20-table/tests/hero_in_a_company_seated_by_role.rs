@@ -11,11 +11,16 @@
 
 use std::path::Path;
 
+use nat20_api_contract::{Command, Handle};
 use nat20_api_server::{Server, paths, template};
+use nat20_seat_contract::Language;
+use nat20_table::engine::GameEngine;
 use nat20_table::live;
 use nat20_table::made_hero::{self, Header};
 use nat20_table::pack::places::{scene_places, write_pack_places};
 use nat20_table::pack::read::{pack_world, read_skeleton, read_text_scenes};
+use nat20_table::roster::{Party, PartyChoice};
+use nat20_table::state::TableEngine;
 use serde_json::{Value, json};
 
 /// The build's characters folder with each of the four companions' cards given both notes for
@@ -187,7 +192,50 @@ fn a_saved_hero_is_cast_into_a_company_seated_by_role() {
         assert!(!card.contains("## The company now"), "{}: {card}", who.0);
         assert!(!card.contains("The new hand has"), "{}: {card}", who.0);
     }
+    the_mill_takes_the_party(&repo, &root, &cast);
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Rule H3's last step (CON-155): before the seat hears that the Mill follows, the table checks
+/// that the Mill takes the party the first hour saved, with the hero in the seat of the one who
+/// left; a party file the Mill's engine refuses is not taken.
+fn the_mill_takes_the_party(repo: &Path, root: &Path, cast: &live::Cast) {
+    let seating = cast.seating.clone().expect("the seating");
+    let site = serde_json::to_value(cast.pack.adventure.site.as_ref().expect("a site")).unwrap();
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    runtime.block_on(async {
+        let rosters = root.join("party");
+        let party = Party::open(&rosters, "party", PartyChoice::New).expect("the party");
+        let engine =
+            GameEngine::start_with_roster("hour", &cast.dir, Some(1), Some(site), None, None);
+        let engine = engine.await.expect("the engine");
+        let mut present: Vec<String> = Vec::new();
+        for scene in ["p1_quay", "p2_gate", "p3_yard"] {
+            let join = seating.join(scene, &present);
+            let load = Command::LoadScene {
+                scene_id: scene.into(),
+                party: present.iter().cloned().map(Handle).collect(),
+                cast: Vec::new(),
+                join: join.clone(),
+                released: Vec::new(),
+            };
+            let loaded = engine.request("dm", load).await.expect("answered");
+            assert!(loaded.ok, "{scene}: {:?}", loaded.error);
+            present.extend(join.into_iter().map(|seat| seat.handle.0));
+        }
+        party.save(&engine, "hour").await.expect("saved");
+        let taken = live::takes(repo, "the_silent_mill", "ann", &party, Language::En).await;
+        taken.expect("the Mill takes the party");
+
+        // The file names a build nobody has: the Mill's engine refuses it, so nothing follows.
+        let file = rosters.join("party.json");
+        let text = std::fs::read_to_string(&file).expect("the party file");
+        assert!(text.contains("\"ann\""), "{text}");
+        std::fs::write(&file, text.replace("\"ann\"", "\"nobody_made_this\"")).unwrap();
+        let refused = live::takes(repo, "the_silent_mill", "ann", &party, Language::En).await;
+        let refused = refused.expect_err("a party the Mill does not take");
+        assert!(refused.contains("party"), "{refused}");
+    });
 }
 
 /// Rules S7, S9 and O1 on the wizard's route, where Ilsa left: each companion's prompt holds

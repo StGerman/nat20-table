@@ -33,6 +33,10 @@ use crate::transcript::{DmWake, RecordKind};
 use crate::view::{MapForm, format_options, format_sheet, format_state, map_lines, reacting_to};
 use crate::words::{Ui, refused_ru};
 
+/// The choices of one level a level-up owed before a scene asks at most (rule H5): each answer
+/// brings the next or closes the level.
+const LEVEL_CHOICES: usize = 12;
+
 /// The human's last `legal_actions`, as the lists read it.
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Listed {
@@ -183,6 +187,38 @@ impl TableLoop {
             self.st(|st| st.level_choice = choice);
         }
         Ok(outcome)
+    }
+
+    /// A level the human's character has the experience for and has not taken is offered before
+    /// the scene opens (rule H5 of the prologue party design): the hero comes to the adventure
+    /// that follows with what the one before gave.
+    pub(super) async fn level_up_owed(self: &Arc<Self>) -> Result<(), WakeError> {
+        let Ok(human) = self.human() else {
+            return Ok(());
+        };
+        let read = self
+            .observed(&human.0, json!({"cmd": "get_sheet", "actor": human}))
+            .await?;
+        let xp = sheet_of(read.result).and_then(|sheet| sheet.xp);
+        if !xp.is_some_and(|xp| xp.can_level_up) {
+            return Ok(());
+        }
+        let text = "the new level starts";
+        if !self.open_choice(&human.0, "level_up", text).await?.ok {
+            return Ok(());
+        }
+        self.system("a level is owed: it is offered before the scene opens");
+        // Each answer brings the level's next choice or closes it; one left open is asked again
+        // by the loop.
+        for _ in 0..LEVEL_CHOICES {
+            match self.awaiting() {
+                Awaiting::LevelUp { actor, prompt_id } if actor == human && !self.ended() => {
+                    self.human_level_up(&prompt_id.0).await?;
+                }
+                _ => break,
+            }
+        }
+        Ok(())
     }
 
     /// Sends what a number stands for, as the human's own viewer.

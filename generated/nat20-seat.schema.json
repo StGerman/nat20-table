@@ -12279,6 +12279,13 @@
             "text": {
               "description": "Why, in a line.",
               "type": "string"
+            },
+            "then": {
+              "description": "The title of the adventure that follows at this same table (CON-155, prologue party\ndesign H3), when one does: the game is not over, so the window shows no end page and\nconnects again with the link it has, and the new run answers with its own `hello`.\nAbsent when nothing follows.",
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [
@@ -12611,7 +12618,7 @@
               "type": "string"
             },
             "hero": {
-              "description": "A made hero at the human's seat (CON-92, own-hero design §6.2): the id of a hero the\narrivals book saved in the characters folder. The hero takes the seat of the companion\nwho shares the hero's trade in the world's default table, at a phone's seat; not with\n`table`, `party` or `seat: ai`.",
+              "description": "A made hero at the human's seat (CON-92, own-hero design §6.2): the id of a hero the\narrivals book saved in the characters folder. The hero takes the seat of the companion\nwho shares the hero's trade in the world's default table, at a phone's seat; not with\n`table`, `party` or `seat: ai`. A hero who has a saved party of their own plays it\n(CON-155, prologue party design H2): an adventure seated by role starts that party\nnew, once for each hero, and any other goes on with it. A hero who died is refused.",
               "type": [
                 "string",
                 "null"

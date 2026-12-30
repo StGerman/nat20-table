@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "4ff93375d2e4a7d0e3b7a859b433f99cba6e49bbb9627eb66095646f36a03545"
+    public static let hash = "4a235b1f32b40ea1032b63a2ee3891c0d3887654d13752cb4970182db07c7e25"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -7879,10 +7879,16 @@ public enum Wire {
             public let story: StoryLeft?
             /// Why, in a line.
             public let text: String
+            /// The title of the adventure that follows at this same table (CON-155, prologue party
+            /// design H3), when one does: the game is not over, so the window shows no end page and
+            /// connects again with the link it has, and the new run answers with its own `hello`.
+            /// Absent when nothing follows.
+            public let then: String?
 
-            public init(story: StoryLeft? = nil, text: String) {
+            public init(story: StoryLeft? = nil, text: String, then: String? = nil) {
                 self.story = story
                 self.text = text
+                self.then = then
             }
         }
 

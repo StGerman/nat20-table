@@ -3,6 +3,13 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat wire, an `end` line names the adventure that follows (CON-155, 2026-12-30)
+- Additive (protocol §10): `end` gains an optional `then`, the title of the adventure that follows at the same table. A window that reads it shows no end page and connects again with the link it has; the new run answers with its own `hello`. Absent when nothing follows, which is every `end` until now.
+- Behaviour: the table sends `then` only once the party is saved and the next adventure has taken it; when either fails, the `end` line's text says so and carries no `then`. A level earned and not taken is offered before the next adventure's first scene opens.
+- `/admin`: no field changes. `source.hero` of an adventure says in its doc that a hero with a saved party of their own plays it: an adventure seated by role starts that party new, once for each hero, any other goes on with it, and a hero who died is refused. Its test is `crates/nat20-table/tests/hero_party.rs`: a recorded fixture has no hero's folder.
+- `contract/seat/stories.jsonl` and its tape gain an `end` with `then`.
+- The seat wire's hash changes; the app and the table are updated together. The engine contract, the relay and the agent wires are unchanged.
+
 ## 1.0.0-dev.125, a roster keeps its dead (API-122, 2026-12-30)
 - Additive (protocol §4.15): `dead` on a roster character, `true` for one who is dead and left out for the living, so a roster saved before this reads as all alive and needs no new format. Until now a roster did not say who died, and the next session's Long Rest stood them up.
 - `save_roster` keeps the dead with what they had: a party character dead in the scene, one a `load_scene` of the session left where they fell, and one the session's roster already held dead.

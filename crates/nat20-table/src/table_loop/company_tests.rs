@@ -25,7 +25,7 @@ use crate::tools::{FightTerms, PlayerTools, TextSceneTerms};
 use crate::transcript::DmWake;
 
 /// An AI player who counts its wakes and says nothing, and would react in a fight.
-struct Counted(Handle, AtomicUsize);
+pub(super) struct Counted(Handle, AtomicUsize);
 
 impl PlayerAgent for Counted {
     fn handle(&self) -> &Handle {
@@ -77,9 +77,9 @@ impl DmAgent for Heard {
 
 /// The small pack with its scene files written, a level 1 hero of every trade, and the
 /// Narrator of the tables it makes.
-struct Studio {
-    small: Small,
-    heroes: TrialHeroes,
+pub(super) struct Studio {
+    pub(super) small: Small,
+    pub(super) heroes: TrialHeroes,
     heard: Arc<Heard>,
 }
 
@@ -87,7 +87,7 @@ struct Studio {
 const FALLEN: &str = "Nell died before this story began and is not in the party.";
 
 impl Studio {
-    fn new(name: &str) -> Self {
+    pub(super) fn new(name: &str) -> Self {
         let small = Small::new(name);
         let report = small.load();
         assert!(report.problems.is_empty(), "{report:#?}");
@@ -108,22 +108,40 @@ impl Studio {
     /// the one who left, the three companions AI players who count their wakes. The pack reads
     /// as it does at a live table: its `role: left` person has the name of the one who left.
     async fn table(&self, trade: &str) -> (Arc<TableLoop>, Seating, Vec<Arc<Counted>>) {
+        let engine = GameEngine::start("company", &self.small.pack(), Some(1))
+            .await
+            .expect("the engine");
+        let sat = Sat {
+            engine: Arc::new(engine),
+            dm: self.heard.clone(),
+            seat: None,
+        };
+        let made = self.options(trade, sat);
+        (TableLoop::new(made.lo), made.seating, made.counted)
+    }
+
+    /// The seating of the small pack for a hero of `trade`.
+    pub(super) fn seating(&self, trade: &str) -> Seating {
+        let dir = self.small.pack();
+        let scenes = read_text_scenes(&dir).expect("the scenes");
+        let adventure = read_skeleton(&dir).expect("the skeleton");
+        let hero = self.heroes.of(trade).expect("the trade's hero");
+        Seating::of(&adventure, &scenes, trade, hero, &self.small.characters())
+            .expect("the companions' builds")
+            .expect("a pack seated by role")
+    }
+
+    /// What [`Studio::table`]'s loop is made with, on `sat`'s engine, Narrator and seat.
+    pub(super) fn options(&self, trade: &str, sat: Sat) -> Made {
         let dir = self.small.pack();
         let scenes = read_text_scenes(&dir).expect("the scenes");
         let mut adventure = read_skeleton(&dir).expect("the skeleton");
-        let hero = self.heroes.of(trade).expect("the trade's hero");
-        let seating = Seating::of(&adventure, &scenes, trade, hero, &self.small.characters())
-            .expect("the companions' builds")
-            .expect("a pack seated by role");
-        let engine = GameEngine::start("company", &dir, Some(1))
-            .await
-            .expect("the engine");
+        let seating = self.seating(trade);
         let ais: Vec<Handle> = seating.companions().map(|h| Handle(h.into())).to_vec();
         let left = seating.route.left;
-        let mut options =
-            TableOptions::new(Arc::new(engine), Some(Handle(left.into())), ais.clone());
+        let mut options = TableOptions::new(sat.engine, Some(Handle(left.into())), ais.clone());
         options.seated = true;
-        let (game, _emits) = GameState::new(options);
+        let (game, emits) = GameState::new(options);
         let counted: Vec<Arc<Counted>> = ais
             .into_iter()
             .map(|h| Arc::new(Counted(h, AtomicUsize::new(0))))
@@ -132,13 +150,10 @@ impl Studio {
             .iter()
             .map(|c| c.clone() as Arc<dyn PlayerAgent>)
             .collect();
-        let seat = ScriptedSeat::new(left, vec![], SeatPolicy::Pass, &[]);
-        let mut lo = LoopOptions::new(
-            game,
-            self.heard.clone(),
-            players,
-            Some(Arc::new(seat) as Arc<dyn Seat>),
-        );
+        let seat = sat.seat.unwrap_or_else(|| {
+            Arc::new(ScriptedSeat::new(left, vec![], SeatPolicy::Pass, &[])) as Arc<dyn Seat>
+        });
+        let mut lo = LoopOptions::new(game, sat.dm, players, Some(seat));
         let characters = self.small.characters();
         let gone = read_character_in(&characters, left).expect("the card of the one who left");
         name_the_one_who_left(&mut adventure, &gone.header);
@@ -147,13 +162,34 @@ impl Studio {
         lo.route_line = Some(seating.route_line_in("Hero", &characters));
         lo.fallen_line = Some(FALLEN.into());
         lo.seating = Some(seating.clone());
-        (TableLoop::new(lo), seating, counted)
+        Made {
+            lo,
+            seating,
+            counted,
+            emits,
+        }
     }
+}
+
+/// A table of the small pack, not yet a loop.
+pub(super) struct Made {
+    pub(super) lo: LoopOptions,
+    pub(super) seating: Seating,
+    pub(super) counted: Vec<Arc<Counted>>,
+    /// The table's outbox: a table that runs has `write_out` read it.
+    pub(super) emits: tokio::sync::mpsc::UnboundedReceiver<crate::state::Emit>,
+}
+
+/// Whose table it is: the engine, the Narrator, and the human's seat (one who passes when none).
+pub(super) struct Sat {
+    pub(super) engine: Arc<dyn crate::state::TableEngine>,
+    pub(super) dm: Arc<dyn DmAgent>,
+    pub(super) seat: Option<Arc<dyn Seat>>,
 }
 
 impl TableLoop {
     /// The Narrator loads `scene`, listing `party`; what he reads back.
-    async fn loads(&self, scene: &str, party: Option<&[String]>) -> String {
+    pub(super) async fn loads(&self, scene: &str, party: Option<&[String]>) -> String {
         let loaded = self.dm_tools.load_scene(scene, party).await;
         let loaded = loaded.expect("answered");
         assert!(loaded.ok, "{scene}: {}", loaded.text);

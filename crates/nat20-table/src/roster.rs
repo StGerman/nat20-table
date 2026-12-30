@@ -212,6 +212,16 @@ impl Party {
         }
     }
 
+    /// This party as its file holds it now, under the same lock: what a save of this game
+    /// wrote, for the adventure that follows to start from (CON-155).
+    pub fn as_saved(&self) -> Result<Party, String> {
+        Ok(Party {
+            choice: PartyChoice::Continue,
+            loaded: read_roster(&self.dir, &self.name)?,
+            ..self.clone()
+        })
+    }
+
     /// Asks the engine for the party and writes it: the sha256, or why nothing was saved.
     pub async fn save(&self, engine: &GameEngine, run_id: &str) -> Result<String, String> {
         save_roster(engine, &self.dir, &self.name, run_id).await

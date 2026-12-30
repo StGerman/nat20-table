@@ -62,7 +62,9 @@ pub enum TableSource {
         /// A made hero at the human's seat (CON-92, own-hero design §6.2): the id of a hero the
         /// arrivals book saved in the characters folder. The hero takes the seat of the companion
         /// who shares the hero's trade in the world's default table, at a phone's seat; not with
-        /// `table`, `party` or `seat: ai`.
+        /// `table`, `party` or `seat: ai`. A hero who has a saved party of their own plays it
+        /// (CON-155, prologue party design H2): an adventure seated by role starts that party
+        /// new, once for each hero, and any other goes on with it. A hero who died is refused.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         hero: Option<String>,
         /// The run's language (CON-82): the Narrator and the AI players write in it, and the
