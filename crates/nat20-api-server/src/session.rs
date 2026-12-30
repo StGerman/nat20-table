@@ -1459,10 +1459,12 @@ impl Session {
     /// `search`: what a fallen or surrendered creature carries, named to everyone. The caravan's
     /// owner is not searched: what becomes of that purse is the road card's to ask (§4.17).
     pub fn search(&mut self, actor: &str, from: &str) -> Result<CommandResult, ApiError> {
+        // A scene or the DM may place the owner under another handle: the person counts.
+        let person = self.card_npcs.get(from).map_or(from, String::as_str);
         if self
             .campaign
             .as_ref()
-            .is_some_and(|campaign| campaign.npc_owner() == Some(from))
+            .is_some_and(|campaign| campaign.npc_owner() == Some(person))
         {
             return Err(rejected(
                 RejectReason::InvalidTarget,

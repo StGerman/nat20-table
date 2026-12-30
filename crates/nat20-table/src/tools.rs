@@ -18,12 +18,13 @@ use nat20_api_contract::{
     Awaiting, Command, CommandResult, EventKind, Handle, Response, Sheet, State,
 };
 use nat20_seat_contract::BriefingLine;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio_util::sync::CancellationToken;
 
 use crate::choices::takes_move;
 use crate::pack::adventure::StatBlock;
+use crate::save::Kept;
 use crate::seat_lines::{SeatNames, told_line};
 use crate::state::{About, GameState, RoadStep, Surrender, ToolOutcome, spent};
 use crate::things::{goes_in_hand, things_of};
@@ -758,6 +759,11 @@ impl PlayerTools {
             .await
     }
 
+    /// What it heard and said in this scene before `briefing`.
+    pub fn said_before(&self, briefing: &[BriefingLine]) -> Vec<String> {
+        self.game.with(|s| s.said_before(&self.me.0, briefing))
+    }
+
     /// What it sees now.
     pub async fn look(&self) -> Outcome {
         if let Some(held) = self.held(false, true) {
@@ -1461,7 +1467,7 @@ pub struct ScenePasses {
 // DEPRECATED(AGT-164): drop with `OwnMoveSpec`: the `card_words` wake's own-move words; own move on
 // a card goes (Stas's card 2026-12-11 15:14Z; decision 0124).
 /// A player's words on the road card a `card_words` wake answers (AGT-99).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CardWords {
     /// Who said them.
     pub actor: Handle,
@@ -1535,8 +1541,29 @@ struct DmInner {
     who_here: Option<(String, String)>,
 }
 
+crate::save::keeps!(DmInner {
+    story: [played, person_of, dead],
+    scene: [
+        loaded,
+        rested_in,
+        reminded,
+        loaded_this_wake,
+        picked,
+        last_line,
+        card_words,
+        dropped_for,
+        own_move_made,
+        card_answer,
+        opened,
+        own_load,
+        driving,
+        who_here,
+    ],
+    not_saved: [],
+});
+
 /// A body the Narrator plays on a turn that is not its owner's (protocol §4.22, decision 0157).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct Driving {
     /// Whose body it is.
     actor: Handle,
@@ -1547,7 +1574,7 @@ struct Driving {
 }
 
 /// What a `drive` wake came to.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
 pub struct Drove {
     /// The body did something.
     pub acted: bool,
@@ -1589,6 +1616,16 @@ impl DmTools {
     pub fn log(&self, line: &str) {
         self.game
             .with(|s| s.log(RecordKind::System, line, "table", About::default()));
+    }
+
+    /// What a save keeps of them.
+    pub(crate) fn kept(&self) -> Result<Kept, String> {
+        self.with(|d| d.kept())
+    }
+
+    /// Puts back what a save kept of them.
+    pub(crate) fn take_back(&self, kept: Kept) -> Result<(), String> {
+        self.with(|d| d.take_back(kept))
     }
 
     /// The DM's tools on `game`, with the run's scene passes.
@@ -1728,6 +1765,11 @@ impl DmTools {
     /// `scene` opens, and `who` is here this time, if anyone is to be placed (API-98).
     pub(crate) fn opens_with(&self, scene: &str, who: Option<&str>) {
         self.with(|d| d.who_here = who.map(|w| (scene.into(), w.into())));
+    }
+
+    /// What the Narrator heard and told in this scene before `briefing`.
+    pub(crate) fn said_before(&self, briefing: &[BriefingLine]) -> Vec<String> {
+        self.game.with(|s| s.said_before("dm", briefing))
     }
 
     /// Who is here in the scene being played, once it has opened: a new session's to know, since

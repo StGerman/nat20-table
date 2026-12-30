@@ -5009,7 +5009,7 @@ fn remaining_movement_m(engine: &EngineState, entity: Entity) -> f32 {
         .get::<uom::si::length::meter>()
 }
 
-fn distance_m(engine: &EngineState, a: Entity, b: Entity) -> Option<f32> {
+pub(super) fn distance_m(engine: &EngineState, a: Entity, b: Entity) -> Option<f32> {
     let pa = systems::geometry::get_foot_position(&engine.world, a)?;
     let pb = systems::geometry::get_foot_position(&engine.world, b)?;
     Some((pa - pb).norm())

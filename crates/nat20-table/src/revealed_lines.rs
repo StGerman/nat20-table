@@ -1,23 +1,134 @@
 //! What the human's hero has learned of another creature by a feature of their own (Hunter's Lore,
-//! CON-113), as the seat says it: once in the story when they learn it, and on their sheet while
-//! they know it. Nobody else at the table is told (Rule 3).
+//! CON-113; Divine Sense, ENG-76), as the seat says it: once in the story when they learn it, and
+//! on their sheet while they know it. Nobody else at the table is told (Rule 3).
 
-use nat20_api_contract::{Condition, DamageType, Revealed};
+use nat20_api_contract::{Condition, CreatureType, DamageType, Revealed, Sheet};
 use nat20_seat_contract::Language;
 
 use crate::seat_lines::{SeatNames, damage_ru};
+use crate::seat_views::feet_ru;
 use crate::view::wire;
 
 /// The entries of `now` that `told` has not said yet; `told` has them all afterwards. A quarry
-/// marked again, unchanged, is not told twice.
+/// marked again, unchanged, is not told twice, nor is one sensed again from another distance.
 pub fn news(told: &mut Vec<Revealed>, now: &[Revealed]) -> Vec<Revealed> {
-    let fresh: Vec<Revealed> = now.iter().filter(|r| !told.contains(r)).cloned().collect();
-    told.extend(fresh.iter().cloned());
+    let anywhere = |r: &Revealed| Revealed {
+        distance_ft: None,
+        ..r.clone()
+    };
+    let is_new = |r: &&Revealed| !told.contains(&anywhere(r));
+    let fresh: Vec<Revealed> = now.iter().filter(is_new).cloned().collect();
+    told.extend(fresh.iter().map(anywhere));
     fresh
 }
 
+/// The effect a Paladin's Divine Sense is on their sheet.
+const DIVINE_SENSE: &str = "paladin/divine_sense";
+
+/// Whether the hero's Divine Sense lasts.
+pub fn senses(sheet: &Sheet) -> bool {
+    sheet.effects.iter().any(|effect| effect.id == DIVINE_SENSE)
+}
+
+/// The story's lines for what the hero has just learned: one for each quarry, then one for each
+/// kind of creature sensed.
+pub fn learned_lines(news: &[Revealed], names: &SeatNames) -> Vec<String> {
+    let quarries = news.iter().filter(|known| known.creature_type.is_none());
+    let mut lines: Vec<String> = quarries
+        .map(|known| learned_line(known, names.language))
+        .collect();
+    let sensed = by_kind(news, |id| names.person(id), names.language);
+    lines.extend(
+        sensed
+            .iter()
+            .map(|(kind, who)| felt(*kind, who, names.language)),
+    );
+    lines
+}
+
+/// The sheet's lines for all the hero knows of others now; `name` says whom an entry is about.
+pub fn sheet_lines(
+    known: &[Revealed],
+    name: impl Fn(&str) -> String,
+    language: Language,
+) -> Vec<String> {
+    let quarries = known.iter().filter(|known| known.creature_type.is_none());
+    let mut lines: Vec<String> = quarries
+        .map(|known| sheet_line(known, &name(&known.about.0), language))
+        .collect();
+    let sensed = by_kind(known, name, language);
+    lines.extend(sensed.iter().map(|(kind, who)| {
+        let who = who.join("; ");
+        match (language, kind) {
+            (Language::En, CreatureType::Undead) => format!("You sense the walking dead: {who}."),
+            (Language::En, CreatureType::Fiend) => format!("You sense demons: {who}."),
+            (Language::En, _) => format!("You sense creatures of heaven: {who}."),
+            (Language::Ru, CreatureType::Undead) => format!("Чуешь нежить: {who}."),
+            (Language::Ru, CreatureType::Fiend) => format!("Чуешь демонов: {who}."),
+            (Language::Ru, _) => format!("Чуешь небесных созданий: {who}."),
+        }
+    }));
+    lines
+}
+
+/// Whom Divine Sense finds, by kind, each with how far they are.
+fn by_kind(
+    known: &[Revealed],
+    name: impl Fn(&str) -> String,
+    language: Language,
+) -> Vec<(CreatureType, Vec<String>)> {
+    let kinds = [
+        CreatureType::Undead,
+        CreatureType::Fiend,
+        CreatureType::Celestial,
+    ];
+    let of = |kind: CreatureType| {
+        let of_it = known.iter().filter(|k| k.creature_type == Some(kind));
+        let who = |k: &Revealed| match (k.distance_ft, language) {
+            (None, _) => name(&k.about.0),
+            (Some(ft), Language::En) => format!("{}, {ft} feet away", name(&k.about.0)),
+            (Some(ft), Language::Ru) => {
+                format!("{}, {}", name(&k.about.0), feet_ru(i64::from(ft)))
+            }
+        };
+        (kind, of_it.map(who).collect::<Vec<String>>())
+    };
+    let found = kinds.into_iter().map(of);
+    found.filter(|(_, who)| !who.is_empty()).collect()
+}
+
+/// The story's line for one kind Divine Sense finds: what the body feels, then who it is.
+fn felt(kind: CreatureType, who: &[String], language: Language) -> String {
+    let one = who.len() == 1;
+    let (body, what) = match (language, kind) {
+        (Language::En, CreatureType::Undead) => ("A cold breath on your neck", "The walking dead"),
+        (Language::En, CreatureType::Fiend) if one => ("A taste of ash", "A demon"),
+        (Language::En, CreatureType::Fiend) => ("A taste of ash", "Demons"),
+        (Language::En, _) if one => ("Warmth under your ribs", "A creature of heaven"),
+        (Language::En, _) => ("Warmth under your ribs", "Creatures of heaven"),
+        (Language::Ru, CreatureType::Undead) => ("По затылку тянет холодом", "Нежить"),
+        (Language::Ru, CreatureType::Fiend) if one => ("Во рту привкус гари", "Демон"),
+        (Language::Ru, CreatureType::Fiend) => ("Во рту привкус гари", "Демоны"),
+        (Language::Ru, _) if one => ("Под рёбрами теплеет", "Небесное создание"),
+        (Language::Ru, _) => ("Под рёбрами теплеет", "Небесные создания"),
+    };
+    format!("{body}. {what}: {}.", who.join("; "))
+}
+
+/// The story's line when Divine Sense finds nobody around.
+pub fn nobody_sensed(language: Language) -> String {
+    match language {
+        Language::En => "You listen, and all is still: no walking dead near you, no demons, \
+                         nothing of heaven."
+            .into(),
+        Language::Ru => "Прислушиваешься, и внутри тихо: ни нежити рядом, ни демонов, ни небесных \
+                         созданий."
+            .into(),
+    }
+}
+
 /// The story line when the hero has just learned it. The conditions that never take hold wait for the sheet, unless there is nothing else to say.
-pub fn learned_line(revealed: &Revealed, language: Language) -> String {
+fn learned_line(revealed: &Revealed, language: Language) -> String {
     let harms = harms(revealed, language);
     let known = if harms.is_empty() {
         all(revealed, language)
@@ -31,17 +142,12 @@ pub fn learned_line(revealed: &Revealed, language: Language) -> String {
 }
 
 /// The sheet's line: whom the hero is hunting, and all there is to know of them.
-pub fn sheet_line(revealed: &Revealed, name: &str, language: Language) -> String {
+fn sheet_line(revealed: &Revealed, name: &str, language: Language) -> String {
     let known = all(revealed, language);
     match language {
         Language::En => format!("Your quarry: {name}. {known}"),
         Language::Ru => format!("Твоя добыча: {name}. {known}"),
     }
-}
-
-/// [`sheet_line`] with the seat's own name for the creature.
-pub fn named_line(revealed: &Revealed, names: &SeatNames) -> String {
-    sheet_line(revealed, &names.person(&revealed.about.0), names.language)
 }
 
 /// Everything known, or that there is nothing to know.
@@ -201,6 +307,8 @@ mod tests {
         Revealed {
             about: Handle(about.into()),
             by: "ranger.hunter.hunters_lore".into(),
+            creature_type: None,
+            distance_ft: None,
             immunities: Vec::new(),
             condition_immunities: Vec::new(),
             resistances: Vec::new(),
@@ -260,6 +368,55 @@ mod tests {
             learned_line(&sleepless, Language::Ru),
             "Теперь ты знаешь, кого выслеживаешь. Не подействует: чары."
         );
+    }
+
+    fn sensed(about: &str, kind: CreatureType, ft: u32) -> Revealed {
+        Revealed {
+            by: "paladin.divine_sense".into(),
+            creature_type: Some(kind),
+            distance_ft: Some(ft),
+            ..nobody_special(about)
+        }
+    }
+
+    #[test]
+    fn what_is_sensed_is_said_by_kind() {
+        let known = [
+            sensed("quasit", CreatureType::Fiend, 36),
+            sensed("skeleton", CreatureType::Undead, 40),
+            nobody_special("goblin"),
+            sensed("zombie", CreatureType::Undead, 51),
+        ];
+        let name = |id: &str| id.to_uppercase();
+        assert_eq!(
+            sheet_lines(&known, name, Language::En),
+            [
+                "Your quarry: GOBLIN. No weak spot, and no special protection.",
+                "You sense the walking dead: SKELETON, 40 feet away; ZOMBIE, 51 feet away.",
+                "You sense demons: QUASIT, 36 feet away."
+            ]
+        );
+        assert_eq!(
+            sheet_lines(&known[..2], name, Language::Ru),
+            [
+                "Чуешь нежить: SKELETON, 40 футов.",
+                "Чуешь демонов: QUASIT, 36 футов."
+            ]
+        );
+        let names = SeatNames::new(Language::Ru, [], Default::default());
+        let told = learned_lines(&known[..1], &names);
+        assert!(
+            told[0].starts_with("Во рту привкус гари. Демон: "),
+            "{told:?}"
+        );
+    }
+
+    #[test]
+    fn whoever_is_sensed_is_told_once_from_any_distance() {
+        let mut told = Vec::new();
+        let far = sensed("zombie", CreatureType::Undead, 51);
+        assert_eq!(news(&mut told, std::slice::from_ref(&far)), [far]);
+        assert!(news(&mut told, &[sensed("zombie", CreatureType::Undead, 12)]).is_empty());
     }
 
     #[test]

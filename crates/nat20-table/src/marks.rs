@@ -5,9 +5,10 @@ use std::collections::BTreeMap;
 
 use nat20_api_contract::{Event, EventKind, Handle, Mode, PointFt, State, UnplacedIllusion};
 use nat20_seat_contract::BriefingLine;
+use serde::{Deserialize, Serialize};
 
 /// Who stands at a mark because they walked to it, with where each set out from.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Came(BTreeMap<Handle, (Handle, PointFt)>);
 
 impl Came {
