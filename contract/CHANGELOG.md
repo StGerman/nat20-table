@@ -6,6 +6,7 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 ## Seat wire, an `end` line says whether the story waits (CON-151, 2026-12-30)
 - Additive (protocol §10): `end` gains an optional `story`: `waits` for a game that stopped early and goes on when its player comes back, `lost` for one this build can't open any more. Absent for a story that came to its end.
 - Behaviour: a story opened again after the server went down in the middle of a beat says, in an `info` line with no title, that the last moment was lost; only when the player had read any of it.
+- New fixture `contract/seat/stories.jsonl` with its tape: that line, then an `end` of each kind.
 - The seat wire's hash changes; the app and the table are updated together. The engine contract, the relay and the agent wires are unchanged.
 
 ## 1.0.0-dev.119, a session goes on with one left in the middle (CON-149, 2026-12-30)
