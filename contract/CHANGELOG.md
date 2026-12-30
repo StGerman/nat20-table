@@ -3,6 +3,12 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.124, the DM sees what a site's world remembers (API-121, 2026-12-30)
+- Additive (protocol §4.15, §5): `site_deeds` in the DM's state, every deed the memory of a session at a site holds, with no campaign: `deed`, `by`, `day`, `contract`, `saw`, as `world.deeds` shows a campaign's. Left out when there is none or a campaign runs. Until now a deed a site session wrote reached the DM only as its `deed_remembered` event, and one a saved party brought from an earlier session not at all.
+- DM only: no player view type has the field (the visibility table's deeds row).
+- Fixture `site_deeds.jsonl`: a session at a site writes a deed and the DM's state lists it, a player's does not; the roster is saved; the next session at the site lists the deed from the first, with its day and contract, before anything is played.
+- Recorded again, for the new field only: four DM states of `site.jsonl` and three of `margin_notes.jsonl`, the ones read at a site after a deed.
+
 ## 1.0.0-dev.123, a party creature joins at a later scene (API-120, 2026-12-30)
 - Additive (protocol §2, §4): `load_scene.join`, a list of `{handle, pregen}` (`CastSeat`, as `cast` uses). Each adds a party creature of that handle, decided by the client, built from the build and from the roster's entry of that handle if there is one, at the scene's `party_start` after those carried in. A handle that cannot be a creature's (`dm`, `world`, not a plain name), carried in, defined by the scene or its spawns, or listed twice is `bad_request`, and so is a scene with no `party_start`; an unknown build is `bad_scene`. A scene with no creature of its own loads with `join` alone.
 - The DM's to send: a creature's viewer gets `not_visible`. Only in a session with no campaign: while a campaign runs it is `bad_request`, since a caravan's party is the one `start_campaign` named. No view type changes: the creature is a party creature in every view.

@@ -1440,6 +1440,12 @@ impl TableLoop {
         if let Some(shows) = shows {
             lines.push(BriefingLine::PlacePicture { shows });
         }
+        // At a run's first scene, what the world of a site session remembers from the runs
+        // before, as data: the Narrator was told nothing of it (API-121, prologue party
+        // design H6). A later scene's deeds came to him as events.
+        if first && let Some(State::Dm { site_deeds, .. }) = self.dm_state().await? {
+            lines.extend(crate::view::deeds_line(&site_deeds).map(data));
+        }
         if pay_later {
             lines.push(BriefingLine::PayComesNext);
         }
@@ -2538,6 +2544,63 @@ mod variant_tests {
             .expect("a variant");
         table.follow_events(&answer.events).await.expect("opened");
         (table, told, variant)
+    }
+
+    /// A table at the vale's old tower, with the party a saved roster carries if there is one,
+    /// before a Narrator who keeps what it is told.
+    async fn at_the_tower(
+        seed: u32,
+        roster: Option<&nat20_api_contract::Roster>,
+    ) -> (Arc<TableLoop>, Arc<Told>) {
+        let data =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        let site = json!({"map": "test_vale", "place": "old_tower"});
+        let engine =
+            GameEngine::start_with_roster("table", &data, Some(seed), Some(site), roster, None)
+                .await
+                .expect("the engine");
+        let party = ["bren", "maren"].map(|h| Handle(h.into())).to_vec();
+        let (game, _emits) = GameState::new(TableOptions::new(Arc::new(engine), None, party));
+        let told = Arc::new(Told::default());
+        let table = TableLoop::new(LoopOptions::new(game, told.clone(), vec![], None));
+        (table, told)
+    }
+
+    /// Design H6 of the prologue's party (exit row f, API-121): a run at a site whose saved
+    /// party's world remembers a deed opens its first scene with that deed named to the
+    /// Narrator, as data. The run that wrote it was told nothing of the kind at its own start.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_first_opening_names_what_the_world_remembers() {
+        let remembered = "Deeds the world remembers: tracks_lost (by maren, day 1).";
+        let opening = |told: &Told| {
+            let told = told.briefings();
+            let opening = told.iter().find(|b| b.contains("Open it for the table"));
+            opening.expect("an opening").clone()
+        };
+        let (before, told) = at_the_tower(11, None).await;
+        let town = json!({"cmd": "load_scene", "scene_id": "vale_town"});
+        let loaded = before.observed("dm", town.clone()).await.expect("the town");
+        before.follow_events(&loaded.events).await.expect("opened");
+        assert!(!opening(&told).contains("Deeds the world remembers"));
+        let yard = json!({
+            "cmd": "load_scene", "scene_id": "deeds_yard", "party": ["bren", "maren"],
+        });
+        assert!(before.observed("dm", yard).await.expect("the yard").ok);
+        let tracks = json!({
+            "cmd": "request_check", "actor": "maren",
+            "check": {"kind": "scenario", "check_id": "count_tracks"},
+        });
+        assert!(before.observed("dm", tracks).await.expect("a check").ok);
+        let saved = before.observed("dm", json!({"cmd": "save_roster"})).await;
+        let Some(CommandResult::SaveRoster { roster }) = saved.expect("a roster").result else {
+            panic!("no roster");
+        };
+
+        let (after, told) = at_the_tower(3, Some(&roster)).await;
+        let loaded = after.observed("dm", town).await.expect("the town");
+        after.follow_events(&loaded.events).await.expect("opened");
+        let opening = opening(&told);
+        assert!(opening.contains(remembered), "{opening}");
     }
 
     /// Rule V2 (exit row 8): over eight seeds the engine's die picks every variant, and the
