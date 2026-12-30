@@ -282,8 +282,9 @@ fn seating_problems(adventure: &Adventure, text: &IndexMap<String, TextScene>) -
     out
 }
 
-/// Rule O1: the one who left is one entry with no name of its own, in a pack seated by role, and
-/// every companion the table may then play as a person has a pronoun written.
+/// Rule O1: a pack seated by role has the one who left as one entry with no name of its own, no
+/// other pack has such an entry, and every companion the table may then play as a person has a
+/// pronoun written.
 fn left_problems(adventure: &Adventure, characters: &Path, seated: bool) -> Vec<String> {
     let left: Vec<&str> = adventure
         .npcs
@@ -292,15 +293,19 @@ fn left_problems(adventure: &Adventure, characters: &Path, seated: bool) -> Vec<
         .map(|n| n.id.as_str())
         .collect();
     let mut out = Vec::new();
-    if left.is_empty() {
+    if !seated {
+        out.extend(left.first().map(|id| {
+            format!(
+                "npc {id} has role left, and no header of the pack has company: only a pack seated by role knows who left"
+            )
+        }));
         return out;
     }
-    if !seated {
-        out.push(format!(
-            "npc {} has role left, and no header of the pack has company: only a pack seated by role knows who left",
-            left[0]
-        ));
-        return out;
+    if left.is_empty() {
+        out.push(
+            "no npc has role left, and the pack is seated by role: the one who left is one entry of npcs, for the table to name and to keep out of a fight"
+                .into(),
+        );
     }
     if left.len() > 1 {
         out.push(format!(

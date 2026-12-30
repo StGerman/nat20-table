@@ -208,10 +208,20 @@ fn a_role_that_stands_stays() {
     small.broken("scenes/p3_yard.md company leaves out saltmouth, who stands since p2_gate");
 }
 
-/// O1: two entries with `role: left`, one with a name of its own, a companion with no pronoun,
-/// and `role: left` in a pack no header of which has `company`.
+/// O1: no entry with `role: left`, two of them, one with a name of its own, a companion with no
+/// pronoun, and `role: left` in a pack no header of which has `company`.
 #[test]
 fn the_one_who_left_is_one_nameless_entry_with_a_pronoun() {
+    let small = Small::new("o1-none");
+    small.skeleton(|s| {
+        s["npcs"][0]
+            .as_object_mut()
+            .expect("the entry")
+            .remove("role");
+        s["npcs"][0]["name"] = json!("The owner");
+    });
+    small.broken("no npc has role left, and the pack is seated by role");
+
     let small = Small::new("o1-two");
     small.skeleton(|s| {
         let mut second = s["npcs"][0].clone();
