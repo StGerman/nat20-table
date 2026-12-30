@@ -419,6 +419,9 @@ pub struct Unplayed {
     prompt: HumanPrompt,
     /// The list the window showed.
     list: Option<TableEvent>,
+    /// What the page told since the question before it, or since the save: what was asked, in the
+    /// Narrator's words.
+    told: Vec<TableEvent>,
     intent: PlayerIntent,
 }
 
@@ -440,16 +443,20 @@ impl Past {
         after.read(&struck)?;
         let mut list = log.list().cloned();
         let mut asked = HashMap::new();
+        let mut told = Vec::new();
         for entry in after.entries {
             match entry {
-                Entry::Event { event, .. } if matches!(event, TableEvent::Options { .. }) => {
-                    list = Some(event);
+                Entry::Event { event, .. } => {
+                    if matches!(event, TableEvent::Options { .. }) {
+                        list = Some(event.clone());
+                    }
+                    told.push(event);
                 }
                 Entry::Placed {
                     message: HostMessage::Ask { id, prompt },
                     ..
                 } => {
-                    asked.insert(id, (prompt, list.clone()));
+                    asked.insert(id, (prompt, list.clone(), std::mem::take(&mut told)));
                 }
                 _ => {}
             }
@@ -462,12 +469,13 @@ impl Past {
             if given.intent == quit().intent {
                 break;
             }
-            let Some((prompt, list)) = asked.remove(&given.ask) else {
+            let Some((prompt, list, told)) = asked.remove(&given.ask) else {
                 break;
             };
             unplayed.push_back(Unplayed {
                 prompt,
                 list,
+                told,
                 intent: given.intent,
             });
         }
@@ -512,6 +520,8 @@ struct Seat {
     answers: Option<Tape>,
     /// The struck beat's answers not taken yet; the first question that is not theirs drops them.
     unplayed: VecDeque<Unplayed>,
+    /// What the page told since the last question, while there are such answers.
+    told: Vec<TableEvent>,
     client: Option<(u64, Outbox)>,
     /// The window at the seat already resumed: one resume per connection, so a window that
     /// repeats it cannot queue the log again and again.
@@ -546,6 +556,7 @@ impl Seat {
             tape,
             answers,
             unplayed: VecDeque::new(),
+            told: Vec::new(),
             client: None,
             resumed: false,
             ever_seated: false,
@@ -599,6 +610,9 @@ impl Seat {
                     event: &event,
                 };
                 write(&mut self.tape, &line);
+                if !self.unplayed.is_empty() {
+                    self.told.push(event.clone());
+                }
                 self.send(&HostMessage::Event { seq, event });
             }
             SeatMsg::Ask { id, prompt, reply } => {
@@ -772,10 +786,12 @@ impl Seat {
     }
 
     /// The struck beat's answer to this question, when it is still that question: the same prompt
-    /// over the same list. The first that is not drops the rest, since the game went another way.
+    /// over the same list, after the same words, since a question is often in the Narrator's. The
+    /// first that is not drops the rest: the game went another way.
     fn unplayed_to(&mut self, prompt: &HumanPrompt) -> Option<PlayerIntent> {
+        let told = std::mem::take(&mut self.told);
         let next = self.unplayed.pop_front()?;
-        if next.prompt == *prompt && next.list.as_ref() == self.log.list() {
+        if next.prompt == *prompt && next.list.as_ref() == self.log.list() && next.told == told {
             return Some(next.intent);
         }
         self.unplayed.clear();
@@ -1077,6 +1093,48 @@ mod tests {
             .expect("the seat's end is told when the table stops asking");
         assert_eq!(open.answer().await, quit());
         assert_eq!(seat.ask(HumanPrompt::Explore {}).await, quit().intent);
+    }
+
+    /// An answer of a struck beat is given again to the question it was to, and to no other: the
+    /// Narrator may ask something else at the same prompt.
+    #[tokio::test]
+    async fn a_struck_beats_answer_is_given_only_to_its_own_question() {
+        let text = |text: &str| PlayerIntent::Text {
+            text: text.into(),
+            suggestion: None,
+        };
+        let answer = |told: &[&str], said: &str| Unplayed {
+            prompt: HumanPrompt::Explore {},
+            list: None,
+            told: told.iter().map(|words| line(*words)).collect(),
+            intent: text(said),
+        };
+        for (asked, same) in [("Which door?", true), ("Do you pay?", false)] {
+            let config = SeatConfig {
+                run: "r".into(),
+                language: Language::En,
+                handle: "bren".into(),
+                title: String::new(),
+                names: None,
+                tape: None,
+            };
+            let past = Past {
+                log: SeatLog::default(),
+                unplayed: [
+                    answer(&[], "I go in."),
+                    answer(&["Which door?"], "The left one."),
+                ]
+                .into(),
+            };
+            let seat = SeatHandle::reopen(config, past, CancellationToken::new());
+            assert_eq!(seat.ask(HumanPrompt::Explore {}).await, text("I go in."));
+            seat.show(line(asked)).await;
+            let mut open = seat.ask_open(HumanPrompt::Explore {}).await;
+            assert_eq!(seat.settled().await, []);
+            let given = open.answer.try_recv().ok().map(|given| given.intent);
+            let expected = same.then(|| text("The left one."));
+            assert_eq!(given, expected, "{asked}");
+        }
     }
 
     /// The table waits on the human while an ask is open or no window is at the seat (AGT-196).
