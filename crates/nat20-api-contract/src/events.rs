@@ -182,8 +182,12 @@ pub enum EventKind {
         target: Handle,
         /// Damage after resistances and vulnerabilities.
         amount: u32,
-        /// Its type.
+        /// Its type: the first that got through, when the blow had more than one.
         damage_type: DamageType,
+        /// Each type with its share of `amount`, in the order of the roll, when more than one got
+        /// through. Absent when one did.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        parts: Vec<DamagePart>,
         /// The damage roll, when one was made.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source_roll: Option<RollId>,
@@ -891,6 +895,15 @@ pub enum RollView {
         /// Advantage state of the d20.
         advantage: AdvantageState,
     },
+}
+
+/// One type of damage in a blow that dealt several.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DamagePart {
+    /// The type.
+    pub damage_type: DamageType,
+    /// How much of it was taken, after resistances and vulnerabilities.
+    pub amount: u32,
 }
 
 /// What kind of roll.

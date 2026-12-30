@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.126"
+    "version": "1.0.0-dev.127"
   },
   "$defs": {
     "Ability": {
@@ -2955,6 +2955,26 @@
         }
       ]
     },
+    "DamagePart": {
+      "description": "One type of damage in a blow that dealt several.",
+      "type": "object",
+      "properties": {
+        "amount": {
+          "description": "How much of it was taken, after resistances and vulnerabilities.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "damage_type": {
+          "description": "The type.",
+          "$ref": "#/$defs/DamageType"
+        }
+      },
+      "required": [
+        "damage_type",
+        "amount"
+      ]
+    },
     "DamageType": {
       "description": "SRD damage types.",
       "oneOf": [
@@ -4055,12 +4075,19 @@
               "minimum": 0
             },
             "damage_type": {
-              "description": "Its type.",
+              "description": "Its type: the first that got through, when the blow had more than one.",
               "$ref": "#/$defs/DamageType"
             },
             "kind": {
               "type": "string",
               "const": "damage_taken"
+            },
+            "parts": {
+              "description": "Each type with its share of `amount`, in the order of the roll, when more than one got\nthrough. Absent when one did.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/DamagePart"
+              }
             },
             "source_roll": {
               "description": "The damage roll, when one was made.",

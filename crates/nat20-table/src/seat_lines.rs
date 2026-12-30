@@ -18,8 +18,8 @@ use indexmap::IndexMap;
 use nat20_api_contract::state::CombatOverReason;
 use nat20_api_contract::{
     Ability, ArrivalPurse, AttunementEnd, Bond, CardTarget, CarriedItem, Coins,
-    ConcentrationEndReason, Condition, DamageType, DiceRolled, Event, EventKind, Handle,
-    LedgerGoods, LedgerReason, LeftHow, LifeState, Lodging, MarkKind, NightView, RestKind,
+    ConcentrationEndReason, Condition, DamagePart, DamageType, DiceRolled, Event, EventKind,
+    Handle, LedgerGoods, LedgerReason, LeftHow, LifeState, Lodging, MarkKind, NightView, RestKind,
     RollKind, RollOutcome, RollView, Side, Skill, Watch, WorldPosition,
 };
 use nat20_seat_contract::Language;
@@ -1893,13 +1893,16 @@ fn body_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
             target,
             amount,
             damage_type,
+            parts,
             ..
         } => {
-            format!(
-                "{} получает урон: {amount} ({}).",
-                who(target),
-                damage_ru(*damage_type)
-            )
+            let kinds = if parts.is_empty() {
+                damage_ru(*damage_type).to_string()
+            } else {
+                let kind = |p: &DamagePart| format!("{} {}", damage_ru(p.damage_type), p.amount);
+                parts.iter().map(kind).collect::<Vec<_>>().join(", ")
+            };
+            format!("{} получает урон: {amount} ({kinds}).", who(target))
         }
         EventKind::Healed { target, amount, .. } => format!("{}: здоровье +{amount}.", who(target)),
         EventKind::HitPoints {
@@ -2794,6 +2797,38 @@ mod tests {
         let resolved = thaumaturgy(None);
         assert_eq!(told_line(&resolved), event_line(&resolved));
         assert_eq!(narrated_words(&resolved, &names(Language::En)), None);
+    }
+
+    /// A blow that let two kinds of damage through names both; one kind reads as before (API-114).
+    #[test]
+    fn a_blow_names_every_kind_of_damage() {
+        let line = |language, parts: serde_json::Value| {
+            let names = SeatNames::new(language, Vec::new(), PeopleBook::default());
+            let event: Event = serde_json::from_value(serde_json::json!({
+                "seq": 1, "scene": "cellar", "text": "goblin_1 takes damage.",
+                "kind": "damage_taken", "visibility": {"scope": "public"},
+                "target": "goblin_1", "amount": 10, "damage_type": "piercing", "parts": parts,
+            }))
+            .expect("an event");
+            let ctx = SeatContext {
+                names: &names,
+                human: Some("reed"),
+                site: SeatSite::Seat,
+                party: None,
+                card: None,
+            };
+            seat_line(&event, &ctx).expect("a line")
+        };
+        let two = serde_json::json!([
+            { "damage_type": "piercing", "amount": 8 }, { "damage_type": "force", "amount": 2 },
+        ]);
+        let ru = line(Language::Ru, two);
+        assert!(
+            ru.ends_with("получает урон: 10 (колющий удар 8, чистая сила 2)."),
+            "{ru}"
+        );
+        let ru = line(Language::Ru, serde_json::json!([]));
+        assert!(ru.ends_with("получает урон: 10 (колющий удар)."), "{ru}");
     }
 
     /// What a search turned up, at the seat: a purse, things with how many, or nothing (API-116).
