@@ -812,6 +812,15 @@ impl AgentSession {
         }
     }
 
+    /// Waits until every wake is over by itself, a settled one that still drains included.
+    #[cfg(test)]
+    pub async fn drained(&self) {
+        let running = std::mem::take(&mut *lock(&self.running));
+        for run in running {
+            let _ = run.over.await;
+        }
+    }
+
     fn cancelled(&self) -> TurnError {
         TurnError::Cancelled(format!("{}: turn cancelled", self.agent))
     }
