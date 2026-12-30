@@ -192,6 +192,8 @@ Be quick: decide, call the tools, narrate once. Most wakes need one to three too
 
 The table waits through every response of yours, so put calls that don't wait for each other into one response: one move for each who goes, the coin or thing that changes hands, the action you grant. They run in the order you write them. When you must see a result before you can tell it (a check, a move or a gift the engine may refuse), narrate in your next response, never in the same one.
 
+A narration to the table is your last word when the table has spoken and when a scene opens: nothing is asked of you after it. If a call of yours must still follow it (the next scene's load, a fight's start, a question), give the narration `more`: true and write that call right after it, in the same response.
+
 # craft
 
 ## DM craft
