@@ -15,7 +15,7 @@ use nat20_seat_contract::TableSource;
 use serde::{Deserialize, Serialize};
 
 use crate::home;
-use crate::save::SAVE_JSON;
+use crate::save::{SAVE_JSON, SCENE_SAVE_JSON};
 
 /// One story a phone can come back to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,6 +31,9 @@ pub struct Story {
     pub run_dir: PathBuf,
     /// How many times it was opened again.
     pub openings: u64,
+    /// Its save of the last beat no longer opens; the scene's does.
+    #[serde(default)]
+    pub outdated: bool,
     /// The adventure's title, in the table's language.
     pub title: String,
     /// What the table plays, as it was asked for.
@@ -39,13 +42,13 @@ pub struct Story {
 
 impl Story {
     /// The run's name, which names the story's file too.
-    fn name(&self) -> &str {
+    pub fn name(&self) -> &str {
         run_name(&self.run_dir)
     }
 }
 
 /// The name of the run in `run_dir`.
-fn run_name(run_dir: &Path) -> &str {
+pub fn run_name(run_dir: &Path) -> &str {
     let name = run_dir.file_name().and_then(|name| name.to_str());
     name.unwrap_or_default()
 }
@@ -100,7 +103,7 @@ impl Shelf {
             .collect()
     }
 
-    /// The story is over, or goes on under another name: its file and its save go, and the run's
+    /// The story is over, or goes on under another name: its file and its saves go, and the run's
     /// record stays (R8).
     pub fn forget(&self, run_dir: &Path) {
         let run = run_name(run_dir);
@@ -108,6 +111,7 @@ impl Shelf {
             self.file(run, "json"),
             self.file(run, "lock"),
             run_dir.join(SAVE_JSON),
+            run_dir.join(SCENE_SAVE_JSON),
         ] {
             let _ = fs::remove_file(file);
         }
@@ -148,7 +152,9 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         let run_dir = dir.join("runs/the_silent_mill-now");
         fs::create_dir_all(&run_dir).unwrap();
-        fs::write(run_dir.join(SAVE_JSON), "{}").unwrap();
+        for save in [SAVE_JSON, SCENE_SAVE_JSON] {
+            fs::write(run_dir.join(save), "{}").unwrap();
+        }
         fs::write(run_dir.join("transcript.jsonl"), "").unwrap();
         let source = r#"{"kind": "adventure", "adventure": "the_silent_mill"}"#;
         let story = Story {
@@ -157,6 +163,7 @@ mod tests {
             relay_token: "relay".into(),
             run_dir: run_dir.clone(),
             openings: 0,
+            outdated: false,
             title: "The Silent Mill".into(),
             source: serde_json::from_str(source).unwrap(),
         };
@@ -179,7 +186,9 @@ mod tests {
 
         shelf.forget(&run_dir);
         assert_eq!(shelf.stories(), []);
-        assert!(!run_dir.join(SAVE_JSON).exists());
+        for save in [SAVE_JSON, SCENE_SAVE_JSON] {
+            assert!(!run_dir.join(save).exists());
+        }
         assert!(
             run_dir.join("transcript.jsonl").exists(),
             "the record stays"

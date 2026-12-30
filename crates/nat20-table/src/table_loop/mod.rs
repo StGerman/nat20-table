@@ -32,6 +32,7 @@ mod suggested;
 mod suggested_tests;
 mod talk;
 
+pub use keep::Again;
 pub use lost_turns::{DrivenSeat, DrivenTurns};
 pub use road::{SuggestedCards, cut_at_word, read_suggested, road_card_ahead};
 
@@ -134,6 +135,9 @@ pub struct LoopOptions {
     pub suggester: Option<Suggester>,
     /// Whether the table is saved into the run's folder after every beat (CON-146).
     pub saves: bool,
+    /// The run goes on from the start of this scene of a story (CON-149); a new story, or one
+    /// [`TableLoop::take_back`] puts back, when absent.
+    pub again: Option<Again>,
 }
 
 /// What runs after each night (TS `onNight`): a save, a progress line.
@@ -186,6 +190,7 @@ impl LoopOptions {
             cast: Vec::new(),
             suggester: None,
             saves: false,
+            again: None,
         }
     }
 }
@@ -427,6 +432,8 @@ struct LoopState {
     failed_wake: HashMap<String, FallbackCause>,
     dm_wake_failed: bool,
     scene_times: Vec<SceneTime>,
+    /// The scene now loading starts again: it opens as a story's first does.
+    starts_again: bool,
     fight_names_seen: Vec<String>,
     waiting_on: Vec<Wait>,
     card_list: Option<TableEvent>,
@@ -528,6 +535,8 @@ pub struct TableLoop {
     chapter: Option<crate::pack::chapter::ChapterBook>,
     suggester: Option<Suggester>,
     saves: bool,
+    /// Taken when the run begins.
+    again: Mutex<Option<Again>>,
     /// The loop's steps so far.
     steps: AtomicU64,
     book: Arc<Mutex<Book>>,
@@ -805,6 +814,7 @@ impl TableLoop {
             chapter: options.chapter,
             suggester: options.suggester,
             saves: options.saves,
+            again: Mutex::new(options.again),
             steps: AtomicU64::new(0),
             book,
             st: Mutex::new(LoopState::default()),
@@ -954,9 +964,14 @@ impl TableLoop {
         self.st(|st| !st.scene_times.is_empty() && (!campaign || st.first_day.is_some()))
     }
 
-    /// Loads the first scene and starts the campaign, when there is one. A table taken back from a
+    /// Loads the first scene and starts the campaign, when there is one; a story that goes on
+    /// from a scene's start then stands in that scene. A table taken back from a
     /// save is past this.
-    async fn begin(&self, first_scene: &str, party: Option<&[String]>) -> Result<(), WakeError> {
+    pub(crate) async fn begin(
+        &self,
+        first_scene: &str,
+        party: Option<&[String]>,
+    ) -> Result<(), WakeError> {
         if self.steps.load(Ordering::SeqCst) > 0 {
             return Ok(());
         }
@@ -967,7 +982,16 @@ impl TableLoop {
                 loaded.text
             )));
         }
-        self.start_campaign().await
+        self.start_campaign().await?;
+        let again = self
+            .again
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        match again {
+            Some(again) => self.stand_again(again).await,
+            None => Ok(()),
+        }
     }
 
     /// Plays from `first_scene`, or from where [`TableLoop::take_back`] put the table, until the
@@ -1301,7 +1325,8 @@ impl TableLoop {
         }
         // The DM's tools follow the scene the table is in, whoever loaded it.
         self.dm_tools.scene_heard(scene_id);
-        let first = self.book(|b| b.scenes.is_empty());
+        let first = self.st(|st| std::mem::take(&mut st.starts_again))
+            || self.book(|b| b.scenes.is_empty());
         // The scene is left with someone still waiting for the floor (decision 0050).
         let left_waiting = self.st(|st| {
             let carried: Vec<Handle> = st.carried.iter().map(|(h, _)| h.clone()).collect();
@@ -1340,6 +1365,7 @@ impl TableLoop {
         if self.ended() {
             return Ok(());
         }
+        self.keep_scene().await?;
         // A scene still waiting to open is left: another loaded before its road card was
         // settled, and what the way to it passed over is told at the next opening.
         let held = self.st(|st| st.open_later.take());

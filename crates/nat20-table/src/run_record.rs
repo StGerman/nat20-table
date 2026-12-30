@@ -194,6 +194,9 @@ pub fn checkout(repo: &Path) -> (String, bool) {
 /// The commit this binary was built from (`build.rs`).
 pub const BUILD_COMMIT: &str = env!("NAT20_TABLE_BUILD_COMMIT");
 
+/// This binary's version as the player is told it: how many commits its history has (`build.rs`).
+pub const BUILD_NUMBER: &str = env!("NAT20_TABLE_BUILD_NUMBER");
+
 /// The studio commit this build's `content.lock` names (`build.rs`); empty before the lock.
 pub const STUDIO_LOCK: &str = env!("NAT20_TABLE_STUDIO_LOCK");
 

@@ -9448,6 +9448,13 @@
       "description": "What a session left in the middle hands to the one that goes on with it, beside its roster\n(CON-149).",
       "type": "object",
       "properties": {
+        "dead": {
+          "description": "The party's dead, as the DM's state listed them. A roster does not say who died: without\nthis they stand up again.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Handle"
+          }
+        },
         "flags": {
           "description": "The scene flags set in it, as the DM's state listed them.",
           "type": "array",

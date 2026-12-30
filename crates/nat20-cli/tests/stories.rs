@@ -77,6 +77,15 @@ impl Mac {
         server
     }
 
+    /// The stories' files.
+    fn stories(&self) -> Vec<Value> {
+        let files = std::fs::read_dir(self.dir.join("home/stories")).unwrap();
+        let paths = files.map(|file| file.unwrap().path());
+        let stories = paths.filter(|path| path.extension().is_some_and(|x| x == "json"));
+        let read = |path| serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        stories.map(read).collect()
+    }
+
     /// The one run's folder.
     fn run(&self) -> PathBuf {
         let mut runs = std::fs::read_dir(self.dir.join("checkout/runs")).unwrap();
@@ -159,18 +168,27 @@ impl Phone {
         found.expect("in the link").1.into_owned()
     }
 
+    fn seat(&self) -> String {
+        format!("seat?token={}", self.said("token"))
+    }
+
     async fn knock(&self, door: &str) -> Result<Socket, tungstenite::Error> {
         let (host, port, table) = (self.said("host"), self.said("port"), self.said("table"));
         let url = format!("ws://{host}:{port}/table/{table}/{door}");
         Ok(tokio_tungstenite::connect_async(url).await?.0)
     }
 
+    /// Knocks at a story that can't be opened now.
+    async fn refused(&self, door: &str) {
+        match self.knock(door).await.unwrap_err() {
+            tungstenite::Error::Http(answer) => assert_eq!(answer.status(), 503),
+            other => panic!("{other}"),
+        }
+    }
+
     /// Sits down: both sockets at once, as the app does, and the page from its first line.
     async fn sit(&self) -> Seated {
-        let doors = [
-            format!("seat?token={}", self.said("token")),
-            format!("relay?relay={}", self.said("relay")),
-        ];
+        let doors = [self.seat(), format!("relay?relay={}", self.said("relay"))];
         let (seat, relay) = tokio::join!(self.knock(&doors[0]), self.knock(&doors[1]));
         let (mut seat, mut relay) = (seat.unwrap(), relay.unwrap());
         let id = nat20_runtime::wires::relay();
@@ -196,6 +214,18 @@ impl Seated {
     async fn think(&mut self, call: &Value) {
         for answer in answers(&call["id"]) {
             say(&mut self.relay, answer).await;
+        }
+    }
+
+    /// The call that thinks over what the player [`ASKED`], the calls before it answered: the
+    /// words the player is offered are the model's too, and may come first.
+    async fn thinking(&mut self) -> Value {
+        loop {
+            let call = next(&mut self.relay, &["call"]).await;
+            if call.to_string().contains(ASKED) {
+                return call;
+            }
+            self.think(&call).await;
         }
     }
 
@@ -254,8 +284,7 @@ async fn the_same_link_sits_down_at_the_same_turn_after_the_server_is_killed() {
     let answer = json!({"type": "intent", "id": ask, "intent": intent});
     say(&mut before.seat, answer).await;
     // The table thinks over what the player said, and the server is gone.
-    let thinking = next(&mut before.relay, &["call"]).await.to_string();
-    assert!(thinking.contains(ASKED), "{thinking}");
+    before.thinking().await;
     let port = server.port;
     drop(server);
 
@@ -273,8 +302,7 @@ async fn the_same_link_sits_down_at_the_same_turn_after_the_server_is_killed() {
     let mut after = phone.sit().await;
     assert_ne!(after.run, before.run, "the app draws the page anew");
     assert!(!after.page.is_empty(), "the page is there at once");
-    let thinking = next(&mut after.relay, &["call"]).await;
-    assert!(thinking.to_string().contains(ASKED), "{thinking}");
+    let thinking = after.thinking().await;
     after.think(&thinking).await;
     let next_ask = after.until_asked(Some(&ask)).await;
     assert_eq!(after.page[..before.page.len()], before.page);
@@ -317,22 +345,109 @@ async fn a_story_that_does_not_open_is_kept() {
     // Its table is still there, its game over: no place to sit down at.
     let (run, aside) = (mac.run(), mac.dir.join("aside"));
     std::fs::rename(&run, &aside).unwrap();
-    let door = format!("seat?token={}", phone.said("token"));
-    match phone.knock(&door).await.unwrap_err() {
-        tungstenite::Error::Http(answer) => assert_eq!(answer.status(), 503),
-        other => panic!("{other}"),
-    }
+    let door = phone.seat();
+    phone.refused(&door).await;
     std::fs::rename(&aside, &run).unwrap();
 
-    // An engine that can't be rebuilt lets the phone go.
+    // Nor does it open without a file its save stands on.
     let log = run.join("engine-log.jsonl");
     std::fs::rename(&log, &aside).unwrap();
-    let mut seat = phone.knock(&door).await.unwrap();
-    let closed = async { while matches!(seat.next().await, Some(Ok(m)) if !m.is_close()) {} };
-    let closed = tokio::time::timeout(PATIENCE, closed).await;
-    closed.expect("the table lets the phone go");
+    phone.refused(&door).await;
     std::fs::rename(&aside, &log).unwrap();
 
     let mut again = phone.sit().await;
     again.until_asked(None).await;
+}
+
+/// Reads `file` as JSON, lets `change` change it, and writes it back.
+fn changed(file: &Path, change: impl FnOnce(&mut Value)) {
+    let mut value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    change(&mut value);
+    std::fs::write(file, value.to_string()).unwrap();
+}
+
+/// The rules changed while nobody played: the same dice now end otherwise. The story goes on from
+/// the start of its scene in a run of its own, the player is told, and the record before it stays.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_story_whose_rules_changed_opens_at_its_scenes_start() {
+    let mac = Mac::new("changed");
+    let server = mac.serve().await;
+    let (phone, before, _) = playing(&server).await;
+    drop((server, before));
+    let run = mac.run();
+    let log = run.join("engine-log.jsonl");
+    let answered = std::fs::read_to_string(&log).unwrap();
+    let otherwise = answered.lines().map(|line| {
+        let mut line: Value = serde_json::from_str(line).unwrap();
+        if line["request"]["cmd"] == "load_scene" {
+            line["response"]["log_head"] = json!(1);
+        }
+        line.to_string() + "\n"
+    });
+    std::fs::write(&log, otherwise.collect::<String>()).unwrap();
+
+    let _server = mac.serve().await;
+    // The page is there while the engine is asked again; then the table lets the phone go.
+    let mut seat = phone.knock(&phone.seat()).await.unwrap();
+    let closed = async { while matches!(seat.next().await, Some(Ok(m)) if !m.is_close()) {} };
+    let closed = tokio::time::timeout(PATIENCE, closed).await;
+    closed.expect("the table lets the phone go");
+    assert_eq!(mac.stories()[0]["outdated"], true);
+
+    let mut after = phone.sit().await;
+    after.until_asked(None).await;
+    assert_eq!(after.page[0]["title"], "This scene starts again");
+    let stories = mac.stories();
+    assert_eq!(stories.len(), 1);
+    let goes_on = Path::new(stories[0]["run_dir"].as_str().unwrap());
+    assert_ne!(goes_on, run);
+    assert!(goes_on.join("save.json").exists() && log.exists());
+    assert!(!run.join("save.json").exists() && !run.join("scene-save.json").exists());
+}
+
+/// An engine that refuses the saved party deletes nothing. A scene save of another format can't be
+/// read: the page says so with both versions, and the story is forgotten. Its record stays.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_story_of_another_format_is_told_and_forgotten() {
+    let mac = Mac::new("another");
+    let server = mac.serve().await;
+    let (phone, before, _) = playing(&server).await;
+    drop((server, before));
+    let run = mac.run();
+    std::fs::write(run.join("save.json"), "another build's").unwrap();
+    let scene = run.join("scene-save.json");
+    let kept = std::fs::read(&scene).unwrap();
+    changed(&scene, |save| {
+        save["roster"]["characters"][0]["pregen"] = json!("nobody")
+    });
+
+    let server = mac.serve().await;
+    phone.refused(&phone.seat()).await;
+    assert_eq!(mac.run(), run, "no new run");
+    assert!(scene.exists() && run.join("save.json").exists());
+    assert_eq!(mac.stories().len(), 1);
+
+    std::fs::write(&scene, kept).unwrap();
+    changed(&scene, |save| {
+        save["format"] = json!(0);
+        save["build"]["number"] = json!("216");
+        save["party"] = json!("what a build of long ago wrote here");
+    });
+    let mut seat = phone.knock(&phone.seat()).await.unwrap();
+    next(&mut seat, &["hello"]).await;
+    say(&mut seat, json!({"type": "resume", "seq": 0})).await;
+    let told = next(&mut seat, &["event"]).await;
+    assert_eq!(told["event"]["kind"], "end");
+    let text = told["event"]["text"].as_str().unwrap();
+    assert!(text.contains("The Silent Mill can't go on"), "{text}");
+    assert!(text.contains("from version 216"), "{text}");
+    let forgotten = async {
+        while scene.exists() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let forgotten = tokio::time::timeout(PATIENCE, forgotten).await;
+    forgotten.expect("the story is forgotten");
+    assert!(mac.stories().is_empty() && run.join("transcript.jsonl").exists());
+    drop(server);
 }

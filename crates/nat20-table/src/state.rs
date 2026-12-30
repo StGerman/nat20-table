@@ -82,6 +82,8 @@ pub trait TableEngine: Send + Sync {
     fn log_head(&self) -> u64;
     /// Never gives `reader` an event up to `seq`; one already past it stays where it is.
     fn pass_over(&self, reader: &str, seq: u64);
+    /// Nobody reads what is logged so far.
+    fn skip_all(&self) {}
     /// Waits for the request in hand and holds back the next until the guard goes, so a save sees
     /// the engine, its log and its readers at one moment; an engine of a test has nothing to hold.
     fn still(&self) -> EngineFuture<'_, Option<tokio::sync::MutexGuard<'_, ()>>> {

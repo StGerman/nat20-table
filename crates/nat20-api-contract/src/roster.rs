@@ -76,6 +76,10 @@ pub struct Resume {
     /// The scene flags set in it, as the DM's state listed them.
     #[serde(default)]
     pub flags: Vec<String>,
+    /// The party's dead, as the DM's state listed them. A roster does not say who died: without
+    /// this they stand up again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dead: Vec<Handle>,
 }
 
 /// One character as it left a game session: a pregen with a history. Hit Points are not kept;

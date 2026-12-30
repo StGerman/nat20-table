@@ -807,6 +807,37 @@ impl Seat {
             "Подсказки выключены. /suggest включает их снова.",
         )
     }
+    /// The heading over [`Seat::starts_again`].
+    pub fn starts_again_title(self) -> &'static str {
+        self.pick("This scene starts again", "Сцена начинается заново")
+    }
+
+    /// A story whose rules have changed opens at its scene's start (saves design §8).
+    pub fn starts_again(self, title: &str) -> String {
+        if self.ru() {
+            format!(
+                "Пока тебя не было, история «{title}» изменилась. Разговоры и бои в этой сцене ещё впереди, и весь отряд отдохнул. Всё, что случилось до этой сцены, сохранилось."
+            )
+        } else {
+            format!(
+                "{title} has changed since you last played. Your talks and fights in this scene are still to come, and everyone in your party has rested. Everything before this scene is kept."
+            )
+        }
+    }
+
+    /// A story this build can't open, saved by version `then` (saves design §8).
+    pub fn cannot_go_on(self, title: &str, then: &str, now: &str) -> String {
+        if self.ru() {
+            format!(
+                "Продолжить историю «{title}» не получится. Пока тебя не было, мы изменили игру: сейчас это версия {now}, и историю из версии {then} она открыть не может. Ты тут ни при чём."
+            )
+        } else {
+            format!(
+                "{title} can't go on. We have changed the game since you played: it is version {now} now, and it can't open a story from version {then}. Nothing you did caused it."
+            )
+        }
+    }
+
     /// The run's end, from why it ended and how it stopped.
     pub fn ended(self, reason: &str, stop: Option<StopKind>) -> String {
         if stop == Some(StopKind::UsageLimit) {

@@ -23,6 +23,28 @@ fn save(build: &PregenFile, name: &str, pronouns: &str, look: &str) {
     made_hero::save(build, &header).unwrap();
 }
 
+/// A story that goes on from its scene's start (CON-149) has Ann in the seat again.
+fn goes_on(
+    call: &mut impl FnMut(&str, Value) -> Value,
+    scene: &str,
+    seats: &impl serde::Serialize,
+    seat: &str,
+) {
+    let saved = call("dm", json!({ "cmd": "save_roster" }));
+    let roster = &saved["result"]["roster"];
+    let resume = json!({ "flags": [] });
+    call(
+        "dm",
+        json!({ "cmd": "new_session", "roster": roster, "resume": resume }),
+    );
+    call(
+        "dm",
+        json!({ "cmd": "load_scene", "scene_id": scene, "cast": seats }),
+    );
+    let sheet = call("dm", json!({ "cmd": "get_sheet", "actor": seat }));
+    assert_eq!(sheet["result"]["sheet"]["name"], "Ann", "{sheet}");
+}
+
 #[test]
 fn a_saved_hero_takes_the_companions_seat_at_the_mill() {
     let dir = std::env::temp_dir().join(format!("hero-at-the-mill-{}", std::process::id()));
@@ -101,6 +123,8 @@ fn a_saved_hero_takes_the_companions_seat_at_the_mill() {
     let sheet = &sheet["result"]["sheet"];
     assert_eq!(sheet["name"], "Ann", "{sheet}");
     assert_eq!(sheet["level"], 2, "{sheet}");
+
+    goes_on(&mut call, &first, &cast.seats, seat);
 
     // A hero nobody saved.
     assert!(live::cast_hero(&repo, "the_silent_mill", "no_such_hero").is_err());
