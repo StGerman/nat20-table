@@ -2,7 +2,7 @@
 //! the Mill and of the road to Wend.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 
 use nat20_seat_contract::{HumanPrompt, PlayerIntent};
 use tokio::sync::{Notify, mpsc};
@@ -23,6 +23,8 @@ use crate::state::write_out;
 struct AtTheSeat {
     seat: SeatHandle,
     person: Arc<ScriptedSeat>,
+    /// How many times they were asked.
+    asked: Arc<AtomicU64>,
 }
 
 impl Seat for AtTheSeat {
@@ -43,6 +45,7 @@ impl Seat for AtTheSeat {
             if let Some(given) = futures_util::FutureExt::now_or_never(&mut answer) {
                 return given;
             }
+            self.asked.fetch_add(1, Ordering::SeqCst);
             let intent = self.person.ask(prompt).await;
             let frame = json!({"type": "intent", "id": id, "intent": intent});
             self.seat.frame(1, frame.to_string()).await;
@@ -87,6 +90,7 @@ struct Story {
     dm: Arc<Dies>,
     players: Vec<Arc<dyn PlayerAgent>>,
     person: Arc<ScriptedSeat>,
+    asked: Arc<AtomicU64>,
     /// The scene's start it goes on from.
     again: Option<Box<SceneSave>>,
     seed: u32,
@@ -137,6 +141,7 @@ impl Story {
             }),
             players: ais.iter().map(player).collect(),
             person: Arc::new(ScriptedSeat::new(&human, vec![], policy, &[])),
+            asked: Arc::default(),
             again: None,
             seed: 3,
             cast,
@@ -194,6 +199,7 @@ impl Story {
         let seat: Arc<dyn Seat> = Arc::new(AtTheSeat {
             seat,
             person: self.person.clone(),
+            asked: self.asked.clone(),
         });
         let lo = LoopOptions::new(
             game,
@@ -402,6 +408,8 @@ async fn a_story_opened_again_ends_as_if_nobody_left() {
         tape.contains(lost),
         "a moment the player read and lost is said"
     );
+    let asked = |story: &Story| story.asked.load(Ordering::SeqCst);
+    assert_eq!(asked(&story), asked(&whole), "nobody is asked twice");
     for (then, now) in whole.record().iter().zip(story.record()) {
         for (i, (then, now)) in then.iter().zip(&now).enumerate() {
             assert_eq!(now, then, "line {}", i + 1);

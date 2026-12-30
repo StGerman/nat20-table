@@ -29,6 +29,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::art::ArtGate;
 use crate::save::Save;
+use crate::words;
 use nat20_runtime::{Outbox, Outgoing, wires};
 
 /// The largest frame a window may send: a bigger one drops the window, not the table.
@@ -461,7 +462,9 @@ impl Past {
                     if matches!(event, TableEvent::Options { .. }) {
                         list = Some(event.clone());
                     }
-                    told.push(event);
+                    if !is_lost_line(&event) {
+                        told.push(event);
+                    }
                 }
                 Entry::Placed {
                     message: HostMessage::Ask { id, prompt },
@@ -634,7 +637,7 @@ impl Seat {
                     event: &event,
                 };
                 write(&mut self.tape, &line);
-                if !self.unplayed.is_empty() {
+                if !self.unplayed.is_empty() && !is_lost_line(&event) {
                     self.told.push(event.clone());
                 }
                 self.send(&HostMessage::Event { seq, event });
@@ -938,6 +941,16 @@ fn model_name(name: &str) -> bool {
 enum Entry {
     Event { seq: u64, event: TableEvent },
     Placed { at: u64, message: HostMessage },
+}
+
+/// The line that says a moment was lost: the opening's own, so no part of what a question was
+/// asked after.
+fn is_lost_line(event: &TableEvent) -> bool {
+    let TableEvent::Info { title, text, .. } = event else {
+        return false;
+    };
+    let said = |language| words::Seat(language).lost_beat() == text;
+    title.is_empty() && (said(Language::En) || said(Language::Ru))
 }
 
 impl Entry {
