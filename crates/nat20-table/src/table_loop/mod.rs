@@ -139,6 +139,9 @@ pub struct LoopOptions {
     /// The Narrator's line of the route in such a pack (rule S9), told with every scene's
     /// opening.
     pub route_line: Option<String>,
+    /// The Narrator's line of the saved party's dead, whose seats are empty (API-122), told
+    /// with every scene's opening.
+    pub fallen_line: Option<String>,
     /// Who suggests three moves to the human at an open question (AGT-181); nobody by default.
     pub suggester: Option<Suggester>,
     /// Whether the table is saved into the run's folder after every beat (CON-146).
@@ -198,6 +201,7 @@ impl LoopOptions {
             cast: Vec::new(),
             seating: None,
             route_line: None,
+            fallen_line: None,
             suggester: None,
             saves: false,
             again: None,
@@ -547,6 +551,8 @@ pub struct TableLoop {
     chapter: Option<crate::pack::chapter::ChapterBook>,
     /// The Narrator's line of the route in a pack seated by role (rule S9).
     route_line: Option<String>,
+    /// The Narrator's line of the saved party's dead (API-122).
+    fallen_line: Option<String>,
     suggester: Option<Suggester>,
     saves: bool,
     /// Taken when the run begins.
@@ -831,6 +837,7 @@ impl TableLoop {
             map: options.map,
             chapter: options.chapter,
             route_line: options.route_line,
+            fallen_line: options.fallen_line,
             suggester: options.suggester,
             saves: options.saves,
             again: Mutex::new(options.again),
@@ -1467,6 +1474,9 @@ impl TableLoop {
         // Who left, who the hero is and who the headers' roles are, in a pack seated by role
         // (rule S9): each scene's Narrator starts from his notes, so each opening says it.
         lines.extend(self.route_line.clone().map(data));
+        // Who of the saved party is dead (API-122): nobody sits there, and the lore still names
+        // them among the company.
+        lines.extend(self.fallen_line.clone().map(data));
         if pay_later {
             lines.push(BriefingLine::PayComesNext);
         }

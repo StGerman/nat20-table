@@ -102,7 +102,19 @@ impl Game {
             exhaustion: exhaustion.level,
             malnutrition: exhaustion.from_malnutrition,
             days_without_food: systems::exhaustion::days_without_food(world, entity),
+            dead: life_state_name(&self.engine, entity) == "dead",
         })
+    }
+
+    /// The party's dead whom a load carrying `party` leaves in this scene, as the roster keeps
+    /// them (API-122): each character built from a pregen who is dead here and stays.
+    pub fn fallen_left(&self, party: &[Handle]) -> Vec<RosterCharacter> {
+        let stays =
+            |c: &&SceneCreature| c.side == Side::Party && !party.iter().any(|h| h.0 == c.handle);
+        let left = self.scene.creatures.iter().filter(stays);
+        left.filter_map(|c| self.saved(c))
+            .filter(|saved| saved.dead)
+            .collect()
     }
 }
 
