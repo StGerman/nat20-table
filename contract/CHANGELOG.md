@@ -23,6 +23,10 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - An unlit Torch is listed unavailable, "The torch is not lit.". Tying, untying, first aid and putting out a fire are offered only while they can be done, as the other situational actions are.
 - Every fixture with a Torch in a pack is recorded again for that one line, and one step of `equip.jsonl` offers the rope: no roll, event or refusal moves.
 
+## Table server, a story waits for its phone (CON-148, 2026-12-30)
+- Behaviour (protocol §10): a game a phone plays keeps its table's id and tokens when the server starts again, and opens from its save when the phone comes. The seat, relay and agents sockets answer 503 for a story that can't be opened now; 401 still means the server doesn't know the link. `DELETE /admin/tables/{id}` leaves the story, and `GET /admin/tables/{id}` answers for one no game plays.
+- No type changes; the engine contract, the seat, relay and agent wires and their hashes are unchanged. The test is `crates/nat20-cli/tests/stories.rs`: a recorded seat has no server that dies.
+
 ## 1.0.0-dev.118, a foe pays Experience Points by how its fight ended (API-117, 2026-12-29)
 - Additive (protocol §4.14, decision 0174): `xp_awarded` gains `half_for`, the foes that paid only half their worth, and `rest_for`, those that paid the rest of it in a later fight. Both are left out when empty, so no other recorded award moves.
 - Behaviour: a fight that ends by `truce` or `scenario` now pays for the fallen; it paid nothing. A foe that flees, or stands at a truce, pays half its worth, rounded down; a fled foe paid in full. What a foe has paid is kept for the session, under its `npc` id when it has one, so no foe pays twice.
