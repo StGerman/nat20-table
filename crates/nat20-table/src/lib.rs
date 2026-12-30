@@ -99,6 +99,7 @@ pub mod seat_views;
 pub mod server;
 pub mod situation;
 pub mod state;
+pub mod stories;
 pub mod suggest;
 pub mod table_loop;
 mod text;

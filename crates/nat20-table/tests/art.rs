@@ -82,6 +82,7 @@ async fn the_seat_fetches_only_what_it_was_shown_and_only_with_its_token() {
         token_file: None,
         traces: None,
         remote: None,
+        stories: None,
     })
     .await
     .unwrap();
