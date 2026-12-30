@@ -223,13 +223,18 @@ impl Story {
         }
     }
 
-    /// Plays until the story ends or `max_steps` are taken.
+    /// Plays until the story ends or `max_steps` are taken: the page's last line says which.
     async fn play(&self, max_steps: u64) -> Option<StopKind> {
         let at = self.sit(max_steps).await;
         let first = live::first_scene(&self.cast).expect("a scene");
         let report = at.table.run(first, None).await.expect("the run");
         drop(at.table);
         at.writer.await.expect("the writer").expect("the record");
+        let tape = std::fs::read_to_string(self.dir.join(SEAT_WIRE_JSONL)).expect("the tape");
+        let last: Value = serde_json::from_str(tape.lines().last().expect("a line")).expect("JSON");
+        assert_eq!(last["event"]["kind"], "end");
+        let waits = report.stop.map(|_| json!("waits")).unwrap_or_default();
+        assert_eq!(last["event"]["story"], waits);
         report.stop
     }
 

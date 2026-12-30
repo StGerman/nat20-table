@@ -13,7 +13,7 @@ use crate::save::{ENGINE_LOG, SCENE_FORMAT, Save, SavedBy, SceneSave, keeps, len
 use crate::suggest::Suggester;
 use crate::transcript::{RecordKind, TranscriptRecord};
 
-use super::{Book, LoopState, TableLoop};
+use super::{Book, LoopState, PathBuf, TableLoop};
 
 keeps!(LoopState {
     story: [
@@ -86,12 +86,16 @@ keeps!(Book {
 const STARTS_AGAIN: &str = "This scene starts again from its beginning, because the game has changed since the party last played: whatever happened in it before did not happen. The party has rested. Nobody they brought in from an earlier scene, a prisoner or a guest, is here with them.";
 
 impl TableLoop {
+    /// Where the story is saved; nowhere when nobody comes back to it.
+    pub(super) fn saved_in(&self) -> Option<&PathBuf> {
+        self.run_dir.as_ref().filter(|_| self.saves)
+    }
+
     /// Keeps the table as it stands between two beats. The next question to the player waits
     /// until the save is written: [`TableLoop::delivered`]. A run that ended keeps nothing: its
     /// last save is the beat before.
     pub(super) async fn keep(&self) -> Result<(), WakeError> {
-        let saves = self.saves && !self.ended();
-        let Some(dir) = self.run_dir.as_ref().filter(|_| saves) else {
+        let Some(dir) = self.saved_in().filter(|_| !self.ended()) else {
             return Ok(());
         };
         // A line called out in a fight comes from a task of its own: the engine is held still, and
@@ -114,7 +118,7 @@ impl TableLoop {
     /// nothing happens twice when it starts again. The story still has its exact save when this
     /// one can't be written, so the run goes on and says so.
     pub(super) async fn keep_scene(&self) -> Result<(), WakeError> {
-        let Some(dir) = self.run_dir.as_ref().filter(|_| self.saves) else {
+        let Some(dir) = self.saved_in() else {
             return Ok(());
         };
         let kept = self.scene_kept().await?.and_then(|save| save.write(dir));

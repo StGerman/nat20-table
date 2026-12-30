@@ -452,6 +452,7 @@ async fn a_story_of_another_format_is_told_and_forgotten() {
     say(&mut seat, json!({"type": "resume", "seq": 0})).await;
     let told = next(&mut seat, &["event"]).await;
     assert_eq!(told["event"]["kind"], "end");
+    assert_eq!(told["event"]["story"], "lost");
     let text = told["event"]["text"].as_str().unwrap();
     assert!(
         text.contains("Your story in The Silent Mill can't be opened any more"),
