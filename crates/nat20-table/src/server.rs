@@ -203,11 +203,16 @@ impl Shared {
 
     /// Writes `story` down, and knows it from now on. A disk that refuses changes nothing.
     fn keep_story(&self, story: Story) -> Result<(), String> {
+        let mut registry = self.tables.lock().expect("registry lock");
+        self.keep_story_in(&mut registry, story)
+    }
+
+    /// [`Shared::keep_story`] for whoever holds the registry already.
+    fn keep_story_in(&self, registry: &mut Registry, story: Story) -> Result<(), String> {
         let Some(shelf) = &self.shelf else {
             return Ok(());
         };
         shelf.write(&story)?;
-        let mut registry = self.tables.lock().expect("registry lock");
         registry.stories.insert(story.table, story);
         Ok(())
     }
@@ -990,6 +995,21 @@ fn register(
     stop: CancellationToken,
 ) -> (u64, TableInfo, String) {
     let mut registry = shared.tables.lock().expect("registry lock");
+    let tokens = (seat_token, relay_token);
+    put(shared, &mut registry, number, tokens, game, relay, stop)
+}
+
+/// [`register`] for whoever holds the registry already: what it checked there still holds when
+/// the table is put in.
+fn put(
+    shared: &Shared,
+    registry: &mut Registry,
+    number: Option<u64>,
+    (seat_token, relay_token): (String, String),
+    game: Game,
+    relay: RelayHandle,
+    stop: CancellationToken,
+) -> (u64, TableInfo, String) {
     let n = number.unwrap_or_else(|| {
         registry.next += 1;
         registry.next
@@ -1756,10 +1776,12 @@ fn go_on(
 ) -> futures_util::future::BoxFuture<'static, Result<(), String>> {
     Box::pin(async move {
         let said = |(_, Json(error)): (StatusCode, Json<AdminError>)| error.message;
-        let tokens = {
+        // The table that ended, by its own stop: an operator who puts it away cancels that.
+        let (tokens, was) = {
             let registry = shared.tables.lock().expect("registry lock");
             let table = registry.tables.get(&n).ok_or("the table is gone")?;
-            (table.seat_token.clone(), table.relay_token.clone())
+            let tokens = (table.seat_token.clone(), table.relay_token.clone());
+            (tokens, table.stop.clone())
         };
         let stop = shared.stop.child_token();
         let unopened = stop.clone().drop_guard();
@@ -1767,8 +1789,18 @@ fn go_on(
         let game = live_game(&shared, &source, None, &relay, &stop)
             .await
             .map_err(said)?;
+        // Whether the table still stands is read, the story written down and the table put in
+        // under one hold of the registry: a table put away while the next game was made ready
+        // stays away, and nothing falls between the look and the change.
+        let mut registry = shared.tables.lock().expect("registry lock");
+        if was.is_cancelled() || !registry.tables.contains_key(&n) {
+            // The game made ready ends with its stop, which `unopened` cancels; the server
+            // still waits for it when it closes.
+            shared.games.lock().expect("games lock").push(game.task);
+            return Err("the table was put away while the next adventure was made ready".into());
+        }
         if let Some(run_dir) = game.story.clone() {
-            shared.keep_story(Story {
+            let story = Story {
                 table: n,
                 seat_token: tokens.0.clone(),
                 relay_token: tokens.1.clone(),
@@ -1777,13 +1809,17 @@ fn go_on(
                 outdated: false,
                 title: game.title.clone(),
                 source,
-            })?;
+            };
+            if let Err(why) = shared.keep_story_in(&mut registry, story) {
+                shared.games.lock().expect("games lock").push(game.task);
+                return Err(why);
+            }
         }
         if let Some(shelf) = &shared.shelf {
             shelf.forget(&before);
         }
         unopened.disarm();
-        register(&shared, Some(n), tokens, game, relay, stop);
+        put(&shared, &mut registry, Some(n), tokens, game, relay, stop);
         Ok(())
     })
 }

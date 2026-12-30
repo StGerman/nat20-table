@@ -5,10 +5,10 @@
 //! engine at their site and a real party file; no model.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 
-use nat20_api_contract::{CommandResult, LifeState, Side, State};
+use nat20_api_contract::{CreatureFull, LifeState, Side, State};
 use nat20_seat_contract::{HumanPrompt, PlayerIntent};
 
 use super::company_tests::{Sat, Studio};
@@ -19,9 +19,12 @@ use crate::engine::GameEngine;
 use crate::pack::read::{read_skeleton, read_text_scenes};
 use crate::roster::{Party, PartyChoice};
 use crate::scripted::{ScriptedPlayer, ScriptedPlayerPolicy, ScriptedSeat, SeatPolicy};
-use crate::state::{EngineFuture, GameState, StopKind, TableEngine, TableOptions, write_out};
-use crate::tools::TextSceneTerms;
+use crate::state::{GameState, StopKind, TableOptions, write_out};
+use crate::tools::{FightTerms, TextSceneTerms};
 use crate::transcript::DmWake;
+
+/// The stat block of the foe the tests stand in the yard.
+const OGRE: &str = "yard_ogre";
 
 /// The small pack's scenes with the ending the walk takes out of each.
 const WON: [(&str, &str); 3] = [
@@ -29,73 +32,6 @@ const WON: [(&str, &str); 3] = [
     ("p2_gate", "signed"),
     ("p3_yard", "yard_won"),
 ];
-
-/// The real engine, whose answer to the Narrator's `get_state` a test may change: the whole
-/// party at 0 Hit Points, or one of them dead. A fight lost blow by blow needs a seed that holds
-/// across every change of the rules; what the table does with such a state does not.
-struct Told {
-    engine: Arc<GameEngine>,
-    down: AtomicBool,
-    dead: Mutex<Option<String>>,
-}
-
-impl Told {
-    fn over(engine: Arc<GameEngine>) -> Arc<Told> {
-        Arc::new(Told {
-            engine,
-            down: AtomicBool::new(false),
-            dead: Mutex::new(None),
-        })
-    }
-
-    fn dies(&self, who: &str) {
-        *self.dead.lock().unwrap_or_else(PoisonError::into_inner) = Some(who.to_owned());
-    }
-}
-
-impl TableEngine for Told {
-    fn new_events<'a>(
-        &'a self,
-        viewer: &'a str,
-        reader: &'a str,
-    ) -> EngineFuture<'a, Result<Vec<Event>, String>> {
-        self.engine.new_events(viewer, reader)
-    }
-
-    fn request<'a>(
-        &'a self,
-        viewer: &'a str,
-        command: Command,
-    ) -> EngineFuture<'a, Result<Response, String>> {
-        Box::pin(async move {
-            let mut answer = self.engine.request(viewer, command).await?;
-            let Some(CommandResult::GetState {
-                state: State::Dm { creatures, .. },
-            }) = &mut answer.result
-            else {
-                return Ok(answer);
-            };
-            let dead = self.dead.lock().unwrap_or_else(PoisonError::into_inner);
-            for creature in creatures.iter_mut().filter(|c| c.side == Side::Party) {
-                if self.down.load(Ordering::SeqCst) {
-                    (creature.hp, creature.life_state) = (0, LifeState::Unconscious);
-                }
-                if dead.as_deref() == Some(creature.handle.0.as_str()) {
-                    (creature.hp, creature.life_state) = (0, LifeState::Dead);
-                }
-            }
-            Ok(answer)
-        })
-    }
-
-    fn log_head(&self) -> u64 {
-        self.engine.log_head()
-    }
-
-    fn pass_over(&self, reader: &str, seq: u64) {
-        self.engine.pass_over(reader, seq);
-    }
-}
 
 /// A Narrator who walks the pack: at each table turn he closes the scene on its ending and
 /// loads the next, and after the last he ends the adventure; or turns it down at the first.
@@ -223,7 +159,6 @@ impl Seat for Watched {
 struct Hour {
     studio: Studio,
     engine: Arc<GameEngine>,
-    told: Arc<Told>,
     party: Party,
     rosters: PathBuf,
 }
@@ -231,6 +166,18 @@ struct Hour {
 impl Hour {
     async fn new(name: &str) -> Hour {
         let studio = Studio::new(name);
+        // A foe the yard can be lost to: the small pack has none of its own.
+        studio.small.skeleton(|s| {
+            let blocks = s["stat_blocks"].as_array_mut().expect("stat blocks");
+            blocks.push(json!({"id": OGRE, "monster": "ogre", "side": "hostile"}));
+        });
+        // The quay, where the hero stands alone, has an ending that closes the hour.
+        studio.small.edit("scenes/p1_quay.md", |text| {
+            let lost = "  - {id: off_the_island, xp: 50}\n  - {id: quay_lost, xp: 300}\ncloses: [quay_lost]\n";
+            text.replace("  - {id: off_the_island, xp: 50}\n", lost)
+        });
+        let report = studio.small.load();
+        assert!(report.problems.is_empty(), "{report:#?}");
         let dir = studio.small.pack();
         let adventure = read_skeleton(&dir).expect("the skeleton");
         let site = crate::live::site_of(&adventure).expect("the site");
@@ -241,11 +188,9 @@ impl Hour {
         let party = Party::open(&rosters, "party", PartyChoice::New).expect("the party");
         let engine = GameEngine::start_with_roster("hour", &dir, Some(1), site, None, None);
         let engine = Arc::new(engine.await.expect("the engine"));
-        let told = Told::over(engine.clone());
         Hour {
             studio,
             engine,
-            told,
             party,
             rosters,
         }
@@ -260,7 +205,7 @@ impl Hour {
         finale: &str,
     ) -> (LoopOptions, tokio::task::JoinHandle<Result<(), String>>) {
         let sat = Sat {
-            engine: self.told.clone(),
+            engine: self.engine.clone(),
             dm,
             seat: seat.clone(),
         };
@@ -317,10 +262,67 @@ impl Opens {
     }
 }
 
+/// A party creature at 0 Hit Points: down, dying or dead.
+fn fell(creature: &CreatureFull) -> bool {
+    creature.hp == 0
+}
+
 impl TableLoop {
     /// Whether the adventure that follows may open (rule H3).
     async fn follows_on(&self) -> bool {
         self.dm_tools.goes_on().await.expect("the engine answers")
+    }
+
+    /// The party as the Narrator sees it.
+    async fn party_now(&self) -> Vec<CreatureFull> {
+        let Some(State::Dm { creatures, .. }) = self.dm_state().await.expect("the state") else {
+            panic!("no scene is loaded");
+        };
+        let party = creatures.into_iter().filter(|c| c.side == Side::Party);
+        party.collect()
+    }
+
+    /// An Ogre beside each of `victims`, and a fight between them and everyone of the party
+    /// still up. The engine plays the Ogres and rolls every blow; each turn the party gets is
+    /// passed, until `done` holds of the party or the fight ends by itself, as it does when the
+    /// last of the party is down. In a fight still on, the Ogres then leave.
+    async fn beaten(&self, victims: &[&str], done: impl Fn(&[CreatureFull]) -> bool) {
+        let mut fighting: Vec<String> = Vec::new();
+        for victim in victims {
+            let ogre = format!("ogre_by_{victim}");
+            let placed = self
+                .dm_tools
+                .place_creature(OGRE, &ogre, None, Some(victim), None, None);
+            let placed = placed.await.expect("answered");
+            assert!(placed.ok, "{victim}: {}", placed.text);
+            fighting.push(ogre);
+        }
+        let up = self.party_now().await.into_iter().filter(|c| !fell(c));
+        fighting.extend(up.map(|c| c.handle.0));
+        let terms = FightTerms {
+            flee: true,
+            ..FightTerms::default()
+        };
+        let fight = self.dm_tools.start_fight(&fighting, &terms).await;
+        let fight = fight.expect("answered");
+        assert!(fight.ok, "{}", fight.text);
+        // An Ogre hits a level 1 character about every other turn: this is far more than it takes.
+        for _ in 0..600 {
+            let state = self.observed("dm", json!({"cmd": "get_state"})).await;
+            let Awaiting::Action { prompt_id, actor } = state.expect("the state").awaiting else {
+                return;
+            };
+            if done(&self.party_now().await) {
+                let ended = json!({"cmd": "end_combat", "reason": "fled"});
+                let ended = self.observed("dm", ended).await.expect("answered");
+                assert!(ended.ok, "{:?}", ended.error);
+                return;
+            }
+            let pass = json!({"cmd": "end_turn", "actor": actor.0, "prompt_id": prompt_id.0});
+            let passed = self.observed("dm", pass).await.expect("answered");
+            assert!(passed.ok, "{:?}", passed.error);
+        }
+        panic!("the Ogres never got there: {:?}", self.party_now().await);
     }
 
     /// The Narrator closes the scene on `ending`, then ends the adventure.
@@ -340,12 +342,21 @@ impl TableLoop {
 async fn the_next_adventure_follows_only_a_run_that_ended_in_play() {
     let hour = Hour::new("ended").await;
     let table = hour.in_the_yard("p3_yard").await;
-    let hero = table.human().expect("the hero").0;
     assert!(!table.follows_on().await, "the run is not over");
     table.ends_after("yard_won").await;
     assert!(table.follows_on().await);
-    // The hero died: the party is closed, whatever the run's last line says.
-    hour.told.dies(&hero);
+
+    // The hero died in the yard: the party is closed, whatever the run's last line says.
+    let hour = Hour::new("died").await;
+    let table = hour.in_the_yard("p3_yard").await;
+    let hero = table.human().expect("the hero").0;
+    let dead = |party: &[CreatureFull]| {
+        let hero = party.iter().find(|c| c.handle.0 == hero);
+        hero.is_some_and(|c| c.life_state == LifeState::Dead)
+    };
+    table.beaten(&[&hero], dead).await;
+    assert!(dead(&table.party_now().await), "the Ogre killed the hero");
+    table.ends_after("yard_won").await;
     assert!(!table.follows_on().await);
 
     // Turned down for good at the first scene.
@@ -371,27 +382,29 @@ async fn the_next_adventure_follows_only_a_run_that_ended_in_play() {
     }
 }
 
-/// Rule H3's other way: a pack whose yard is not its last scene goes on with the whole party
-/// down only after an ending the yard's header lists under `closes`, and never with the hero
-/// dead.
+/// Rule H3's other way: a pack goes on from a scene that is not its last with the whole party
+/// down, only after an ending that scene's header lists under `closes`. The quay is such a
+/// scene here, and the hero stands there alone: the fight ends the moment the hero is down, so
+/// the hero lies at 0 Hit Points and is not dead.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_party_all_down_goes_on_only_after_an_ending_that_closes() {
-    for (ending, follows) in [("yard_lost", true), ("yard_won", false)] {
+    for (ending, follows) in [("quay_lost", true), ("off_the_island", false)] {
         let hour = Hour::new("down").await;
-        let table = hour.in_the_yard("p9_the_road").await;
+        let (lo, _writer) = hour.table(Arc::new(Opens::quiet()), None, "p3_yard");
+        let table = TableLoop::new(lo);
+        table.loads("p1_quay", None).await;
+        table.dm_tools.start_wake();
         let hero = table.human().expect("the hero").0;
         // On their feet in a scene that is not the last, the adventure does not end.
-        let closed = table.dm_tools.end_scene(ending).await.expect("answered");
-        assert!(closed.ok, "{}", closed.text);
         let early = table.dm_tools.end_adventure("The end.", false).await;
         assert!(!early.expect("answered").ok);
-        hour.told.down.store(true, Ordering::SeqCst);
-        let over = table.dm_tools.end_adventure("The end.", false).await;
-        let over = over.expect("answered");
-        assert!(over.ok, "{}", over.text);
+        table.beaten(&[&hero], |party| party.iter().all(fell)).await;
+        let party = table.party_now().await;
+        assert_eq!(party.len(), 1, "the hero alone: {party:?}");
+        assert!(fell(&party[0]), "{party:?}");
+        assert_ne!(party[0].life_state, LifeState::Dead, "down, not dead");
+        table.ends_after(ending).await;
         assert_eq!(table.follows_on().await, follows, "{ending}");
-        hour.told.dies(&hero);
-        assert!(!table.follows_on().await, "{ending}: the hero is dead");
     }
 }
 
@@ -429,16 +442,11 @@ async fn the_seat_is_told_of_the_next_adventure_only_when_it_will_open() {
                     "a refused run asks nothing"
                 );
             }
-            Some(NoNext::NotSaved(_)) => {
+            // Saved or not taken, what the hour gave is not saved: the seat is told that.
+            Some(_) => {
                 assert_eq!(
                     text,
                     "The next story, The Silent Mill, can't open now: the game failed to save what this story gave your hero and companions. The hero you made is kept."
-                );
-            }
-            Some(NoNext::NotTaken(_)) => {
-                assert_eq!(
-                    text,
-                    "The next story, The Silent Mill, did not open. Nothing is lost: your hero and companions are saved as they came out of this one."
                 );
             }
         }

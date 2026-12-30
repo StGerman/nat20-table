@@ -905,9 +905,10 @@ impl Seat {
         }
     }
 
-    /// The party could not be saved, so the adventure that follows, `title`, does not open
-    /// (CON-155, prologue party design §6). What the book made of the hero is kept whatever
-    /// happens to the party's file.
+    /// The party is not saved, so the adventure that follows, `title`, does not open (CON-155,
+    /// prologue party design §6): its file could not be written, or that adventure did not take
+    /// the party and the file is left as it was. What the book made of the hero is kept
+    /// whatever happens to the party's file.
     pub fn next_not_saved(self, title: &str) -> String {
         if self.ru() {
             format!(
@@ -920,8 +921,8 @@ impl Seat {
         }
     }
 
-    /// The party is saved, and the adventure that follows, `title`, does not take it or does not
-    /// start (CON-155).
+    /// The party is saved and taken, and the adventure that follows, `title`, does not start
+    /// (CON-155).
     pub fn next_not_opened(self, title: &str) -> String {
         if self.ru() {
             format!(

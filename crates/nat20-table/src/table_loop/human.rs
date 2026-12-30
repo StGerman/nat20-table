@@ -33,9 +33,9 @@ use crate::transcript::{DmWake, RecordKind};
 use crate::view::{MapForm, format_options, format_sheet, format_state, map_lines, reacting_to};
 use crate::words::{Ui, refused_ru};
 
-/// The choices of one level a level-up owed before a scene asks at most (rule H5): each answer
-/// brings the next or closes the level.
-const LEVEL_CHOICES: usize = 12;
+/// How many times in a row a level owed before a scene is asked for one choice that no answer
+/// moves, before the run stops (rule H5): the scene never opens over an open level.
+const LEVEL_TRIES: usize = 12;
 
 /// The human's last `legal_actions`, as the lists read it.
 #[derive(Clone, Serialize, Deserialize)]
@@ -208,14 +208,19 @@ impl TableLoop {
             return Ok(());
         }
         self.system("a level is owed: it is offered before the scene opens");
-        // Each answer brings the level's next choice or closes it; one left open is asked again
-        // by the loop.
-        for _ in 0..LEVEL_CHOICES {
-            match self.awaiting() {
-                Awaiting::LevelUp { actor, prompt_id } if actor == human && !self.ended() => {
-                    self.human_level_up(&prompt_id.0).await?;
-                }
-                _ => break,
+        // Each answer brings the level's next choice or closes it, and the human is asked until
+        // it is closed. A choice no answer moves stops the run: its story goes on from here.
+        let mut stuck = 0;
+        while let Awaiting::LevelUp { actor, prompt_id } = self.awaiting() {
+            if actor != human || self.ended() {
+                break;
+            }
+            self.human_level_up(&prompt_id.0).await?;
+            let open = |now: &Awaiting| matches!(now, Awaiting::LevelUp { prompt_id: p, .. } if *p == prompt_id);
+            stuck = if open(&self.awaiting()) { stuck + 1 } else { 0 };
+            if stuck == LEVEL_TRIES {
+                let why = "the level owed before the scene was not answered";
+                self.end(why, Some(crate::state::StopKind::Stalled));
             }
         }
         Ok(())

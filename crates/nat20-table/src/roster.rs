@@ -226,6 +226,25 @@ impl Party {
     pub async fn save(&self, engine: &GameEngine, run_id: &str) -> Result<String, String> {
         save_roster(engine, &self.dir, &self.name, run_id).await
     }
+
+    /// This party holding `roster`, which no file has yet: what the adventure that follows is
+    /// asked to take before the party's file changes (CON-155).
+    pub fn holding(&self, roster: Roster) -> Party {
+        Party {
+            choice: PartyChoice::Continue,
+            loaded: Some(SavedRoster {
+                roster,
+                sha256: String::new(),
+                chain: Chain::Unlogged,
+            }),
+            ..self.clone()
+        }
+    }
+
+    /// Writes `roster` as this party's file: the sha256, or why nothing was saved.
+    pub fn write(&self, roster: &Roster, run_id: &str) -> Result<String, String> {
+        write_roster(&self.dir, &self.name, roster, run_id)
+    }
 }
 
 /// A roster's name: lowercase letters, digits and dashes, not starting with a dash.
@@ -397,6 +416,13 @@ pub async fn save_roster(
     name: &str,
     run_id: &str,
 ) -> Result<String, String> {
+    let roster = held_by(engine).await?;
+    write_roster(dir, name, &roster, run_id)
+}
+
+/// The party as the engine holds it now: what a save would write. A party with nobody in it (no
+/// scene was loaded) is none.
+pub async fn held_by(engine: &GameEngine) -> Result<Roster, String> {
     let answer = engine.request("dm", Command::SaveRoster).await?;
     let roster = match answer.result {
         Some(CommandResult::SaveRoster { roster }) if answer.ok => roster,
@@ -408,7 +434,7 @@ pub async fn save_roster(
     if roster.characters.is_empty() {
         return Err("the party never reached a scene".into());
     }
-    write_roster(dir, name, &roster, run_id)
+    Ok(roster)
 }
 
 /// Why a party saved in roster `format` can't be carried on, in one plain line; none when it can.

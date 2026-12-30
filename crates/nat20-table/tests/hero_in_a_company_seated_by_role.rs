@@ -21,6 +21,7 @@ use nat20_table::pack::places::{scene_places, write_pack_places};
 use nat20_table::pack::read::{pack_world, read_skeleton, read_text_scenes};
 use nat20_table::roster::{Party, PartyChoice};
 use nat20_table::state::TableEngine;
+use nat20_table::table_loop::NoNext;
 use serde_json::{Value, json};
 
 /// The build's characters folder with each of the four companions' cards given both notes for
@@ -197,8 +198,9 @@ fn a_saved_hero_is_cast_into_a_company_seated_by_role() {
 }
 
 /// Rule H3's last step (CON-155): before the seat hears that the Mill follows, the table checks
-/// that the Mill takes the party the first hour saved, with the hero in the seat of the one who
-/// left; a party file the Mill's engine refuses is not taken.
+/// that the Mill takes the party as the first hour's engine holds it, with the hero in the seat
+/// of the one who left, and only then writes the party's file; a party the Mill does not take
+/// leaves the file as it was, and a party file the Mill's engine refuses is not taken.
 fn the_mill_takes_the_party(repo: &Path, root: &Path, cast: &live::Cast) {
     let seating = cast.seating.clone().expect("the seating");
     let site = serde_json::to_value(cast.pack.adventure.site.as_ref().expect("a site")).unwrap();
@@ -223,16 +225,26 @@ fn the_mill_takes_the_party(repo: &Path, root: &Path, cast: &live::Cast) {
             assert!(loaded.ok, "{scene}: {:?}", loaded.error);
             present.extend(join.into_iter().map(|seat| seat.handle.0));
         }
-        party.save(&engine, "hour").await.expect("saved");
-        let taken = live::takes(repo, "the_silent_mill", "ann", &party, Language::En).await;
-        taken.expect("the Mill takes the party");
+        // A hero the Mill has no seat for: it does not take the party, and no file is written.
+        let file = rosters.join("party.json");
+        let nobody = ("the_silent_mill", "nobody_made_this");
+        let refused = live::hands_on(repo, nobody, &party, &engine, "hour", Language::En).await;
+        assert!(matches!(refused, Err(NoNext::NotTaken(_))), "{refused:?}");
+        assert!(!file.exists(), "the party's file stays as it was: none");
+
+        // The Mill takes the party as the hour's engine holds it, and then the file is written.
+        let ann = ("the_silent_mill", "ann");
+        let handed = live::hands_on(repo, ann, &party, &engine, "hour", Language::En).await;
+        let sha = handed.expect("the Mill takes the party");
+        let saved = party.as_saved().expect("the party file");
+        assert_eq!(saved.loaded.as_ref().expect("a roster").sha256, sha);
 
         // The file names a build nobody has: the Mill's engine refuses it, so nothing follows.
-        let file = rosters.join("party.json");
         let text = std::fs::read_to_string(&file).expect("the party file");
         assert!(text.contains("\"ann\""), "{text}");
         std::fs::write(&file, text.replace("\"ann\"", "\"nobody_made_this\"")).unwrap();
-        let refused = live::takes(repo, "the_silent_mill", "ann", &party, Language::En).await;
+        let changed = party.as_saved().expect("the changed file");
+        let refused = live::takes(repo, "the_silent_mill", "ann", &changed, Language::En).await;
         let refused = refused.expect_err("a party the Mill does not take");
         assert!(refused.contains("party"), "{refused}");
     });

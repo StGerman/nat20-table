@@ -163,7 +163,7 @@ pub struct LoopOptions {
 pub enum NoNext {
     /// The party could not be saved: its file stays as it was.
     NotSaved(String),
-    /// The party is saved, and the next adventure does not take it.
+    /// The next adventure does not take the party: its file stays as it was.
     NotTaken(String),
 }
 
@@ -1081,8 +1081,9 @@ impl TableLoop {
                 self.system(&format!("{} follows at this table", then.title));
                 return (Some(then.title.clone()), None);
             }
-            Err(NoNext::NotSaved(why)) => (why, self.words().next_not_saved(&then.title)),
-            Err(NoNext::NotTaken(why)) => (why, self.words().next_not_opened(&then.title)),
+            Err(NoNext::NotSaved(why) | NoNext::NotTaken(why)) => {
+                (why, self.words().next_not_saved(&then.title))
+            }
         };
         let line = format!("{} does not follow: {why}", then.title);
         self.log(RecordKind::Error, &line, "table", About::default());
@@ -1142,7 +1143,12 @@ impl TableLoop {
         let stop = self.table(|s| s.stop);
         let text = self.words().ended(&ended, stop.map(words_stop));
         let story = (stop.is_some() && self.saved_in().is_some()).then_some(StoryLeft::Waits);
-        let (then, sorry) = self.follows(failure.is_none()).await;
+        // The seat is told that an adventure follows only by a run whose log is written and
+        // whose every line so far is out: a run that fails here says nothing of a next one.
+        let logged = self.write_log().await;
+        let out = self.game.delivered().await;
+        let whole = failure.is_none() && logged.is_ok() && out.is_ok();
+        let (then, sorry) = self.follows(whole).await;
         let text = sorry.unwrap_or(text);
         let told = then.clone();
         self.show(TableEvent::End {
@@ -1150,7 +1156,6 @@ impl TableLoop {
             story,
             then: told,
         });
-        let logged = self.write_log().await;
         self.dm.close().await;
         for agent in &self.agents {
             agent.close().await;
@@ -1161,6 +1166,7 @@ impl TableLoop {
             return Err(failure);
         }
         logged?;
+        out?;
         delivered?;
         let (fallbacks, human_rejections) = self.table(|s| (s.fallbacks, s.human_rejections));
         let driven_turns = self.driven_turns();
@@ -1500,6 +1506,10 @@ impl TableLoop {
         }
         if first && self.level_up_first {
             self.level_up_owed().await?;
+            // A level nobody could close stopped the run: the scene does not open over it.
+            if self.ended() {
+                return Ok(());
+            }
         }
         self.open_scene(scene_id, pay_next, &passed, first).await
     }

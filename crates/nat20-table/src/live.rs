@@ -993,21 +993,10 @@ pub async fn play(
     let watcher = Watcher::start(&table, &options, asking, agents, stop);
     let report = table.run(first, None).await;
     watcher.end(run_dir).await;
-    // The party is saved on every exit (API-45): the end, the time limit, a stop, a crash the
-    // engine lived through. One that took the engine down leaves the saved roster as it was, and
-    // so does a run that never began (its first scene or its campaign refused): the engine would
-    // save the party without the journey it was loaded with.
     if let (Some(party), Some(roster)) = (party, &mut record.roster) {
-        let handed = handed.lock().unwrap_or_else(PoisonError::into_inner).take();
-        if let Some(sha) = handed {
-            // The save the adventure that follows starts from.
-            roster.saved_sha256 = Some(sha);
-        } else if table.started() {
-            save_party(party, &engine, &record.run_id, roster, &night_save).await;
-        } else {
-            roster.not_saved =
-                Some("the run ended before it began, so the saved party stays as it was".into());
-        }
+        let hand = handed.lock().unwrap_or_else(PoisonError::into_inner).take();
+        let run = (record.run_id.as_str(), table.started());
+        save_at_exit(hand, run, party, &engine, roster, &night_save).await;
     }
     drop(table);
     // The choices' observer holds the game, and with it the transcript's senders: it ends here, or
@@ -1505,13 +1494,24 @@ impl Watcher {
     }
 }
 
-/// The save a hand-off made, when it did: the run's own save on exit is that one.
-type Handed = Arc<Mutex<Option<String>>>;
+/// What a hand-off did with the party's file, when one was tried: the run's own save on exit
+/// goes by it.
+enum Hand {
+    /// Saved, under this sha256: the adventure that follows starts from it.
+    Saved(String),
+    /// Not written: the adventure that follows did not take the party, for this reason, and the
+    /// file stays as it was (prologue party design §6).
+    Refused(String),
+}
+
+/// A game's hand-off, once it was tried.
+type Handed = Arc<Mutex<Option<Hand>>>;
 
 /// The adventure that follows `cast`'s at the same table, for a made hero's own party (rule H3
 /// of `docs/design/prologue-party-and-handoff-design.md`): its title, and what must hold before
-/// the seat is told of it. The party is saved, and the next adventure's first scene stands it:
-/// the next adventure never opens without the roster.
+/// the seat is told of it. The next adventure's first scene stands the party as the engine
+/// holds it, and only then is the party's file written: the next adventure never opens without
+/// the roster, and one that does not take it leaves the file as it was (§6).
 fn next_of(
     cast: &Cast,
     options: &LiveOptions,
@@ -1528,17 +1528,41 @@ fn next_of(
         let (hero, party, then, repo) = (hero.clone(), party.clone(), then.clone(), repo.clone());
         let (engine, run_id, handed) = (engine.clone(), run_id.clone(), handed.clone());
         Box::pin(async move {
-            let saved = party.save(&engine, &run_id).await;
-            let sha = saved.map_err(NoNext::NotSaved)?;
-            *handed.lock().unwrap_or_else(PoisonError::into_inner) = Some(sha);
-            let taken = takes(&repo, &then, &hero, &party, language).await;
-            taken.map_err(NoNext::NotTaken)
+            let next = (then.as_str(), hero.as_str());
+            let on = hands_on(&repo, next, &party, &engine, &run_id, language).await;
+            let hand = match &on {
+                Ok(sha) => Some(Hand::Saved(sha.clone())),
+                Err(NoNext::NotTaken(why)) => Some(Hand::Refused(why.clone())),
+                Err(NoNext::NotSaved(_)) => None,
+            };
+            *handed.lock().unwrap_or_else(PoisonError::into_inner) = hand;
+            on.map(|_| ())
         })
     });
     Some(Then { title, ready })
 }
 
-/// Checks that the adventure `then` takes `hero`'s party as its file holds it now, as that
+/// Hands `party` on to the adventure `then`, where `hero` sits, as `engine` holds it at the end
+/// of a run: that adventure's first scene stands the party first, and only then is the party's
+/// file written. A party the adventure does not take leaves the file as it was (prologue party
+/// design §6). Gives the sha256 of the file it wrote.
+pub async fn hands_on(
+    repo: &Path,
+    (then, hero): (&str, &str),
+    party: &Party,
+    engine: &GameEngine,
+    run_id: &str,
+    language: Language,
+) -> Result<String, NoNext> {
+    let held = crate::roster::held_by(engine).await;
+    let roster = held.map_err(NoNext::NotSaved)?;
+    let offered = party.holding(roster.clone());
+    let taken = takes(repo, then, hero, &offered, language).await;
+    taken.map_err(NoNext::NotTaken)?;
+    party.write(&roster, run_id).map_err(NoNext::NotSaved)
+}
+
+/// Checks that the adventure `then` takes `hero`'s party with the roster `party` holds, as that
 /// adventure's own start will: its cast, the engine's session from the roster, and nobody at the
 /// seats of its dead.
 pub async fn takes(
@@ -1548,13 +1572,42 @@ pub async fn takes(
     party: &Party,
     language: Language,
 ) -> Result<(), String> {
-    let now = party.as_saved()?;
     let cast = cast_hero_without(repo, then, hero, NOBODY_DEAD)?;
-    let empty = check_party(&cast, &now).await?;
+    let empty = check_party(&cast, party).await?;
     if !empty.is_empty() {
         cast_hero_without(repo, then, hero, (&empty, language))?;
     }
     Ok(())
+}
+
+/// The party's save as the run `run` ends, begun or not, and its record. The party is saved on
+/// every exit (API-45): the end, the time limit, a stop, a crash the engine lived through. One
+/// that took the engine down leaves the saved roster as it was, and so does a run that never
+/// began (its first scene or its campaign refused): the engine would save the party without the
+/// journey it was loaded with. A hand-off's own save stands, and a party the adventure that
+/// follows did not take is not written (prologue party design §6).
+async fn save_at_exit(
+    hand: Option<Hand>,
+    (run_id, began): (&str, bool),
+    party: &Party,
+    engine: &GameEngine,
+    roster: &mut RosterRecord,
+    night_save: &NightSave,
+) {
+    match hand {
+        // The save the adventure that follows starts from.
+        Some(Hand::Saved(sha)) => roster.saved_sha256 = Some(sha),
+        Some(Hand::Refused(why)) => {
+            roster.not_saved = Some(format!(
+                "the adventure that follows did not take the party, so the saved party stays as it was: {why}"
+            ));
+        }
+        None if began => save_party(party, engine, run_id, roster, night_save).await,
+        None => {
+            let why = "the run ended before it began, so the saved party stays as it was";
+            roster.not_saved = Some(why.into());
+        }
+    }
 }
 
 /// Saves the party as the run ends, and records it.
