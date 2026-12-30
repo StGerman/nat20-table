@@ -199,6 +199,18 @@ impl Seated {
         }
     }
 
+    /// The call that thinks over what the player [`ASKED`], the calls before it answered: the
+    /// words the player is offered are the model's too, and may come first.
+    async fn thinking(&mut self) -> Value {
+        loop {
+            let call = next(&mut self.relay, &["call"]).await;
+            if call.to_string().contains(ASKED) {
+                return call;
+            }
+            self.think(&call).await;
+        }
+    }
+
     /// Answers the model's calls until the table asks the player something else than `answered`;
     /// gives the ask's id.
     async fn until_asked(&mut self, answered: Option<&Value>) -> Value {
@@ -254,8 +266,7 @@ async fn the_same_link_sits_down_at_the_same_turn_after_the_server_is_killed() {
     let answer = json!({"type": "intent", "id": ask, "intent": intent});
     say(&mut before.seat, answer).await;
     // The table thinks over what the player said, and the server is gone.
-    let thinking = next(&mut before.relay, &["call"]).await.to_string();
-    assert!(thinking.contains(ASKED), "{thinking}");
+    before.thinking().await;
     let port = server.port;
     drop(server);
 
@@ -273,8 +284,7 @@ async fn the_same_link_sits_down_at_the_same_turn_after_the_server_is_killed() {
     let mut after = phone.sit().await;
     assert_ne!(after.run, before.run, "the app draws the page anew");
     assert!(!after.page.is_empty(), "the page is there at once");
-    let thinking = next(&mut after.relay, &["call"]).await;
-    assert!(thinking.to_string().contains(ASKED), "{thinking}");
+    let thinking = after.thinking().await;
     after.think(&thinking).await;
     let next_ask = after.until_asked(Some(&ask)).await;
     assert_eq!(after.page[..before.page.len()], before.page);

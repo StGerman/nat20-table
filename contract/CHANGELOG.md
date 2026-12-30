@@ -7,6 +7,16 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - Behaviour (protocol §10): a game a phone plays keeps its table's id and tokens when the server starts again, and opens from its save when the phone comes. The seat, relay and agents sockets answer 503 for a story that can't be opened now; 401 still means the server doesn't know the link. `DELETE /admin/tables/{id}` leaves the story, and `GET /admin/tables/{id}` answers for one no game plays.
 - No type changes; the engine contract, the seat, relay and agent wires and their hashes are unchanged. The test is `crates/nat20-cli/tests/stories.rs`: a recorded seat has no server that dies.
 
+## 1.0.0-dev.116, Divine Sense says what it finds (ENG-76, 2026-12-30)
+- Additive (protocol §4.2, §5): `Revealed` gains an optional `creature_type`, with the new `CreatureType` (the SRD's fourteen kinds), and `distance_ft`. While a Paladin's Divine Sense lasts, `Sheet.revealed` has an entry for each living Celestial, Fiend and Undead within 60 feet; the DM and the Paladin's own player see it, nobody else. In an entry with a `creature_type` the lists say nothing.
+- The meaning of an entry with no `creature_type` (Hunter's Lore) doesn't change.
+- New fixture `divine_sense.jsonl` with the scene `sense_yard`: Kit at level 3 senses a skeleton and a quasit but not the goblin, walks and loses the skeleton for a zombie, makes his sword sacred, and a Short Rest ends both. Bren is told nothing.
+
+## Engine contract unchanged, the Paladin's levels 3 and 4 (API-86, 2026-12-30)
+- No wire change: the core pin moves to core #292 (ENG-76). A Paladin at level 3 has Channel Divinity (`paladin.channel_divinity`, 2 uses, one back on a Short Rest) with the options `paladin/divine_sense` and `paladin/devotion/sacred_weapon`, and the Oath of Devotion's spells always prepared; at level 4 a feat. Sacred Weapon is part of the Attack action: once it is submitted in a fight, the creature's Action is owed to an attack.
+- Divine Sense lasts and ends as the SRD says; what it finds is `1.0.0-dev.116`, above.
+- No fixture changes.
+
 ## Engine contract unchanged, a walk cut short no longer counts as reaching its target (ENG-104, 2026-12-29)
 - No wire change: the core pin moves to fork `master` 1a2e5420, which adds core #291. A walk towards a target that ends early, because another creature stands on the last spot, said the target was in reach when it was not: the creature took no second look, its attack was refused, and its turn was lost. Now the walk says how far it really got, so `legal_actions` offers no strike that can't land, and a scripted creature uses its turn.
 - `m3_trail.jsonl` is recorded again at its seed: only the options and targets of five `legal_actions` change.

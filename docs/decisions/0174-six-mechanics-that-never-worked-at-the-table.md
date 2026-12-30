@@ -1,8 +1,8 @@
 # 0174. Six mechanics that never worked at the table: fire by the rules, taking by name, one deed before a fight, foes that come, XP by how each foe ended, a knot on the record
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-29
-- **Decided by:** Stas, in his own messages in the project thread on 2026-12-29 (no cards): picks 1 A, 2 B, 3 A, 4 B, 5 half and 6 B; then, the same evening, that oil which takes fire sets its wearer burning, and that surprise follows the 2024 rules. Proposed and not answered: the six questions in the design's §15. The record is accepted on his word, with his answers written in.
+- **Decided by:** Stas, in his own messages in the project thread on 2026-12-29 (no cards): picks 1 A, 2 B, 3 A, 4 B, 5 half and 6 B; then, the same evening, that oil which takes fire sets its wearer burning, and that surprise follows the 2024 rules. The six questions left in the design's §15 he answered that night with «Ок»: every default stands.
 
 ## Context
 
@@ -35,7 +35,7 @@ The letter beside a chosen option is Stas's own from the thread. The others are 
 - Pro: it is what the player meant by lighting someone covered in oil.
 - Con: ours, not the SRD's. Decision 0057 item 3 has such a rule labelled and switched on per campaign. A rule met in one pack and not the next reads as a bug, so this one is on everywhere.
 
-#### Within 1 A: how a fire is put out (proposed, not answered)
+#### Within 1 A: how a fire is put out (the first, his «Ок»)
 - Drop and roll (SRD, in core), and water or a blanket at hand (SRD's "doused, submerged, or suffocated"): no con but an action each.
 - Beat it out standing on a DC 14 Dexterity check (A5E): a second variant, since the SRD has its own rule here.
 - A save each turn: in none of the SRD, A5E or BG3.
@@ -60,7 +60,7 @@ The letter beside a chosen option is Stas's own from the thread. The others are 
 - Pro: what was declared is not lost. The engine already takes a hero's option out of a fight and refuses one aimed at an enemy.
 - Con: the beat before a fight gets longer. A spoken spell needs a check, or a surprise costs nothing to keep.
 
-#### Within his 3 A: only when the party surprises the foes (proposed, Zoya's advice, not answered)
+#### Within his 3 A: only when the party surprises the foes (Zoya's advice, his «Ок»)
 - Pro: under drawn bows a free deed for each hero would take the threat out of the scene.
 - Con: a run declared in front of the enemy is a first turn, not a preparation.
 
@@ -114,7 +114,7 @@ Stas's six picks, carried as `docs/design/what-never-worked-design.md` has them:
 
 Oil that takes fire sets its wearer burning at every table. This record amends decision 0057 item 3 for it: a rule of ours beyond the SRD may be on for every table when the decision that accepts it says so. It keeps its label, and it lives in core because it acts on a creature.
 
-Where he has not answered, the design builds the answer that keeps the accepted decisions: no standing check to beat out a fire.
+By his «Ок» to the six defaults: no standing check to beat out a fire; a burning scripted foe drops and rolls at once; a foe that struck nobody still pays half; a fight the scenario ends pays in full for the fallen and nothing for the standing; one preparation only when the party surprises the foes; a failed noise check takes away even a surprise a deed earned.
 
 ## Consequences
 

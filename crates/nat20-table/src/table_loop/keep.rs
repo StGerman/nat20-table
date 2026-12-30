@@ -32,6 +32,7 @@ keeps!(LoopState {
         last_options,
         hero_sources,
         revealed_told,
+        senses_told,
         list_data,
         dm_backlog,
         carried,

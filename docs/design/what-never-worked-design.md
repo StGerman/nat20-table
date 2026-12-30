@@ -1,6 +1,6 @@
-# What never worked at the table: six mechanics: design
+# What never worked at the table: seven mechanics: design
 
-Status: Proposed. Lev Neiman, 2026-12-29, branch `table/what-never-worked-design`, main 3c8032e, core 6b64abf4, studio fa704a2. Decision: 0174 (Proposed). No scope document: the goals are Stas's six picks in the project thread on 2026-12-29 (1 A, 2 B, 3 A, 4 B, 5 half, 6 B), made after his game of *The Silent Mill* (`the_silent_mill-2026-12-28T19-46-29-542Z`, he played Bren, in Russian). Author's read: this page carries no verdict on itself. Zoya's board check and Vera's read of §7 are in §16.
+Status: Accepted (Stas, 2026-12-29, in the project thread: «Ок», every default of §15 taken). Lev Neiman, 2026-12-29, branch `table/what-never-worked-design`, main 3c8032e, core 6b64abf4, studio fa704a2. Decision: 0174 (Accepted). No scope document: the goals are Stas's six picks in the project thread on 2026-12-29 (1 A, 2 B, 3 A, 4 B, 5 half, 6 B), made after his game of *The Silent Mill* (`the_silent_mill-2026-12-28T19-46-29-542Z`, he played Bren, in Russian). The seventh, sparing a life (goal 7, rules K1 to K7), came from his game of *The Yellow Flag* the same night and is accepted by his answer on a card, «Да, по моим словам»: decision 0177. Author's read: this page carries no verdict on itself. Zoya's board check and Vera's read of §7 are in §16. Neither has read the K rows and lines L28 to L30 yet; Vera reads them with AGT-210.
 
 Goals, from the ask:
 
@@ -10,6 +10,7 @@ Goals, from the ask:
 4. A foe that cannot reach the party comes for it. A posted guard stays.
 5. Experience is paid by how each foe ended: in full, or half for one that left or still stands.
 6. "Tied" is a fact in the engine, with who and with what. The party says what becomes of a captive.
+7. Whoever says they mean to stop a creature, and not to kill it, does not kill it by accident.
 
 ## 1. Summary
 
@@ -27,6 +28,7 @@ The question each one puts to the player:
 | Foes that come | None. It removes a stall. |
 | Experience | Finish them, or let them go for half? |
 | A captive | What becomes of the one who gave up? |
+| Sparing | Do you want this one dead? |
 
 Said early, three costs to the player. A rout pays half where it pays in full today. Fights get harder: the cellar's rats would have bitten. The beat before a fight gets longer by up to three AI players' deeds and one check.
 
@@ -127,6 +129,20 @@ This run under X1: 450 for the six dead, 12 for each rat, 474 in all, 118 a hero
 | C5 | When `load_scene` would leave behind a living creature that surrendered and nobody has said what becomes of it, the first call is refused once. The Narrator asks the one who gave it a promise, else the human, and names the promise. "Take along" is offered only where the exit carries captives. A decision already made is not asked again. | table |
 | C6 | Each surrendered creature not taken along is logged as left bound, left unbound or let go. One let go leaves the scene. Later scenes of the session open the Narrator's brief with that fact, and it is told only if someone there could know it. | engine, table |
 
+**Sparing a life** (decision 0177)
+
+In *The Yellow Flag* Stas wanted to stop a tigress and killed her: a monster at 0 Hit Points dies, and neither core nor the table had the SRD's other way, "Knocking Out a Creature".
+
+| | Rule | Owner |
+| --- | --- | --- |
+| K1 | When a melee attack would bring a creature to 0 Hit Points and the attacker means to spare it, it is left at 1 Hit Point and Unconscious (SRD). No roll. An attack from a distance, or a spell that is no melee attack, cannot spare. | core |
+| K2 | It stays Unconscious until it regains any Hit Points, until someone within 5 feet gives it first aid with an action and a DC 10 Wisdom (Medicine) check, or for an hour, the Short Rest it starts (SRD). Damage to it is damage as usual: a next blow can kill, or spare again. | core |
+| K3 | It counts as down: a fight with nobody else standing is over, it pays its full worth (X1), it can be searched (T2) and tied (C1: it is Incapacitated). | engine |
+| K4 | The wish is said in words, with a strike or before it: "I stop her", "I don't want to kill him", "take him alive". It holds for that hero and that foe until the hero says otherwise or the fight ends, for a tapped option too. Nobody is asked at the last blow. | table |
+| K5 | A hero whose wish stands takes an attack that cannot spare against that foe: refused once, with the reason, before anything is spent. Taken again, it goes. | table |
+| K6 | Words that only stop someone who is not fighting ("I bar her way", "I hold her") are a grapple or a check. They are not an attack, and by themselves they start no fight. | table |
+| K7 | An AI player has the same choice on its own attack. It hears another hero's wish and decides for itself. | table |
+
 ## 5. What the player sees
 
 - **Fire.** "Strike with the torch" among Bren's options while a torch burns. A foe on fire takes the fire's roll each turn in the open, and a scripted one throws itself down, where blades find it more easily.
@@ -135,6 +151,7 @@ This run under X1: 450 for the six dead, 12 for each rat, 474 in all, 118 a hero
 - **Foes.** The rats run at the party. No creature in the Mill is posted (Zoya, §16).
 - **Experience.** The line says why it is less: half for those still standing.
 - **A captive.** "Tied by Bren" on Snitt, for everyone. One question before the party walks away.
+- **Sparing.** The blow that would have killed knocks out, and the line says the foe is alive.
 
 Would Vera get through this alone? Yes for the fire, the bodies and the captive, by her own reads (§16). L12 made her a passenger for a moment, and the experience lines are bookkeeping to her: she reads them twice and goes on.
 
@@ -164,6 +181,7 @@ The first six are his lines from the run.
 | «Забираю кошель иду в деревню вместе со всеми» | "You cannot get the purse off his belt"; Snitt left tied, unasked | `loot` moves his gold piece back. Before the scene changes he is asked about Snitt, who is not tied |
 | «Да» (to "Do you give the signal?") | Kit's Bless lost, two arrows first | Kit casts before Initiative. It is spoken, the goblins are about to be surprised, so one check decides whether they still are |
 | «А теперь рывок и рубить сучат. Кричу по дороге за мной!!!!» | Initiative at once | The goblins see him, so there is no window. The run and the blow are his first turn, and the table says so before anyone else moves |
+| «Останавливаю её, убивать не хочу» (The Yellow Flag, as he told it afterwards) | The tigress died of the blow | Before a fight: a grapple or a check. In one: his last melee blow leaves her at 1 Hit Point, out cold |
 | "I tie Snitt to the post" (not typed in the run) | Told, with the rope still on the post | He has no rope: the line says where one lies. With it, the option ties Snitt, no roll, and the table sees "tied by Bren" |
 
 ## 7. The lines a player reads
@@ -199,6 +217,9 @@ For Vera: only this section. English, then Russian. Lines marked "sample" show t
 | L25 | seat | Snitt stays here, untied. | Снитт остаётся здесь, не связанный. |
 | L26 | seat, after the roll | Snitt slips the rope. / The rope holds. | Снитт выпутывается из верёвки. / Верёвка держит. |
 | L27 | seat | You let Snitt go, and he runs. | Ты отпускаешь Снитта, и он убегает. |
+| L28 | seat | You hold back the killing blow. The tigress is out cold, not dead. | Ты бьёшь не насмерть. Тигрица без сознания. |
+| L29 | seat, refusal | You wanted the tigress alive, and an arrow can't be held back. Shoot all the same, or do something else? | Ты хочешь оставить тигрицу в живых, а стрелу не удержать. Всё равно стрелять или сделать иначе? |
+| L30 | seat, after the roll | The tigress comes to. / The tigress does not come to. | Тигрица приходит в себя. / Тигрица не приходит в себя. |
 
 ## 8. Contract (engine wire, all additive)
 
@@ -214,6 +235,8 @@ Goals: what a searcher finds is public before it is taken; everyone sees a fire 
 | Scene creature `stays`, `place_creature.stays` | optional bool | scenario data: DM only |
 | `xp_awarded.half_for`, `.rest_for` | optional lists of handles | owner and DM, as the event |
 | Event `left_behind` | `handle`, `how`: `bound`, `unbound` or `released`, `bound?: {by, with}` | public |
+| `submit.spare` | optional bool: the attack knocks out instead of killing (K1). On an option that is no melee attack: `rejected`, `cannot_spare`, nothing spent | the attacker or the DM, as `submit` |
+| Life state `knocked_out` | a new value beside `stable`, for a creature at 1 Hit Point put out by such a blow | as the life state is now |
 | `load_scene.released` | optional list of handles, each a creature that surrendered | DM only |
 
 `protocol.md`: §4.4 (the start, `alerted`), §4.9 (`search`, `loot.what`), §4.14 (X1 to X4 replace "the XP of every hostile creature in it"), a row each in §5. The amounts on `fled` and `truce` change, so `fled.jsonl` and `truce.jsonl` are re-recorded with a CHANGELOG line. The new core options (torch strike, put out, tie, untie, slip) reach the wire as options already do. Seat wire: I did not check how it carries a new event kind; PR 10 says whether its hash changes. Whether `in_plain_sight` joins `SeatPositions` is an app PR, if Stas wants the chip on the map.
@@ -222,7 +245,8 @@ Goals: what a searcher finds is public before it is taken; everyone sees a fire 
 
 - Tools: `search`; `loot` with `what`, for every pack. Nothing for `alerted`.
 - Gates, each a refusal once with a reason, as the Short Rest reminder is today: the start of a fight (P3), a second preparation (P4), `end_turn` after a refused deed (F7), `load_scene` over a captive (C5).
-- `prompts/dm-rules.md`: one line for the start of a fight (P1 to P5), one for fire (say what is missing before the action is spent), and `goods` reworded to "search, then take what they name". `coin` goes.
+- A hero's wish to spare (K4) is the table's to keep: the Narrator sets it from the words, on the attack or alone, and the table sends `spare` with every melee attack of that hero on that foe. AI players' attack tool takes it too.
+- `prompts/dm-rules.md`: one line for stopping without killing (K4, K6), one line for the start of a fight (P1 to P5), one for fire (say what is missing before the action is spent), and `goods` reworded to "search, then take what they name". `coin` goes.
 - The wake after a preparation that owes a check says so and names the caster.
 - Proposed checks for the narration judge: a thing or coin "found" with no `searched` that lists it; "tied" or "bound" said of a creature with no `bound` in state (Wenna in the cellar is told as tied and is no creature in the engine: the exception).
 
@@ -279,8 +303,10 @@ From Zoya's board of `wend`, with this draft among her files:
 10. `table:` the Narrator's tools, the four gates, the prompt lines, the seat's lines of §7. After 6 to 9.
 11. `studio:` the Mill. `adventure.md` loses "Loot is not part of this adventure"; Scenes 3 to 6 and `snitt.md` lose the knot's bookkeeping and read the engine's; Scene 2 and Scene 3 get a clause for a surprise lost to noise; the bible's Consequence 5 example names the engine's knot. Zoya's list is in §16.
 12. `table:` the content lock.
+13. `core:` knocking out a creature (K1, K2), and its pin.
+14. `table:` contract and engine: `submit.spare`, `knocked_out` (K1 to K3). After 13. The rest of K is in 10.
 
-Row ids, sizes and prices are Yan's.
+The rows are `tasks/what-never-worked/`.
 
 ## 13. Exit rows
 
@@ -301,19 +327,24 @@ Row ids, sizes and prices are Yan's.
 | E13 | `end_turn` after a refused `submit` is refused once | table test, no model |
 | E14 | In 5 live yards where Kit declares Bless at the signal, its `action` is logged before the first Initiative roll in at least 4, and the check is asked in at least 4. The beat's time is reported beside today's | live run of one scene |
 | E15 | In 5 live storerooms, no narration says "tied" without `bound`, and the captive is asked about before leaving, in at least 4 | live run of one scene |
+| E17 | A sparing melee attack leaves a goblin at 1 Hit Point and Unconscious; without the wish it dies; a shot kills; first aid and healing wake it; an hour does | core test |
+| E18 | The last foe spared: the fight is over, it pays in full, it can be searched and tied; `spare` on a bow is `cannot_spare` and spends nothing | conformance fixture |
+| E19 | A scripted Narrator sets the wish once: the hero's next tapped melee attack carries it, a bow is refused once, and it is gone after the fight | table test, no model |
+| E20 | In 5 live scenes where a hero says they stop a creature and don't want it dead, it is alive at the end in 5 | live run of one scene |
 | E16 | Vera reads §7. Stas plays the Mill and says whether the purse, the torch and the blessing came back | a person |
 
 ## 14. Risks
 
 - **The beat before a fight.** Up to three AI players' wakes and a check before the first blow, at a table whose Narrator is already slow. It is the part most likely to sink this. Cheapest test: E10, then E14 on the yard alone. If the time is too long, the table takes the AI players' preparations in one batch.
 - **Harder fights.** W1 brings every foe to the party. The cellar's rats keep their mercy clause (`unless: any_party_bloodied`).
+- **A wish misheard.** The Narrator may take "stop him" in the heat of a fight for mercy. The line L28 shows it at once, and the foe lies there: finishing it is one more blow. The other mistake can't be undone, so doubt goes to sparing.
 - **A free half.** A fight with posted guards and no blow struck can end in a truce in round 2 and pay half for nothing. Question 3.
 - **Less for a rout.** Today `fled` pays in full. X1 pays half for those who ran.
 - **The other half in the Mill.** I don't know whether a format 1 pack can fight the same foes again after a truce: its Narrator has no `start_fight`, and I did not check `start_combat` on an encounter that has ended. If it cannot, X3 is out of reach there. PR 7 checks and says.
 
-## 15. Questions for Stas
+## 15. Questions for Stas, answered
 
-Answered on 2026-12-29 in the thread: oil that takes fire sets its wearer burning, and surprise stays the 2024 rule, Disadvantage on Initiative. The rest are open, each with the default we go on with.
+Answered on 2026-12-29 in the thread: oil that takes fire sets its wearer burning, and surprise stays the 2024 rule, Disadvantage on Initiative. The six below were answered the same night with one «Ок»: each default stands.
 
 1. **Beating a fire out while standing** (an action, Dexterity check DC 14, from A5E's alchemist's fire). It was told to you with the other two ways. I would leave it out: the SRD has its own rule for this, so it would be a second variant, for a choice a level 2 hero seldom meets. Default: not built. F4 and F5 are.
 2. **A burning scripted foe drops and rolls at once** (F6). Default: yes. Otherwise fire is 1d4 a turn and nothing a player would retell.
