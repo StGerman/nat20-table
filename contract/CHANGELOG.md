@@ -3,7 +3,7 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
-## 1.0.0-dev.119, a melee attack can leave its target alive (API-119, 2026-12-30)
+## 1.0.0-dev.120, a melee attack can leave its target alive (API-119, 2026-12-30)
 - Additive (protocol §4.4, decision 0177): `submit` gains `spare`. A blow of that attack that would bring the target to 0 Hit Points leaves it at 1, Unconscious and `knocked_out`, a new value of `life_state`. On an option that deals damage and is no melee attack it is refused with the new reason `cannot_spare`, and nothing is spent.
 - `health` is `down` for a creature that is knocked out too: it counts as down for the end of a fight, its Experience Points, `search`, `loot` and tying up. Outside a fight an option that deals no damage reaches it, so it can be tied and woken without a new fight.
 - `spare.jsonl` is new: a Sacred Flame refused, one goblin knocked out by a sword and the other killed, the fight over with full pay, the first searched, still an enemy to a sword, tied and woken by first aid. No other fixture moves.
