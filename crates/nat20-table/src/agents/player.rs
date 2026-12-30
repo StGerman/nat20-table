@@ -11,6 +11,7 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use nat20_api_contract::Handle;
 use nat20_seat_contract::{Language, PackAgent};
 use regex::Regex;
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::prompt::{PromptPiece, pack_tools, paragraph};
@@ -744,6 +745,16 @@ pub(super) fn story_so_far(summaries: &[String]) -> Vec<BriefingLine> {
         .collect()
 }
 
+/// A new session's lines on the scene it opens in the middle of, under the heading a wake's own
+/// lines have (CON-147).
+pub(super) fn this_scene(heading: BriefingLine, said: Vec<String>) -> Vec<BriefingLine> {
+    if said.is_empty() {
+        return Vec::new();
+    }
+    let said = said.into_iter().map(data);
+    [data(""), heading].into_iter().chain(said).collect()
+}
+
 /// An AI player on a model (TS `ModelPlayer`).
 pub struct ModelPlayer {
     handle: Handle,
@@ -825,8 +836,9 @@ impl ModelPlayer {
         }
     }
 
-    /// A new session's first lines: its sheet, the newest notes that fit, and the story so far.
-    pub fn seed(&self, sheet: &ToolOutcome) -> Vec<BriefingLine> {
+    /// A new session's first lines: its sheet, the newest notes that fit, the story so far, and
+    /// what was `said` in this scene as it heard it.
+    pub fn seed(&self, sheet: &ToolOutcome, said: Vec<String>) -> Vec<BriefingLine> {
         let notes = lock(&self.seat.notes).clone();
         let mut kept: Vec<BriefingLine> = Vec::new();
         let mut size = 0;
@@ -856,6 +868,7 @@ impl ModelPlayer {
             });
             lines.extend(kept);
         }
+        lines.extend(this_scene(BriefingLine::Heard, said));
         lines
     }
 
@@ -879,7 +892,7 @@ impl ModelPlayer {
     ) -> WakeResult {
         let mut lost = WakeError::Lost(format!("{}: its session is gone", self.handle.0));
         for _ in 0..SESSIONS_A_WAKE {
-            let (session, seed) = self.session(id, tools).await?;
+            let (session, seed) = self.session(id, briefing, tools).await?;
             let calls = Arc::new(PlayerCalls {
                 seat: self.seat.clone(),
                 tools: tools.clone(),
@@ -920,6 +933,7 @@ impl ModelPlayer {
     async fn session(
         &self,
         id: u64,
+        briefing: &[BriefingLine],
         tools: &PlayerTools,
     ) -> Result<(Arc<AgentSession>, Option<Vec<BriefingLine>>), WakeError> {
         let open = lock(&self.seat.session).clone().filter(|s| !s.lost());
@@ -927,7 +941,7 @@ impl ModelPlayer {
             Some(_) => None,
             None => {
                 self.close_session().await;
-                Some(self.seed(&tools.sheet().await?))
+                Some(self.seed(&tools.sheet().await?, tools.said_before(briefing)))
             }
         };
         // Cancelled while its sheet came: the loop has moved on, maybe to this player's next wake.
@@ -996,6 +1010,25 @@ impl PlayerAgent for ModelPlayer {
         if let Some(session) = lock(&self.seat.session).clone() {
             session.cancel();
         }
+    }
+
+    fn kept(&self) -> Value {
+        let (notes, summaries) = (lock(&self.seat.notes), lock(&self.summaries));
+        json!({"notes": *notes, "summaries": *summaries})
+    }
+
+    fn take_back(&self, kept: Value) -> Result<(), String> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Carried {
+            notes: Vec<(String, String)>,
+            summaries: Vec<String>,
+        }
+        let carried = serde_json::from_value(kept);
+        let carried: Carried = carried.map_err(|e| format!("{}: {e}", self.handle.0))?;
+        *lock(&self.seat.notes) = carried.notes;
+        *lock(&self.summaries) = carried.summaries;
+        Ok(())
     }
 
     fn new_scene<'a>(&'a self, summary: &'a str) -> BoxFuture<'a, ()> {

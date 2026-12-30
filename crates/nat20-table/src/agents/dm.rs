@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use nat20_seat_contract::{Language, NarratorVoice, PackAgent};
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
@@ -17,7 +18,7 @@ use tokio_util::sync::CancellationToken;
 use super::dm_prompt::dm_prompt;
 use super::player::{
     SESSIONS_A_WAKE, close_session, decision, engine_failed, given, handle_prop, lock, refused,
-    reply, run_tool, story_so_far, str_arg, strings, wake_error,
+    reply, run_tool, story_so_far, str_arg, strings, this_scene, wake_error,
 };
 use super::prompt::{PromptPiece, pack_tools};
 use super::schema::{
@@ -1281,8 +1282,13 @@ impl ModelDm {
     }
 
     /// A new session's first lines: the scene as it stands, who its variant stands here (`who`),
-    /// the story so far, and its memory.
-    pub fn seed(&self, state: &ToolOutcome, who: Option<&str>) -> Vec<BriefingLine> {
+    /// the story so far, its memory, and what was `said` in this scene.
+    pub fn seed(
+        &self,
+        state: &ToolOutcome,
+        who: Option<&str>,
+        said: Vec<String>,
+    ) -> Vec<BriefingLine> {
         let mut lines = vec![if state.ok {
             BriefingLine::SceneNow {
                 state: state.text.clone(),
@@ -1299,6 +1305,7 @@ impl ModelDm {
             lines.extend([data(""), BriefingLine::Established]);
             lines.extend(memory.iter().map(|m| data(format!("- {m}"))));
         }
+        lines.extend(this_scene(BriefingLine::TableSaid, said));
         lines
     }
 
@@ -1393,7 +1400,8 @@ impl ModelDm {
             briefing.contains(&line)
         };
         let who = tools.who_here().filter(|who| !told(who));
-        let seed = self.seed(&tools.get_state().await?, who.as_deref());
+        let (state, said) = (tools.get_state().await?, tools.said_before(briefing));
+        let seed = self.seed(&state, who.as_deref(), said);
         let session = Arc::new(if own_model {
             wire.open_own("dm", self.rules())
         } else {
@@ -1456,6 +1464,24 @@ impl DmAgent for ModelDm {
             }
             result
         })
+    }
+
+    fn kept(&self) -> Value {
+        let (memory, summaries) = (lock(&self.seat.memory), lock(&self.summaries));
+        json!({"memory": *memory, "summaries": *summaries})
+    }
+
+    fn take_back(&self, kept: Value) -> Result<(), String> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Carried {
+            memory: Vec<String>,
+            summaries: Vec<String>,
+        }
+        let carried: Carried = serde_json::from_value(kept).map_err(|e| format!("dm: {e}"))?;
+        *lock(&self.seat.memory) = carried.memory;
+        *lock(&self.summaries) = carried.summaries;
+        Ok(())
     }
 
     fn new_scene<'a>(&'a self, summary: &'a str) -> BoxFuture<'a, ()> {
@@ -2241,7 +2267,7 @@ mod tests {
         let options = TableOptions::new(
             Arc::new(engine),
             Some(nat20_api_contract::Handle("bren".into())),
-            Vec::new(),
+            vec![nat20_api_contract::Handle("maren".into())],
         );
         let (game, _emits) = GameState::new(options);
         let dm = DmTools::new(game.clone(), None);
@@ -2284,6 +2310,25 @@ mod tests {
         assert!(
             !second.contains("Invalid arguments"),
             "extra keys are stripped: {second}"
+        );
+        // Its session is gone in the middle of the scene: the new one is told what was said, and
+        // what this wake tells it anyway comes once.
+        crate::agents::PlayerAgent::close(&player).await;
+        dm.narrate("The lane is empty.", None).await.expect("told");
+        let heard = tools.said_before(&[]);
+        assert_eq!(heard, ["maren says: Stay close."]);
+        let now = [BriefingLine::Heard, data("DM: The lane is empty.")];
+        let wake = crate::agents::PlayerWake::Declare;
+        crate::agents::PlayerAgent::wake(&player, wake, &now, &tools)
+            .await
+            .expect("the wake");
+        let bodies = fake.bodies();
+        let told = bodies.last().expect("a call")["input"].to_string();
+        assert!(
+            told.contains(
+                r"What you heard:\nmaren says: Stay close.\n\nWhat you heard:\nDM: The lane is empty."
+            ),
+            "{told}"
         );
         crate::agents::PlayerAgent::close(&player).await;
     }

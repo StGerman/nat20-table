@@ -15,6 +15,9 @@ mod driven;
 mod driven_tests;
 mod fight;
 mod human;
+mod keep;
+#[cfg(test)]
+mod keep_tests;
 mod lost_turns;
 #[cfg(test)]
 mod mark_tests;
@@ -34,6 +37,7 @@ pub use road::{SuggestedCards, cut_at_word, read_suggested, road_card_ahead};
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -41,7 +45,7 @@ use nat20_api_contract::{
     Awaiting, Command, CommandResult, Event, EventKind, Handle, Response, RollKind, RollView, State,
 };
 use nat20_seat_contract::{Choice, Language, SeatUnavailable, SeatUse, TableEvent};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::agents::{DmAgent, PlayerAgent, PlayerWake, Seat, WakeError, dm_wake_lands};
@@ -128,6 +132,8 @@ pub struct LoopOptions {
     pub cast: Vec<nat20_api_contract::CastSeat>,
     /// Who suggests three moves to the human at an open question (AGT-181); nobody by default.
     pub suggester: Option<Suggester>,
+    /// Whether the table is saved into the run's folder after every beat (CON-146).
+    pub saves: bool,
 }
 
 /// What runs after each night (TS `onNight`): a save, a progress line.
@@ -179,12 +185,13 @@ impl LoopOptions {
             chapter: None,
             cast: Vec::new(),
             suggester: None,
+            saves: false,
         }
     }
 }
 
 /// One scene as the run played it (TS `SceneTime`).
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SceneTime {
     /// The scene.
     pub id: String,
@@ -201,7 +208,7 @@ pub struct SceneTime {
 }
 
 /// One trigger in a fight and the reactions it woke (TS `FightReaction`).
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FightReaction {
     /// What happened.
     pub trigger: TriggerKind,
@@ -224,7 +231,7 @@ pub struct FightReaction {
 }
 
 /// One talk round out of combat (TS `TalkRound`).
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TalkRound {
     /// The AI players named, who had the floor first.
     pub named: Vec<Handle>,
@@ -255,7 +262,7 @@ pub struct TalkRound {
 }
 
 /// An AI player's combat turn as the table waited for it.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlayerTurn {
     /// The player.
     pub handle: Handle,
@@ -315,7 +322,7 @@ pub struct CampaignDays {
 }
 
 /// How far the journey's end has come (B7).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 enum JourneyEnd {
     /// The human has one last turn at the destination.
     LastTurn,
@@ -324,7 +331,7 @@ enum JourneyEnd {
 }
 
 /// A loaded scene held until the road card met on the way is settled (AGT-100).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct OpenLater {
     scene_id: String,
     pay_next: bool,
@@ -333,7 +340,7 @@ struct OpenLater {
 }
 
 /// The own move proposed on the card on the table (decision 0079).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct OwnMove {
     card: Option<String>,
     actor: Handle,
@@ -343,14 +350,14 @@ struct OwnMove {
 }
 
 /// The own moves that fell on one card.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct Falls {
     card: String,
     moves: Vec<Fall>,
 }
 
 /// One own move that fell.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct Fall {
     actor: String,
     words: Option<String>,
@@ -391,6 +398,8 @@ struct LoopState {
     /// What the seat has said the hero learned of others in this scene, by a feature of their
     /// own (CON-113).
     revealed_told: Vec<nat20_api_contract::Revealed>,
+    /// Whether the hero's Divine Sense was on when the seat last said what they learned (ENG-76).
+    senses_told: bool,
     suggest_off: bool,
     list_data: ListData,
     dm_backlog: Vec<Event>,
@@ -459,7 +468,7 @@ impl LoopState {
 }
 
 /// The unavailable options and uses left of the human's last listing (AGT-140).
-#[derive(Default, Clone)]
+#[derive(Default, Clone, Serialize, Deserialize)]
 struct ListData {
     unavailable: Option<Vec<SeatUnavailable>>,
     uses: Option<Vec<SeatUse>>,
@@ -520,6 +529,9 @@ pub struct TableLoop {
     map: Option<crate::seat_map::MapSource>,
     chapter: Option<crate::pack::chapter::ChapterBook>,
     suggester: Option<Suggester>,
+    saves: bool,
+    /// The loop's steps so far.
+    steps: AtomicU64,
     book: Arc<Mutex<Book>>,
     st: Mutex<LoopState>,
     barks: Mutex<HashMap<Handle, Bark>>,
@@ -794,6 +806,8 @@ impl TableLoop {
             map: options.map,
             chapter: options.chapter,
             suggester: options.suggester,
+            saves: options.saves,
+            steps: AtomicU64::new(0),
             book,
             st: Mutex::new(LoopState::default()),
             barks: Mutex::new(HashMap::new()),
@@ -942,31 +956,41 @@ impl TableLoop {
         self.st(|st| !st.scene_times.is_empty() && (!campaign || st.first_day.is_some()))
     }
 
-    /// Plays from `first_scene` until the adventure ends, the human quits, or the run is stopped.
+    /// Loads the first scene and starts the campaign, when there is one. A table taken back from a
+    /// save is past this.
+    async fn begin(&self, first_scene: &str, party: Option<&[String]>) -> Result<(), WakeError> {
+        if self.steps.load(Ordering::SeqCst) > 0 {
+            return Ok(());
+        }
+        let loaded = self.dm_tools.load_scene(first_scene, party).await?;
+        if !loaded.ok {
+            return Err(WakeError::Failed(format!(
+                "the first scene didn't load: {}",
+                loaded.text
+            )));
+        }
+        self.start_campaign().await
+    }
+
+    /// Plays from `first_scene`, or from where [`TableLoop::take_back`] put the table, until the
+    /// adventure ends, the human quits, or the run is stopped.
     pub async fn run(
         self: &Arc<Self>,
         first_scene: &str,
         party: Option<&[String]>,
     ) -> Result<RunReport, String> {
-        let mut steps = 0;
         let mut failure: Option<String> = None;
         let played = async {
-            let loaded = self.dm_tools.load_scene(first_scene, party).await?;
-            if !loaded.ok {
-                return Err(WakeError::Failed(format!(
-                    "the first scene didn't load: {}",
-                    loaded.text
-                )));
-            }
-            self.start_campaign().await?;
+            self.begin(first_scene, party).await?;
             while !self.ended() {
-                steps += 1;
+                let steps = self.steps.fetch_add(1, Ordering::SeqCst) + 1;
                 if steps > self.max_steps {
                     let why = format!("stopped after {} steps", self.max_steps);
                     self.end(&why, Some(StopKind::Stalled));
                     break;
                 }
                 self.step().await?;
+                self.keep().await?;
             }
             Ok(())
         };
@@ -1018,7 +1042,7 @@ impl TableLoop {
         let book = self.book(|b| (b.scenes.clone(), b.passed.clone()));
         Ok(self.st(|st| RunReport {
             ended,
-            steps,
+            steps: self.steps.load(Ordering::SeqCst),
             scenes: book.0,
             passed_over: book.1,
             fallbacks,
@@ -1075,14 +1099,20 @@ impl TableLoop {
     async fn step(self: &Arc<Self>) -> Result<(), WakeError> {
         // A fight that ended or a scene that loaded changes the phase, whoever caused it. Handling
         // one can cause the next, so read until it's quiet.
+        let mut followed = false;
         loop {
             let events = self.new_events("dm", "watch").await?;
             if events.is_empty() {
                 break;
             }
+            followed = true;
             if !self.follow_events(&events).await? {
                 return Ok(());
             }
+        }
+        // A player who leaves at the first question of a scene has read its opening.
+        if followed {
+            self.keep().await?;
         }
         if self.ended() || self.road_step().await? {
             return Ok(());
@@ -1466,6 +1496,7 @@ impl TableLoop {
             });
         }
         self.dm.new_scene(&dm_summary).await;
+        self.table(|s| s.close_the_talk());
         Ok(())
     }
 

@@ -36,6 +36,7 @@ use crate::floor::Address;
 use crate::hold_lines::{HoldSeat, HoldTold, Holds};
 use crate::mentions::{RosterNames, named_in};
 use crate::responses::whole_sentences;
+use crate::save::{EngineMark, RECORD, Save, length};
 use crate::seat_data::{event_names, text_only};
 use crate::seat_lines::{
     CardOnSeat, SeatContext, SeatNames, SeatSite, event_line, narrated_words, roll_of, seat_line,
@@ -82,6 +83,15 @@ pub trait TableEngine: Send + Sync {
     fn log_head(&self) -> u64;
     /// Never gives `reader` an event up to `seq`; one already past it stays where it is.
     fn pass_over(&self, reader: &str, seq: u64);
+    /// Waits for the request in hand and holds back the next until the guard goes, so a save sees
+    /// the engine, its log and its readers at one moment; an engine of a test has nothing to hold.
+    fn still(&self) -> EngineFuture<'_, Option<tokio::sync::MutexGuard<'_, ()>>> {
+        Box::pin(async { None })
+    }
+    /// Where its readers stand, for a save; an engine of a test keeps none.
+    fn mark(&self) -> EngineMark {
+        EngineMark::default()
+    }
 }
 
 /// What a tool call answers (TS `ToolOutcome`).
@@ -154,7 +164,7 @@ pub enum RoadStep {
 }
 
 /// A surrender the DM offered that the human hasn't answered (AGT-30).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Surrender {
     /// The creatures the DM named.
     pub handles: Vec<Handle>,
@@ -174,7 +184,7 @@ pub struct TalkSoFar {
 }
 
 /// A note's kind and words.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Note {
     /// One of [`NOTE_KINDS`].
     pub kind: String,
@@ -195,6 +205,9 @@ pub enum Emit {
     Preview(Option<String>),
     /// The DM's narration of the lines the seat was shown failed: show them as they are.
     Unnarrated,
+    /// The beat is over: the save the story opens from is written into this folder, once all sent
+    /// before it is in the record.
+    Save(PathBuf, Box<Save>),
     /// Everything sent before it was written out: the loop waits for it before it asks the seat,
     /// so the seat has seen what it is asked about.
     Barrier(Barrier),
@@ -273,6 +286,17 @@ pub async fn write_out(
                     seat.unnarrated().await;
                 }
             }
+            Emit::Save(dir, mut save) => {
+                if let Some(seat) = &seat {
+                    save.unplayed = seat.settled().await;
+                }
+                for name in RECORD {
+                    // The engine's log runs ahead of the writer, so the loop measured it.
+                    let len = || length(&dir, name);
+                    save.record.entry(name.into()).or_insert_with(len);
+                }
+                save.write(&dir)?;
+            }
             Emit::Barrier(barrier) => barrier.reached(),
         }
     }
@@ -281,7 +305,7 @@ pub async fn write_out(
 
 /// Where an AI player's character went when it left the company, out of sight and hearing
 /// (AGT-195). The engine keeps the creature where it last stood in the scene.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Away {
     /// Where it said it goes, in the DM's words.
     pub place: String,
@@ -381,6 +405,9 @@ pub struct TableState {
     pub away: IndexMap<Handle, Away>,
     inboxes: HashMap<Handle, Vec<String>>,
     dm_inbox: Vec<String>,
+    /// What was said in this scene as each agent heard it, its own words among it; the Narrator's
+    /// under `dm`. A session that opens in the middle of the scene is told it (CON-147).
+    said_here: HashMap<String, Vec<String>>,
     human_lines: HashSet<String>,
     /// Each AI player's private notes, in order (spec §3.6).
     pub notes: HashMap<Handle, Vec<Note>>,
@@ -486,6 +513,90 @@ pub struct TableState {
     out: Outbox,
 }
 
+crate::save::keeps!(TableState {
+    story: [
+        // What the agents wrote down, and the run's counts.
+        notes,
+        dm_memory,
+        dm_to_human,
+        human_rejections,
+        fallbacks,
+    ],
+    scene: [
+        names,
+        cards_shown,
+        seat_card,
+        awaiting,
+        awaiting_head,
+        grants,
+        away,
+        inboxes,
+        dm_inbox,
+        said_here,
+        human_lines,
+        roster,
+        deaths,
+        retry_counts,
+        acted,
+        question,
+        surrender,
+        road,
+        scout_offered,
+        ended,
+        stop,
+        narrated_to,
+        narrated_to_human,
+        recent,
+        heard,
+        narrations,
+        fight_narrations,
+        fight_open,
+        addresses,
+        spoke_this_round,
+        declared_this_round,
+        taken,
+        searched,
+        search_said,
+        screen,
+        dm_lines,
+        dm_shown_to,
+        unnarrated,
+        cut_short,
+        unspoken,
+        came,
+        screen_turn,
+        holds,
+        untold,
+        shown_rolls,
+        last_list,
+        last_reaction,
+    ],
+    not_saved: [
+        // What the table is made with.
+        human,
+        players,
+        seated,
+        max_retries,
+        record_inputs,
+        narration_guard,
+        speech_guard,
+        out,
+        // The record keeps it: `transcript.jsonl`.
+        transcript,
+        // Set and unset inside one beat.
+        flush_limit,
+        hold,
+        dm_wake,
+        wake_narrated,
+        written,
+        collecting,
+        // Clocks and a bell of this process.
+        told,
+        talk_started,
+        first_shown,
+    ],
+});
+
 /// One game's state, shared by its tasks (design §7.4).
 pub struct GameState {
     /// The engine.
@@ -495,6 +606,13 @@ pub struct GameState {
     flushing: tokio::sync::Mutex<()>,
     /// Each seat's state changes in flight, one after another.
     changing: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+}
+
+impl TableState {
+    /// Sends `save` to be written into `dir`, after all the table has told so far.
+    pub(crate) fn keep(&self, dir: PathBuf, save: Save) {
+        let _ = self.out.send(Emit::Save(dir, Box::new(save)));
+    }
 }
 
 impl GameState {
@@ -531,6 +649,7 @@ impl GameState {
             grants: HashSet::new(),
             away: IndexMap::new(),
             dm_inbox: Vec::new(),
+            said_here: HashMap::new(),
             human_lines: HashSet::new(),
             dm_memory: Vec::new(),
             roster: Vec::new(),
@@ -761,6 +880,7 @@ impl GameState {
                 RecordKind::Question,
                 text,
             ));
+            s.keep_said("dm", format!("DM asks {}: {text}", human.0));
             s.question = Some(text.into());
             s.dm_to_human += 1;
             s.show(TableEvent::Question { text: text.into() }, false);
@@ -1076,12 +1196,11 @@ impl TableState {
             "table",
             About::default(),
         );
-        if let Some(inbox) = self.inboxes.get_mut(handle) {
-            inbox.push(format!(
-                "You went your own way ({}; {}), and now you are back with the company. You heard nothing of what they said or did meanwhile.",
-                away.place, away.doing
-            ));
-        }
+        let told = format!(
+            "You went your own way ({}; {}), and now you are back with the company. You heard nothing of what they said or did meanwhile.",
+            away.place, away.doing
+        );
+        self.hears(&handle.0, told);
         true
     }
 
@@ -1493,6 +1612,45 @@ impl TableState {
         std::mem::take(&mut self.dm_inbox)
     }
 
+    /// Queues a line for an AI player's next wake.
+    fn hears(&mut self, player: &str, line: String) {
+        if let Some(inbox) = self.inboxes.get_mut(&Handle(player.into())) {
+            inbox.push(line.clone());
+            self.keep_said(player, line);
+        }
+    }
+
+    /// Keeps a line of this scene as `agent` heard or said it.
+    fn keep_said(&mut self, agent: &str, line: String) {
+        self.said_here.entry(agent.into()).or_default().push(line);
+    }
+
+    /// What `agent` heard and said in this scene, without what `briefing` tells it now and what
+    /// its next one will.
+    pub fn said_before(&self, agent: &str, briefing: &[BriefingLine]) -> Vec<String> {
+        let mut said = self.said_here.get(agent).cloned().unwrap_or_default();
+        let told = briefing.iter().filter_map(|line| match line {
+            BriefingLine::Text { text } => Some(text),
+            _ => None,
+        });
+        let queued = match agent {
+            "dm" => Some(&self.dm_inbox),
+            _ => self.inboxes.get(&Handle(agent.into())),
+        };
+        let told: Vec<&String> = told.chain(queued.into_iter().flatten()).collect();
+        for line in told.into_iter().rev() {
+            if let Some(at) = said.iter().rposition(|l| l == line) {
+                said.remove(at);
+            }
+        }
+        said
+    }
+
+    /// The scene is over and every agent has summed it up: what was said in it is theirs to keep.
+    pub fn close_the_talk(&mut self) {
+        self.said_here.clear();
+    }
+
     /// Queues a line for the DM only.
     pub fn tell_dm(&mut self, line: &str) {
         self.dm_inbox.push(line.into());
@@ -1590,14 +1748,13 @@ impl TableState {
             self.fight_narrations.push(text.into());
         }
         let heard = format!("DM{}: {text}", if to.is_some() { " (to you)" } else { "" });
-        for player in &self.players {
-            if !self.away.contains_key(player)
-                && (to.is_none() || to == Some(player.0.as_str()))
-                && let Some(inbox) = self.inboxes.get_mut(player)
-            {
-                inbox.push(heard.clone());
+        for player in self.players.clone() {
+            if !self.away.contains_key(&player) && (to.is_none() || to == Some(player.0.as_str())) {
+                self.hears(&player.0, heard.clone());
             }
         }
+        let told = to.map_or_else(String::new, |to| format!(" (to {to})"));
+        self.keep_said("dm", format!("DM{told}: {text}"));
         if self.human.is_some() && to_human {
             self.dm_to_human += 1;
             let to = to.map(|t| Handle(t.into()));
@@ -1646,8 +1803,12 @@ impl TableState {
                 self.human_lines.insert(part.into());
             }
         }
-        for player in &self.players {
-            if player.0 == from || self.away.contains_key(player) {
+        for player in self.players.clone() {
+            if player.0 == from {
+                self.keep_said(from, line.clone());
+                continue;
+            }
+            if self.away.contains_key(&player) {
                 continue;
             }
             let said = if Some(player.0.as_str()) == to {
@@ -1655,11 +1816,10 @@ impl TableState {
             } else {
                 line.clone()
             };
-            if let Some(inbox) = self.inboxes.get_mut(player) {
-                inbox.push(said);
-            }
+            self.hears(&player.0, said);
         }
         self.dm_inbox.push(line.clone());
+        self.keep_said("dm", line.clone());
         if human {
             self.hear(line);
             return;
@@ -2284,6 +2444,52 @@ mod tests {
             sent.iter()
                 .any(|e| matches!(e, Emit::Input(line) if line.contains("The lock is stiff.")))
         );
+    }
+
+    /// A session opened in mid-scene is told what its own viewer heard and no more (Rule 3): a
+    /// word in one ear, a private question and a talk one was away from stay where they were.
+    #[tokio::test]
+    async fn each_agent_is_told_the_scene_as_it_heard_it() {
+        let (game, _emits) = table();
+        let ok = |o: Result<ToolOutcome, String>| assert!(o.expect("answered").ok);
+        ok(game.narrate("The mill is quiet.", None).await);
+        ok(game.narrate("You smell smoke.", Some("ilsa")).await);
+        ok(game.speak("torva", "Listen.", Some("ilsa"), false).await);
+        ok(Ok(game.with(|s| {
+            s.leave("maren", "the ford", "watering the mule")
+        })));
+        ok(game.speak("ilsa", "Smoke.", None, false).await);
+        let told = |who: &str| {
+            game.with(|s| {
+                s.drain_inbox(who);
+                s.drain_dm_inbox();
+                s.said_before(who, &[])
+            })
+        };
+        assert_eq!(
+            told("ilsa"),
+            [
+                "DM: The mill is quiet.",
+                "DM (to you): You smell smoke.",
+                "torva says to you: Listen.",
+                "ilsa says: Smoke.",
+            ]
+        );
+        assert_eq!(
+            told("torva"),
+            [
+                "DM: The mill is quiet.",
+                "torva says to ilsa: Listen.",
+                "ilsa says: Smoke.",
+            ]
+        );
+        assert_eq!(
+            told("maren"),
+            ["DM: The mill is quiet.", "torva says to ilsa: Listen."]
+        );
+        assert_eq!(told("dm")[1], "DM (to ilsa): You smell smoke.");
+        game.with(TableState::close_the_talk);
+        assert!(told("ilsa").is_empty());
     }
 
     /// Design §7.4's outbox rule: many lines said at once, on many threads, reach the
