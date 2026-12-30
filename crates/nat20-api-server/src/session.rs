@@ -179,6 +179,7 @@ impl Session {
         scene_id: &str,
         party: &[Handle],
         cast: &[nat20_api_contract::CastSeat],
+        released: &[Handle],
         viewer: &Viewer,
     ) -> Result<CommandResult, ApiError> {
         if let Some(game) = &self.game
@@ -225,7 +226,7 @@ impl Session {
                 format!("The viewer {handle} is not a creature in scene {scene_id}."),
             ));
         }
-        self.enter_scene(&scene, party)?;
+        self.leave_for(&scene, party, released)?;
         Ok(CommandResult::LoadScene {
             state: self.state_for(viewer)?,
         })
@@ -234,6 +235,22 @@ impl Session {
     /// Loads a scene file already read and checked, carrying `party` in, and logs
     /// `scene_loaded`. Nothing changes on a refusal.
     fn enter_scene(&mut self, scene: &SceneFile, party: &[Handle]) -> Result<(), ApiError> {
+        self.leave_for(scene, party, &[])
+    }
+
+    /// `enter_scene`, with the captives in `released` let go first. Every captive the party
+    /// does not take along gets its `left_behind` (API-118).
+    fn leave_for(
+        &mut self,
+        scene: &SceneFile,
+        party: &[Handle],
+        released: &[Handle],
+    ) -> Result<(), ApiError> {
+        let left = match &self.game {
+            Some(game) => game.left_behind(party, released)?,
+            None => Vec::new(),
+        };
+        let from = self.game.as_ref().map(|g| g.scene_id().to_owned());
         // A person of the story the world remembers dead (their `killed_<npc>` deed, or a
         // roster person dead to the campaign's world) is not there: a later scene that places
         // them again (the Silent Mill's reeve, on the green and at the wrap-up) leaves them out. A fight the scene is built around keeps its participants, as before.
@@ -293,6 +310,9 @@ impl Session {
         // What ran out on the way (ten minutes pass between scenes) is logged right before
         // `scene_loaded`.
         self.push_entries();
+        for captive in left {
+            self.push_in(from.clone(), Pending::public(None, captive));
+        }
         // Roll keys are per scene; the old scene's rolls are never cited again.
         self.roll_keys.clear();
         // So are creature handles: a card fight's named NPC who lived through it stays behind,
@@ -1067,9 +1087,15 @@ impl Session {
     pub fn start_combat(
         &mut self,
         encounter_id: &str,
+        alerted: bool,
         viewer: &Viewer,
     ) -> Result<CommandResult, ApiError> {
-        let result = self.game_mut()?.start_combat(encounter_id);
+        let game = self.game_mut()?;
+        let result = if alerted {
+            game.start_combat_alerted(encounter_id)
+        } else {
+            game.start_combat(encounter_id)
+        };
         self.after_decision(result)?;
         Ok(CommandResult::StartCombat {
             state: self.state_for(viewer)?,
@@ -1332,9 +1358,10 @@ impl Session {
         actor: &str,
         prompt_id: &str,
         choice: Option<u32>,
+        spare: Option<&[Handle]>,
     ) -> Result<CommandResult, ApiError> {
         self.require_prompt(actor, Some(prompt_id), true)?;
-        let result = self.game_mut()?.react(actor, choice);
+        let result = self.game_mut()?.react(actor, choice, spare);
         self.after_decision(result)?;
         Ok(CommandResult::React {})
     }
@@ -1623,6 +1650,7 @@ impl Session {
             name,
             carries,
             npc,
+            stays,
         } = command
         else {
             unreachable!("the server dispatches place_creature here");
@@ -1668,6 +1696,9 @@ impl Session {
         // Like a spawn, placing is not a decision: a pending prompt keeps its id.
         self.push_entries();
         result?;
+        if *stays {
+            self.game_mut()?.hold_place(&handle.0);
+        }
         // Its death writes `killed_<npc>`, as a scene creature's does (API-57). A creature
         // placed as nobody is not the person who once stood under its handle and fled.
         match npc {
@@ -1983,6 +2014,7 @@ impl Session {
             checks: game.checks(),
             encounters: game.encounters(),
             spawns: game.spawns(),
+            captives: game.captives(),
             world: self.campaign.as_ref().map(|c| WorldFull {
                 view: c.dm_view(|h| game.is_up(h)),
                 drivers: c.drivers(),
@@ -2004,6 +2036,12 @@ impl Session {
     }
 
     fn push(&mut self, pending: Pending) {
+        let scene = self.game.as_ref().map(|g| g.scene_id().to_owned());
+        self.push_in(scene, pending);
+    }
+
+    /// `push` for what happened in `scene`, which may be the one just left.
+    fn push_in(&mut self, scene: Option<String>, pending: Pending) {
         let seq = self.log.len() as u64 + 1;
         let mut kind = pending.kind;
         match &mut kind {
@@ -2061,7 +2099,7 @@ impl Session {
         self.log.push(Event {
             seq,
             round: pending.round,
-            scene: self.game.as_ref().map(|g| g.scene_id().to_owned()),
+            scene,
             visibility: pending.visibility,
             text: render::text(&kind),
             kind,

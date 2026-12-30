@@ -2,6 +2,7 @@
 //! creatures it carries in and spawns, and the ten minutes that pass on the way.
 
 use super::*;
+use nat20_api_contract::LeftHow;
 
 /// The scene's own creatures, then those its spawns place later.
 fn scene_defs(scene: &SceneFile) -> impl Iterator<Item = &nat20_api_contract::SceneCreature> {
@@ -147,6 +148,68 @@ impl Game {
         Ok(game)
     }
 
+    /// The living creatures that surrendered or are tied up and are not of the party, in scene
+    /// order, each with what ties it.
+    fn captured(
+        &self,
+    ) -> impl Iterator<Item = (&SceneCreature, Option<nat20_api_contract::Binding>)> {
+        self.scene.creatures.iter().filter_map(|c| {
+            if c.side == Side::Party || life_state_name(&self.engine, c.entity) == "dead" {
+                return None;
+            }
+            let bound = conditions::binding(&self.engine, c.entity, &self.scene.handles);
+            (bound.is_some() || self.yielded.contains(&c.entity)).then_some((c, bound))
+        })
+    }
+
+    /// The captives of the scene, for the DM.
+    pub fn captives(&self) -> Vec<Handle> {
+        self.captured()
+            .map(|(c, _)| Handle(c.handle.clone()))
+            .collect()
+    }
+
+    /// The `left_behind` events of the captives a `load_scene` with this `party` leaves here
+    /// (API-118), in scene order: every living creature that surrendered or is tied up and is
+    /// not of the party. `released` are the ones let go; each must be such a captive.
+    pub fn left_behind(
+        &self,
+        party: &[Handle],
+        released: &[Handle],
+    ) -> Result<Vec<EventKind>, ApiError> {
+        let mut left = Vec::new();
+        let mut free: Vec<&Handle> = released.iter().collect();
+        for (c, bound) in self.captured() {
+            if party.iter().any(|h| h.0 == c.handle) {
+                continue;
+            }
+            let let_go = free.iter().position(|h| h.0 == c.handle);
+            let (how, bound) = match (let_go, bound) {
+                (Some(i), _) => {
+                    free.remove(i);
+                    (LeftHow::Released, None)
+                }
+                (None, Some(binding)) => (LeftHow::Bound, Some(binding)),
+                (None, None) => (LeftHow::Unbound, None),
+            };
+            left.push(EventKind::LeftBehind {
+                handle: Handle(c.handle.clone()),
+                how,
+                bound,
+            });
+        }
+        match free.first() {
+            None => Ok(left),
+            Some(h) => Err(error(
+                ErrorCode::BadRequest,
+                format!(
+                    "{} is no captive to let go: released names living creatures of this scene that surrendered or are tied up and stay behind, each once.",
+                    h.0
+                ),
+            )),
+        }
+    }
+
     /// The creatures of the running scene that `party` names, in its order.
     fn carried(&self, party: &[Handle]) -> Vec<SceneCreature> {
         party
@@ -212,6 +275,7 @@ impl Game {
                     pregen: def.pregen.clone(),
                     monster: def.monster.clone(),
                     npc: def.npc.clone(),
+                    stays: def.stays,
                 }),
                 Err(e) => {
                     self.remove_spawned(&spawned);

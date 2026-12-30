@@ -6,7 +6,7 @@
 use std::{collections::BTreeSet, path::Path};
 
 use indexmap::IndexMap;
-use nat20_api_contract::{CreatureFull, Watch, WorldDm};
+use nat20_api_contract::{Bond, CreatureFull, InPlainSight, Side, Watch, WorldDm};
 use nat20_seat_contract::{
     SeatDaylight, SeatFocus, SeatPicture, SeatPlace, SeatPlanArt, SeatPlanFrame,
 };
@@ -128,6 +128,11 @@ pub fn plans_for(scene: &ScenePictures, daylight: SeatDaylight) -> Option<(PlanA
     Some((art, light.frame_ft))
 }
 
+/// Held while somebody in the scene who is not of the party is tied with a rope, by the engine's
+/// record (design `what-never-worked-design.md`, rule C1): a picture that shows a knot waits on
+/// it, so it never shows one nobody tied.
+pub const CAPTIVE_ROPED: &str = "captive_roped";
+
 /// The pick's facts from the DM's view of the loaded scene (TS `factsOf`): a picture's `when` is
 /// held when it is a session flag or a deed, one the campaign's world remembers or one this
 /// session wrote (`deeds`: a site session has no world in `get_state`); the creatures in the
@@ -170,6 +175,21 @@ pub fn facts_of(
         if !held.contains(flag) {
             held.push(flag.clone());
         }
+    }
+    let tied = |c: &CreatureFull| {
+        c.side != Side::Party
+            && c.in_plain_sight.iter().any(|s| {
+                matches!(
+                    s,
+                    InPlainSight::Bound {
+                        with: Bond::Rope,
+                        ..
+                    }
+                )
+            })
+    };
+    if creatures.iter().any(tied) {
+        held.push(CAPTIVE_ROPED.into());
     }
     PickFacts {
         daylight: daylight_of(world.map(|w| w.clock.watch)),

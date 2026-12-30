@@ -21,7 +21,8 @@ use std::time::Instant;
 
 use indexmap::IndexMap;
 use nat20_api_contract::{
-    Awaiting, Command, Event, EventKind, Handle, LedgerGoods, LedgerReason, Response,
+    Awaiting, Binding, Bond, Command, Event, EventKind, Handle, LedgerGoods, LedgerReason, LeftHow,
+    Response,
 };
 use nat20_seat_contract::{Language, PlayerIntent, TableEvent};
 use serde::{Deserialize, Serialize};
@@ -470,10 +471,20 @@ pub struct TableState {
     pub fight_open: bool,
     addresses: Vec<Address>,
     spoke_this_round: HashSet<Handle>,
-    declared_this_round: HashSet<Handle>,
+    /// What each AI player declared this round, in its own words.
+    declared_this_round: IndexMap<Handle, String>,
+    /// What an AI player declared before a fight that nothing came of: put to it on its first
+    /// turn (design `what-never-worked-design.md`, rule P3).
+    undone: HashMap<Handle, String>,
+    /// Whom the human means to leave alive (rule K4).
+    pub spares: crate::tools::Spares,
     talk_started: Instant,
     /// Whom the human took each thing from, by item id, as the seat names them (CON-58).
     pub taken: BTreeMap<String, String>,
+    /// Whom the party left behind and how, scene by scene, from the engine's record (rule C6).
+    pub left_behind: Vec<String>,
+    /// The scene being played, which those lines name.
+    playing: Option<String>,
     /// The fallen the human has searched (CON-58): the search line goes once every fallen foe
     /// in the place is here.
     pub searched: HashSet<Handle>,
@@ -512,6 +523,8 @@ crate::save::keeps!(TableState {
         dm_to_human,
         human_rejections,
         fallbacks,
+        // Whom the party left behind, for the scenes after it.
+        left_behind,
     ],
     scene: [
         names,
@@ -545,7 +558,10 @@ crate::save::keeps!(TableState {
         addresses,
         spoke_this_round,
         declared_this_round,
+        undone,
+        spares,
         taken,
+        playing,
         searched,
         search_said,
         screen,
@@ -588,6 +604,23 @@ crate::save::keeps!(TableState {
     ],
 });
 
+/// The transcript, each line sent to the writer as it is written.
+fn transcript_to(
+    out: &Outbox,
+    engine: &Arc<dyn TableEngine>,
+    clock: Option<Box<dyn Fn() -> String + Send>>,
+) -> Transcript {
+    let sink = out.clone();
+    let head = engine.clone();
+    Transcript::new(
+        Some(Box::new(move |line: &str| {
+            let _ = sink.send(Emit::Transcript(line.into()));
+        })),
+        move || head.log_head(),
+        clock.unwrap_or_else(|| Box::new(nat20_runtime::now_iso)),
+    )
+}
+
 /// One game's state, shared by its tasks (design §7.4).
 pub struct GameState {
     /// The engine.
@@ -611,17 +644,7 @@ impl GameState {
     pub fn new(options: TableOptions) -> (Arc<GameState>, mpsc::UnboundedReceiver<Emit>) {
         let (out, emits) = mpsc::unbounded_channel();
         let engine = options.engine;
-        let sink = out.clone();
-        let head = engine.clone();
-        let transcript = Transcript::new(
-            Some(Box::new(move |line: &str| {
-                let _ = sink.send(Emit::Transcript(line.into()));
-            })),
-            move || head.log_head(),
-            options
-                .clock
-                .unwrap_or_else(|| Box::new(nat20_runtime::now_iso)),
-        );
+        let transcript = transcript_to(&out, &engine, options.clock);
         let players = options.players;
         let state = TableState {
             human: options.human,
@@ -673,9 +696,13 @@ impl GameState {
             fight_open: false,
             addresses: Vec::new(),
             spoke_this_round: HashSet::new(),
-            declared_this_round: HashSet::new(),
+            declared_this_round: IndexMap::new(),
+            undone: HashMap::new(),
+            spares: Default::default(),
             talk_started: Instant::now(),
             taken: BTreeMap::new(),
+            left_behind: Vec::new(),
+            playing: None,
             searched: HashSet::new(),
             search_said: false,
             first_shown: None,
@@ -1049,6 +1076,32 @@ struct InputLine<'a> {
 }
 
 impl TableState {
+    /// Keeps whom the party left behind for the openings of later scenes: the engine logs them
+    /// right before the next scene loads.
+    fn note_left(&mut self, kind: &EventKind) {
+        match kind {
+            EventKind::SceneLoaded { scene_id, .. } => self.playing = Some(scene_id.clone()),
+            EventKind::LeftBehind { handle, how, bound } => {
+                let how = match (how, bound) {
+                    (LeftHow::Released, _) => "let go".into(),
+                    (_, None) => "not tied".into(),
+                    (_, Some(Binding { by, with })) => {
+                        let with = match with {
+                            Bond::Rope => "with a rope",
+                            Bond::Manacles => "in manacles",
+                        };
+                        let by = by.as_ref().map(|by| format!(" by {}", by.0));
+                        format!("tied {with}{}", by.unwrap_or_default())
+                    }
+                };
+                let scene = self.playing.as_deref().unwrap_or("the scene before");
+                let line = format!("{} in {scene}, {how}", handle.0);
+                self.left_behind.push(line);
+            }
+            _ => {}
+        }
+    }
+
     /// What the human's things went through (CON-58): a loot into their pack remembers whom each
     /// thing came from and counts that body as searched; a thing of that id that leaves them, is
     /// used, or comes to them any other way forgets it, so a mixed or new stack never claims a
@@ -1219,6 +1272,14 @@ impl TableState {
         // to a mark is taken in with the answer that moved them.
         for event in &response.events {
             self.came.note(&event.kind);
+            // A wish to spare and a deed kept for a first turn are that fight's and that scene's.
+            if matches!(
+                event.kind,
+                EventKind::CombatOver { .. } | EventKind::SceneLoaded { .. }
+            ) {
+                self.spares.clear();
+                self.undone.clear();
+            }
         }
         if response.log_head < self.awaiting_head {
             return;
@@ -1380,6 +1441,7 @@ impl TableState {
                 self.cards_shown.push((e.seq, card.clone()));
             }
             self.note_loot(&e.kind);
+            self.note_left(&e.kind);
             self.dm_lines.push(e.clone());
         }
         let mut limit = self.flush_limit.map_or(i64::MAX, seq_of);
@@ -1789,7 +1851,14 @@ impl TableState {
                 });
             }
         } else {
-            self.declared_this_round.insert(say.from.clone());
+            let words = self
+                .declared_this_round
+                .entry(say.from.clone())
+                .or_default();
+            if !words.is_empty() {
+                words.push(' ');
+            }
+            words.push_str(&say.text);
             if self.spoke_this_round.contains(&say.from) {
                 return;
             }
@@ -1842,18 +1911,37 @@ impl TableState {
         self.first_shown = None;
     }
 
+    /// What each AI player declared this round.
+    pub fn declared(&self) -> Vec<(Handle, String)> {
+        let said = |(who, what): (&Handle, &String)| (who.clone(), what.clone());
+        self.declared_this_round.iter().map(said).collect()
+    }
+
+    /// A fight begins: what the AI players declared `before` it was held and in this round waits
+    /// for their first turns, the newest word of each, but for those in `done`, whose deed came
+    /// of something. An action granted and not taken yet waits with it.
+    pub fn keep_undone(&mut self, before: Vec<(Handle, String)>, done: &[Handle]) {
+        self.grants.clear();
+        self.undone = before
+            .into_iter()
+            .chain(std::mem::take(&mut self.declared_this_round))
+            .filter(|(who, _)| !done.contains(who))
+            .collect();
+    }
+
+    /// Takes what `who` declared before the fight and could not do, on its first turn in it.
+    pub fn take_undone(&mut self, who: &Handle) -> Option<String> {
+        self.undone.remove(who)
+    }
+
     /// The talk round so far.
     pub fn talk_so_far(&self) -> TalkSoFar {
-        let of = |set: &HashSet<Handle>| {
-            self.players
-                .iter()
-                .filter(|p| set.contains(*p))
-                .cloned()
-                .collect()
+        let of = |in_it: &dyn Fn(&Handle) -> bool| {
+            self.players.iter().filter(|p| in_it(p)).cloned().collect()
         };
         TalkSoFar {
-            spoke: of(&self.spoke_this_round),
-            declared: of(&self.declared_this_round),
+            spoke: of(&|p| self.spoke_this_round.contains(p)),
+            declared: of(&|p| self.declared_this_round.contains_key(p)),
             first_line_ms: self.first_shown.map(|f| {
                 let ms = f.duration_since(self.talk_started).as_secs_f64() * 1000.0;
                 f64::round(ms) as u64

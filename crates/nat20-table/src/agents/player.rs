@@ -315,6 +315,10 @@ fn seat_tools() -> Vec<ToolDef> {
                         .describe("The place (anchor id) to centre an area on, or to go to; \"away\" goes as far from the other side as the option reaches, when it lists away."),
                 ),
                 (
+                    "spare",
+                    boolean().optional().describe("true with a melee attack to leave its target alive: a blow that would kill knocks it out instead. Nothing else can be held back."),
+                ),
+                (
                     "say",
                     string().optional().describe(
                         "A short line to say aloud after the option, in character; as with say.",
@@ -481,6 +485,9 @@ pub(super) fn decision(args: &Value) -> Value {
             anchor => json!({"kind": "anchor", "anchor": anchor}),
         };
         decision.insert("aim".into(), aim);
+    }
+    if args["spare"] == true {
+        decision.insert("spare".into(), json!(true));
     }
     Value::Object(decision)
 }

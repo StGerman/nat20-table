@@ -64,9 +64,7 @@ use nat20_core::{rerecast, uom};
 use crate::{
     adapter::{
         conditions,
-        events::{
-            HpTracker, LogWriter, Pending, RollKeys, combat_over, concentrating_on, wire_life_state,
-        },
+        events::{HpTracker, LogWriter, Pending, RollKeys, combat_over, concentrating_on},
         monster, names, pregen, sheet,
     },
     errors::{error, rejected},
@@ -96,6 +94,7 @@ mod options;
 mod policy;
 mod roster;
 mod shoves;
+mod sparing;
 mod spent;
 mod spots;
 #[cfg(test)]
@@ -126,14 +125,21 @@ const MAX_SCRIPTED_ACTIONS_PER_TURN: usize = 4;
 const EXTRA_ATTACK: &str = "nat20_core::resource.extra_attack";
 /// Core's default actions every creature has but can take only in a situation: on a burning
 /// creature, a webbed one, one in Ensnaring Strike's vines or an infernal wound (core #149, #150,
-/// #153, #257). They are offered when it
-/// holds and never listed as unavailable, so a sheet without a fire does not say "no action left
-/// to put the fire out".
-const SITUATIONAL: [&str; 4] = [
+/// #153, #257), one tied up or that can be, one knocked out (core #295, #296, #298). They are
+/// offered when it holds and never listed as unavailable, so a sheet without a fire does not say
+/// "no action left to put the fire out".
+const SITUATIONAL: [&str; 11] = [
     "nat20_core::action.attack_web",
     "nat20_core::action.break_ensnaring_vines",
     "nat20_core::action.extinguish_burning",
+    "nat20_core::action.help.first_aid",
+    "nat20_core::action.item.bind_with_manacles",
+    "nat20_core::action.item.bind_with_rope",
+    "nat20_core::action.item.put_out_fire",
+    "nat20_core::action.item.tie_up_with_manacles",
+    "nat20_core::action.item.tie_up_with_rope",
     "nat20_core::action.stanch_infernal_wound",
+    "nat20_core::action.untie",
 ];
 
 const METERS_PER_FOOT: f32 = 0.3048;
@@ -152,6 +158,8 @@ struct SceneCreature {
     /// The person of the story it is, by `npc` id: they stay themselves in a later scene, so what
     /// they paid in Experience Points is kept under it (rule X2).
     npc: Option<String>,
+    /// It holds its place: the monster policy never walks it to an enemy (rule W3).
+    stays: bool,
 }
 
 /// A target the monster policy weighs.
@@ -188,6 +196,8 @@ pub struct With<'a> {
     pub variant: Option<&'a str>,
     /// The course a Suggestion tells its target to follow (CON-124).
     pub words: Option<&'a str>,
+    /// Whether the attack means to leave its target alive (API-119).
+    pub spare: bool,
 }
 
 /// The terms the DM names for a `start_fight` (API-65): what a scene file's encounter holds.
@@ -397,6 +407,9 @@ pub struct Game {
     /// Which of its one action and one bonus action under rule T1 (MON-25) the scripted creature
     /// whose turn it is (round, creature) has already used: `[action, bonus action]`.
     scripted_block: Option<(usize, Entity, [bool; 2])>,
+    /// How far the scripted creature whose turn it is (round, creature) has got with its walk to
+    /// an enemy out of its reach (MON-29).
+    approach: Option<(usize, Entity, policy::Approach)>,
     /// Scene flags set this session; they outlive the scene that set them.
     flags: BTreeSet<String>,
     /// The spell each creature concentrated on when the log last caught up, so a Concentration
@@ -408,6 +421,9 @@ pub struct Game {
     /// The creatures the area option being submitted catches, so its `action` entry names them
     /// even when the area kills some before the log is written.
     area_caught: Vec<Entity>,
+    /// Who means to leave whom alive, as core holds it, so a refused option can take back its word
+    /// on that (API-119).
+    spared: HashSet<(Entity, Entity)>,
     /// The option a client's walk is on its way to take, until the log shows it taken or the
     /// walker stops without it; then the log says so with `action_dropped` (API-31).
     walk_then_act: Option<WalkThenAct>,
@@ -501,10 +517,12 @@ impl Game {
             winner: None,
             scripted_turn: None,
             scripted_block: None,
+            approach: None,
             flags: BTreeSet::new(),
             concentrating: HashMap::new(),
             shown: HashMap::new(),
             area_caught: Vec::new(),
+            spared: HashSet::new(),
             walk_then_act: None,
             walks: Vec::new(),
             shoves: Vec::new(),
@@ -573,7 +591,7 @@ impl Game {
 
     /// Works out what a scene fight's end writes (API-57): `None` for a fight that is not the
     /// scene's, that the party did not win, or where no `on_end` rule holds. `surrendered` are the
-    /// creatures that gave up, if it ended so.
+    /// creatures that gave up, if it ended so; one that could have and was knocked out counts too.
     fn end_deeds(&self, winner: Option<Side>, surrendered: &[Entity]) -> Option<FightEnd> {
         let encounter = self
             .scene_encounter
@@ -592,7 +610,8 @@ impl Game {
         {
             return None;
         }
-        let yielded: Vec<String> = surrendered.iter().map(|e| self.handle_of(*e)).collect();
+        let mut yielded: Vec<String> = surrendered.iter().map(|e| self.handle_of(*e)).collect();
+        yielded.extend(self.taken_alive(encounter));
         let deed = encounter
             .on_end
             .iter()
@@ -685,8 +704,8 @@ impl Game {
     }
 
     /// Logs `condition_added` / `condition_removed` (public) and `effect_started` /
-    /// `effect_ended` (owner and DM; public when the effect compels) for each change since the log last caught up, found against
-    /// a snapshot since core logs neither. Each goes right after the entry that explains it, when
+    /// `effect_ended` (owner and DM; public when the effect compels or burns) for each change since
+    /// the log last caught up, found against a snapshot since core logs neither. Each goes right after the entry that explains it, when
     /// there is one: Unconscious after the creature's `life_state`; an effect that ran out at a
     /// turn boundary after that `turn_start` or `turn_end`; a spell's effect after its caster's
     /// `concentration_ended` for that spell. Anything else goes at the end of the entries so far,
@@ -706,9 +725,11 @@ impl Game {
                 sources: conditions::sources_of(&self.engine, entity, &self.scene.handles),
                 effects: conditions::effects_of(&self.engine, entity, &self.scene.handles),
                 form: conditions::form_of(&self.engine, entity),
+                knocked_out: systems::knock_out::is_knocked_out(&self.engine.world, entity),
             };
             let before = self.shown.remove(&entity).unwrap_or_default();
             let target = Handle(handle.clone());
+            self.log_knock_out(entity, &target, before.knocked_out, snap.knocked_out);
             // Whoever laid an effect hears of it, but not of one on the dead.
             let dead = life_state_name(&self.engine, entity) == "dead";
             let owners = |source: &Handle| Visibility::Owner {
@@ -724,7 +745,7 @@ impl Game {
                 let compelled = old.line.compelled.is_some();
                 self.insert_after(
                     anchor,
-                    seen_by(compelled, &owners(&old.line.source)),
+                    seen_by(old.seen_by_all(), &owners(&old.line.source)),
                     EventKind::EffectEnded {
                         target: target.clone(),
                         effect: old.line.id.clone(),
@@ -755,7 +776,7 @@ impl Game {
                 }
                 self.insert_after(
                     None,
-                    seen_by(new.line.compelled.is_some(), &owners(&new.line.source)),
+                    seen_by(new.seen_by_all(), &owners(&new.line.source)),
                     EventKind::EffectStarted {
                         target: target.clone(),
                         effect: new.line.id.clone(),
@@ -1002,7 +1023,16 @@ impl Game {
                     ),
                     exhaustion: systems::exhaustion::level(&engine.world, c.entity),
                     life_state: life_state_of(engine, c.entity),
-                    health: health_band(hp, hp_max),
+                    health: if life_state_name(engine, c.entity) == "knocked_out" {
+                        HealthBand::Down
+                    } else {
+                        health_band(hp, hp_max)
+                    },
+                    in_plain_sight: conditions::in_plain_sight(
+                        engine,
+                        c.entity,
+                        &self.scene.handles,
+                    ),
                     effects: conditions::effects_of(engine, c.entity, &self.scene.handles)
                         .into_iter()
                         .map(|e| e.line)
@@ -1961,11 +1991,32 @@ impl Game {
     /// surprised side with Disadvantage, and runs scripted turns until a client decides.
     /// Participants not in the scene are left out.
     pub fn start_combat(&mut self, encounter_id: &str) -> Result<(), ApiError> {
+        self.start_combat_surprised(encounter_id, self.scene_surprise(encounter_id))
+    }
+
+    /// `start_combat` with the foes alerted: nobody is surprised, whatever the scene says
+    /// (API-118).
+    pub fn start_combat_alerted(&mut self, encounter_id: &str) -> Result<(), ApiError> {
         self.start_combat_surprised(encounter_id, None)
     }
 
-    /// `start_combat`, with `surprised` rolling Initiative with Disadvantage whatever the
-    /// scene's own surprise says (a card's surprised fight, ENG-47).
+    /// The side the scene has surprised at the start of `encounter_id`: once the encounter's
+    /// flag is set (decision D4, SRD 5.2.1 Surprise).
+    fn scene_surprise(&self, encounter_id: &str) -> Option<Side> {
+        let found = self
+            .scene
+            .encounters
+            .iter()
+            .find(|e| e.id == encounter_id)?;
+        found
+            .surprise
+            .as_ref()
+            .filter(|surprise| self.flags.contains(&surprise.when_flag))
+            .map(|surprise| surprise.surprised)
+    }
+
+    /// `start_combat`, with the side `surprised` names rolling Initiative with Disadvantage,
+    /// whoever it was that surprised it (the scene, a card's surprised fight: ENG-47).
     fn start_combat_surprised(
         &mut self,
         encounter_id: &str,
@@ -2010,15 +2061,6 @@ impl Game {
             .iter()
             .flat_map(|s| s.creatures.iter().map(|c| c.side))
             .collect();
-        // The surprised side rolls initiative with Disadvantage once the scene's flag is set
-        // (decision D4, SRD 5.2.1 Surprise).
-        let surprised_side: Option<Side> = surprised.or_else(|| {
-            found
-                .surprise
-                .as_ref()
-                .filter(|surprise| self.flags.contains(&surprise.when_flag))
-                .map(|surprise| surprise.surprised)
-        });
         // An ally never counts as a conscious party creature (rule A5).
         let standing = |side: Side| {
             arriving_sides.contains(&side)
@@ -2041,15 +2083,15 @@ impl Game {
         self.morning_over();
         self.nobody_notices();
         entities.extend(self.place(&arriving)?);
-        let surprised: HashSet<Entity> = entities
+        let slowed: HashSet<Entity> = entities
             .iter()
             .copied()
-            .filter(|e| surprised_side.is_some() && self.side_of(*e) == surprised_side)
+            .filter(|e| surprised.is_some() && self.side_of(*e) == surprised)
             .collect();
         let encounter = systems::combat::start_surprised_encounter(
             &mut self.engine,
             entities.into_iter().collect(),
-            surprised,
+            slowed,
         );
         self.encounter = Some(encounter);
         self.scene_encounter = Some(encounter_id.to_owned());
@@ -2058,6 +2100,7 @@ impl Game {
         self.winner = None;
         self.scripted_turn = None;
         self.scripted_block = None;
+        self.approach = None;
         self.drain();
         self.log_initiative();
         self.advance();
@@ -2328,6 +2371,7 @@ impl Game {
                     pregen: def.pregen.clone(),
                     monster: def.monster.clone(),
                     npc: def.npc.clone(),
+                    stays: def.stays,
                 }),
                 Err(e) => {
                     failed = Some(e);
@@ -2517,6 +2561,7 @@ impl Game {
             at: at.clone(),
             carries: carries.cloned(),
             npc: None,
+            stays: false,
         };
         // A fight that ended by itself is closed before anything new is placed.
         self.drain();
@@ -2728,6 +2773,7 @@ impl Game {
         self.scene_encounter = None;
         self.scripted_turn = None;
         self.scripted_block = None;
+        self.approach = None;
         Ok(())
     }
 
@@ -2891,6 +2937,7 @@ impl Game {
                 EncounterView {
                     id: e.id.clone(),
                     truce_available: running == Some(e.id.as_str()) && self.truce_holds(),
+                    surprises: self.scene_surprise(&e.id).filter(|_| running.is_none()),
                     running: running == Some(e.id.as_str()),
                     surrender_available: holding.is_some(),
                     surrendering: holding
@@ -3179,7 +3226,9 @@ impl Game {
         self.require_action_prompt(entity)?;
         let (option, variant, target_entities, area) =
             self.pick_option(entity, actor, option_id, targets, with)?;
+        self.may_spare(entity, &option, variant.as_ref(), with.spare)?;
         self.keep_words(entity, &option.option, with.words)?;
+        let meant = self.mean_to_spare(entity, &target_entities, with.spare);
         if area.is_some() {
             self.area_caught.clone_from(&target_entities);
         }
@@ -3195,6 +3244,7 @@ impl Game {
         if submitted.is_err() {
             self.area_caught.clear();
             self.told = None;
+            self.mean_to_spare(entity, &meant, !with.spare);
         } else {
             self.shoves.extend(leap);
         }
@@ -3227,9 +3277,14 @@ impl Game {
                 format!("{actor} is down and cannot act."),
             ));
         }
-        let (option, variant, target_entities, area) = self.as_if_next_turn(entity, |game| {
-            game.pick_option(entity, actor, option_id, targets, with)
+        // What may be spared is read in the same turn the option is picked in: core lists only
+        // what the action left can still take.
+        let (picked, sparing) = self.as_if_next_turn(entity, |game| {
+            let picked = game.pick_option(entity, actor, option_id, targets, with)?;
+            let sparing = game.may_spare(entity, &picked.0, picked.1.as_ref(), with.spare);
+            Ok((picked, sparing))
         })?;
+        let (option, variant, target_entities, area) = picked;
         // Acting on an enemy starts a fight, and a fight starts only with start_combat, so
         // Initiative and surprise come from the scene.
         let side = |e: Entity| {
@@ -3248,10 +3303,11 @@ impl Game {
         // Breaking a hostile's hold is no attack: a grapple can outlast the fight that made it
         // (one ended by the scene), and Escape must still reach its grappler (protocol §4.8).
         let escape = option.action_id.to_string() == ESCAPE;
-        if let Some(&enemy) = target_entities
-            .iter()
-            .find(|&&t| !escape && enemies(side(entity), side(t)))
-        {
+        if let Some(&enemy) = target_entities.iter().find(|&&t| {
+            !escape
+                && enemies(side(entity), side(t))
+                && !self.tends_the_fallen(&option, variant.as_ref(), t)
+        }) {
             return Err(error(
                 ErrorCode::WrongMode,
                 format!(
@@ -3261,7 +3317,9 @@ impl Game {
             ));
         }
         self.spare_the_party(&option, &target_entities)?;
+        sparing?;
         self.keep_words(entity, &option.option, with.words)?;
+        let meant = self.mean_to_spare(entity, &target_entities, with.spare);
         self.next_explore_turn(entity);
         if area.is_some() {
             self.area_caught.clone_from(&target_entities);
@@ -3278,6 +3336,7 @@ impl Game {
         if submitted.is_err() {
             self.area_caught.clear();
             self.told = None;
+            self.mean_to_spare(entity, &meant, !with.spare);
         } else {
             self.shoves.extend(leap);
         }
@@ -3492,10 +3551,16 @@ impl Game {
             .then(|| names::item_name(&item))
     }
 
-    /// Answers `actor`'s pending reaction prompt; `None` declines.
-    pub fn react(&mut self, actor: &str, choice: Option<u32>) -> Result<(), ApiError> {
+    /// Answers `actor`'s pending reaction prompt; `None` declines. `spare` is everybody it means
+    /// to leave alive, when that is said anew.
+    pub fn react(
+        &mut self,
+        actor: &str,
+        choice: Option<u32>,
+        spare: Option<&[Handle]>,
+    ) -> Result<(), ApiError> {
         let entity = self.entity(actor)?;
-        let index = match self.awaiting() {
+        let taken = match self.awaiting() {
             Awaiting::Reaction {
                 reactor, options, ..
             } if reactor == entity => match choice.map(|c| options.get(c as usize)) {
@@ -3505,7 +3570,7 @@ impl Game {
                         format!("{actor} has {} reaction options.", options.len()),
                     ));
                 }
-                Some(Some((index, _))) => Some(*index),
+                Some(Some((index, option))) => Some((*index, option.clone())),
                 None => None,
             },
             other => {
@@ -3518,7 +3583,16 @@ impl Game {
                 ));
             }
         };
-        self.react_entity(entity, index)?;
+        let meant = match (&taken, spare) {
+            (Some((_, option)), Some(spare)) => self.mean_in_reaction(entity, option, spare)?,
+            _ => Vec::new(),
+        };
+        if let Err(refused) = self.react_entity(entity, taken.map(|(index, _)| index)) {
+            for (target, before) in meant {
+                self.mean_to_spare(entity, &[target], before);
+            }
+            return Err(refused);
+        }
         self.settle();
         self.drain();
         self.advance();
@@ -3989,7 +4063,9 @@ impl Game {
     /// weapon already in reach, then any weapon already in range, then moving into melee. Melee
     /// goes for a Prone target first, and a creature with Pack Tactics for one an ally is
     /// beside; a ranged attack avoids Prone targets. Ties go to the nearer target, then by
-    /// handle, so a seed replays the same fight. End the turn when no attack is possible.
+    /// handle, so a seed replays the same fight. With no attack possible it comes closer
+    /// (`come_closer`), and it ends its turn when that is no help either.
+    /// A burning creature drops and rolls before all of it (`drop_and_roll`).
     ///
     /// Its conditions come before all of it (rule T4, API-85): turned, it only flees
     /// (`follow_turning`); charmed, it goes for anyone but the charmer (`targets_of`);
@@ -4000,11 +4076,15 @@ impl Game {
         if self.follow_order(actor) {
             return;
         }
-        if self.scene.allies.contains(&actor) {
-            self.hold_action(actor);
+        let holds = self.scene.allies.contains(&actor);
+        if !holds && self.follow_turning(actor) {
             return;
         }
-        if self.follow_turning(actor) {
+        if self.drop_and_roll(actor) {
+            return;
+        }
+        if holds {
+            self.hold_action(actor);
             return;
         }
         let round = self
@@ -4055,6 +4135,9 @@ impl Game {
                 .is_ok()
         {
             self.scripted_turn = Some((round, actor, taken + 1));
+            return;
+        }
+        if taken == 0 && self.come_closer(actor, round) {
             return;
         }
         // A scripted turn is the current creature's, run only once no prompt is open; core
@@ -4510,6 +4593,7 @@ impl Game {
 
         let melee: ActionId = "nat20_core::action.melee_attack".parse().ok()?;
         let ranged: ActionId = "nat20_core::action.ranged_attack".parse().ok()?;
+        let walks = !self.holds_its_place(actor);
         let engine = &mut self.engine;
         let available = match ActionBuilder::available(engine, actor).state() {
             Ok(ActionBuilderState::Action { actions }) => actions.clone(),
@@ -4517,7 +4601,7 @@ impl Game {
         };
 
         // (action, allow moving first)
-        for (action_id, allow_move) in [(&melee, false), (&ranged, false), (&melee, true)] {
+        for (action_id, allow_move) in [(&melee, false), (&ranged, false), (&melee, walks)] {
             let Some(contexts) = available.get(action_id) else {
                 continue;
             };
@@ -5004,6 +5088,9 @@ fn hit_dice_left(engine: &EngineState, entity: Entity) -> u32 {
 
 fn life_state_name(engine: &EngineState, entity: Entity) -> &'static str {
     match engine.world.get::<&LifeState>(entity).map(|s| *s) {
+        Ok(LifeState::Normal) if systems::knock_out::is_knocked_out(&engine.world, entity) => {
+            "knocked_out"
+        }
         Ok(LifeState::Normal) => "normal",
         Ok(LifeState::Unconscious(_)) => "unconscious",
         Ok(LifeState::Stable) => "stable",
@@ -5185,7 +5272,7 @@ fn refusal(problem: &impl std::fmt::Debug) -> ApiError {
 
 /// Maps an engine error's Debug text to a reject reason and one plain sentence.
 fn reason_for(debug: &str) -> (RejectReason, String) {
-    let table: [(&str, RejectReason, &str); 13] = [
+    let table: [(&str, RejectReason, &str); 15] = [
         (
             // Charmed (core #136): before the plain `InvalidTarget` row, which it sits inside.
             "NotCharmer",
@@ -5202,6 +5289,16 @@ fn reason_for(debug: &str) -> (RejectReason, String) {
             "Requires proficiency",
             RejectReason::NotProficient,
             "The actor is not proficient in the skill this option needs.",
+        ),
+        (
+            "the Torch is not lit",
+            RejectReason::InvalidTarget,
+            "The torch is not lit.",
+        ),
+        (
+            "it can still resist",
+            RejectReason::InvalidTarget,
+            "It can still resist: an enemy is bound only while Grappled, Incapacitated or Restrained.",
         ),
         (
             "OutOfRange",
@@ -5301,9 +5398,9 @@ pub fn health_band(hp: u32, hp_max: u32) -> HealthBand {
     }
 }
 
-/// Who sees an effect begin or end: everyone when it compels the creature (protocol §5).
-fn seen_by(compelled: bool, owner: &Visibility) -> Visibility {
-    if compelled {
+/// Who sees an effect begin or end: everyone when it shows on the creature (protocol §5).
+fn seen_by(all: bool, owner: &Visibility) -> Visibility {
+    if all {
         Visibility::Public
     } else {
         owner.clone()
@@ -5406,10 +5503,7 @@ fn reaction_cost(map: &HashMap<ResourceId, ResourceAmount>) -> Option<ActionCost
 }
 
 fn life_state_of(engine: &EngineState, entity: Entity) -> nat20_api_contract::LifeState {
-    match engine.world.get::<&LifeState>(entity) {
-        Ok(state) => wire_life_state(&state),
-        Err(_) => nat20_api_contract::LifeState::Dead,
-    }
+    super::sheet::life(&engine.world, entity).0
 }
 
 /// Whether an event is a blow struck in a fight: an attack, a saving throw or a damage roll, or
@@ -5699,6 +5793,9 @@ mod tests {
             "extinguish_burning",
             "attack_web",
             "break_ensnaring_vines",
+            "help/first_aid",
+            "item/put_out_fire",
+            "untie",
         ] {
             assert!(
                 !options
@@ -5733,6 +5830,26 @@ mod tests {
             vines.targets.iter().any(|t| t.handle.0 == "bren"),
             "Bren may break the vines that hold him"
         );
+    }
+
+    /// A refused option leaves the word on whom to spare as it was (API-119).
+    #[test]
+    fn a_refused_option_takes_back_its_word_on_sparing() {
+        let (mut game, _) = bren_in_the_zombie_yard();
+        let bren = game.entity("bren").unwrap();
+        let zombie = game.scene.creatures.iter().find(|c| c.handle != "bren");
+        let zombie = zombie.expect("a foe").clone();
+        assert_eq!(game.mean_to_spare(bren, &[zombie.entity], true).len(), 1);
+        let wrong = game.submit(
+            "bren",
+            "second_wind",
+            std::slice::from_ref(&zombie.handle),
+            With::default(),
+        );
+        assert!(wrong.is_err(), "Second Wind takes no foe");
+        assert!(game.spared.contains(&(bren, zombie.entity)));
+        // Asked again with the same word, nothing changes.
+        assert!(game.mean_to_spare(bren, &[zombie.entity], true).is_empty());
     }
 
     /// True Strike is cast with a weapon in hand (core #251), so its option says which.

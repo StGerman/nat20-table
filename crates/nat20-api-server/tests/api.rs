@@ -1585,6 +1585,56 @@ fn a_caster_of_ours_casts_the_spell_a_hit_sets_off() {
     }
 }
 
+/// A reaction that harms somebody the reactor means to leave alive and is no melee attack is
+/// refused with its prompt still open (API-119, protocol §4.4); without the word it goes.
+#[test]
+fn a_rebuke_cannot_be_held_back() {
+    let block = ("monster", "nat20_demo::monster.clause_debtor");
+    let mut debtor = creature("debtor", block, "party", 0.0);
+    debtor["control"] = json!("client");
+    let yard = json!({ "id": "yard", "creatures": [debtor, held_goblin()],
+        "encounters": [{ "id": "yard", "participants": ["debtor", "goblin"] }] });
+    let dir = data_dir("held_rebuke", &[("yard", yard)]);
+    let server = Server::with_data_dir(dir.clone());
+    let mut api = Api::start(server, json!({ "cmd": "new_session", "seed": 1 }));
+    let mut last = api.call("dm", json!({ "cmd": "load_scene", "scene_id": "yard" }));
+    assert_eq!(last["ok"], true, "{last}");
+    last = api.call(
+        "dm",
+        json!({ "cmd": "start_combat", "encounter_id": "yard" }),
+    );
+    // The goblin swings once a turn until a hit opens the debtor's prompt.
+    for _ in 0..40 {
+        let awaiting = last["awaiting"].clone();
+        if awaiting["kind"] == "reaction" {
+            break;
+        }
+        let (actor, prompt) = (&awaiting["actor"], &awaiting["prompt_id"]);
+        let swing = json!({ "cmd": "submit", "actor": actor, "prompt_id": prompt,
+            "option_id": "melee_attack/scimitar", "targets": ["debtor"] });
+        if actor == "goblin" {
+            last = api.call("dm", swing);
+        }
+        if actor != "goblin" || last["ok"] != true {
+            let done = json!({ "cmd": "end_turn", "actor": actor, "prompt_id": prompt });
+            last = api.call("dm", done);
+        }
+    }
+    let prompt = last["awaiting"]["prompt_id"].clone();
+    let rebuke = json!({ "cmd": "react", "actor": "debtor", "prompt_id": prompt, "choice": 0 });
+    let mut sparing = rebuke.clone();
+    sparing["spare"] = json!(["goblin"]);
+    let refused = api.call("dm", sparing);
+    let cast = api.call("dm", rebuke);
+    std::fs::remove_dir_all(dir).ok();
+    assert_eq!(
+        refused["error"]["reason"], "cannot_spare",
+        "{last} {refused}"
+    );
+    assert_eq!(refused["awaiting"]["prompt_id"], prompt, "{refused}");
+    assert_eq!(cast["ok"], true, "{cast}");
+}
+
 #[test]
 fn a_party_creature_that_surrenders_can_share_the_next_scene_with_its_captor() {
     let dir = data_dir(
@@ -4070,4 +4120,44 @@ fn a_leap_with_no_space_to_name_still_takes_a_point() {
     assert_eq!(gone["ok"], true, "{gone}");
     // Whether the scroll works is a roll here, a level 2 spell for a level 2 Wizard.
     assert_eq!(gone["events"][0]["kind"], "action", "{gone}");
+}
+
+/// Out of a fight every deed is a turn of its own, so the second blow of an exploration can be
+/// held back as the first was (API-119).
+#[test]
+fn a_second_blow_out_of_a_fight_can_be_held_back_too() {
+    let creatures = vec![
+        creature("bren", ("pregen", "fighter_l2"), "party", 0.0),
+        creature("maren", ("pregen", "cleric_l2"), "party", 5.0),
+    ];
+    let scene = json!({ "id": "sparring", "creatures": creatures });
+    let dir = data_dir("sparring", &[("sparring", scene)]);
+    let mut api = Api::new(Server::with_data_dir(dir.clone()));
+    let loaded = api.call("dm", json!({ "cmd": "load_scene", "scene_id": "sparring" }));
+    assert_eq!(loaded["ok"], true, "{loaded}");
+    std::fs::remove_dir_all(dir).unwrap();
+    for _ in 0..2 {
+        let hit = api.call("dm", held_back());
+        assert_eq!(hit["ok"], true, "{hit}");
+    }
+    // Knocked out, she is so in the state and on her own sheet alike.
+    let maren = json!({ "cmd": "get_sheet", "actor": "maren" });
+    for _ in 0..40 {
+        if api.call("maren", maren.clone())["result"]["sheet"]["life_state"] == "knocked_out" {
+            break;
+        }
+        api.call("dm", held_back());
+    }
+    let state = api.call("dm", json!({ "cmd": "get_state" }));
+    let seen = state["result"]["state"]["creatures"].as_array().unwrap();
+    let seen = seen.iter().find(|c| c["handle"] == "maren").unwrap();
+    assert_eq!(seen["life_state"], "knocked_out", "{seen}");
+    let sheet = api.call("maren", maren);
+    assert_eq!(sheet["result"]["sheet"]["life_state"], "knocked_out");
+}
+
+/// Bren's blow at Maren, held back.
+fn held_back() -> Value {
+    json!({ "cmd": "submit", "actor": "bren", "option_id": "melee_attack/longsword",
+        "targets": ["maren"], "spare": true })
 }

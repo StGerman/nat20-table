@@ -121,12 +121,14 @@ fn goblin_warrior_matches_the_srd_stat_block() {
             scene_id: "duel".into(),
             party: Vec::new(),
             cast: Vec::new(),
+            released: vec![],
         },
     );
     let started = client.send(
         "dm",
         Command::StartCombat {
             encounter_id: "duel".into(),
+            alerted: false,
         },
     );
     let Some(CommandResult::StartCombat {

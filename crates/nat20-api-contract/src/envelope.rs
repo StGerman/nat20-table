@@ -77,6 +77,12 @@ pub enum Command {
         /// pregen; else `bad_request`.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         cast: Vec<CastSeat>,
+        /// Captives the party lets go before it leaves, for `dm` only: each a living creature of
+        /// the current scene that surrendered or is tied up, and is not in `party`; else
+        /// `bad_request`. Every other such creature stays behind as it is. Each gets its
+        /// `left_behind` event (API-118).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        released: Vec<Handle>,
     },
     /// The current state, projected for the request's `viewer`.
     GetState,
@@ -125,6 +131,12 @@ pub enum Command {
         /// everyone in the effect's `compelled.words`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         words: Option<String>,
+        /// The attack means to leave its target alive (API-119, SRD 5.2.1, Knocking Out a
+        /// Creature): a blow that would bring it to 0 Hit Points leaves it at 1 and
+        /// `knocked_out` instead. Only a melee attack can: any other damage is `rejected` with
+        /// `cannot_spare` and spends nothing.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        spare: bool,
     },
     /// Answers the pending reaction prompt.
     React {
@@ -135,6 +147,13 @@ pub enum Command {
         /// The `choice` of one of the prompt's options, or absent to decline.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         choice: Option<u32>,
+        /// Everybody the actor means to leave alive (see `submit.spare`): the reaction holds back
+        /// when the creature it strikes is among them, and means to kill when it is not. A
+        /// reaction that harms one of them and is no melee attack is `rejected` with
+        /// `cannot_spare` and spends nothing. Absent, the actor's last word on that creature
+        /// stands.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        spare: Option<Vec<Handle>>,
     },
     /// Ends the actor's turn.
     EndTurn {
@@ -206,6 +225,10 @@ pub enum Command {
     StartCombat {
         /// Encounter id from the scene file.
         encounter_id: String,
+        /// The foes were alerted, for `dm` only: the encounter's own `surprise` is not applied
+        /// and nobody rolls Initiative with Disadvantage for it (API-118).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        alerted: bool,
     },
     /// Ends the running fight early, only for a reason its encounter allows: `surrender` while
     /// its surrender condition holds, `scenario` or `fled` when it lists that end reason, `truce`
@@ -413,6 +436,10 @@ pub enum Command {
         /// remembers dead is not placed (`rejected`, `person_dead`). DM-only: no view carries it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         npc: Option<String>,
+        /// It holds its place, as a scene creature's `stays` (API-118). DM-only: no view
+        /// carries it.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        stays: bool,
     },
     /// Starts a fight no authored encounter fits, among creatures present (API-34, decision
     /// 0035; protocol §4.4). The DM's command, and the one exception to "participants come from

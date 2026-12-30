@@ -90,7 +90,10 @@ pub fn trigger_in(
         match &event.kind {
             EventKind::LifeState { target, state } => {
                 let ours = party.contains(target);
-                let down = matches!(state, LifeState::Unconscious | LifeState::Dead);
+                let down = matches!(
+                    state,
+                    LifeState::Unconscious | LifeState::KnockedOut | LifeState::Dead
+                );
                 if ours && down {
                     found.push(at(TriggerKind::AllyDown, Some(target)));
                 } else if ours && *state == LifeState::Conscious {

@@ -104,6 +104,14 @@ Driven or dragged out of their place, not by a step of their own: {{shoved}}. Mo
 Who is here this time. First place every one of them the scene doesn't have yet, all in one response, the persons with person; then narrate. Move nobody and look nothing up in between:
 {{who}}
 
+# fight_waits
+
+The fight you called has not begun: its foes still expect nothing. Tell in one or two sentences what the party has just done, if it did anything, then call {{call}} again; or go on without the fight if the party holds back.
+
+# spell_heard
+
+{{caster}} said a spell aloud within earshot of them: before the fight, request_check for {{caster}} with stealth and a DC from the ladder by how near they are. If it fails, nobody is surprised.
+
 # scene_held
 
 The new scene is loaded but not opened yet: the caravan has not arrived. Tell only this, on the way; the place's opening comes next.
@@ -115,6 +123,10 @@ Your last words to the table, on the way here: "{{words}}" Continue from them; d
 # passed_over
 
 This run passes over {{scenes}}: the party went through on the way here, and nothing in it happened at the table. Bridge it in a sentence at most, without its checks or what they would find.
+
+# left_earlier
+
+Whom the party left behind, by the engine's record: {{who}}. What became of them is as it says there. Bring it up only where somebody here could know it.
 
 # open_scene
 
@@ -190,6 +202,10 @@ Declare again in one sentence, or PASS.
 The DM lets you act now. Your options:
 {{options}}
 Take one with submit_decision.
+
+# undone
+
+Before the fight you said what you would do, and the fight began before you could: "{{words}}" This is your first turn: do it now if it still serves, or something better.
 
 # combat_turn
 

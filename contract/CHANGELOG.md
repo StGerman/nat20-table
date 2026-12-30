@@ -3,6 +3,43 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.122, the DM sees who would be surprised and who is a captive (AGT-210, 2026-12-30)
+- Additive (protocol §4.4): `EncounterView.surprises` in the DM's state, the side the scene would have surprised if that encounter started now. Left out when nobody would be.
+- Additive (protocol §2): `captives` in the DM's state, the living creatures that surrendered or are tied up. Left out when there is none.
+- Recorded again, only for the two new fields: `attunement`, `captive`, `encounter`, `fight_terms`, `m3_trail`, `scene_deeds`, `site` and `spare`.
+- The players' views do not change.
+- Agent wire, additive (protocol §10): four `BriefingLine`s for a wake's `context`, with their sentences in `prompts/briefing.md`: `fight_waits { call }`, `spell_heard { caster }` and `left_earlier { who }` for the Narrator, `undone { words }` for a player. `contract/seat/agent/turn.jsonl` carries all four. The agent wire's hash changes; the phone and the table are updated together.
+
+The table server's scene save keeps who was left behind, so its format is 2: a story saved under format 1 can't go on (saves design §5). No released build wrote one.
+
+## 1.0.0-dev.121, a melee attack can leave its target alive (API-119, 2026-12-30)
+- Additive (protocol §4.4, decision 0177): `submit` gains `spare`. A blow of that attack that would bring the target to 0 Hit Points leaves it at 1, Unconscious and `knocked_out`, a new value of `life_state`. On an option that deals damage and is no melee attack it is refused with the new reason `cannot_spare`, and nothing is spent.
+- Additive: `react` gains `spare`, the list of everybody the reactor means to leave alive, so an Opportunity Attack made before any blow at that foe can hold back. Absent, the last word on that creature stands.
+- `health` is `down` for a creature that is knocked out too: it counts as down for the end of a fight, its Experience Points, `search`, `loot` and tying up. Outside a fight an option that deals no damage reaches it, so it can be tied and woken without a new fight.
+- An `on_end` surrender rule (protocol §4.13) counts a creature of the surrender condition that ends the fight knocked out: it was taken alive, so the scene remembers a captive and not a yard of dead.
+- `spare.jsonl` is new: a Sacred Flame refused, one goblin knocked out by a sword and the other killed, the fight over with full pay, the first searched, still an enemy to a sword, tied and woken by first aid; then a scene's own fight whose last goblin is knocked out writes `goblin_taken_alive`, not `yard_to_the_end`; then an Opportunity Attack with `react.spare`, before any other blow, knocks out a goblin that walks away. No other fixture moves.
+- Seat wire: it carries the engine's events, so its hash changes with them; the app and the table are updated together.
+
+## Engine contract unchanged, a scripted foe out of reach comes for the party (MON-29, 2026-12-30)
+- No wire change: the monster policy behind `awaiting` changed (design `what-never-worked-design.md` rules W1 to W4 and F6, decision 0174). A foe with no attack in reach or range, and nobody it can reach this turn, walks toward its nearest target and Dashes when that brings it closer; it used to end its turn where it stood. One that `stays` holds its place, and a charmed one still walks to nobody who charmed it.
+- A burning foe drops and rolls as its action, which leaves it Prone with the fire out, before it thinks of anything else.
+- `far_foes.jsonl` is new: a rat 110 feet off reaches the party on its second turn, a wolf that `stays` never moves, and an oiled goblin set alight drops and rolls. `m5_fights.jsonl` is recorded again from its cellar fight on, where the rats that arrive in round 3 now come up instead of standing still.
+
+## 1.0.0-dev.120, everyone sees who burns and who is bound, and a captive left behind is on the record (API-118, 2026-12-30)
+- Additive (protocol §5, decision 0174): `in_plain_sight` on a creature in every view, a list of `{kind: "burning"}` and `{kind: "bound", by?, with}`, left out when empty.
+- `effect_started` and `effect_ended` for `burning` are logged, and to everyone; the log had neither.
+- Additive (protocol §2): the public event `left_behind { handle, how, bound? }`, right before `scene_loaded`, for each living creature that surrendered or is tied up and that the party does not take along; `load_scene.released` lists those it lets go.
+- Additive (protocol §4.4): `start_combat.alerted` starts a fight with the scene's surprise lost.
+- Additive: `spell.verbal` on an option whose spell has a Verbal component; `stays` on a scene creature and `place_creature`, for a creature that holds its place. The monster policy reads `stays` from MON-29 on; until then no scripted creature walks to a foe out of its reach anyway.
+- `captive.jsonl` is new: a goblin that surrendered is tied with no roll, seen as bound in all three views, fails to slip the rope, and is left bound, unbound and released; an oiled goblin burns in all three views; a surprise is lost to `alerted`. The other fixtures with a spell among their options are recorded again for `verbal`, and those that leave a captive for `left_behind`.
+- Seat wire: it carries the engine's events, so its hash changes with them; the app and the table are updated together.
+
+## Engine contract unchanged, fire, ropes and a held-back blow come from the engine (ENG-105 to ENG-109, 2026-12-30)
+- No wire change: the core pin moves to the head of core #298, on fork `master`, which adds core #293 to #296 and #298. A lit Torch strikes, oil that takes Fire damage sets its wearer burning, water or a blanket puts a fire out, Rope and Manacles tie a creature up, and a melee blow can knock out (nothing asks for that yet: API-119).
+- What is done to a creature with a thing from the pack is an option of its own, named after the deed: `item/strike_with_torch`, `item/put_out_fire`, `item/tie_up_with_rope`, `item/bind_with_rope` and the same two with manacles. `use/torch` and `use/rope` would not say which.
+- An unlit Torch is listed unavailable, "The torch is not lit.". Tying, untying, first aid and putting out a fire are offered only while they can be done, as the other situational actions are.
+- Every fixture with a Torch in a pack is recorded again for that one line, and one step of `equip.jsonl` offers the rope: no roll, event or refusal moves.
+
 ## Seat wire, an `end` line says whether the story waits (CON-151, 2026-12-30)
 - Additive (protocol §10): `end` gains an optional `story`: `waits` for a game that stopped early and goes on when its player comes back, `lost` for one this build can't open any more. Absent for a story that came to its end.
 - Behaviour: a story opened again after the server went down in the middle of a beat says, in an `info` line with no title, that the last moment was lost; only when the player had read any of it.

@@ -19,6 +19,7 @@ fn life_ru(life: LifeState) -> &'static str {
         LifeState::Conscious => "в сознании",
         LifeState::Unconscious => "без сознания",
         LifeState::Stable => "без сознания, но вне опасности",
+        LifeState::KnockedOut => "без сознания, но дышит",
         LifeState::Dead => "погиб",
     }
 }

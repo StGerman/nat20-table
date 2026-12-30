@@ -5,7 +5,7 @@ title: "A scripted foe that reaches nobody comes for the party, and a burning on
 pri: P1
 dest: Ours
 size: S
-state: todo
+state: done
 ---
 
 `scripted_action` ends the turn when no attack is in reach or range and no target can be reached this turn. Two rats stood still from round 3 to round 6.
@@ -16,4 +16,4 @@ Lowest layer (decision 0080): conformance fixture.
 
 ## Status
 
-todo. Filed 2026-12-29 from `docs/design/what-never-worked-design.md` §12 PR 9. Waits on API-118 (`stays`). It builds the "moves toward its nearest target" half of MON-26: the PR edits MON-26 to what is left, a foe that walks to a spot it can shoot from.
+done 2026-12-30. Rules W1 to W4 and F6 in the monster policy (`adapter/game/policy.rs`); `far_foes.jsonl` is E4 and E7, and `m5_fights.jsonl` is recorded again, since its two cellar rats now come for the party. MON-26 keeps the half that is left: an archer that steps aside for a clear shot.

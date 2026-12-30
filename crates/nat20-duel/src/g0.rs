@@ -180,6 +180,7 @@ impl Table {
             scene_id: scene.into(),
             cast: Vec::new(),
             party: party.iter().map(|h| Handle((*h).into())).collect(),
+            released: vec![],
         });
         assert!(response.ok, "load_scene {scene}: {:?}", response.error);
     }
@@ -191,6 +192,7 @@ impl Table {
         self.load("g0_road", &[]);
         let started = self.dm(Command::StartCombat {
             encounter_id: "road_rout".into(),
+            alerted: false,
         });
         assert!(started.ok, "start_combat road_rout: {:?}", started.error);
         let ended = self.dm(Command::EndCombat {
@@ -329,6 +331,7 @@ impl Table {
             aim,
             variant: None,
             words: None,
+            spare: false,
         });
         response.ok && self.settle(response).ok
     }
@@ -351,6 +354,7 @@ impl Table {
                 actor,
                 prompt_id,
                 choice: if on_ally { None } else { Some(0) },
+                spare: None,
             });
             if !response.ok {
                 break;
@@ -376,6 +380,7 @@ impl Table {
     fn fight(&mut self, seed: u32) -> FightResult {
         let mut response = self.dm(Command::StartCombat {
             encounter_id: ENCOUNTER.into(),
+            alerted: false,
         });
         assert!(response.ok, "start_combat: {:?}", response.error);
         let mut stalemate = true;
@@ -521,6 +526,7 @@ impl Table {
                 aim: None,
                 variant: None,
                 words: None,
+                spare: false,
             });
             if response.ok {
                 let settled = self.settle(response);

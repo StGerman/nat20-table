@@ -676,6 +676,45 @@
         }
       ]
     },
+    "Binding": {
+      "description": "Who tied a creature up, and with what.",
+      "type": "object",
+      "properties": {
+        "by": {
+          "description": "Who tied it, while they are in the scene.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Handle"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "with": {
+          "description": "What with.",
+          "$ref": "#/$defs/Bond"
+        }
+      },
+      "required": [
+        "with"
+      ]
+    },
+    "Bond": {
+      "description": "What a creature is tied up with.",
+      "oneOf": [
+        {
+          "description": "A rope of any kind.",
+          "type": "string",
+          "const": "rope"
+        },
+        {
+          "description": "Manacles.",
+          "type": "string",
+          "const": "manacles"
+        }
+      ]
+    },
     "BookField": {
       "description": "One field of the arrivals book's form.",
       "type": "object",
@@ -915,6 +954,42 @@
           "required": [
             "line",
             "who"
+          ]
+        },
+        {
+          "description": "The Narrator: a fight it called waits for the party's last quick deeds.",
+          "type": "object",
+          "properties": {
+            "call": {
+              "description": "The call that starts it.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "fight_waits"
+            }
+          },
+          "required": [
+            "line",
+            "call"
+          ]
+        },
+        {
+          "description": "The Narrator: a spell was said aloud before a fight the foes don't expect.",
+          "type": "object",
+          "properties": {
+            "caster": {
+              "description": "Who said it.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "spell_heard"
+            }
+          },
+          "required": [
+            "line",
+            "caster"
           ]
         },
         {
@@ -1235,6 +1310,27 @@
           ]
         },
         {
+          "description": "The Narrator opens a scene: whom the party left behind on the way, by the engine's record.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "left_earlier"
+            },
+            "who": {
+              "description": "Each with the scene and how: tied, by whom and with what, not tied, or let go.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "line",
+            "who"
+          ]
+        },
+        {
           "description": "The Narrator opens this scene.",
           "type": "object",
           "properties": {
@@ -1536,6 +1632,24 @@
           "required": [
             "line",
             "options"
+          ]
+        },
+        {
+          "description": "A player, on its first turn: what it declared before the fight and could not do.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "undone"
+            },
+            "words": {
+              "description": "Its own words.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "line",
+            "words"
           ]
         },
         {
@@ -5351,6 +5465,40 @@
           ]
         },
         {
+          "description": "A captive the party did not take along to the next scene: a living creature that had\nsurrendered or was tied up (protocol §2). Public. Logged right before `scene_loaded`:\nthe scene it stays in is the one before.",
+          "type": "object",
+          "properties": {
+            "bound": {
+              "description": "Who tied it and with what, when it is left `bound`.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Binding"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "handle": {
+              "description": "The captive.",
+              "$ref": "#/$defs/Handle"
+            },
+            "how": {
+              "description": "How it was left.",
+              "$ref": "#/$defs/LeftHow"
+            },
+            "kind": {
+              "type": "string",
+              "const": "left_behind"
+            }
+          },
+          "required": [
+            "kind",
+            "handle",
+            "how"
+          ]
+        },
+        {
           "description": "A creature picked up an item lying on the ground (protocol §4.19). Public.",
           "type": "object",
           "properties": {
@@ -6685,7 +6833,7 @@
           "const": "bloodied"
         },
         {
-          "description": "At 0 Hit Points or dead.",
+          "description": "At 0 Hit Points, dead or knocked out.",
           "type": "string",
           "const": "down"
         }
@@ -7396,6 +7544,26 @@
         }
       ]
     },
+    "LeftHow": {
+      "description": "How a captive was left behind.",
+      "oneOf": [
+        {
+          "description": "Tied up where it was.",
+          "type": "string",
+          "const": "bound"
+        },
+        {
+          "description": "On its word alone: it surrendered and nobody tied it.",
+          "type": "string",
+          "const": "unbound"
+        },
+        {
+          "description": "Let go by the party (`load_scene.released`): untied if it was tied, and gone.",
+          "type": "string",
+          "const": "released"
+        }
+      ]
+    },
     "LegView": {
       "description": "One journey leg, in `travel`'s result and the `traveled` event.",
       "type": "object",
@@ -7447,7 +7615,7 @@
       "description": "Life state of a creature.",
       "oneOf": [
         {
-          "description": "Above 0 Hit Points.",
+          "description": "Above 0 Hit Points and not knocked out.",
           "type": "string",
           "const": "conscious"
         },
@@ -7460,6 +7628,11 @@
           "description": "At 0 Hit Points and stable.",
           "type": "string",
           "const": "stable"
+        },
+        {
+          "description": "At 1 Hit Point and Unconscious, left alive by a melee attack that would have brought it to\n0 (API-119). It counts as down, and wakes when it regains Hit Points, when someone gives\nit first aid, or after an hour.",
+          "type": "string",
+          "const": "knocked_out"
         },
         {
           "description": "Dead.",

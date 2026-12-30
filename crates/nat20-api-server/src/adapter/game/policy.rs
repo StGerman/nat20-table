@@ -1,7 +1,24 @@
-//! What its condition leaves a scripted creature to do on its turn (API-85, new-trades design rule
-//! T4).
+//! What a scripted creature does on its turn when it is not attacking: what its condition leaves it
+//! (API-85, new-trades design rule T4), the fire on it, and the walk to a foe it can't reach yet
+//! (MON-29, what-never-worked design rules F6 and W1 to W4).
 
 use super::*;
+
+const DASH: &str = "nat20_core::action.dash";
+const EXTINGUISH: &str = "nat20_core::action.extinguish_burning";
+
+/// What a scripted creature coming for an enemy does next on this turn.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Approach {
+    /// Walk its Speed.
+    Walk,
+    /// Take Dash.
+    Dash,
+    /// Walk on with what Dash gave.
+    WalkOn,
+    /// Nothing more.
+    Done,
+}
 
 impl Game {
     /// A creature turned by Turn Undead walks as far from the Cleric as it can, and then ends its
@@ -31,6 +48,119 @@ impl Game {
         systems::combat::end_turn(&mut self.engine, actor)
             .expect("a scripted turn ends on the current creature with no prompt open");
         true
+    }
+
+    /// A creature that is burning drops and rolls before anything else (rule F6). Whether it did.
+    pub(super) fn drop_and_roll(&mut self, actor: Entity) -> bool {
+        let extinguish: ActionId = EXTINGUISH.parse().expect("a valid action id");
+        // Core offers it to a burning creature only, while it has its action
+        self.offers(actor, &extinguish)
+            && self
+                .submit_entity(actor, &extinguish, None, 0, &[], None)
+                .is_ok()
+    }
+
+    /// Whether the engine offers `actor` the action now.
+    fn offers(&mut self, actor: Entity, action: &ActionId) -> bool {
+        matches!(
+            ActionBuilder::available(&self.engine, actor).state(),
+            Ok(ActionBuilderState::Action { actions }) if actions.contains_key(action)
+        )
+    }
+
+    /// Whether the scene has `actor` hold its place (rule W3): it attacks what comes within its
+    /// reach or range, and walks to nobody.
+    pub(super) fn holds_its_place(&self, actor: Entity) -> bool {
+        let creatures = &self.scene.creatures;
+        creatures.iter().any(|c| c.entity == actor && c.stays)
+    }
+
+    /// A creature that has its action and nobody to attack comes for the nearest enemy it has a
+    /// way to: it walks its Speed, takes Dash and walks again, one step a call, so an attack that
+    /// comes within reach or range on the way is taken instead (rules W1 and W2). One the scene
+    /// has hold its place never does (W3). Whether it took a step.
+    pub(super) fn come_closer(&mut self, actor: Entity, round: usize) -> bool {
+        if self.holds_its_place(actor) {
+            return false;
+        }
+        let step = match self.approach {
+            Some((r, e, step)) if r == round && e == actor => step,
+            _ => Approach::Walk,
+        };
+        let dash: ActionId = DASH.parse().expect("a valid action id");
+        let (went, next) = match step {
+            // With its action spent it has had its turn's attack, and stays by whom it hit
+            Approach::Walk => (
+                self.offers(actor, &dash) && self.walk_closer(actor),
+                Approach::Dash,
+            ),
+            Approach::Dash => (
+                self.ran_out_of_walk(actor)
+                    && self.submit_entity(actor, &dash, None, 0, &[], None).is_ok(),
+                Approach::WalkOn,
+            ),
+            Approach::WalkOn => (self.walk_closer(actor), Approach::Done),
+            Approach::Done => (false, Approach::Done),
+        };
+        self.approach = Some((round, actor, next));
+        went
+    }
+
+    /// Whether `actor` stopped because its Speed was spent, with nobody beside it: a Dash takes
+    /// it further. Movement left over means that its way ended there.
+    fn ran_out_of_walk(&self, actor: Entity) -> bool {
+        remaining_movement_m(&self.engine, actor) < REACH_M
+            && self
+                .targets_of(actor)
+                .first()
+                .is_some_and(|nearest| nearest.distance_m > REACH_M)
+    }
+
+    /// Has `actor` walk toward the nearest enemy it has a way to, as far as its movement goes.
+    fn walk_closer(&mut self, actor: Entity) -> bool {
+        let Some(from) = systems::geometry::get_foot_position(&self.engine.world, actor) else {
+            return false;
+        };
+        for target in self.targets_of(actor) {
+            let Some(goal) = self.way_closer(actor, &target, from) else {
+                continue;
+            };
+            let walk = Activity::Move {
+                entity: actor,
+                goal,
+            };
+            // Core refuses one Frightened of whoever it would come closer to: the next, then
+            if self.engine.submit_activity(walk).is_ok() {
+                self.walks.push(Walk {
+                    entity: actor,
+                    from,
+                    after_reaction: false,
+                    anchor: None,
+                });
+                return true;
+            }
+        }
+        false
+    }
+
+    /// The last free spot on the way from `from` to `target` that `actor` gets to with the
+    /// movement it has left. None when there is no way, or no step of it.
+    fn way_closer(
+        &self,
+        actor: Entity,
+        target: &Candidate,
+        from: Point3<f32>,
+    ) -> Option<Point3<f32>> {
+        let beside = TargetInstance::Entity {
+            entity: EntityIdentifier::from_world(&self.engine.world, target.entity),
+            point_on_entity: None,
+        };
+        let (goal, _, _) = self
+            .spot_beside(actor, &beside, &target.handle, true, true)
+            .ok()?;
+        let route = systems::movement::path(&self.engine, actor, &goal, true, true).ok()?;
+        let (end, _) = self.last_free_spot(actor, &route.taken_path)?;
+        ((end - from).norm() >= 0.05).then_some(end)
     }
 
     /// The hostile creatures `actor` may go for, nearest first: [`Game::hostiles_of`] without
@@ -127,7 +257,7 @@ mod tests {
                 }
                 Awaiting::Reaction { reactor, .. } => {
                     let who = game.handle_of(reactor);
-                    game.react(&who, None).unwrap();
+                    game.react(&who, None, None).unwrap();
                 }
                 other => panic!("the fight stops at {other:?}"),
             }
@@ -184,11 +314,50 @@ mod tests {
             assert!(!did.is_empty(), "{monster} does nothing");
             assert!(at(&did).iter().all(|t| *t == "maren"), "{monster}: {did:?}");
         }
-        // Maren is past a Zombie's walk, and Bren in reach: it ends its turn.
-        assert_eq!(
-            plays("zombie", 5.0, ("bren", "foe", CHARMED)),
-            (Vec::new(), 0.0)
+        // Maren is past a Zombie's walk, and Bren in reach: it goes to her, not to him (MON-29).
+        let (did, moved) = plays("zombie", 5.0, ("bren", "foe", CHARMED));
+        assert!(
+            moved > 0.0 && at(&did).iter().all(|t| *t == "maren"),
+            "{did:?}"
         );
+    }
+
+    /// A foe with nobody in reach or range walks, takes Dash and walks again, and strikes on its
+    /// second turn (rule W1); one the scene has hold its place never moves (W3).
+    #[test]
+    fn a_foe_out_of_reach_comes_closer() {
+        let from = |feet: f32, stays: bool| {
+            let mut game = yard("giant_rat", feet);
+            for c in &mut game.scene.creatures {
+                c.stays = stays && c.handle == "foe";
+            }
+            game.start_combat("yard").unwrap();
+            let entries = foes_turns(&mut game, 2);
+            let (foe, bren) = (game.entity("foe").unwrap(), game.entity("bren").unwrap());
+            (
+                acts(&entries),
+                distance_m(&game.engine, foe, bren).unwrap() / 0.3048,
+            )
+        };
+        let (did, apart) = from(80.0, false);
+        let taken: Vec<&str> = did.iter().map(|(option, _)| option.as_str()).collect();
+        assert_eq!(taken, ["dash", "melee_attack/giant_rat_bite"]);
+        assert!(apart < 7.0, "{apart}");
+        // Within one turn's walk of a hero too
+        for feet in [80.0, 20.0] {
+            let (did, apart) = from(feet, true);
+            assert_eq!(did, Vec::new(), "{feet} ft");
+            assert!((apart - feet).abs() < 0.5, "{feet} ft: {apart}");
+        }
+        assert!(!from(5.0, true).0.is_empty(), "beside a hero it bites");
+    }
+
+    /// A foe that starts its turn burning drops and rolls before it does anything else (rule F6).
+    #[test]
+    fn a_burning_foe_drops_and_rolls() {
+        let (did, _) = plays("wolf", 5.0, ("bren", "foe", "effect.burning"));
+        assert_eq!(did[0].0, "extinguish_burning", "{did:?}");
+        assert_eq!(at(&did[1..]), ["bren"], "{did:?}");
     }
 
     /// Frightened, a foe strikes whoever it can from where it stands, and comes no closer.

@@ -1426,6 +1426,10 @@ impl TableLoop {
                 scenes: passed.to_vec(),
             });
         }
+        let left = self.table(|s| s.left_behind.clone());
+        if !left.is_empty() {
+            lines.push(BriefingLine::LeftEarlier { who: left });
+        }
         lines.push(BriefingLine::OpenScene {
             scene: scene_id.into(),
         });
@@ -1602,6 +1606,10 @@ impl TableLoop {
         lines: Vec<BriefingLine>,
     ) -> Result<Option<String>, WakeError> {
         let said = self.wake_dm_once(wake, events, lines).await?;
+        if self.dm_tools.holds_a_fight() && !self.ended() {
+            let broke = self.st(|st| st.dm_wake_failed);
+            self.dm_tools.after_the_wake(broke).await?;
+        }
         // A surrender the DM offered is answered at once (AGT-30).
         let offered =
             self.table(|s| s.surrender.as_ref().is_some_and(|o| !o.words) && s.ended.is_none());
@@ -1654,6 +1662,7 @@ impl TableLoop {
             lines.push(BriefingLine::WhoIsHere { who: who.clone() });
         }
         lines.extend(self.lay_lines(wake, &told).await);
+        lines.extend(self.dm_tools.fight_waits().await?);
         let briefing = self.dm_briefing(wake, heard, &told, lines, facts);
         let on = words::Ui(self.language()).dm_thinking().to_string();
         self.wait_for(Wait {

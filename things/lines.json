@@ -203,6 +203,18 @@
       "ru": {"line": "Зажечь", "says": "Зажигаю {acc}."},
       "en": {"line": "Light it", "says": "I light the {name}."}
     },
+    "tie": {
+      "ru": {"line": "Связать", "says": "Беру {acc} и связываю пленного."},
+      "en": {"line": "Tie someone up", "says": "I tie the prisoner up with the {name}."}
+    },
+    "shackle": {
+      "ru": {"line": "Заковать", "says": "Надеваю {acc} на пленного."},
+      "en": {"line": "Shackle someone", "says": "I put the {name} on the prisoner."}
+    },
+    "douse": {
+      "ru": {"line": "Потушить огонь", "says": "Беру {acc} и тушу огонь."},
+      "en": {"line": "Put out a fire", "says": "I put out the fire with the {name}."}
+    },
     "play": {
       "ru": {"line": "Сыграть", "says": "Берусь за {acc} и играю."},
       "en": {"line": "Play it", "says": "I take the {name} and play."}
@@ -409,9 +421,9 @@
       "en": {"name": "Birdsong Whistle", "line": "Blow, and everyone near hears songbirds. Break it, and a whole flock comes down."}
     },
     "blanket": {
-      "kind": "plain",
-      "ru": {"name": "шерстяное одеяло"},
-      "en": {"name": "Blanket"}
+      "kind": "plain", "use": "douse",
+      "ru": {"name": "шерстяное одеяло", "line": "Греет ночью. Накрой им горящего, и огонь погаснет."},
+      "en": {"name": "Blanket", "line": "Warm at night. Throw it over someone on fire, and the flames go out."}
     },
     "block_and_tackle": {
       "kind": "plain",
@@ -499,9 +511,9 @@
       "en": {"name": "Bubble Wand", "line": "Blows colored bubbles, and in a moment of danger can hide you inside a big one."}
     },
     "bucket": {
-      "kind": "plain",
-      "ru": {"name": "ведро"},
-      "en": {"name": "Bucket"}
+      "kind": "plain", "use": "douse",
+      "ru": {"name": "ведро", "line": "С водой из него можно залить огонь."},
+      "en": {"name": "Bucket", "line": "The water in it can put out someone on fire."}
     },
     "bullseye_lantern": {
       "kind": "light",
@@ -1439,9 +1451,9 @@
       "en": {"name": "Magnifying Glass"}
     },
     "manacles": {
-      "kind": "plain",
-      "ru": {"name": "кандалы"},
-      "en": {"name": "Shackles"}
+      "kind": "plain", "use": "shackle",
+      "ru": {"name": "кандалы", "line": "Крепче верёвки. Для тех, кто сдался или кого уже держат."},
+      "en": {"name": "Shackles", "line": "Stronger than rope. For someone who has surrendered, or who is being held."}
     },
     "map": {
       "kind": "plain",
@@ -1899,9 +1911,9 @@
       "en": {"name": "Robe"}
     },
     "rope": {
-      "kind": "plain",
-      "ru": {"name": "верёвка", "acc": "верёвку"},
-      "en": {"name": "Rope"}
+      "kind": "plain", "use": "tie",
+      "ru": {"name": "верёвка", "acc": "верёвку", "line": "Для тех, кто сдался или кого уже держат."},
+      "en": {"name": "Rope", "line": "For tying up someone who has surrendered, or who is being held."}
     },
     "rope_of_climbing": {
       "kind": "plain", "rarity": "uncommon", "use": "use",
@@ -2039,9 +2051,9 @@
       "en": {"name": "Signet Ring"}
     },
     "silk_rope": {
-      "kind": "plain",
-      "ru": {"name": "шёлковая верёвка", "acc": "шёлковую верёвку"},
-      "en": {"name": "Silk Rope"}
+      "kind": "plain", "use": "tie",
+      "ru": {"name": "шёлковая верёвка", "acc": "шёлковую верёвку", "line": "Для тех, кто сдался или кого уже держат."},
+      "en": {"name": "Silk Rope", "line": "For tying up someone who has surrendered, or who is being held."}
     },
     "skeleton_key": {
       "kind": "plain", "rarity": "uncommon", "use": "use",
@@ -2304,9 +2316,9 @@
       "en": {"name": "Warhammer"}
     },
     "waterskin": {
-      "kind": "plain",
-      "ru": {"name": "бурдюк"},
-      "en": {"name": "Waterskin"}
+      "kind": "plain", "use": "douse",
+      "ru": {"name": "бурдюк", "line": "Вода для питья. Ею же можно потушить того, кто горит."},
+      "en": {"name": "Waterskin", "line": "Water to drink. It also puts out someone on fire."}
     },
     "waystone": {
       "kind": "plain", "use": "use", "last": "ends",

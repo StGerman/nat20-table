@@ -80,6 +80,7 @@ impl TableLoop {
         });
         let since = self.log_head();
         self.offer_choices(true).await?;
+        self.told_of_the_fire();
         while !self.ended() && self.same_turn(&human, since).await? {
             let prompt = if self.st(|st| st.on_top()) {
                 HumanPrompt::CombatTurn {}
@@ -201,6 +202,9 @@ impl TableLoop {
         };
         // The human's own decisions have no retry budget (spec §6): only their count is kept.
         self.table(|s| s.reset_retries(&human.0));
+        if let Some(late) = self.late_deed(&human, act).await? {
+            return Ok(late);
+        }
         let h = human.0.as_str();
         let game = &self.game;
         let outcome = match act {
@@ -279,6 +283,20 @@ impl TableLoop {
         self.game.flush_holding(Some(turn_over(&human))).await?;
         self.tell_short_walk(&outcome);
         Ok(outcome)
+    }
+
+    /// The refusal of a second quick deed picked before a fight that waits (rule P4).
+    async fn late_deed(
+        &self,
+        human: &Handle,
+        act: &ChoiceAct,
+    ) -> Result<Option<ToolOutcome>, WakeError> {
+        let to = match act {
+            ChoiceAct::Submit { .. } => None,
+            ChoiceAct::Move { to } => Some(crate::tools::value(to)),
+            _ => return Ok(None),
+        };
+        Ok(self.dm_tools.one_quick_deed(&human.0, to.as_ref()).await?)
     }
 
     /// An action that opens a walk, then the walk to `to` on the next prompt, as far as it goes.
@@ -393,6 +411,24 @@ impl TableLoop {
         Ok(send(&self.game, "dm", v, |_| text.into(), None, None).await?)
     }
 
+    /// The human's turn begins with their character on fire: what they can do about it.
+    fn told_of_the_fire(&self) {
+        let offered = |id: &str| {
+            self.st(|st| {
+                st.last_options
+                    .as_ref()
+                    .is_some_and(|l| l.options.iter().any(|o| o.option_id.0 == id))
+            })
+        };
+        if offered("extinguish_burning") {
+            let w = self.words();
+            self.info(
+                w.you_burn(),
+                &w.how_to_put_out(offered("item/put_out_fire")),
+            );
+        }
+    }
+
     /// The human's choice was refused: counted, logged and shown.
     /// `act` is the numbered line that was picked, when one was: a refusal a creature's
     /// condition explains names that creature (CON-72).
@@ -416,8 +452,18 @@ impl TableLoop {
             };
             condition_refusal(reason, act, &sources, talk)
         });
+        let struck_early = matches!(act, Some(ChoiceAct::Submit { .. }))
+            && error.is_some_and(|e| e["code"] == "wrong_mode");
         let text = if let Some(line) = held {
             line
+        } else if error.is_some_and(|e| e["code"] == crate::tools::ONE_QUICK_DEED) {
+            w.one_quick_deed().to_string()
+        } else if struck_early {
+            w.strike_waits().to_string()
+        } else if let Some(line) =
+            reason.and_then(|r| crate::words::cannot_spare(self.language(), r))
+        {
+            line.to_string()
         } else if self.language() == Language::En {
             message.clone()
         } else if let Some(error) = error {

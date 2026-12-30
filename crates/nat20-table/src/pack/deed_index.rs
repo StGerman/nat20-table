@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use super::deeds::{DeedSource, deck_sources, json_files, pack_map, scene_sources};
+use super::pick::CAPTIVE_ROPED;
 use super::read_json;
 
 /// The prefix of the deed a company entry that rides now holds (ENG-48), as `nat20-world` says.
@@ -172,6 +173,11 @@ pub fn deed_index(world_dir: &Path, packs: &[PathBuf]) -> Result<DeedIndex, Stri
         "scouted",
         "engine, a scouting check (one draw)".into(),
     );
+    // Whether a captive is tied is the engine's to say too (AGT-210); listed where it is read.
+    if index.readers.contains_key(CAPTIVE_ROPED) {
+        let by = "engine, a captive tied with a rope".into();
+        add(&mut index.writers, CAPTIVE_ROPED, by);
+    }
     Ok(index)
 }
 

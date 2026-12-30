@@ -63,6 +63,15 @@ impl Game {
         }
     }
 
+    /// Has a creature placed in play hold its place, as a scene creature's `stays` does.
+    pub fn hold_place(&mut self, handle: &str) {
+        for creature in &mut self.scene.creatures {
+            if creature.handle == handle {
+                creature.stays = true;
+            }
+        }
+    }
+
     /// Whether a creature in the scene is dead; false for one not in it.
     pub fn is_dead(&self, handle: &str) -> bool {
         self.entity(handle).is_ok_and(|entity| {
