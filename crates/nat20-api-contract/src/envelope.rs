@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Ability, ApiError, Awaiting, Carries, Coins, EndRule, Event, Handle, LegView, LevelUpChoice,
-    Lodging, MarkKind, NightView, OptionId, Pace, Placement, PointFt, PromptId, RollId, Roster,
-    Sheet, Side, Site, Skill, State, SurrenderCondition, TimeSpan, V1, Viewer,
+    Lodging, MarkKind, NightView, OptionId, Pace, Placement, PointFt, PromptId, Resume, RollId,
+    Roster, Sheet, Side, Site, Skill, State, SurrenderCondition, TimeSpan, V1, Viewer,
     state::{ActionOption, Driven, TurnBudget, UnavailableOption},
 };
 
@@ -53,6 +53,11 @@ pub enum Command {
         /// view carries it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         site: Option<Site>,
+        /// This session goes on with one that was left in the middle, whose `roster` this is
+        /// (CON-149, protocol §4.15): its flags stand, and at a `site` the visit is the same one.
+        /// DM-side setup; no view carries it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        resume: Option<Resume>,
     },
     /// Loads a scene from the scenario and enters explore mode, in the session's one engine.
     /// Creatures in `party` carry over; every other creature of the previous scene leaves.

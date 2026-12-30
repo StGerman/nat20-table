@@ -94,9 +94,16 @@ pub struct Session {
     site: Option<SiteWorld>,
     /// The scene endings reached this session, as `scene/ending` (API-79).
     endings_reached: std::collections::HashSet<String>,
+    /// The flags of the session this one goes on with, until its first scene has them.
+    flags_left: Vec<String>,
 }
 
 impl Session {
+    /// This session goes on with another, left in the middle (CON-149).
+    pub fn goes_on(&mut self, resume: &nat20_api_contract::Resume) {
+        self.flags_left.clone_from(&resume.flags);
+    }
+
     pub fn new(
         data_dir: PathBuf,
         protocol_version: &str,
@@ -128,6 +135,7 @@ impl Session {
             driven: Default::default(),
             site,
             endings_reached: std::collections::HashSet::new(),
+            flags_left: Vec::new(),
         };
         session.push(Pending {
             round: None,
@@ -269,7 +277,8 @@ impl Session {
             party,
             self.roster.as_ref().map_or(&[][..], |r| &r.characters),
         ) {
-            Ok(game) => {
+            Ok(mut game) => {
+                game.keep_flags(std::mem::take(&mut self.flags_left));
                 self.game = Some(game);
                 self.npcs_here.clear();
             }

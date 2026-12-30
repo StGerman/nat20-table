@@ -68,6 +68,16 @@ pub struct Site {
     pub place: String,
 }
 
+/// What a session left in the middle hands to the one that goes on with it, beside its roster
+/// (CON-149).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Resume {
+    /// The scene flags set in it, as the DM's state listed them.
+    #[serde(default)]
+    pub flags: Vec<String>,
+}
+
 /// One character as it left a game session: a pregen with a history. Hit Points are not kept;
 /// the next session starts after a Long Rest.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

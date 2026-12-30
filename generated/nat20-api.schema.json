@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.115"
+    "version": "1.0.0-dev.116"
   },
   "$defs": {
     "Ability": {
@@ -8071,6 +8071,17 @@
               "type": "string",
               "const": "new_session"
             },
+            "resume": {
+              "description": "This session goes on with one that was left in the middle, whose `roster` this is\n(CON-149, protocol §4.15): its flags stand, and at a `site` the visit is the same one.\nDM-side setup; no view carries it.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Resume"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "roster": {
               "description": "The party saved by an earlier session's `save_roster` (protocol §4.15). Each scene\npregen creature whose handle is in it is rebuilt as saved, after a Long Rest; a\ncampaign on the same map takes up its world.",
               "anyOf": [
@@ -9432,6 +9443,21 @@
           "const": "long"
         }
       ]
+    },
+    "Resume": {
+      "description": "What a session left in the middle hands to the one that goes on with it, beside its roster\n(CON-149).",
+      "type": "object",
+      "properties": {
+        "flags": {
+          "description": "The scene flags set in it, as the DM's state listed them.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
     },
     "Revealed": {
       "description": "What one feature has shown a creature of another. A list left out is empty: the creature has\nnone of that kind, and its knower knows so.",

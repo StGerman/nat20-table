@@ -1027,6 +1027,11 @@ impl Game {
         &self.scene.anchors
     }
 
+    /// Flags an earlier session set, which this one goes on with. Nothing is logged: they were.
+    pub fn keep_flags(&mut self, flags: Vec<String>) {
+        self.flags.extend(flags);
+    }
+
     /// Session flags, sorted.
     pub fn flags(&self) -> Vec<String> {
         self.flags.iter().cloned().collect()

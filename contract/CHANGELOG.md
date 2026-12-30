@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.116, a session goes on with one left in the middle (CON-149, 2026-12-30)
+- Additive (protocol §4.15): `new_session` takes `resume {flags}` beside a `roster`. The flags an earlier session set stand again, and at a `site` the visit is the same one, so the day and the contract count stay. Without it nothing changes.
+- New fixture `site_resume.jsonl`: a visit to a site saved and gone on with, with its flag, and the same roster loaded as a new visit, a day later and one contract more.
+- The seat, relay and agent wires and their hashes are unchanged.
+
 ## Table server, a story waits for its phone (CON-148, 2026-12-30)
 - Behaviour (protocol §10): a game a phone plays keeps its table's id and tokens when the server starts again, and opens from its save when the phone comes. The seat, relay and agents sockets answer 503 for a story that can't be opened now; 401 still means the server doesn't know the link. `DELETE /admin/tables/{id}` leaves the story, and `GET /admin/tables/{id}` answers for one no game plays.
 - No type changes; the engine contract, the seat, relay and agent wires and their hashes are unchanged. The test is `crates/nat20-cli/tests/stories.rs`: a recorded seat has no server that dies.
