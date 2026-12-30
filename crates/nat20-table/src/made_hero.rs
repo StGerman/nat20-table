@@ -324,22 +324,20 @@ pub struct Saved {
 }
 
 /// Saves the hero a closed book made (CON-92, design §4.6 and §4.9): the clerk's build checked
-/// and fitted, taken to level 2 as the table levels it for the Mill, written as
-/// `characters/<id>/` with its header (name, pronouns, the entry as `look`).
+/// and fitted, at level 1 as the book made them (prologue party design H1: level 2 comes only
+/// from the engine's level-up at 300 XP), written as `characters/<id>/` with its header (name,
+/// pronouns, the entry as `look`).
 pub fn save_made(made: &crate::arrivals::Made) -> Result<Saved, String> {
     let (id, reserved) = reserve(&made.name).map_err(|e| e.to_string())?;
-    let built = fitted(made, &id).and_then(|fitted| {
-        let t = template_of(made)?;
-        Ok((template::at_level_two(&t, &fitted.hero), fitted))
-    });
-    let (build, fitted) = match built {
-        Ok(b) => b,
+    let fitted = match fitted(made, &id) {
+        Ok(fitted) => fitted,
         Err(why) => {
             // The empty folder it took goes back.
             let _ = std::fs::remove_dir(&reserved);
             return Err(why);
         }
     };
+    let build = &fitted.hero;
     let pronouns = match made.pronoun {
         Some(crate::arrivals::Pronoun::He) => "he/him",
         Some(crate::arrivals::Pronoun::She) => "she/her",
@@ -351,7 +349,7 @@ pub fn save_made(made: &crate::arrivals::Made) -> Result<Saved, String> {
         look: made.entry.clone(),
         oath: made.oath.clone(),
     };
-    let dir = save(&build, &header).map_err(|e| {
+    let dir = save(build, &header).map_err(|e| {
         let _ = std::fs::remove_dir_all(&reserved);
         e.to_string()
     })?;

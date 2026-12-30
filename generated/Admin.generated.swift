@@ -72,7 +72,8 @@ public enum Admin {
     /// One adventure a table can play.
     public struct AdventureInfo: Equatable, Sendable, Codable {
         /// The character at the human's seat in its world's default table, by the folder under
-        /// `characters/`; absent for an adventure on no world table.
+        /// `characters/`; absent for an adventure on no world table, and for one seated by role,
+        /// which only a made hero opens (`TableSource::Adventure.hero`).
         public let hero: String?
         /// Its folder under `scenarios/`, as `TableSource::Adventure.adventure` takes it.
         public let id: String

@@ -283,7 +283,7 @@
       "type": "object",
       "properties": {
         "hero": {
-          "description": "The character at the human's seat in its world's default table, by the folder under\n`characters/`; absent for an adventure on no world table.",
+          "description": "The character at the human's seat in its world's default table, by the folder under\n`characters/`; absent for an adventure on no world table, and for one seated by role,\nwhich only a made hero opens (`TableSource::Adventure.hero`).",
           "type": [
             "string",
             "null"

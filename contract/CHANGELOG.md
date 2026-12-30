@@ -3,6 +3,10 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## `/admin`, an adventure seated by role names no hero (MAP-58, 2027-01-01; no schema change)
+- Behaviour: `GET /admin/adventures` leaves `hero` out for an adventure seated by role, as it does for one on no world table. No character of the pack sits at the human's seat there, and the table opens it only with a made hero (`source.hero`); without one `POST /admin/tables` is refused as before. The first such adventure is *The Lodger's Birthday*, which the list now holds; `contract/seat/admin-lists.jsonl` shows it.
+- No wire type and no hash changes: `AdventureInfo.hero` was optional already, and only its doc says more.
+
 ## 1.0.0-dev.129, somebody already hurt when the party meets them (API-124, 2027-01-01)
 - Additive (protocol §2.1, §5): a scene creature gains an optional `hurt{hp, injury}`, and `in_plain_sight` a kind `broken_leg`. Until now a person with a broken leg in a scene's text was whole in the engine, so healing them did nothing.
 - Behaviour: a person healed whole writes the deed `healed_<npc>`, and a later scene that places them hurt places them whole. The injury's end is a public `effect_ended`.
