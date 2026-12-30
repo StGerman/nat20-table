@@ -195,14 +195,15 @@ impl Shared {
         story.is_some_and(|story| token::same(token, &story.seat_token))
     }
 
-    /// Writes `story` down, and knows it from now on.
-    fn keep_story(&self, story: Story) {
-        let Some(shelf) = &self.shelf else { return };
-        if let Err(why) = shelf.write(&story) {
-            eprintln!("nat20: this story will not outlive the server: {why}");
-        }
+    /// Writes `story` down, and knows it from now on. A disk that refuses changes nothing.
+    fn keep_story(&self, story: Story) -> Result<(), String> {
+        let Some(shelf) = &self.shelf else {
+            return Ok(());
+        };
+        shelf.write(&story)?;
         let mut registry = self.tables.lock().expect("registry lock");
         registry.stories.insert(story.table, story);
+        Ok(())
     }
 
     /// The last beat of the story played in `run_dir` no longer opens: it goes on from its scene's
@@ -214,10 +215,13 @@ impl Shared {
             stories.find(|story| story.run_dir == run_dir).cloned()
         };
         if let Some(story) = story {
-            self.keep_story(Story {
+            let kept = self.keep_story(Story {
                 outdated: true,
                 ..story
             });
+            if let Err(why) = kept {
+                eprintln!("nat20: {}: {why}", run_dir.display());
+            }
         }
     }
 
@@ -955,8 +959,10 @@ async fn new_table(
         source,
     });
     let (n, info, link) = register(&shared, None, tokens, game, relay, stop);
-    if let Some(story) = story {
-        shared.keep_story(Story { table: n, ..story });
+    if let Some(story) = story
+        && let Err(why) = shared.keep_story(Story { table: n, ..story })
+    {
+        eprintln!("nat20: t{n} will not outlive the server: {why}");
     }
     Ok((
         StatusCode::CREATED,
@@ -1013,22 +1019,23 @@ async fn open_story(shared: &Arc<Shared>, mut story: Story) -> Result<(), String
     let said = |(_, Json(error)): (StatusCode, Json<AdminError>)| error.message;
     story.openings += 1;
     // Written first: an opening's number is never used twice, whatever becomes of it.
-    shared.keep_story(story.clone());
+    shared.keep_story(story.clone())?;
     let stop = shared.stop.child_token();
     let unopened = stop.clone().drop_guard();
     let relay = RelayHandle::spawn(stop.clone());
     let game = live_game(shared, &story.source, Some(&story), &relay, &stop)
         .await
         .map_err(said)?;
-    unopened.disarm();
     if let Some(run_dir) = game.story.clone().filter(|now| *now != story.run_dir) {
         let before = std::mem::replace(&mut story.run_dir, run_dir);
         story.outdated = false;
-        shared.keep_story(story.clone());
+        // The game stops when its new folder can't be written down: the old one is still known.
+        shared.keep_story(story.clone())?;
         if let Some(shelf) = &shared.shelf {
             shelf.forget(&before);
         }
     }
+    unopened.disarm();
     let tokens = (story.seat_token, story.relay_token);
     register(shared, Some(story.table), tokens, game, relay, stop);
     Ok(())

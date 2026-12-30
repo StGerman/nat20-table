@@ -349,6 +349,15 @@ async fn a_story_that_does_not_open_is_kept() {
     phone.refused(&door).await;
     std::fs::rename(&aside, &run).unwrap();
 
+    // A disk that does not take the story's file: it stays as it was written before.
+    let name = run.file_name().unwrap().to_str().unwrap();
+    let blocked = mac.dir.join(format!("home/stories/{name}.json.new"));
+    let written = mac.stories();
+    std::fs::create_dir(&blocked).unwrap();
+    phone.refused(&door).await;
+    assert_eq!(mac.stories(), written);
+    std::fs::remove_dir(&blocked).unwrap();
+
     // Nor does it open without a file its save stands on.
     let log = run.join("engine-log.jsonl");
     std::fs::rename(&log, &aside).unwrap();
