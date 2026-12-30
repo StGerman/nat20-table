@@ -2,7 +2,9 @@
 //! S5 of `docs/design/prologue-party-and-handoff-design.md`). The cast carries the seating for
 //! the hero's trade and no `load_scene.cast`; each companion's class is their own build's; the
 //! engine stands the hero alone in the first scene and the company as the headers add it; and
-//! such a pack starts only with a hero. No model.
+//! such a pack starts only with a hero. The words of the route come with the cast (rules S7,
+//! S9 and O1): each companion's prompt holds this route's notes, the Narrator's pack names the
+//! one who left, and his line says who is who. No model.
 //!
 //! One test in its own binary: it points `NAT20_STUDIO` and `NAT20_CHARACTERS_DIR` at temporary
 //! folders.
@@ -16,16 +18,44 @@ use nat20_table::pack::places::{scene_places, write_pack_places};
 use nat20_table::pack::read::{pack_world, read_skeleton, read_text_scenes};
 use serde_json::{Value, json};
 
-/// A studio with one small pack seated by role; the world, the lore, the characters and the
-/// Mill are the build's own.
+/// The build's characters folder with each of the four companions' cards given both notes for
+/// each other route; everything else in it is the build's own.
+fn companions_with_notes(studio: &Path, root: &Path) {
+    let (from, to) = (studio.join("characters"), root.join("characters"));
+    std::fs::create_dir_all(&to).unwrap();
+    let company = made_hero::COMPANY.map(|c| c.handle);
+    for entry in std::fs::read_dir(&from).unwrap() {
+        let name = entry.unwrap().file_name();
+        let who = name.to_string_lossy();
+        if !company.contains(&&*who) {
+            std::os::unix::fs::symlink(from.join(&name), to.join(&name)).unwrap();
+            continue;
+        }
+        std::fs::create_dir_all(to.join(&name)).unwrap();
+        let build = Path::new(&name).join("build.json");
+        std::fs::copy(from.join(&build), to.join(&build)).unwrap();
+        let card = Path::new(&name).join("character.md");
+        let mut text = std::fs::read_to_string(from.join(&card)).unwrap();
+        for left in company.iter().filter(|left| **left != who) {
+            text.push_str(&format!(
+                "\n## Route {left}: until the green\n\n{left} left this autumn.\n\n## Route {left}: after\n\nThe new hand has {left}'s place.\n"
+            ));
+        }
+        std::fs::write(to.join(&card), text).unwrap();
+    }
+}
+
+/// A studio with one small pack seated by role; the world, the lore and the Mill are the
+/// build's own, and the companions are the build's with their route notes written.
 fn small_studio(root: &Path) {
     let studio = nat20_table::pack::studio();
     let dir = root.join("scenarios/the_first_hour");
     std::fs::create_dir_all(dir.join("scenes")).unwrap();
     std::fs::create_dir_all(dir.join("prose/npcs")).unwrap();
-    for folder in ["lore", "worlds", "characters", "scenarios/the_silent_mill"] {
+    for folder in ["lore", "worlds", "scenarios/the_silent_mill"] {
         std::os::unix::fs::symlink(studio.join(folder), root.join(folder)).unwrap();
     }
+    companions_with_notes(&studio, root);
     let skeleton = json!({
         "format_version": 2, "id": "the_first_hour", "title": "The first hour",
         "licence": "CC-BY-NC-4.0", "credit": "nat20-table contributors",
@@ -108,6 +138,8 @@ fn a_saved_hero_is_cast_into_a_company_seated_by_role() {
     assert_eq!(ai, companions);
     assert!(cast.ai.iter().all(|(_, _, class)| !class.is_empty()));
 
+    words_of_the_route(&cast, route.left);
+
     // The engine stands whoever the seating says, scene by scene.
     let mut server = Server::with_data_dir(cast.dir.clone());
     let mut n = 0;
@@ -142,5 +174,46 @@ fn a_saved_hero_is_cast_into_a_company_seated_by_role() {
     let mill = live::cast_hero(&repo, "the_silent_mill", "ann").expect("the Mill's cast");
     assert!(mill.seating.is_none());
     assert_eq!(mill.seats.len(), 1);
+    // At the Mill a companion's prompt holds what is true after the green alone, and at a
+    // table with no made hero no note at all (rule S7).
+    assert!(mill.route_line.is_none());
+    for (who, card, _) in &mill.ai {
+        assert!(card.contains("## The company now"), "{}: {card}", who.0);
+        assert!(card.contains("The new hand has ilsa's place."), "{card}");
+        assert!(!card.contains("left this autumn"), "{}: {card}", who.0);
+    }
+    let pregens = live::cast(&repo, "the_silent_mill", true).expect("the Mill's own cast");
+    for (who, card, _) in &pregens.ai {
+        assert!(!card.contains("## The company now"), "{}: {card}", who.0);
+        assert!(!card.contains("The new hand has"), "{}: {card}", who.0);
+    }
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Rules S7, S9 and O1 on the wizard's route, where Ilsa left: each companion's prompt holds
+/// both notes of that route and no other, the pack's person with `role: left` is Ilsa by name,
+/// forms, pronoun and look, and the Narrator's line says who is who.
+fn words_of_the_route(cast: &live::Cast, left: &str) {
+    assert_eq!(left, "ilsa");
+    for (who, card, _) in &cast.ai {
+        assert!(card.contains("## The company now"), "{}: {card}", who.0);
+        assert!(card.contains("ilsa left this autumn."), "{card}");
+        assert!(card.contains("The new hand has ilsa's place."), "{card}");
+        assert!(!card.contains("## Route"), "{}: {card}", who.0);
+        assert!(!card.contains("torva left"), "{}: {card}", who.0);
+        assert!(!card.contains("kit left"), "{}: {card}", who.0);
+    }
+    let owner = &cast.pack.adventure.npcs[0];
+    assert_eq!(owner.id, "show_owner");
+    assert_eq!(owner.name.as_deref(), Some("Ilsa"));
+    assert_eq!(owner.name_ru.as_deref(), Some("Ильза"));
+    let forms = owner.names.as_ref().expect("the name's forms");
+    assert!(forms.iter().any(|f| f == "Ильзу"), "{forms:?}");
+    let text = &cast.pack.text;
+    let told = "### Ilsa (show_owner)\n\nIlsa (she/her), who left the company this autumn.";
+    assert!(text.contains(told), "{text}");
+    assert!(text.contains("Owns the show."), "{text}");
+    let line = cast.route_line.as_deref().expect("the route's line");
+    let who = "Ilsa is the one who left, and the hero Ann is a wizard in that seat. The headers' `saltmouth` is Kit; `halfway` is Bren and Torva.";
+    assert!(line.contains(who), "{line}");
 }

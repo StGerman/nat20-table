@@ -102,12 +102,18 @@ pub struct Seating {
     pub scenes: IndexMap<String, Vec<Role>>,
     /// Each companion's build, by handle.
     pub builds: BTreeMap<&'static str, String>,
+    /// The hero's trade: the route turns on it (rule S9).
+    pub trade: String,
+    /// The pack's person with `role: left`, by id (rules O1 and O3).
+    pub owner: Option<String>,
 }
 
 impl Seating {
-    /// The seating of a pack with the text scenes `scenes` for a hero of `trade` built from `hero`, the companions' builds
+    /// The seating of the pack `adventure` with the text scenes `scenes` for a hero of `trade`
+    /// built from `hero`, the companions' builds
     /// read in `characters`; none for a pack that is not seated by role.
     pub fn of(
+        adventure: &Adventure,
         scenes: &IndexMap<String, TextScene>,
         trade: &str,
         hero: &str,
@@ -116,6 +122,10 @@ impl Seating {
         if !seated_by_role(scenes) {
             return Ok(None);
         }
+        let owner = adventure
+            .npcs
+            .iter()
+            .find(|n| n.role == Some(NpcRole::Left));
         let route = made_hero::party_by_role(trade)
             .ok_or_else(|| format!("a {trade} has no seat in the company"))?;
         let mut builds = BTreeMap::new();
@@ -131,6 +141,8 @@ impl Seating {
             hero: hero.to_string(),
             scenes,
             builds,
+            trade: trade.to_string(),
+            owner: owner.map(|n| n.id.clone()),
         }))
     }
 
@@ -156,6 +168,29 @@ impl Seating {
             .keys()
             .find(|id| self.standing(id).contains(&who));
         found.map(String::as_str)
+    }
+
+    /// The Narrator's line of the route (rule S9): who left, who the hero is and of what trade,
+    /// and who the headers' roles are. `called` gives a companion's name, `hero` the hero's.
+    pub fn route_line(&self, hero: &str, called: impl Fn(&str) -> String) -> String {
+        let [first, second] = self.route.halfway.map(&called);
+        format!(
+            "The company on this route, set by the table: {} is the one who left, and the hero {hero} is a {} in that seat. The headers' `{}` is {}; `{}` is {first} and {second}. Where a scene speaks of the one who left, of the missing trade or of the hero's own trade, it means these: never work the route out from the prose.",
+            called(self.route.left),
+            self.trade,
+            Role::Saltmouth.word(),
+            called(self.route.saltmouth),
+            Role::Halfway.word(),
+        )
+    }
+
+    /// [`Self::route_line`] for a hero called `hero`, each companion by the name on their card
+    /// in `characters`, or by their handle where the card does not read.
+    pub fn route_line_in(&self, hero: &str, characters: &Path) -> String {
+        self.route_line(hero, |who| {
+            let read = read_character_in(characters, who);
+            read.map_or_else(|_| who.to_string(), |c| c.header.name)
+        })
     }
 
     /// The `join` of a load of `scene` when `present` are in the engine already (rule S3).
@@ -247,6 +282,30 @@ fn card_parts(card: &str) -> (String, Vec<(String, String)>) {
 /// returned as it is.
 pub fn without_route_notes(card: &str) -> String {
     card_parts(card).0
+}
+
+/// The heading a route's notes stand under in a player's prompt.
+const ROUTE_IN_PROMPT: &str = "## The company now";
+
+/// The card a player's prompt holds at a table with a made hero in `left`'s seat (rule S7): the
+/// card, then this route's notes, both in the prologue (`prologue`) and only *after* anywhere
+/// else. A card with no note for the route is the card alone.
+pub fn card_on_route(card: &str, left: &str, prologue: bool) -> Result<String, String> {
+    let notes = route_notes(card).map_err(|faults| faults.join("; "))?;
+    let Some(notes) = notes.get(left) else {
+        return Ok(without_route_notes(card));
+    };
+    let until = notes.until_the_green.as_deref().filter(|_| prologue);
+    let told: Vec<&str> = until
+        .into_iter()
+        .chain(notes.after.as_deref())
+        .filter(|note| !note.is_empty())
+        .collect();
+    let mut out = without_route_notes(card);
+    if !told.is_empty() {
+        out.push_str(&format!("\n{ROUTE_IN_PROMPT}\n\n{}\n", told.join("\n\n")));
+    }
+    Ok(out)
 }
 
 /// The card's route notes by who left, or what is wrong with their headings.

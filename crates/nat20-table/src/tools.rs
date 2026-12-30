@@ -1355,6 +1355,29 @@ pub struct TextSceneTerms {
     pub stands: HashMap<String, String>,
 }
 
+impl TextSceneTerms {
+    /// Each text scene's terms by its id, its people called by their English names.
+    pub(crate) fn of_pack(
+        scenes: &indexmap::IndexMap<String, crate::pack::text_scene::TextScene>,
+        npcs: &[crate::pack::adventure::Npc],
+    ) -> HashMap<String, Self> {
+        let terms = crate::pack::text_scene::terms(scenes, npcs, false);
+        let of = |t: crate::pack::text_scene::SceneTerms| Self {
+            here: t.here,
+            later: t.later,
+            on_end: t
+                .on_end
+                .iter()
+                .map(|r| serde_json::to_value(r).unwrap_or(Value::Null))
+                .collect(),
+            names: t.names.into_iter().collect(),
+            blocks: t.blocks.into_iter().collect(),
+            stands: t.stands.into_iter().collect(),
+        };
+        terms.into_iter().map(|(id, t)| (id, of(t))).collect()
+    }
+}
+
 /// Checks the DM's terms of an improvised fight and gives the surrender's triggers. `Err` says why
 /// there is no fight. `remembered`: the world keeps how this scene's fight ends.
 fn fight_terms(
@@ -2476,22 +2499,7 @@ impl DmTools {
                     .map(str::to_string)
                     .filter(|n| !n.is_empty())
             });
-        let mut cmd = json!({
-            "cmd": "place_creature",
-            "handle": handle,
-            "monster": block["monster"],
-            "side": block["side"],
-            "at": at,
-        });
-        if let Some(called) = &called {
-            cmd["name"] = json!(called);
-        }
-        if !block["carries"].is_null() {
-            cmd["carries"] = block["carries"].clone();
-        }
-        if let Some(person) = person {
-            cmd["npc"] = json!(person);
-        }
+        let cmd = self.place_command(&handle, &block, value(&at), called.as_deref(), person);
         let in_combat = self.game.with(|s| s.in_combat());
         let moved = match person {
             Some(person) if given_handle != person => format!(
@@ -2971,6 +2979,9 @@ impl DmTools {
                 "this adventure holds no fights beyond its scenes' encounters",
             ));
         }
+        if let Some(refused) = self.fights_the_one_who_left(participants) {
+            return Ok(refused);
+        }
         let on_end = self.text_scene().map(|t| t.on_end).unwrap_or_default();
         let triggers = match fight_terms(participants, terms, !on_end.is_empty()) {
             Ok(triggers) => triggers,
@@ -3001,6 +3012,63 @@ impl DmTools {
         // fight's sides are answered here, as a retry, before the engine sees them.
         let start = reminders::Start::Fight(participants.to_vec(), terms.clone());
         self.starts(start, cmd, Some(participants)).await
+    }
+
+    /// The engine's `place_creature` for `block` under `handle`. The one who left the company
+    /// stands only as neutral, whatever their entry says (rule O3).
+    fn place_command(
+        &self,
+        handle: &str,
+        block: &Value,
+        at: Value,
+        called: Option<&str>,
+        person: Option<&str>,
+    ) -> Value {
+        let side = if self.the_one_who_left() == Some(handle) {
+            json!("neutral")
+        } else {
+            block["side"].clone()
+        };
+        let mut cmd = json!({
+            "cmd": "place_creature",
+            "handle": handle,
+            "monster": block["monster"],
+            "side": side,
+            "at": at,
+        });
+        if let Some(called) = called {
+            cmd["name"] = json!(called);
+        }
+        if !block["carries"].is_null() {
+            cmd["carries"] = block["carries"].clone();
+        }
+        if let Some(person) = person {
+            cmd["npc"] = json!(person);
+        }
+        cmd
+    }
+
+    /// The pack's person with `role: left`, in a pack seated by role.
+    fn the_one_who_left(&self) -> Option<&str> {
+        self.seating.as_ref()?.owner.as_deref()
+    }
+
+    /// The refusal of a fight that names the one who left the company (rule O3), counted as a
+    /// retry: the engine would turn a neutral named in a fight hostile (API-60), which is right
+    /// for everyone else, and only the table knows who this one is.
+    fn fights_the_one_who_left(&self, participants: &[String]) -> Option<ToolOutcome> {
+        let left = self.the_one_who_left()?;
+        if !participants.iter().any(|p| p == left) {
+            return None;
+        }
+        let why = format!("dm: start_fight refused: {left} is the one who left the company");
+        self.game.with(|s| s.retry("dm", &why));
+        Some(ToolOutcome::refused(
+            true,
+            &format!(
+                "No fight: {left} left the company and is nobody's foe, so no fight names them. Name the others without {left}, or answer in the story without a fight, then narrate."
+            ),
+        ))
     }
 
     /// Why a `start_fight` among `participants` names no two sides, counted as a retry.
