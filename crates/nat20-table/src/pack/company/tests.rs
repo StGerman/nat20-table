@@ -16,12 +16,12 @@ const PAPER: &str =
 
 /// A studio in the temp folder: the small pack, the Mill beside it, the world, and a copy of
 /// the four companions whose cards have their route notes and whose headers all have a pronoun.
-struct Small {
+pub(crate) struct Small {
     root: PathBuf,
 }
 
 impl Small {
-    fn new(name: &str) -> Self {
+    pub(crate) fn new(name: &str) -> Self {
         let root =
             std::env::temp_dir().join(format!("nat20-company-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -95,11 +95,11 @@ impl Small {
         std::fs::write(to.join("character.md"), card).expect("the card");
     }
 
-    fn pack(&self) -> PathBuf {
+    pub(crate) fn pack(&self) -> PathBuf {
         self.root.join("scenarios/the_first_hour")
     }
 
-    fn characters(&self) -> PathBuf {
+    pub(crate) fn characters(&self) -> PathBuf {
         self.root.join("characters")
     }
 
@@ -131,7 +131,7 @@ impl Small {
     }
 
     /// Writes the scene files as `pack places` does, then loads the pack.
-    fn load(&self) -> LoadReport {
+    pub(crate) fn load(&self) -> LoadReport {
         let dir = self.pack();
         if let Ok(adventure) = read_skeleton(&dir)
             && let Some(world) = pack_world(&dir, &adventure)

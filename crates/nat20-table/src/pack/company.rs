@@ -9,10 +9,11 @@
 //! This module reads those fields and holds what `pack load` checks of them with no model
 //! ([`problems`]). A pack with none of the fields reads as it did.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use indexmap::IndexMap;
+use nat20_api_contract::{CastSeat, Handle};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -86,6 +87,95 @@ pub fn standing(company: &[Role], route: &PartyByRole) -> Vec<&'static str> {
         out.extend(route.halfway);
     }
     out
+}
+
+/// How the table seats a pack seated by role for one hero (rules S3 to S5): the route the hero's
+/// trade gives, the hero's build, who of the company stands in each scene, and each companion's
+/// build. The table, never the Narrator, makes every load's `party` and `join` from it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Seating {
+    /// Who left, who waits at Saltmouth and who went ahead.
+    pub route: PartyByRole,
+    /// The hero's build, joined in the seat of the one who left.
+    pub hero: String,
+    /// Each scene's `company`, by scene id.
+    pub scenes: IndexMap<String, Vec<Role>>,
+    /// Each companion's build, by handle.
+    pub builds: BTreeMap<&'static str, String>,
+}
+
+impl Seating {
+    /// The seating of a pack with the text scenes `scenes` for a hero of `trade` built from `hero`, the companions' builds
+    /// read in `characters`; none for a pack that is not seated by role.
+    pub fn of(
+        scenes: &IndexMap<String, TextScene>,
+        trade: &str,
+        hero: &str,
+        characters: &Path,
+    ) -> Result<Option<Self>, String> {
+        if !seated_by_role(scenes) {
+            return Ok(None);
+        }
+        let route = made_hero::party_by_role(trade)
+            .ok_or_else(|| format!("a {trade} has no seat in the company"))?;
+        let mut builds = BTreeMap::new();
+        for who in std::iter::once(route.saltmouth).chain(route.halfway) {
+            builds.insert(who, companion_build(characters, who)?.0);
+        }
+        let scenes = scenes
+            .iter()
+            .map(|(id, s)| (id.clone(), s.header.company.clone().unwrap_or_default()))
+            .collect();
+        Ok(Some(Self {
+            route,
+            hero: hero.to_string(),
+            scenes,
+            builds,
+        }))
+    }
+
+    /// The three companions, in the order they join.
+    pub fn companions(&self) -> [&'static str; 3] {
+        [
+            self.route.saltmouth,
+            self.route.halfway[0],
+            self.route.halfway[1],
+        ]
+    }
+
+    /// Who stands in `scene`, the hero first; the hero alone in a scene the pack does not list.
+    pub fn standing(&self, scene: &str) -> Vec<&'static str> {
+        let company = self.scenes.get(scene).map_or(&[][..], Vec::as_slice);
+        standing(company, &self.route)
+    }
+
+    /// The first scene `who` stands in, in the pack's order.
+    pub fn first_scene(&self, who: &str) -> Option<&str> {
+        let found = self
+            .scenes
+            .keys()
+            .find(|id| self.standing(id).contains(&who));
+        found.map(String::as_str)
+    }
+
+    /// The `join` of a load of `scene` when `present` are in the engine already (rule S3).
+    pub fn join(&self, scene: &str, present: &[String]) -> Vec<CastSeat> {
+        self.standing(scene)
+            .into_iter()
+            .filter(|who| !present.iter().any(|p| p == who))
+            .filter_map(|who| {
+                let build = if who == self.route.left {
+                    self.hero.clone()
+                } else {
+                    self.builds.get(who)?.clone()
+                };
+                Some(CastSeat {
+                    handle: Handle(who.to_string()),
+                    pregen: build,
+                })
+            })
+            .collect()
+    }
 }
 
 /// What the cast needs of a companion's build (rule S5): its id, and the class its AI player is
@@ -585,4 +675,4 @@ pub(crate) fn problems_of(dir: &Path, characters: &Path) -> Vec<String> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
