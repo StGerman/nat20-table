@@ -511,11 +511,26 @@ async fn the_app_plays_a_table_and_its_agents_think_on_the_phone() {
 
     phone.start();
     let mut app = App::signed_in(&phone).await;
-    let mut seat = phone.seat().await.unwrap();
+    let seat = phone.seat().await.unwrap();
     let resume = json!({"type": "resume", "seq": 0}).to_string();
     seat.say.send(resume.clone()).await.unwrap();
+
+    // Taken away while the Narrator's prompt is read by itself (AGT-214): it is read again, and
+    // the wake behind it comes all the same.
+    let prompt = app.call().await;
+    assert!(prompt["body"].to_string().contains("Osric"), "{prompt}");
+    drop((phone, seat));
+    let (phone, _left) = phone_table(&link, &root.join("phone"));
+    phone.start();
+    let mut app = App::signed_in(&phone).await;
+    let mut seat = phone.seat().await.unwrap();
+    seat.say.send(resume.clone()).await.unwrap();
+    let again = app.call().await;
+    assert_eq!(again["body"], prompt["body"]);
+    let nothing = json!({"type": "message", "role": "assistant", "content": []});
+    app.answer(&again, nothing).await;
     let call = app.call().await;
-    assert!(call["body"].to_string().contains("Osric"), "{call}");
+    assert_ne!(call["body"], prompt["body"]);
 
     // Off the screen and back while the model answers.
     phone.rest();

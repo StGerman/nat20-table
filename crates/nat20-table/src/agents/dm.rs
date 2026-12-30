@@ -2089,7 +2089,7 @@ mod tests {
     }
 
     /// A Narrator on the green of a quiet scene, and what its model answers with.
-    async fn on_the_green(fake: &Arc<FakeTransport>) -> (ModelDm, Arc<DmTools>) {
+    async fn on_the_green(fake: &Arc<FakeTransport>, model: &str) -> (ModelDm, Arc<DmTools>) {
         let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
         let engine = GameEngine::start("agents", &content, Some(1))
             .await
@@ -2101,7 +2101,7 @@ mod tests {
         tools.load_scene("m3_s1_green", None).await.expect("loaded");
         let pack =
             read_pack(&crate::pack::studio().join("scenarios/the_silent_mill")).expect("the pack");
-        let mut config = ModelDmConfig::new(Some("bren"), &[], "m", "medium");
+        let mut config = ModelDmConfig::new(Some("bren"), &[], model, "medium");
         let wire = AgentWire::here(fake.clone());
         config.wire = Some(wire.clone());
         let dm = ModelDm::new(config, &pack, &prompts()).expect("the DM");
@@ -2135,7 +2135,7 @@ mod tests {
             let fake = Arc::new(FakeTransport::new(move |_, n| {
                 replies.get(n - 1).map_or_else(done, |calls| written(calls))
             }));
-            let (dm, tools) = on_the_green(&fake).await;
+            let (dm, tools) = on_the_green(&fake, "m").await;
             tools.start_wake();
             dm.wake(wake, &[data("The table has spoken.")], &tools)
                 .await
@@ -2144,6 +2144,41 @@ mod tests {
             let session = lock(&dm.seat.session).clone().expect("its session");
             session.drained().await;
             assert_eq!(fake.bodies().len(), calls, "{case}");
+        }
+    }
+
+    /// The Narrator's prompt is read by itself once a game: every scene's session begins with the
+    /// same prompt, tools and first message, under one key, so the model finds them in its cache
+    /// (AGT-214).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn every_scene_opens_on_the_prompt_read_once() {
+        let told = r#"{"audience": "table", "text": "Quiet."}"#;
+        let fake = Arc::new(FakeTransport::new(move |_, n| match n {
+            1 => done(),
+            _ => call("narrate", told),
+        }));
+        let (dm, tools) = on_the_green(&fake, "gpt-6.2-sol").await;
+        for _ in 0..2 {
+            dm.new_scene("").await;
+            tools.start_wake();
+            dm.wake(DmWake::SceneOpen, &[data("Open it.")], &tools)
+                .await
+                .expect("a wake");
+        }
+        dm.close().await;
+        let bodies = fake.bodies();
+        let lengths: Vec<_> = bodies
+            .iter()
+            .map(|b| b["input"].as_array().map_or(0, Vec::len))
+            .collect();
+        assert_eq!(lengths, [2, 3, 3], "the prompt alone, then a wake a scene");
+        for body in &bodies[1..] {
+            for same in ["prompt_cache_key", "tools", "model"] {
+                assert_eq!(body[same], bodies[0][same], "{same}");
+            }
+            for at in 0..2 {
+                assert_eq!(body["input"][at], bodies[0]["input"][at], "{at}");
+            }
         }
     }
 

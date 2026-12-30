@@ -1130,13 +1130,17 @@ mod tests {
     struct Silent {
         /// Told of each call.
         asked: Notify,
+        /// Told of each call cancelled.
+        left: Arc<Notify>,
     }
 
     impl Transport for Silent {
         fn post(&self, _: &Value, cancel: CancellationToken) -> ResponsesCall {
             self.asked.notify_one();
+            let left = self.left.clone();
             streamed(Vec::new(), cancel.clone(), async move {
                 cancel.cancelled().await;
+                left.notify_one();
                 CallEnd::of(0, None)
             })
         }
@@ -1201,10 +1205,14 @@ mod tests {
 
     /// Maren's prompt pack: the table's own files and her one tool.
     fn pack() -> AgentPack {
+        pack_on("m")
+    }
+
+    fn pack_on(model: &str) -> AgentPack {
         let maren = PackAgent {
             agent: "maren".into(),
             role: "player".into(),
-            model: "m".into(),
+            model: model.into(),
             effort: "low".into(),
             prompt: Vec::new(),
             tools: vec![PackTool {
@@ -1315,6 +1323,12 @@ mod tests {
         let session = session.clone();
         let context = vec![crate::briefing::data("The yard is quiet.")];
         tokio::spawn(async move { session.wake(WakeKind::Declare, context, tools).await })
+    }
+
+    /// Sooner than the time a prompt's reading has (5 seconds).
+    async fn at_once<T>(what: impl Future<Output = T>) -> T {
+        let limit = Duration::from_secs(2);
+        tokio::time::timeout(limit, what).await.expect("at once")
     }
 
     async fn soon<T>(what: impl Future<Output = T>) -> T {
@@ -1512,6 +1526,33 @@ mod tests {
         let _second = connect(&table, 2, &phone(&table, model(&[], "From another."))).await;
         assert_eq!(soon(first).await.unwrap(), CLOSE_AGENTS_REPLACED);
         assert!(session.lost());
+    }
+
+    /// A prompt still being read by itself (AGT-214) is let go when another phone takes the agents,
+    /// and when the table calls off the wake behind it.
+    #[tokio::test]
+    async fn a_prompts_reading_is_let_go_with_its_wake() {
+        let silent = Arc::new(Silent::default());
+        let table = AgentWire::new();
+        table.carry(&pack_on("gpt-6.2-sol")).expect("the pack");
+        let first = phone(&table, silent.clone());
+        let link = connect(&table, 1, &first).await;
+        let session = open(&table);
+        let waking = wake(&session, Arc::default());
+        soon(silent.asked.notified()).await;
+        session.cancel();
+        at_once(silent.left.notified()).await;
+        assert!(soon(waking).await.unwrap().is_err());
+
+        let session = open(&table);
+        let waking = wake(&session, Arc::default());
+        soon(silent.asked.notified()).await;
+        let _second = connect(&table, 2, &phone(&table, model(&[], "Here."))).await;
+        assert_eq!(soon(link).await.unwrap(), CLOSE_AGENTS_REPLACED);
+        // As the app does on that code.
+        first.stop();
+        at_once(silent.left.notified()).await;
+        assert!(soon(waking).await.unwrap().is_err());
     }
 
     /// The table traces each turn a phone thinks: one that ended with the tokens the phone said,

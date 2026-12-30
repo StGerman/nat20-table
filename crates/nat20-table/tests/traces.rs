@@ -170,8 +170,8 @@ fn answers(id: &Value) -> [Value; 2] {
     ]
 }
 
-/// The first turn Langfuse takes: its spans.
-async fn first_turn(taken: &mut mpsc::UnboundedReceiver<Value>) -> Vec<Value> {
+/// The next turn Langfuse takes: its spans.
+async fn next_turn(taken: &mut mpsc::UnboundedReceiver<Value>) -> Vec<Value> {
     let turn = tokio::time::timeout(Duration::from_secs(60), taken.recv()).await;
     let body = turn.expect("a turn is traced").unwrap();
     let spans = &body["resourceSpans"][0]["scopeSpans"][0]["spans"];
@@ -198,7 +198,10 @@ async fn a_live_games_turns_reach_langfuse() {
     let mill = json!({"kind": "adventure", "adventure": "the_silent_mill"});
     seated_phone(running.addr.port(), mill).await;
 
-    let spans = first_turn(&mut taken).await;
+    // The Narrator's prompt is read by itself before their first wake (AGT-214).
+    let read = next_turn(&mut taken).await;
+    assert_eq!(read.last().expect("the turn")["name"], "dm.prompt");
+    let spans = next_turn(&mut taken).await;
     let [call, turn] = &spans[..] else {
         panic!("one model call and its turn: {spans:?}")
     };
@@ -222,7 +225,7 @@ async fn the_clerks_turns_reach_langfuse() {
     let (running, runs) = table_server("arrivals", keys).await;
     seated_phone(running.addr.port(), json!({"kind": "arrivals"})).await;
 
-    let spans = first_turn(&mut taken).await;
+    let spans = next_turn(&mut taken).await;
     let turn = spans.last().expect("the turn");
     assert!(turn["name"].as_str().unwrap().starts_with("clerk."));
     assert!(attribute(turn, "session.id").starts_with("arrivals-"));
@@ -265,7 +268,7 @@ async fn a_turn_thought_on_the_phone_reaches_langfuse() {
     let done = json!({"type": "turn_done", "epoch": epoch, "wake": wake, "text": "The end."});
     say(&mut agents, done).await;
 
-    let spans = first_turn(&mut taken).await;
+    let spans = next_turn(&mut taken).await;
     let [model, tool, turn] = &spans[..] else {
         panic!("the model's part, one tool and the turn: {spans:?}")
     };
@@ -290,7 +293,7 @@ async fn a_stopping_server_waits_for_the_last_turn() {
     let answered = seated_phone(running.addr.port(), json!({"kind": "arrivals"})).await;
     answered.notified().await;
     running.stop.cancel();
-    first_turn(&mut taken).await;
+    next_turn(&mut taken).await;
     let done = tokio::time::timeout(Duration::from_secs(1), &mut running.done).await;
     assert!(done.is_err(), "the server left with a turn on its way");
     gate.add_permits(1);
