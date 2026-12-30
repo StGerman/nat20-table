@@ -263,10 +263,11 @@ impl Registry {
         }
     }
 
-    /// The story of table `id` that no game plays now.
+    /// The story of table `id` that no game plays now. A stopped table plays none, though its game
+    /// may still write its end: its phone waits for that ([`look_back`]) and is not let go again.
     fn asleep(&self, id: &str) -> Option<&Story> {
         let story = self.stories.get(&number(id)?)?;
-        let played = |t: &Table| !t.game.is_finished();
+        let played = |t: &Table| !t.game.is_finished() && !t.stop.is_cancelled();
         (!self.get(id).is_some_and(played)).then_some(story)
     }
 
@@ -561,6 +562,10 @@ async fn wake(
     };
     if headers.contains_key(header::ORIGIN) || asleep().is_none() {
         return Ok(());
+    }
+    // The server's own stop ends every table: its stories wait for the next one.
+    if shared.stop.is_cancelled() {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
     }
     let _one = shared.waking.lock().await;
     // The phone's other socket may have opened it meanwhile.
@@ -1964,6 +1969,49 @@ mod tests {
         assert_eq!(record.unfinished.as_deref(), Some("the_first_hour"));
         Party::take(&dir, hero_party::PARTY).expect("free once the record is written");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A stopped table's game still has its end to write and its traces to send. A phone that comes
+    /// back meanwhile opens the story, and does not sit down at the table that is closing.
+    #[tokio::test]
+    async fn a_stopped_tables_story_is_asleep_before_its_game_has_ended() {
+        let stop = CancellationToken::new();
+        let config = SeatConfig {
+            run: "the_silent_mill-1".into(),
+            language: Language::En,
+            handle: "bren".into(),
+            title: "The Silent Mill".into(),
+            names: None,
+            tape: None,
+        };
+        let game = tokio::spawn(std::future::pending::<()>());
+        let table = Table {
+            id: "t1".into(),
+            title: config.title.clone(),
+            kind: TableKind::Adventure,
+            seat: SeatHandle::spawn(config, stop.clone()),
+            relay: RelayHandle::spawn(stop.clone()),
+            agents: None,
+            seat_token: "seat".into(),
+            relay_token: "relay".into(),
+            phone: true,
+            calls: true,
+            stop: stop.clone(),
+            game: game.abort_handle(),
+            saved: Saved::default(),
+        };
+        let story: Story = serde_json::from_value(serde_json::json!({
+            "table": 1, "seat_token": "seat", "relay_token": "relay",
+            "run_dir": "runs/the_silent_mill-1", "openings": 0, "title": "The Silent Mill",
+            "source": {"kind": "adventure", "adventure": "the_silent_mill"},
+        }))
+        .expect("a story");
+        let mut registry = Registry::with(vec![story]);
+        registry.tables.insert(1, table);
+        assert!(registry.asleep("t1").is_none(), "it is being played");
+        stop.cancel();
+        assert!(registry.asleep("t1").is_some(), "its phone may open it");
+        game.abort();
     }
 
     #[test]

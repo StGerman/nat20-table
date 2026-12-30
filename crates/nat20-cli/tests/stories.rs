@@ -387,7 +387,10 @@ async fn a_story_whose_rules_changed_opens_at_its_scenes_start() {
     let log = run.join("engine-log.jsonl");
     let answered = std::fs::read_to_string(&log).unwrap();
     let otherwise = answered.lines().map(|line| {
-        let mut line: Value = serde_json::from_str(line).unwrap();
+        // The server was killed as it wrote: its last line may be cut, and stays so.
+        let Ok(mut line) = serde_json::from_str::<Value>(line) else {
+            return line.to_owned();
+        };
         if line["request"]["cmd"] == "load_scene" {
             line["response"]["log_head"] = json!(1);
         }
