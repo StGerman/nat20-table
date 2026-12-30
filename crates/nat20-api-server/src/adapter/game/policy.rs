@@ -68,13 +68,19 @@ impl Game {
         )
     }
 
+    /// Whether the scene has `actor` hold its place (rule W3): it attacks what comes within its
+    /// reach or range, and walks to nobody.
+    pub(super) fn holds_its_place(&self, actor: Entity) -> bool {
+        let creatures = &self.scene.creatures;
+        creatures.iter().any(|c| c.entity == actor && c.stays)
+    }
+
     /// A creature that has its action and nobody to attack comes for the nearest enemy it has a
     /// way to: it walks its Speed, takes Dash and walks again, one step a call, so an attack that
     /// comes within reach or range on the way is taken instead (rules W1 and W2). One the scene
     /// has hold its place never does (W3). Whether it took a step.
     pub(super) fn come_closer(&mut self, actor: Entity, round: usize) -> bool {
-        let stays = |c: &SceneCreature| c.entity == actor && c.stays;
-        if self.scene.creatures.iter().any(stays) {
+        if self.holds_its_place(actor) {
             return false;
         }
         let step = match self.approach {
@@ -320,8 +326,8 @@ mod tests {
     /// second turn (rule W1); one the scene has hold its place never moves (W3).
     #[test]
     fn a_foe_out_of_reach_comes_closer() {
-        let far = |stays: bool| {
-            let mut game = yard("giant_rat", 80.0);
+        let from = |feet: f32, stays: bool| {
+            let mut game = yard("giant_rat", feet);
             for c in &mut game.scene.creatures {
                 c.stays = stays && c.handle == "foe";
             }
@@ -333,12 +339,17 @@ mod tests {
                 distance_m(&game.engine, foe, bren).unwrap() / 0.3048,
             )
         };
-        let (did, apart) = far(false);
+        let (did, apart) = from(80.0, false);
         let taken: Vec<&str> = did.iter().map(|(option, _)| option.as_str()).collect();
         assert_eq!(taken, ["dash", "melee_attack/giant_rat_bite"]);
         assert!(apart < 7.0, "{apart}");
-        assert_eq!(far(true).0, Vec::new());
-        assert!((far(true).1 - 80.0).abs() < 0.5);
+        // Within one turn's walk of a hero too
+        for feet in [80.0, 20.0] {
+            let (did, apart) = from(feet, true);
+            assert_eq!(did, Vec::new(), "{feet} ft");
+            assert!((apart - feet).abs() < 0.5, "{feet} ft: {apart}");
+        }
+        assert!(!from(5.0, true).0.is_empty(), "beside a hero it bites");
     }
 
     /// A foe that starts its turn burning drops and rolls before it does anything else (rule F6).
