@@ -4071,3 +4071,27 @@ fn a_leap_with_no_space_to_name_still_takes_a_point() {
     // Whether the scroll works is a roll here, a level 2 spell for a level 2 Wizard.
     assert_eq!(gone["events"][0]["kind"], "action", "{gone}");
 }
+
+/// Out of a fight every deed is a turn of its own, so the second blow of an exploration can be
+/// held back as the first was (API-119).
+#[test]
+fn a_second_blow_out_of_a_fight_can_be_held_back_too() {
+    let creatures = vec![
+        creature("bren", ("pregen", "fighter_l2"), "party", 0.0),
+        creature("maren", ("pregen", "cleric_l2"), "party", 5.0),
+    ];
+    let scene = json!({ "id": "sparring", "creatures": creatures });
+    let dir = data_dir("sparring", &[("sparring", scene)]);
+    let mut api = Api::new(Server::with_data_dir(dir.clone()));
+    let loaded = api.call("dm", json!({ "cmd": "load_scene", "scene_id": "sparring" }));
+    assert_eq!(loaded["ok"], true, "{loaded}");
+    std::fs::remove_dir_all(dir).unwrap();
+    for _ in 0..2 {
+        let hit = api.call(
+            "dm",
+            json!({ "cmd": "submit", "actor": "bren", "option_id": "melee_attack/longsword",
+                "targets": ["maren"], "spare": true }),
+        );
+        assert_eq!(hit["ok"], true, "{hit}");
+    }
+}

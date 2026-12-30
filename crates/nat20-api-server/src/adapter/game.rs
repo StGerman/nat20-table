@@ -3257,9 +3257,14 @@ impl Game {
                 format!("{actor} is down and cannot act."),
             ));
         }
-        let (option, variant, target_entities, area) = self.as_if_next_turn(entity, |game| {
-            game.pick_option(entity, actor, option_id, targets, with)
+        // What may be spared is read in the same turn the option is picked in: core lists only
+        // what the action left can still take.
+        let (picked, sparing) = self.as_if_next_turn(entity, |game| {
+            let picked = game.pick_option(entity, actor, option_id, targets, with)?;
+            let sparing = game.may_spare(entity, &picked.0, picked.1.as_ref(), with.spare);
+            Ok((picked, sparing))
         })?;
+        let (option, variant, target_entities, area) = picked;
         // Acting on an enemy starts a fight, and a fight starts only with start_combat, so
         // Initiative and surprise come from the scene.
         let side = |e: Entity| {
@@ -3292,7 +3297,7 @@ impl Game {
             ));
         }
         self.spare_the_party(&option, &target_entities)?;
-        self.may_spare(entity, &option, variant.as_ref(), with.spare)?;
+        sparing?;
         self.keep_words(entity, &option.option, with.words)?;
         self.mean_to_spare(entity, &target_entities, with.spare);
         self.next_explore_turn(entity);
