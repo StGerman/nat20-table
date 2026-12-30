@@ -433,8 +433,13 @@ async fn a_story_of_another_format_is_told_and_forgotten() {
         save["build"]["number"] = json!("216");
         save["party"] = json!("what a build of long ago wrote here");
     });
+    // A phone that is gone before its page came has read nothing.
+    let mut gone = phone.knock(&phone.seat()).await.unwrap();
+    next(&mut gone, &["hello"]).await;
+    drop(gone);
     let mut seat = phone.knock(&phone.seat()).await.unwrap();
     next(&mut seat, &["hello"]).await;
+    assert!(scene.exists() && mac.stories().len() == 1);
     say(&mut seat, json!({"type": "resume", "seq": 0})).await;
     let told = next(&mut seat, &["event"]).await;
     assert_eq!(told["event"]["kind"], "end");
