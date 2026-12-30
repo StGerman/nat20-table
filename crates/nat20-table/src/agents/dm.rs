@@ -5,7 +5,7 @@
 //! per scene: the next one starts from the scene's state, its memory and its summaries, with the
 //! same system prompt, so the prompt stays cached.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -57,18 +57,13 @@ const NARRATE: &str = "narrate";
 /// What a `drive` call that leaves nothing to decide settles as: any other one goes on.
 const DROVE: &str = "drove";
 
-/// The wakes whose settling call also ends the Responses loop with no further call (AGT-149,
-/// AGT-137).
-pub const DM_STOP_ON: [(&str, &str); 5] = [
-    ("drive", DROVE),
-    ("narrate", "narrate"),
-    ("combat_over", "narrate"),
-    ("card", "narrate"),
-    ("card_words", "own_move_or_answer"),
-];
+/// What a narration to the table settles as in a wake that may go on after one, unless it said
+/// `more` is coming.
+const TOLD: &str = "told";
 
-/// The wakes a successful `narrate` ends for the loop (M10 S2, decision 0053).
-pub const DM_SETTLE_ON: [(&str, &str); 7] = [
+/// The calls that end the Responses loop with no further one (AGT-149, AGT-137, AGT-213). One that
+/// is not in [`DM_SETTLE_ON`] lets the rest of its response run first.
+pub const DM_STOP_ON: [(&str, &str); 12] = [
     ("drive", DROVE),
     ("narrate", "narrate"),
     ("combat_over", "narrate"),
@@ -76,7 +71,37 @@ pub const DM_SETTLE_ON: [(&str, &str); 7] = [
     ("pick", "narrate"),
     ("card", "narrate"),
     ("card_words", "own_move_or_answer"),
+    ("table_turn", TOLD),
+    ("table_turn", "ask_human"),
+    ("table_turn", "load_scene"),
+    ("table_turn", "end_adventure"),
+    ("scene_open", TOLD),
 ];
+
+/// The wakes a successful `narrate` ends for the loop (M10 S2, decision 0053).
+pub const DM_SETTLE_ON: [(&str, &str); 9] = [
+    ("drive", DROVE),
+    ("narrate", "narrate"),
+    ("combat_over", "narrate"),
+    ("road", "narrate"),
+    ("pick", "narrate"),
+    ("card", "narrate"),
+    ("card_words", "own_move_or_answer"),
+    ("table_turn", TOLD),
+    ("scene_open", TOLD),
+];
+
+/// What a successful call counts as in `wake`: its own name, or [`TOLD`] for the narration that
+/// ends a wake where others may go on.
+fn counts_as<'a>(wake: DmWake, name: &'a str, args: &Value) -> &'a str {
+    let goes_on = matches!(wake, DmWake::TableTurn | DmWake::SceneOpen);
+    let last = text(args, "audience") == "table" && args["more"] != true;
+    if name == NARRATE && goes_on && last {
+        TOLD
+    } else {
+        name
+    }
+}
 
 /// Each skill's own ability (SRD 5.2.1, Skills), so the DM names only the skill.
 const SKILL_ABILITY: [(&str, &str); 18] = [
@@ -719,6 +744,7 @@ fn telling_tools(human: &str) -> Vec<ToolDef> {
                 ("audience", string().describe("\"table\" for everyone, or one character's handle for that character only.")),
                 ("text", string()),
                 ("to_remember", string().optional().describe("A fact this narration establishes in fiction, kept for the rest of the adventure, as remember keeps it. Leave it out when there is none.")),
+                ("more", boolean().optional().describe("true only when another call of yours must still follow this narration: the next scene's load, a fight's start, a question. Leave it out otherwise: a narration to the table without it can end your wake.")),
             ]),
         ),
         tool(
@@ -998,7 +1024,7 @@ impl DmCalls {
             drove.map(|(outcome, over)| (outcome, if over { DROVE } else { name }))
         } else {
             let outcome = self.seat.call(&self.tools, name, &args).await;
-            outcome.map(|outcome| (outcome, name))
+            outcome.map(|outcome| (outcome, counts_as(self.wake, name, &args)))
         };
         match done {
             Ok((outcome, counts_as)) => {
@@ -1251,7 +1277,10 @@ impl ModelDm {
 
     /// What the prompt pack says of it: all its runtime needs to think as the Narrator.
     pub fn pack_agent(&self) -> PackAgent {
-        let ends = |(wake, tool): &(&str, &str)| (wake.to_string(), vec![tool.to_string()]);
+        let mut ends_on = BTreeMap::<String, Vec<String>>::new();
+        for (wake, tool) in DM_STOP_ON {
+            ends_on.entry(wake.into()).or_default().push(tool.into());
+        }
         PackAgent {
             agent: "dm".into(),
             role: "dm".into(),
@@ -1259,7 +1288,7 @@ impl ModelDm {
             effort: self.config.effort.clone(),
             prompt: self.prompt.clone(),
             tools: pack_tools(self.seat.tools(), &[NARRATE]),
-            ends_on: DM_STOP_ON.iter().map(ends).collect(),
+            ends_on,
         }
     }
 
@@ -2028,6 +2057,63 @@ mod tests {
             }
             assert_eq!(previews, shown);
             assert_eq!(dm.memory(), kept);
+        }
+    }
+
+    /// A Narrator on the green of a quiet scene, and what its model answers with.
+    async fn on_the_green(fake: &Arc<FakeTransport>) -> (ModelDm, Arc<DmTools>) {
+        let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        let engine = GameEngine::start("agents", &content, Some(1))
+            .await
+            .expect("the engine");
+        let bren = Some(nat20_api_contract::Handle("bren".into()));
+        let (game, _emits) = GameState::new(TableOptions::new(Arc::new(engine), bren, Vec::new()));
+        let tools = Arc::new(DmTools::new(game, None));
+        tools.start_wake();
+        tools.load_scene("m3_s1_green", None).await.expect("loaded");
+        let pack =
+            read_pack(&crate::pack::studio().join("scenarios/the_silent_mill")).expect("the pack");
+        let mut config = ModelDmConfig::new(Some("bren"), &[], "m", "medium");
+        let wire = AgentWire::here(fake.clone());
+        config.wire = Some(wire.clone());
+        let dm = ModelDm::new(config, &pack, &prompts()).expect("the DM");
+        wire.carry(&prompts().pack(vec![dm.pack_agent()]))
+            .expect("the prompt pack");
+        (dm, tools)
+    }
+
+    /// Nothing is asked of the Narrator once it has told the table's turn or opened a scene, asked
+    /// the human or loaded the next scene, unless its narration says `more` is coming or is for
+    /// one character alone (AGT-213).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn no_call_follows_the_narrators_last_word() {
+        let told = ("narrate", r#"{"audience": "table", "text": "Quiet."}"#);
+        let more = (
+            "narrate",
+            r#"{"audience": "table", "more": true, "text": "Quiet."}"#,
+        );
+        let alone = ("narrate", r#"{"audience": "bren", "text": "Quiet."}"#);
+        let asks = ("ask_human", r#"{"question": "Where to?"}"#);
+        for (wake, replies, calls) in [
+            (DmWake::TableTurn, vec![vec![told]], 1),
+            (DmWake::SceneOpen, vec![vec![told]], 1),
+            (DmWake::TableTurn, vec![vec![asks]], 1),
+            (DmWake::TableTurn, vec![vec![more, asks]], 1),
+            (DmWake::TableTurn, vec![vec![more], vec![asks]], 2),
+            (DmWake::TableTurn, vec![vec![alone], vec![told]], 2),
+            (DmWake::TableTurn, vec![vec![more]], 2),
+        ] {
+            let case = format!("{wake:?} {replies:?}");
+            let fake = Arc::new(FakeTransport::new(move |_, n| {
+                replies.get(n - 1).map_or_else(done, |calls| written(calls))
+            }));
+            let (dm, tools) = on_the_green(&fake).await;
+            tools.start_wake();
+            dm.wake(wake, &[data("The table has spoken.")], &tools)
+                .await
+                .expect("a wake");
+            dm.close().await;
+            assert_eq!(fake.bodies().len(), calls, "{case}");
         }
     }
 

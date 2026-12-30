@@ -106,6 +106,10 @@ impl Default for Speech {
 /// The file of the parts that say how the table works for a player.
 const RULES: &str = "player-rules";
 
+/// What the call that ends a turn in a fight settles as: nothing is asked of the model after it
+/// (AGT-213).
+const ENDED: &str = "end_turn";
+
 /// The player's own prompt: the same for every session of the run, so it stays cached.
 pub fn player_prompt(config: &ModelPlayerConfig) -> Result<Vec<PromptPiece>, String> {
     let class = config.class.as_str();
@@ -701,7 +705,7 @@ impl PlayerCalls {
                 ToolResult {
                     text: done.outcome.text,
                     is_error: !ok,
-                    settles_as: settles.then(|| "end_turn".to_string()),
+                    settles_as: settles.then(|| ENDED.to_string()),
                 }
             }
             Err(e) => engine_failed(&self.engine, name, e),
@@ -818,7 +822,7 @@ impl ModelPlayer {
             effort: self.config.effort.clone(),
             prompt: self.prompt.clone(),
             tools: pack_tools(self.seat.tools(), &[]),
-            ends_on: BTreeMap::new(),
+            ends_on: BTreeMap::from([("combat_turn".into(), vec![ENDED.into()])]),
         }
     }
 
