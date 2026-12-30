@@ -23,6 +23,9 @@ pub(super) struct BeforeFight {
     /// The log's length when the window opened: whoever acted or walked since has had their one
     /// quick deed.
     since: u64,
+    /// What the AI players had declared by then, each in its own words: a talk round that opens
+    /// while the fight is held forgets it.
+    declared: Vec<(Handle, String)>,
     /// The Narrator was asked for the noise check once.
     noise_asked: bool,
     /// The start was called in the running wake.
@@ -110,8 +113,9 @@ impl DmTools {
         let begun = send(&self.game, "dm", cmd, on, Some(guard), None).await?;
         if begun.ok {
             let done = done.into_inner().unwrap_or_else(PoisonError::into_inner);
-            self.game.with(|s| s.keep_undone(&done));
-            self.with(|d| d.before_fight = None);
+            let held = self.with(|d| d.before_fight.take());
+            let before = held.map_or_else(Vec::new, |b| b.declared);
+            self.game.with(|s| s.keep_undone(before, &done));
         }
         Ok(begun)
     }
@@ -133,14 +137,18 @@ impl DmTools {
     /// declared deed is its hero's first turn (rule P1).
     async fn ready_to_start(&self, start: Start) -> Result<Ready, String> {
         let surprise = self.surprises(&start).await?;
+        let declared = self.game.with(|s| s.declared());
         let (first, since) = self.with(|d| {
             let first = d.before_fight.is_none();
             let since = d.before_fight.as_ref().map_or(d.woke_at, |b| b.since);
             if surprise {
-                let noise_asked = d.before_fight.as_ref().is_some_and(|b| b.noise_asked);
+                let held = d.before_fight.take();
+                let noise_asked = held.as_ref().is_some_and(|b| b.noise_asked);
+                let declared = held.map_or(declared, |b| b.declared);
                 d.before_fight = Some(BeforeFight {
                     start: start.clone(),
                     since,
+                    declared,
                     noise_asked,
                     called: true,
                 });
@@ -432,17 +440,27 @@ fn only_one(why: &str) -> ToolOutcome {
 /// the actor's Speed, or the state doesn't say.
 fn too_far(state: &Value, actor: &str, to: &Value) -> Option<i64> {
     let me = creatures(state).find(|c| c["handle"] == actor)?;
-    let spot = match str_of(&to["kind"]) {
-        "anchor" => &items(&state["anchors"]).find(|a| a["id"] == to["anchor"])?["position_ft"],
-        "creature" => &creatures(state).find(|c| c["handle"] == to["handle"])?["position_ft"],
-        "mark" => &items(&state["marks"]).find(|m| m["handle"] == to["mark"])?["position_ft"],
-        "point" => &to["point"],
+    // A walk to somebody or to a mark ends five feet short of it.
+    let (spot, short) = match str_of(&to["kind"]) {
+        "anchor" => (
+            items(&state["anchors"]).find(|a| a["id"] == to["anchor"])?,
+            0.0,
+        ),
+        "creature" => (creatures(state).find(|c| c["handle"] == to["handle"])?, 5.0),
+        "mark" => (
+            items(&state["marks"]).find(|m| m["handle"] == to["mark"])?,
+            5.0,
+        ),
+        "point" => (to, 0.0),
         _ => return None,
     };
+    let spot = [&spot["position_ft"], &spot["point"]]
+        .into_iter()
+        .find(|p| p.is_object())?;
     let across = |axis: &str| Some(me["position_ft"][axis].as_f64()? - spot[axis].as_f64()?);
     let feet = across("x_ft")?.hypot(across("y_ft")?);
-    // Beside a creature is five feet short of it, and a hair more is still the same walk.
-    (feet > me["speed_ft"].as_f64()? + 5.0).then_some(feet.round() as i64)
+    // A hair more is still the same walk.
+    (feet > me["speed_ft"].as_f64()? + short + 0.5).then_some(feet.round() as i64)
 }
 
 /// "kit has" or "kit and ilsa have", as the refusals above go on.

@@ -181,9 +181,10 @@ async fn a_place_too_far_for_one_walk_waits() {
         .find(|c| c["handle"] == "maren")
         .expect("maren");
     let x = me["position_ft"]["x_ft"].as_f64().expect("a place");
+    let beyond = me["speed_ft"].as_f64().expect("a Speed") + 3.0;
     held(
         &game,
-        dm.move_to("maren", &to(x - 60.0)).await,
+        dm.move_to("maren", &to(x - beyond)).await,
         "feet, more than",
     );
     let near = dm.one_quick_deed("maren", Some(&to(x - 5.0))).await;
@@ -197,6 +198,19 @@ async fn a_deed_left_undone_waits_for_the_first_turn() {
     let (game, dm) = yard().await;
     ok(game.declare("maren", "I bless the three of us.").await);
     held(&game, dm.start_combat("yard").await, "maren");
+    ok(dm.start_combat("yard").await);
+    let undone = game.with(|s| s.take_undone(&Handle("maren".into())));
+    assert_eq!(undone.as_deref(), Some("I bless the three of us."));
+}
+
+/// The table may talk while the fight is held: the round that opens doesn't lose the deed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_deed_outlives_the_talk_of_a_held_fight() {
+    let (game, dm) = yard().await;
+    ok(game.declare("maren", "I bless the three of us.").await);
+    held(&game, dm.start_combat("yard").await, "maren");
+    game.with(|s| s.begin_talk());
+    dm.start_wake();
     ok(dm.start_combat("yard").await);
     let undone = game.with(|s| s.take_undone(&Handle("maren".into())));
     assert_eq!(undone.as_deref(), Some("I bless the three of us."));

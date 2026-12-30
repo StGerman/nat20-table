@@ -1909,13 +1909,20 @@ impl TableState {
         self.first_shown = None;
     }
 
-    /// A fight begins: what the AI players declared this round waits for their first turns, but
-    /// for those in `done`, whose deed came of something. An action granted and not taken yet
-    /// waits with it.
-    pub fn keep_undone(&mut self, done: &[Handle]) {
+    /// What each AI player declared this round.
+    pub fn declared(&self) -> Vec<(Handle, String)> {
+        let said = |(who, what): (&Handle, &String)| (who.clone(), what.clone());
+        self.declared_this_round.iter().map(said).collect()
+    }
+
+    /// A fight begins: what the AI players declared `before` it was held and in this round waits
+    /// for their first turns, the newest word of each, but for those in `done`, whose deed came
+    /// of something. An action granted and not taken yet waits with it.
+    pub fn keep_undone(&mut self, before: Vec<(Handle, String)>, done: &[Handle]) {
         self.grants.clear();
-        self.undone = std::mem::take(&mut self.declared_this_round)
+        self.undone = before
             .into_iter()
+            .chain(std::mem::take(&mut self.declared_this_round))
             .filter(|(who, _)| !done.contains(who))
             .collect();
     }
