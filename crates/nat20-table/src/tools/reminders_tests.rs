@@ -169,6 +169,43 @@ async fn the_last_slot_is_heard_too() {
     held(&game, dm.start_combat("yard").await, "stealth");
 }
 
+/// Rule P5 holds for a spell said a beat before the signal: the check is owed all the same, one
+/// already failed costs the surprise, and a spell from before the scene's last fight is forgotten.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_spell_before_the_signal_is_heard() {
+    for asked_at_once in [false, true] {
+        let (game, dm) = yard().await;
+        let maren = PlayerTools::new("maren", game.clone());
+        ok(dm.grant_action("maren").await);
+        let bless = json!({"option_id": "cast/bless/1", "targets": ["maren", "bren"]});
+        ok(maren.submit_decision(&bless).await);
+        let hush = json!({"kind": "ladder", "ability": "dexterity", "skill": "stealth", "dc": 30});
+        if asked_at_once {
+            ok(dm.request_check("maren", &hush).await);
+        }
+        dm.start_wake();
+        if !asked_at_once {
+            held(&game, dm.start_combat("yard").await, "stealth");
+            ok(dm.request_check("maren", &hush).await);
+        }
+        ok(dm.start_combat("yard").await);
+        let rolls = logged(&dm, "roll").await.into_iter();
+        let caught = rolls
+            .map(|e| e["roll"].clone())
+            .filter(|r| r["kind"] == "initiative" && r["advantage"] == "disadvantage")
+            .count();
+        assert_eq!(
+            caught, 0,
+            "a failed check, and somebody was still surprised"
+        );
+
+        let over = json!({"cmd": "end_combat", "reason": "surrender"});
+        ok(send(&game, "dm", over, |_| String::new(), None, None).await);
+        let quick = dm.quick(0).await.expect("the log");
+        assert!(quick.cast.is_empty() && quick.noise.is_none());
+    }
+}
+
 /// Rule P1: a walk to a bare place is measured like any other.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_place_too_far_for_one_walk_waits() {
