@@ -14,14 +14,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: rustup toolchain install
-      - run: cargo build --release --locked -p nat20-devkit
-      - run: cd target/release && strip nat20-dev && shasum -a 256 nat20-dev | tee nat20-dev.sha256
+      # The binary looks for its content where it was built, core's included: the same folder there.
+      - run: cp -R . /tmp/nat20-token-bench && cd /tmp/nat20-token-bench && rustup toolchain install
+      - run: cd /tmp/nat20-token-bench && CARGO_HOME=/tmp/nat20-token-bench/cargo-home cargo build --release --locked -p nat20-devkit
+      - run: cd /tmp/nat20-token-bench/target/release && ls -d ../../cargo-home/git/checkouts/*/* && strip nat20-dev && shasum -a 256 nat20-dev | tee nat20-dev.sha256
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nat20-dev
           path: |
-            target/release/nat20-dev
-            target/release/nat20-dev.sha256
+            /tmp/nat20-token-bench/target/release/nat20-dev
+            /tmp/nat20-token-bench/target/release/nat20-dev.sha256
           if-no-files-found: error
           retention-days: 3
