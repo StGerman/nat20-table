@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "f512f74c47698bf8cd6cea005594f0174f9dac872cd68c89057f498fef0521e0"
+    public static let hash = "673e61d7ee5a2f4caecb3108ddc42a78019c6e65feb44a2325876564be094286"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -7400,6 +7400,44 @@ public enum Wire {
         }
     }
 
+    /// A story whose `end` line came before its end.
+    public enum StoryLeft: Hashable, Sendable, Codable {
+        /// The table stopped it early (the plan's limit, a lost line): it is kept, and goes on when its
+        /// player comes back.
+        case waits
+        /// This build can't open it any more: it is forgotten.
+        case lost
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .waits: "waits"
+            case .lost: "lost"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "waits": self = .waits
+            case "lost": self = .lost
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+
     /// Where the suggestions for the open ask are.
     public enum SuggestState: Hashable, Sendable, Codable {
         /// A call for suggestions started.
@@ -7713,10 +7751,14 @@ public enum Wire {
 
         /// The run ended or stopped.
         public struct EndBody: Equatable, Sendable, Codable {
+            /// What becomes of the story, when it did not come to its end (CON-151). Absent when it did,
+            /// and at a table that saves nothing.
+            public let story: StoryLeft?
             /// Why, in a line.
             public let text: String
 
-            public init(text: String) {
+            public init(story: StoryLeft? = nil, text: String) {
+                self.story = story
                 self.text = text
             }
         }

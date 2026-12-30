@@ -2,7 +2,7 @@
 //! the Mill and of the road to Wend.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 
 use nat20_seat_contract::{HumanPrompt, PlayerIntent};
 use tokio::sync::{Notify, mpsc};
@@ -23,6 +23,8 @@ use crate::state::write_out;
 struct AtTheSeat {
     seat: SeatHandle,
     person: Arc<ScriptedSeat>,
+    /// How many times they were asked.
+    asked: Arc<AtomicU64>,
 }
 
 impl Seat for AtTheSeat {
@@ -43,6 +45,7 @@ impl Seat for AtTheSeat {
             if let Some(given) = futures_util::FutureExt::now_or_never(&mut answer) {
                 return given;
             }
+            self.asked.fetch_add(1, Ordering::SeqCst);
             let intent = self.person.ask(prompt).await;
             let frame = json!({"type": "intent", "id": id, "intent": intent});
             self.seat.frame(1, frame.to_string()).await;
@@ -87,6 +90,7 @@ struct Story {
     dm: Arc<Dies>,
     players: Vec<Arc<dyn PlayerAgent>>,
     person: Arc<ScriptedSeat>,
+    asked: Arc<AtomicU64>,
     /// The scene's start it goes on from.
     again: Option<Box<SceneSave>>,
     seed: u32,
@@ -137,6 +141,7 @@ impl Story {
             }),
             players: ais.iter().map(player).collect(),
             person: Arc::new(ScriptedSeat::new(&human, vec![], policy, &[])),
+            asked: Arc::default(),
             again: None,
             seed: 3,
             cast,
@@ -194,6 +199,7 @@ impl Story {
         let seat: Arc<dyn Seat> = Arc::new(AtTheSeat {
             seat,
             person: self.person.clone(),
+            asked: self.asked.clone(),
         });
         let lo = LoopOptions::new(
             game,
@@ -223,13 +229,18 @@ impl Story {
         }
     }
 
-    /// Plays until the story ends or `max_steps` are taken.
+    /// Plays until the story ends or `max_steps` are taken: the page's last line says which.
     async fn play(&self, max_steps: u64) -> Option<StopKind> {
         let at = self.sit(max_steps).await;
         let first = live::first_scene(&self.cast).expect("a scene");
         let report = at.table.run(first, None).await.expect("the run");
         drop(at.table);
         at.writer.await.expect("the writer").expect("the record");
+        let tape = std::fs::read_to_string(self.dir.join(SEAT_WIRE_JSONL)).expect("the tape");
+        let last: Value = serde_json::from_str(tape.lines().last().expect("a line")).expect("JSON");
+        assert_eq!(last["event"]["kind"], "end");
+        let waits = report.stop.map(|_| json!("waits")).unwrap_or_default();
+        assert_eq!(last["event"]["story"], waits);
         report.stop
     }
 
@@ -276,9 +287,31 @@ impl Story {
     fn record(&self) -> [Vec<String>; 3] {
         ["session-log.jsonl", SEAT_WIRE_JSONL, "transcript.jsonl"].map(|name| {
             let text = std::fs::read_to_string(self.dir.join(name)).expect("the record");
-            text.lines().map(str::to_owned).collect()
+            if name == SEAT_WIRE_JSONL {
+                without_the_lost(&text)
+            } else {
+                text.lines().map(str::to_owned).collect()
+            }
         })
     }
+}
+
+/// The seat's tape without the lines that say a moment was lost: a game nobody stopped has none.
+fn without_the_lost(tape: &str) -> Vec<String> {
+    let lost = words::Seat(Language::En).lost_beat();
+    let (mut kept, mut gone) = (Vec::new(), 0);
+    for line in tape.lines() {
+        let mut line: Value = serde_json::from_str(line).expect("JSON");
+        if line["event"]["text"] == lost {
+            gone += 1;
+            continue;
+        }
+        if let Some(seq) = line["seq"].as_u64() {
+            line["seq"] = (seq - gone).into();
+        }
+        kept.push(line.to_string());
+    }
+    kept
 }
 
 impl Drop for Story {
@@ -369,6 +402,14 @@ async fn a_story_opened_again_ends_as_if_nobody_left() {
         opened > 8 && answers > 0,
         "opened {opened} times, {answers} answers"
     );
+    let tape = std::fs::read_to_string(story.dir.join(SEAT_WIRE_JSONL)).expect("the tape");
+    let lost = words::Seat(Language::En).lost_beat();
+    assert!(
+        tape.contains(lost),
+        "a moment the player read and lost is said"
+    );
+    let asked = |story: &Story| story.asked.load(Ordering::SeqCst);
+    assert_eq!(asked(&story), asked(&whole), "nobody is asked twice");
     for (then, now) in whole.record().iter().zip(story.record()) {
         for (i, (then, now)) in then.iter().zip(&now).enumerate() {
             assert_eq!(now, then, "line {}", i + 1);

@@ -44,7 +44,7 @@ use std::time::{Duration, Instant};
 use nat20_api_contract::{
     Awaiting, Command, CommandResult, Event, EventKind, Handle, Response, RollKind, RollView, State,
 };
-use nat20_seat_contract::{Choice, Language, SeatUnavailable, SeatUse, TableEvent};
+use nat20_seat_contract::{Choice, Language, SeatUnavailable, SeatUse, StoryLeft, TableEvent};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -1048,7 +1048,8 @@ impl TableLoop {
         self.system(&format!("run ended: {ended}"));
         let stop = self.table(|s| s.stop);
         let text = self.words().ended(&ended, stop.map(words_stop));
-        self.show(TableEvent::End { text });
+        let story = (stop.is_some() && self.saved_in().is_some()).then_some(StoryLeft::Waits);
+        self.show(TableEvent::End { text, story });
         let logged = self.write_log().await;
         self.dm.close().await;
         for agent in &self.agents {

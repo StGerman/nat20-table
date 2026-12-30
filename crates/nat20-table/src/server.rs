@@ -46,8 +46,8 @@ use futures_util::{SinkExt, StreamExt};
 use iroh::Endpoint;
 use nat20_seat_contract::{
     AdminError, AdminErrorCode, AdventureList, ArrivalsClerk, HeroList, Language, NewTable,
-    PartyStart, TableEvent, TableInfo, TableKind, TableList, TableOpened, TableParty, TableSeat,
-    TableSource, TableState, TableStopped,
+    PartyStart, StoryLeft, TableEvent, TableInfo, TableKind, TableList, TableOpened, TableParty,
+    TableSeat, TableSource, TableState, TableStopped,
 };
 use serde::Deserialize;
 use tokio::{net::TcpListener, sync::mpsc, task::JoinHandle};
@@ -1544,7 +1544,8 @@ fn no_way_back(
         let (shared, seat, stop) = (shared.clone(), seat.clone(), stop.clone());
         let run_dir = story.run_dir.clone();
         async move {
-            seat.show(TableEvent::End { text }).await;
+            let story = Some(StoryLeft::Lost);
+            seat.show(TableEvent::End { text, story }).await;
             tokio::select! {
                 sent = seat.page_sent() => if sent {
                     shared.story_over(&run_dir);

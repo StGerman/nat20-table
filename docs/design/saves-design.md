@@ -120,6 +120,7 @@ English first; the Russian says «ты».
 | When | English | Russian |
 | --- | --- | --- |
 | The story is opening | the page as it was, and "Opening your story…" | «Открываем твою историю…» |
+| Stopped early, at the plan's limit say | the table's line on why and until when, as today; the story stays on the list | как сегодня; история остаётся в списке |
 | Put away after 30 minutes | nothing. It opens where it was | ничего |
 | A beat was lost in a crash | "The connection failed and the last moment was lost. Everything before it is kept." Then the story goes on from the player's saved answer, so nobody types it twice | «Связь прервалась, и последний момент потерялся. Всё, что было до него, сохранилось.» |
 | Opened at the scene's start | "This scene starts again", over: "We have changed the game since you last played, so you play this scene from its beginning. Everything said, found and fought in it is undone, and everything before it is kept. You and your companions start it rested and unhurt." | «Сцена начинается заново», под ним: «Мы изменили игру, поэтому эту сцену придётся сыграть с самого начала. Разговоры, находки и бои в ней отменяются, а то, что было раньше, сохранилось. Ты и твои спутники начинаете её отдохнувшими и невредимыми.» |
