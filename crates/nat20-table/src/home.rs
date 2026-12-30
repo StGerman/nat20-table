@@ -58,6 +58,25 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
+/// Where the last port is kept, and it stays when the server stops: a table's link names it.
+fn port_file() -> io::Result<PathBuf> {
+    Ok(dir()?.join("port"))
+}
+
+/// The port the last server of this user listened on.
+pub fn last_port() -> Option<u16> {
+    fs::read_to_string(port_file().ok()?)
+        .ok()?
+        .trim()
+        .parse()
+        .ok()
+}
+
+/// Keeps `port` for the next server.
+pub fn keep_port(port: u16) -> io::Result<()> {
+    write_private(&port_file()?, port.to_string().as_bytes())
+}
+
 /// Reads the server file; `None` when there is none.
 pub fn read() -> io::Result<Option<ServerFile>> {
     match fs::read_to_string(server_file()?) {

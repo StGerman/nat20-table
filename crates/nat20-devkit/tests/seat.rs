@@ -41,6 +41,7 @@ async fn the_terminal_seat_prints_the_table_raw() {
         token_file: None,
         traces: None,
         remote: None,
+        stories: None,
     })
     .await
     .unwrap();
