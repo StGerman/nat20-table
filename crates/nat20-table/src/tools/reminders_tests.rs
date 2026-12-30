@@ -170,21 +170,25 @@ async fn the_last_slot_is_heard_too() {
 }
 
 /// Rule P5 holds for a spell said a beat before the signal: the check is owed all the same, one
-/// already failed costs the surprise, and a spell from before the scene's last fight is forgotten.
+/// already failed, even just before the spell, costs the surprise and is not rolled again, and a
+/// spell from before the scene's last fight is forgotten.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_spell_before_the_signal_is_heard() {
-    for asked_at_once in [false, true] {
+    for asked in ["before the spell", "with it", "at the signal"] {
         let (game, dm) = yard().await;
         let maren = PlayerTools::new("maren", game.clone());
+        let hush = json!({"kind": "ladder", "ability": "dexterity", "skill": "stealth", "dc": 30});
+        if asked == "before the spell" {
+            ok(dm.request_check("maren", &hush).await);
+        }
         ok(dm.grant_action("maren").await);
         let bless = json!({"option_id": "cast/bless/1", "targets": ["maren", "bren"]});
         ok(maren.submit_decision(&bless).await);
-        let hush = json!({"kind": "ladder", "ability": "dexterity", "skill": "stealth", "dc": 30});
-        if asked_at_once {
+        if asked == "with it" {
             ok(dm.request_check("maren", &hush).await);
         }
         dm.start_wake();
-        if !asked_at_once {
+        if asked == "at the signal" {
             held(&game, dm.start_combat("yard").await, "stealth");
             ok(dm.request_check("maren", &hush).await);
         }
