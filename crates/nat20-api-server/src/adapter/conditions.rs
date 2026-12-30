@@ -68,6 +68,13 @@ pub struct EffectSnap {
     pub until_roll: Option<String>,
 }
 
+impl EffectSnap {
+    /// Whether everyone sees it begin and end: it compels the creature, or the creature burns.
+    pub fn seen_by_all(&self) -> bool {
+        self.line.compelled.is_some() || self.effect.id() == BURNING
+    }
+}
+
 /// The creature's conditions, in the contract's order, each once.
 pub fn conditions_of(engine: &EngineState, entity: Entity) -> Vec<Condition> {
     let world = &engine.world;
@@ -189,8 +196,8 @@ pub fn condition_named(effect: &EffectId) -> Option<Condition> {
 }
 
 /// The creature's lasting effects in the order they began: top-level effects that run out at a
-/// turn boundary, came from an action (a spell, Help, Dash) or compel it, leaving out conditions
-/// and a Beast's shape.
+/// turn boundary, came from an action (a spell, Help, Dash), compel it or set it burning, leaving
+/// out conditions and a Beast's shape.
 pub fn effects_of(
     engine: &EngineState,
     entity: Entity,
@@ -209,6 +216,7 @@ pub fn effects_of(
             !matches!(i.lifetime, EffectLifetime::Permanent)
                 || matches!(i.source, ModifierSource::Action(_))
                 || i.effect().compelled.is_some()
+                || i.effect_id.id() == BURNING
         })
         .map(|i| {
             let id = effect_id(i);

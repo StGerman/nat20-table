@@ -295,21 +295,7 @@ fn state_text(kind: &EventKind) -> String {
                 ConcentrationEndReason::Ended => "",
             }
         ),
-        EventKind::EffectStarted {
-            target,
-            name,
-            source,
-            ..
-        } => {
-            if target == source {
-                format!("{} is under {}.", target.0, name)
-            } else {
-                format!("{} is under {} from {}.", target.0, name, source.0)
-            }
-        }
-        EventKind::EffectEnded { target, name, .. } => {
-            format!("{} is no longer under {}.", target.0, name)
-        }
+        EventKind::EffectStarted { .. } | EventKind::EffectEnded { .. } => effect_text(kind),
         EventKind::Rest { participants, rest } => format!(
             "{} {} a {} rest.",
             list(participants),
@@ -357,6 +343,29 @@ fn state_text(kind: &EventKind) -> String {
             format!("{} has other spells ready.", actor.0)
         }
         other => unreachable!("not a state event: {other:?}"),
+    }
+}
+
+/// A lasting effect that begins or ends; fire is told as fire.
+fn effect_text(kind: &EventKind) -> String {
+    match kind {
+        EventKind::EffectStarted { target, effect, .. } if effect == "burning" => {
+            format!("{} is on fire.", target.0)
+        }
+        EventKind::EffectEnded { target, effect, .. } if effect == "burning" => {
+            format!("{} is no longer on fire.", target.0)
+        }
+        EventKind::EffectStarted {
+            target,
+            name,
+            source,
+            ..
+        } if target != source => format!("{} is under {} from {}.", target.0, name, source.0),
+        EventKind::EffectStarted { target, name, .. } => format!("{} is under {}.", target.0, name),
+        EventKind::EffectEnded { target, name, .. } => {
+            format!("{} is no longer under {}.", target.0, name)
+        }
+        other => unreachable!("not an effect's event: {other:?}"),
     }
 }
 

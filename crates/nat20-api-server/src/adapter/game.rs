@@ -698,8 +698,8 @@ impl Game {
     }
 
     /// Logs `condition_added` / `condition_removed` (public) and `effect_started` /
-    /// `effect_ended` (owner and DM; public when the effect compels) for each change since the log last caught up, found against
-    /// a snapshot since core logs neither. Each goes right after the entry that explains it, when
+    /// `effect_ended` (owner and DM; public when the effect compels or burns) for each change since
+    /// the log last caught up, found against a snapshot since core logs neither. Each goes right after the entry that explains it, when
     /// there is one: Unconscious after the creature's `life_state`; an effect that ran out at a
     /// turn boundary after that `turn_start` or `turn_end`; a spell's effect after its caster's
     /// `concentration_ended` for that spell. Anything else goes at the end of the entries so far,
@@ -737,7 +737,7 @@ impl Game {
                 let compelled = old.line.compelled.is_some();
                 self.insert_after(
                     anchor,
-                    seen_by(compelled, &owners(&old.line.source)),
+                    seen_by(old.seen_by_all(), &owners(&old.line.source)),
                     EventKind::EffectEnded {
                         target: target.clone(),
                         effect: old.line.id.clone(),
@@ -768,7 +768,7 @@ impl Game {
                 }
                 self.insert_after(
                     None,
-                    seen_by(new.line.compelled.is_some(), &owners(&new.line.source)),
+                    seen_by(new.seen_by_all(), &owners(&new.line.source)),
                     EventKind::EffectStarted {
                         target: target.clone(),
                         effect: new.line.id.clone(),
@@ -5339,9 +5339,9 @@ pub fn health_band(hp: u32, hp_max: u32) -> HealthBand {
     }
 }
 
-/// Who sees an effect begin or end: everyone when it compels the creature (protocol §5).
-fn seen_by(compelled: bool, owner: &Visibility) -> Visibility {
-    if compelled {
+/// Who sees an effect begin or end: everyone when it shows on the creature (protocol §5).
+fn seen_by(all: bool, owner: &Visibility) -> Visibility {
+    if all {
         Visibility::Public
     } else {
         owner.clone()
