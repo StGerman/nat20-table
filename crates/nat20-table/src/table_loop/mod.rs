@@ -403,6 +403,8 @@ struct LoopState {
     /// What the seat has said the hero learned of others in this scene, by a feature of their
     /// own (CON-113).
     revealed_told: Vec<nat20_api_contract::Revealed>,
+    /// Whether the hero's Divine Sense was on when the seat last said what they learned (ENG-76).
+    senses_told: bool,
     suggest_off: bool,
     list_data: ListData,
     dm_backlog: Vec<Event>,
