@@ -325,8 +325,10 @@ fn state_text(kind: &EventKind) -> String {
             total,
             can_level_up,
             reason,
+            half_for,
+            rest_for,
         } => format!(
-            "{} gains {xp} XP{}, {total} in all{}.",
+            "{} gains {xp} XP{}, {total} in all{}{}{}.",
             actor.0,
             if reason.is_some() {
                 " for the story"
@@ -337,6 +339,16 @@ fn state_text(kind: &EventKind) -> String {
                 ", enough for the next level"
             } else {
                 ""
+            },
+            if half_for.is_empty() {
+                String::new()
+            } else {
+                format!("; half for {}", list(half_for))
+            },
+            if rest_for.is_empty() {
+                String::new()
+            } else {
+                format!("; the rest for {}", list(rest_for))
             }
         ),
         EventKind::LeveledUp { actor, level } => format!("{} reaches level {level}.", actor.0),

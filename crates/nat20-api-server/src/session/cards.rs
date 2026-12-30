@@ -1063,6 +1063,7 @@ impl Session {
                 None,
             )?;
             if let Some(npc) = monster.npc() {
+                game.name_person(&handle.0, npc);
                 named.push((handle.0.clone(), npc.to_owned()));
             }
             fighters.push(handle);
