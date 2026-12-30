@@ -1413,6 +1413,7 @@ impl TableLoop {
                 (c.id.clone(), t)
             })
             .collect();
+        let words = self.words();
         self.table(|s| {
             let seen_card = CardSeen {
                 choices: shown_choices
@@ -1426,7 +1427,7 @@ impl TableLoop {
                     .collect(),
                 own_move: card.own_move.as_ref().map(|m| (&m.actor, m.skill)),
             };
-            card_choices(&seen_card, self.words(), Some(human), &s.names).0
+            card_choices(&seen_card, words, Some(human), &s.names).0
         })
     }
 
@@ -1874,6 +1875,30 @@ impl TableLoop {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::table_loop::morning_tests::at_dawn;
+
+    /// The table's lock is not re-entrant: a second one inside it stops the game for good (AGT-211).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_card_shows_the_human_its_choices() {
+        let (table, _seat) = at_dawn(Language::En).await;
+        let card = json!({
+            "id": "toll", "zone": "road", "target": "blades", "text": "A toll-man.",
+            "choices": [{"id": "pay", "text": "Pay him"}, {"id": "talk", "text": "Talk"}],
+            "said": [], "waiting_for": ["bren"],
+        });
+        let card: CardDm = serde_json::from_value(card).expect("a card");
+        let (send, shown) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = send.send(table.choices_on_card(&card, &Handle("bren".into()), None));
+        });
+        let shown = shown.recv_timeout(std::time::Duration::from_secs(10));
+        let labels: Vec<String> = shown
+            .expect("the choices, not a table stuck on its own lock")
+            .into_iter()
+            .map(|c| c.label)
+            .collect();
+        assert_eq!(labels[..2], ["Pay him", "Talk"]);
+    }
 
     #[test]
     fn own_move_words_are_cut_at_a_word() {

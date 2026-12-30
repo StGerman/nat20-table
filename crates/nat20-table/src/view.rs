@@ -18,7 +18,7 @@ use nat20_api_contract::{
     UnplacedIllusion, WorldDm, WorldPlayer, WorldPosition,
 };
 use regex::Regex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::words::titled;
 use crate::{beasts, revealed_lines};
@@ -1586,7 +1586,7 @@ pub fn reacting_to(summary: &str) -> Option<Handle> {
 /// Each creature's deaths and every scene load, by `seq`, as the table has read them so far. A
 /// creature is dead from its death until the next scene load, which may place a new creature
 /// under the same handle (TS `Deaths`; `Default` is TS `noDeaths`).
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Deaths {
     died: HashMap<Handle, Vec<u64>>,
     loads: Vec<u64>,

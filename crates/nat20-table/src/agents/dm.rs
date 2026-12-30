@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use nat20_seat_contract::{Language, NarratorVoice, PackAgent};
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
@@ -1394,6 +1395,24 @@ impl DmAgent for ModelDm {
             }
             result
         })
+    }
+
+    fn kept(&self) -> Value {
+        let (memory, summaries) = (lock(&self.seat.memory), lock(&self.summaries));
+        json!({"memory": *memory, "summaries": *summaries})
+    }
+
+    fn take_back(&self, kept: Value) -> Result<(), String> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Carried {
+            memory: Vec<String>,
+            summaries: Vec<String>,
+        }
+        let carried: Carried = serde_json::from_value(kept).map_err(|e| format!("dm: {e}"))?;
+        *lock(&self.seat.memory) = carried.memory;
+        *lock(&self.summaries) = carried.summaries;
+        Ok(())
     }
 
     fn new_scene<'a>(&'a self, summary: &'a str) -> BoxFuture<'a, ()> {

@@ -35,6 +35,7 @@ use crate::floor::Address;
 use crate::hold_lines::{HoldSeat, HoldTold, Holds};
 use crate::mentions::{RosterNames, named_in};
 use crate::responses::whole_sentences;
+use crate::save::{EngineMark, RECORD, Save, length};
 use crate::seat_data::{event_names, text_only};
 use crate::seat_lines::{
     CardOnSeat, SeatContext, SeatNames, SeatSite, event_line, narrated_words, roll_of, seat_line,
@@ -81,6 +82,15 @@ pub trait TableEngine: Send + Sync {
     fn log_head(&self) -> u64;
     /// Never gives `reader` an event up to `seq`; one already past it stays where it is.
     fn pass_over(&self, reader: &str, seq: u64);
+    /// Waits for the request in hand and holds back the next until the guard goes, so a save sees
+    /// the engine, its log and its readers at one moment; an engine of a test has nothing to hold.
+    fn still(&self) -> EngineFuture<'_, Option<tokio::sync::MutexGuard<'_, ()>>> {
+        Box::pin(async { None })
+    }
+    /// Where its readers stand, for a save; an engine of a test keeps none.
+    fn mark(&self) -> EngineMark {
+        EngineMark::default()
+    }
 }
 
 /// What a tool call answers (TS `ToolOutcome`).
@@ -153,7 +163,7 @@ pub enum RoadStep {
 }
 
 /// A surrender the DM offered that the human hasn't answered (AGT-30).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Surrender {
     /// The creatures the DM named.
     pub handles: Vec<Handle>,
@@ -173,7 +183,7 @@ pub struct TalkSoFar {
 }
 
 /// A note's kind and words.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Note {
     /// One of [`NOTE_KINDS`].
     pub kind: String,
@@ -194,6 +204,9 @@ pub enum Emit {
     Preview(Option<String>),
     /// The DM's narration of the lines the seat was shown failed: show them as they are.
     Unnarrated,
+    /// The beat is over: the save the story opens from is written into this folder, once all sent
+    /// before it is in the record.
+    Save(PathBuf, Box<Save>),
     /// Everything sent before it was written out: the loop waits for it before it asks the seat,
     /// so the seat has seen what it is asked about.
     Barrier(Barrier),
@@ -272,6 +285,17 @@ pub async fn write_out(
                     seat.unnarrated().await;
                 }
             }
+            Emit::Save(dir, mut save) => {
+                if let Some(seat) = &seat {
+                    save.unplayed = seat.settled().await;
+                }
+                for name in RECORD {
+                    // The engine's log runs ahead of the writer, so the loop measured it.
+                    let len = || length(&dir, name);
+                    save.record.entry(name.into()).or_insert_with(len);
+                }
+                save.write(&dir)?;
+            }
             Emit::Barrier(barrier) => barrier.reached(),
         }
     }
@@ -280,7 +304,7 @@ pub async fn write_out(
 
 /// Where an AI player's character went when it left the company, out of sight and hearing
 /// (AGT-195). The engine keeps the creature where it last stood in the scene.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Away {
     /// Where it said it goes, in the DM's words.
     pub place: String,
@@ -475,6 +499,89 @@ pub struct TableState {
     out: Outbox,
 }
 
+crate::save::keeps!(TableState {
+    story: [
+        // What the agents wrote down, and the run's counts.
+        notes,
+        dm_memory,
+        dm_to_human,
+        human_rejections,
+        fallbacks,
+    ],
+    scene: [
+        names,
+        cards_shown,
+        seat_card,
+        awaiting,
+        awaiting_head,
+        grants,
+        away,
+        inboxes,
+        dm_inbox,
+        human_lines,
+        roster,
+        deaths,
+        retry_counts,
+        acted,
+        question,
+        surrender,
+        road,
+        scout_offered,
+        ended,
+        stop,
+        narrated_to,
+        narrated_to_human,
+        recent,
+        heard,
+        narrations,
+        fight_narrations,
+        fight_open,
+        addresses,
+        spoke_this_round,
+        declared_this_round,
+        taken,
+        searched,
+        search_said,
+        screen,
+        dm_lines,
+        dm_shown_to,
+        unnarrated,
+        cut_short,
+        unspoken,
+        came,
+        screen_turn,
+        holds,
+        untold,
+        shown_rolls,
+        last_list,
+        last_reaction,
+    ],
+    not_saved: [
+        // What the table is made with.
+        human,
+        players,
+        seated,
+        max_retries,
+        record_inputs,
+        narration_guard,
+        speech_guard,
+        out,
+        // The record keeps it: `transcript.jsonl`.
+        transcript,
+        // Set and unset inside one beat.
+        flush_limit,
+        hold,
+        dm_wake,
+        wake_narrated,
+        written,
+        collecting,
+        // Clocks and a bell of this process.
+        told,
+        talk_started,
+        first_shown,
+    ],
+});
+
 /// One game's state, shared by its tasks (design §7.4).
 pub struct GameState {
     /// The engine.
@@ -484,6 +591,13 @@ pub struct GameState {
     flushing: tokio::sync::Mutex<()>,
     /// Each seat's state changes in flight, one after another.
     changing: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+}
+
+impl TableState {
+    /// Sends `save` to be written into `dir`, after all the table has told so far.
+    pub(crate) fn keep(&self, dir: PathBuf, save: Save) {
+        let _ = self.out.send(Emit::Save(dir, Box::new(save)));
+    }
 }
 
 impl GameState {
