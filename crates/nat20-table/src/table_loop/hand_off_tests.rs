@@ -537,10 +537,11 @@ async fn the_mill_opens_on_what_the_first_hour_gave() {
     assert_eq!(xp.points, earned.points);
     assert!(!xp.can_level_up, "the level is taken: {xp:?}");
     assert_eq!(hero.purse, before.purse);
-    // A Long Rest stands between the two, and the level's Hit Points come on top of it.
+    // A Long Rest stands between the two, and the level's Hit Points come on top of it: the
+    // hero opens the Mill whole (core #299).
     assert_eq!(before.hp, before.hp_max);
     assert!(hero.hp_max > before.hp_max, "{} Hit Points", hero.hp_max);
-    assert!(hero.hp >= before.hp_max, "{} of {}", hero.hp, hero.hp_max);
+    assert_eq!(hero.hp, hero.hp_max);
     // The level was offered before the scene opened, and never after.
     let order = order.lock().unwrap().clone();
     assert_eq!(order.first(), Some(&"level"), "{order:?}");
