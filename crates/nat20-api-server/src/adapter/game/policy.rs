@@ -310,11 +310,39 @@ mod tests {
             assert!(!did.is_empty(), "{monster} does nothing");
             assert!(at(&did).iter().all(|t| *t == "maren"), "{monster}: {did:?}");
         }
-        // Maren is past a Zombie's walk, and Bren in reach: it ends its turn.
-        assert_eq!(
-            plays("zombie", 5.0, ("bren", "foe", CHARMED)),
-            (Vec::new(), 0.0)
-        );
+        // Maren is past a Zombie's walk, and Bren in reach: it goes to her, not to him (MON-29).
+        let (did, moved) = plays("zombie", 5.0, ("bren", "foe", CHARMED));
+        assert!(moved > 0.0 && at(&did).iter().all(|t| *t == "maren"), "{did:?}");
+    }
+
+    /// A foe with nobody in reach or range walks, takes Dash and walks again, and strikes on its
+    /// second turn (rule W1); one the scene has hold its place never moves (W3).
+    #[test]
+    fn a_foe_out_of_reach_comes_closer() {
+        let far = |stays: bool| {
+            let mut game = yard("giant_rat", 80.0);
+            for c in &mut game.scene.creatures {
+                c.stays = stays && c.handle == "foe";
+            }
+            game.start_combat("yard").unwrap();
+            let entries = foes_turns(&mut game, 2);
+            let (foe, bren) = (game.entity("foe").unwrap(), game.entity("bren").unwrap());
+            (acts(&entries), distance_m(&game.engine, foe, bren).unwrap() / 0.3048)
+        };
+        let (did, apart) = far(false);
+        let taken: Vec<&str> = did.iter().map(|(option, _)| option.as_str()).collect();
+        assert_eq!(taken, ["dash", "melee_attack/giant_rat_bite"]);
+        assert!(apart < 7.0, "{apart}");
+        assert_eq!(far(true).0, Vec::new());
+        assert!((far(true).1 - 80.0).abs() < 0.5);
+    }
+
+    /// A foe that starts its turn burning drops and rolls before it does anything else (rule F6).
+    #[test]
+    fn a_burning_foe_drops_and_rolls() {
+        let (did, _) = plays("wolf", 5.0, ("bren", "foe", "effect.burning"));
+        assert_eq!(did[0].0, "extinguish_burning", "{did:?}");
+        assert_eq!(at(&did[1..]), ["bren"], "{did:?}");
     }
 
     /// Frightened, a foe strikes whoever it can from where it stands, and comes no closer.
