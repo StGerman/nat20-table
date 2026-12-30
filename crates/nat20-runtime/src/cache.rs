@@ -23,9 +23,10 @@ const OPENING: &str = "The table is set and nobody has spoken yet: there is noth
 /// The purpose a prompt's own reading is recorded under.
 const PURPOSE: &str = "prompt";
 
-/// How long a prompt read once is trusted to be in the cache. OpenAI keeps one 30 minutes at the
-/// least; a prompt read again sooner costs a tenth of a reading.
-const KEPT: Duration = Duration::from_secs(25 * 60);
+/// How long a prompt read once is trusted to be in the cache: on the ChatGPT sign-in it was still
+/// there after 20 minutes and gone after 35 (2026-12-30). One read again sooner costs a tenth of a
+/// reading.
+const KEPT: Duration = Duration::from_secs(20 * 60);
 
 /// The longest a session waits for its prompt to be read before it goes on without.
 const READING: Duration = Duration::from_secs(5);

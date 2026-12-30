@@ -35,7 +35,7 @@ Checked with 25 short calls to Sol on the ChatGPT sign-in, 2026-12-30, a prompt 
 
 ## Decision
 
-C, for the models that read their prompt from the input. The key is a hash of the model and the prompt, so a table opened again finds the same cache. The reading is repeated after 25 minutes, since OpenAI promises 30. It waits 5 seconds at most and its failure costs nothing but the cache. A model that caches its instructions by itself gets the shared key only.
+C, for the models that read their prompt from the input. The key is a hash of the model and the prompt, so a table opened again finds the same cache. The reading is repeated after 20 minutes: OpenAI promises 30, and on the ChatGPT sign-in a prompt nobody touched was still cached after 10 and 20 minutes and gone after 35 and 60 (Sol, one read each, 2026-12-30). It waits 5 seconds at most and its failure costs nothing but the cache. A model that caches its instructions by itself gets the shared key only.
 
 ## Consequences
 
