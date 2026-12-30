@@ -195,6 +195,15 @@ impl Session {
         }
         let mut scene = scene::read(&self.data_dir, scene_id)?;
         seat_cast(&mut scene, cast)?;
+        // A caravan's party is the one `start_campaign` named: its pay, its travel and its
+        // saved roster go by that list, so nobody joins it at a scene.
+        if !join.is_empty() && self.campaign.is_some() {
+            return Err(error(
+                ErrorCode::BadRequest,
+                "Nobody joins a caravan's party at a scene: start_campaign names it. join is \
+                 for a session with no campaign.",
+            ));
+        }
         join_party(&mut scene, party, join)?;
         let mut seen = std::collections::HashSet::new();
         for handle in party {
@@ -2311,8 +2320,9 @@ fn seat_cast(scene: &mut SceneFile, cast: &[CastSeat]) -> Result<(), ApiError> {
 /// Adds each `join` entry to the scene as a party creature of its own, decided by the client,
 /// built from its pregen and standing at `party_start` after the creatures carried in `party`
 /// (`load_scene.join`, API-120). They come before the scene file's creatures, so the party
-/// keeps its order. A handle carried in, defined by the scene or its spawns, or listed twice,
-/// or a scene with no `party_start`, is `bad_request` and changes nothing.
+/// keeps its order. A handle that is no creature's name (`dm`, `world`, not a plain name),
+/// carried in, defined by the scene or its spawns, or listed twice, or a scene with no
+/// `party_start`, is `bad_request` and changes nothing.
 fn join_party(scene: &mut SceneFile, party: &[Handle], join: &[CastSeat]) -> Result<(), ApiError> {
     if join.is_empty() {
         return Ok(());
@@ -2329,7 +2339,15 @@ fn join_party(scene: &mut SceneFile, party: &[Handle], join: &[CastSeat]) -> Res
     let mut joined = Vec::with_capacity(join.len());
     for (i, seat) in join.iter().enumerate() {
         let handle = &seat.handle;
-        let why = if join[..i].iter().any(|s| s.handle == *handle) {
+        let why = if !scene::is_creature_handle(&handle.0) {
+            return Err(error(
+                ErrorCode::BadRequest,
+                format!(
+                    "{:?} cannot be a creature handle, so nobody joins as it.",
+                    handle.0
+                ),
+            ));
+        } else if join[..i].iter().any(|s| s.handle == *handle) {
             Some("is listed twice".to_owned())
         } else if party.contains(handle) {
             Some("is carried in with the party".to_owned())
