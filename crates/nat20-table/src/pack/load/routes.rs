@@ -16,7 +16,7 @@ use crate::made_hero::PartyByRole;
 
 /// The trial heroes of one load: a level 1 build for each route's trade, in a folder of their
 /// own that the engine reads for as long as this lives.
-struct TrialHeroes {
+pub(crate) struct TrialHeroes {
     dir: PathBuf,
     /// Each route's trade with its hero's build id.
     ids: Vec<(&'static str, String)>,
@@ -26,7 +26,7 @@ struct TrialHeroes {
 impl TrialHeroes {
     /// Composes each route's hero from its trade's template, as the first species the book
     /// offers. The ids are this load's own: two loads in one process never share a build.
-    fn stand(routes: &[(&'static str, PartyByRole)]) -> Result<Self, String> {
+    pub(crate) fn stand(routes: &[(&'static str, PartyByRole)]) -> Result<Self, String> {
         static LOADS: AtomicU64 = AtomicU64::new(0);
         let load = LOADS.fetch_add(1, Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!(
@@ -56,7 +56,7 @@ impl TrialHeroes {
         })
     }
 
-    fn of(&self, trade: &str) -> Option<&str> {
+    pub(crate) fn of(&self, trade: &str) -> Option<&str> {
         let found = self.ids.iter().find(|(t, _)| *t == trade);
         found.map(|(_, id)| id.as_str())
     }

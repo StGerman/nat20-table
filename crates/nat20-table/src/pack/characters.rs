@@ -154,6 +154,14 @@ pub struct Table {
     pub stands_in: std::collections::BTreeMap<String, String>,
 }
 
+impl Table {
+    /// The companion whose seat a made hero took: the one who left the company (rule O1 of
+    /// `docs/design/prologue-party-and-handoff-design.md`).
+    pub fn left(&self) -> Option<&str> {
+        self.stands_in.keys().next().map(String::as_str)
+    }
+}
+
 #[derive(Deserialize)]
 struct WorldFile {
     table: Table,

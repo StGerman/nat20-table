@@ -27,6 +27,7 @@ Done 2026-12-18, the saved hero plays (`crates/nat20-table/tests/hero_at_the_mil
 
 Left:
 - The hero's card for an AI player, so that a made hero can sit at an all-AI table (the server refuses one today). MAP-58's live run and the all-AI half of exit row 8 need it, and no PR of `docs/design/prologue-party-and-handoff-design.md` builds it (its §7).
+- In a pack seated by role the hero's handle is the name of the one who left (`bren` on the fighter's route), and an AI player is named in the table's talk by its handle too, whatever the case (`floor::named_in`): at an all-AI table a line about the one who left would call on the hero's player. The made hero's AI seat is named by the hero's own name alone (found in CON-154).
 
 Moved to their own rows on 2026-12-30: the companions met at Saltmouth and the Halfway (CON-154), the hero in a saved party (CON-155), the scenes themselves (MAP-58).
 
