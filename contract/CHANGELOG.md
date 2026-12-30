@@ -8,6 +8,7 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - Additive (protocol §2): `captives` in the DM's state, the living creatures that surrendered or are tied up. Left out when there is none.
 - Recorded again, only for the two new fields: `attunement`, `captive`, `encounter`, `fight_terms`, `m3_trail`, `scene_deeds`, `site` and `spare`.
 - The players' views do not change.
+- Agent wire, additive (protocol §10): four `BriefingLine`s for a wake's `context`, with their sentences in `prompts/briefing.md`: `fight_waits { call }`, `spell_heard { caster }` and `left_earlier { who }` for the Narrator, `undone { words }` for a player. `contract/seat/agent/turn.jsonl` carries all four. The agent wire's hash changes; the phone and the table are updated together.
 
 ## 1.0.0-dev.120, a melee attack can leave its target alive (API-119, 2026-12-30)
 - Additive (protocol §4.4, decision 0177): `submit` gains `spare`. A blow of that attack that would bring the target to 0 Hit Points leaves it at 1, Unconscious and `knocked_out`, a new value of `life_state`. On an option that deals damage and is no melee attack it is refused with the new reason `cannot_spare`, and nothing is spent.
