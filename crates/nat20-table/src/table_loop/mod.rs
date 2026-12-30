@@ -32,7 +32,6 @@ mod suggested;
 mod suggested_tests;
 mod talk;
 
-pub use keep::Again;
 pub use lost_turns::{DrivenSeat, DrivenTurns};
 pub use road::{SuggestedCards, cut_at_word, read_suggested, road_card_ahead};
 
@@ -53,6 +52,7 @@ use crate::agents::{DmAgent, PlayerAgent, PlayerWake, Seat, WakeError, dm_wake_l
 use crate::briefing::{BriefingLine, data, render};
 use crate::floor::Hand;
 use crate::reactions::TriggerKind;
+use crate::save::SceneSave;
 use crate::seat::Waits;
 use crate::seat_lines::{event_line, told_line};
 use crate::state::{About, GameState, StopKind};
@@ -137,7 +137,7 @@ pub struct LoopOptions {
     pub saves: bool,
     /// The run goes on from the start of this scene of a story (CON-149); a new story, or one
     /// [`TableLoop::take_back`] puts back, when absent.
-    pub again: Option<Again>,
+    pub again: Option<Box<SceneSave>>,
 }
 
 /// What runs after each night (TS `onNight`): a save, a progress line.
@@ -538,7 +538,7 @@ pub struct TableLoop {
     suggester: Option<Suggester>,
     saves: bool,
     /// Taken when the run begins.
-    again: Mutex<Option<Again>>,
+    again: Mutex<Option<Box<SceneSave>>>,
     /// The loop's steps so far.
     steps: AtomicU64,
     book: Arc<Mutex<Book>>,
@@ -991,7 +991,7 @@ impl TableLoop {
             .unwrap_or_else(PoisonError::into_inner)
             .take();
         match again {
-            Some(again) => self.stand_again(again).await,
+            Some(again) => self.stand_again(*again).await,
             None => Ok(()),
         }
     }

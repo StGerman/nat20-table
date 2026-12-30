@@ -813,27 +813,22 @@ impl Seat {
     }
 
     /// A story whose rules have changed opens at its scene's start (saves design §8).
-    pub fn starts_again(self, title: &str) -> String {
-        if self.ru() {
-            format!(
-                "Пока тебя не было, история «{title}» изменилась. Разговоры и бои в этой сцене ещё впереди, и весь отряд отдохнул. Всё, что случилось до этой сцены, сохранилось."
-            )
-        } else {
-            format!(
-                "{title} has changed since you last played. Your talks and fights in this scene are still to come, and everyone in your party has rested. Everything before this scene is kept."
-            )
-        }
+    pub fn starts_again(self) -> &'static str {
+        self.pick(
+            "We have changed the game since you last played, so you play this scene from its beginning. Everything said, found and fought in it is undone, and everything before it is kept. You and your companions start it rested and unhurt.",
+            "Мы изменили игру, поэтому эту сцену придётся сыграть с самого начала. Разговоры, находки и бои в ней отменяются, а то, что было раньше, сохранилось. Ты и твои спутники начинаете её отдохнувшими и невредимыми.",
+        )
     }
 
     /// A story this build can't open, saved by version `then` (saves design §8).
     pub fn cannot_go_on(self, title: &str, then: &str, now: &str) -> String {
         if self.ru() {
             format!(
-                "Продолжить историю «{title}» не получится. Пока тебя не было, мы изменили игру: сейчас это версия {now}, и историю из версии {then} она открыть не может. Ты тут ни при чём."
+                "Твою историю «{title}» больше не открыть. Мы изменили игру: сейчас это версия {now}, и истории из версии {then} она не читает. Это сделали мы, а не ты. Если захочешь, эту историю можно начать заново."
             )
         } else {
             format!(
-                "{title} can't go on. We have changed the game since you played: it is version {now} now, and it can't open a story from version {then}. Nothing you did caused it."
+                "Your story in {title} can't be opened any more. We have changed the game: this is version {now}, and it can't read a story from version {then}. This is our doing, not yours. If you like, you can begin {title} anew."
             )
         }
     }

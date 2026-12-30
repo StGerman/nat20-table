@@ -82,15 +82,6 @@ keeps!(Book {
     not_saved: [],
 });
 
-/// A story that goes on from the start of a scene.
-#[derive(Debug, Clone)]
-pub struct Again {
-    /// What was kept of it.
-    pub save: Box<SceneSave>,
-    /// The adventure's title, for the line that tells the player.
-    pub title: String,
-}
-
 /// What the Narrator is told of a scene that starts again.
 const STARTS_AGAIN: &str = "This scene starts again from its beginning, because the game has changed since the party last played: whatever happened in it before did not happen. The party has rested. Nobody they brought in from an earlier scene, a prisoner or a guest, is here with them.";
 
@@ -182,8 +173,7 @@ impl TableLoop {
 
     /// The table, whose first scene is loaded, stands at the start of the scene its story goes on
     /// from. Nobody reads what brought it there: to them the story never left.
-    pub(super) async fn stand_again(&self, again: Again) -> Result<(), WakeError> {
-        let (save, title) = (*again.save, again.title);
+    pub(super) async fn stand_again(&self, save: SceneSave) -> Result<(), WakeError> {
         let scene = &save.scene;
         let here = self.dm_state().await?;
         let here = matches!(here, Some(State::Dm { scene_id: Some(here), .. }) if here == *scene);
@@ -220,7 +210,7 @@ impl TableLoop {
         ));
         self.table(|s| s.tell_dm(STARTS_AGAIN));
         let words = self.words();
-        self.info(words.starts_again_title(), &words.starts_again(&title));
+        self.info(words.starts_again_title(), words.starts_again());
         Ok(())
     }
 

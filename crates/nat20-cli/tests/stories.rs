@@ -439,7 +439,10 @@ async fn a_story_of_another_format_is_told_and_forgotten() {
     let told = next(&mut seat, &["event"]).await;
     assert_eq!(told["event"]["kind"], "end");
     let text = told["event"]["text"].as_str().unwrap();
-    assert!(text.contains("The Silent Mill can't go on"), "{text}");
+    assert!(
+        text.contains("Your story in The Silent Mill can't be opened any more"),
+        "{text}"
+    );
     assert!(text.contains("from version 216"), "{text}");
     let forgotten = async {
         while scene.exists() {

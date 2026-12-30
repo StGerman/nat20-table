@@ -45,9 +45,7 @@ use crate::seat::{Minds, Past, SeatHandle};
 use crate::seat_lines::{PackPerson, PartyPerson, PeopleBook, SeatNames};
 use crate::state::{About, GameState, StopKind, TableEngine, TableOptions, write_out};
 use crate::suggest::{Suggester, SuggesterConfig};
-use crate::table_loop::{
-    Again, CampaignLoop, LoopOptions, OnNight, RunReport, SceneTime, TableLoop,
-};
+use crate::table_loop::{CampaignLoop, LoopOptions, OnNight, RunReport, SceneTime, TableLoop};
 use crate::tools::TextSceneTerms;
 use crate::transcript::RecordKind;
 
@@ -1180,10 +1178,7 @@ pub(crate) fn loop_options(
             (id, terms)
         })
         .collect();
-    lo.again = options.again.clone().map(|save| Again {
-        save,
-        title: cast.title_in(options.language),
-    });
+    lo.again = options.again.clone();
     lo.situation = lo.seat.is_some();
     lo.names = cast.names.clone();
     lo.cast = cast.seats.clone();
