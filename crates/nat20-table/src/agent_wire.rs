@@ -96,6 +96,9 @@ pub struct WakeRules {
     pub limits_ms: HashMap<String, u64>,
 }
 
+/// How far apart the sessions and wakes of a story's openings are numbered: more than any has.
+const NUMBERS_AN_OPENING: u64 = 1_000_000;
+
 /// Gives the table's revision, once its engine runs.
 type Revision = OnceLock<Box<dyn Fn() -> u64 + Send + Sync>>;
 
@@ -201,6 +204,14 @@ impl AgentWire {
     /// The table's revision, the engine's log head, comes from `revision`. The first call counts.
     pub fn follow(&self, revision: impl Fn() -> u64 + Send + Sync + 'static) {
         let _ = self.inner.revision.set(Box::new(revision));
+    }
+
+    /// Numbers the sessions and wakes of a story opened for the `opening`-th time apart from those
+    /// before: the phone may still hold some of them, under this table's name.
+    pub fn number_from(&self, opening: u64) {
+        let base = opening * NUMBERS_AN_OPENING;
+        lock(&self.inner.state).next_session = base;
+        self.inner.referee.number_from(base);
     }
 
     /// Where each run's usage record goes.

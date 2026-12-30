@@ -60,6 +60,7 @@ async fn table_server(name: &str, traces: LangfuseKeys) -> (server::Running, Pat
         token_file: None,
         traces: Some(traces),
         remote: None,
+        stories: None,
     })
     .await
     .unwrap();
