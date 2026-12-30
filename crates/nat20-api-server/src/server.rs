@@ -419,7 +419,8 @@ fn play(
             actor,
             prompt_id,
             choice,
-        } => session.react(&actor.0, &prompt_id.0, *choice),
+            spare,
+        } => session.react(&actor.0, &prompt_id.0, *choice, spare.as_deref()),
         Command::EndTurn { actor, prompt_id } => session.end_turn(&actor.0, &prompt_id.0),
         Command::Release { actor, why } => session.release(&actor.0, *why),
         Command::Events { since } => Ok(CommandResult::Events {

@@ -354,6 +354,7 @@ impl Table {
                 actor,
                 prompt_id,
                 choice: if on_ally { None } else { Some(0) },
+                spare: None,
             });
             if !response.ok {
                 break;

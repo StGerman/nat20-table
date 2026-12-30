@@ -11,6 +11,9 @@ pub struct Spares {
     wished: HashSet<Handle>,
     /// Those of them the human was told of a blow that can't be held back.
     warned: HashSet<Handle>,
+    /// The last reaction the human was told can't be held back, by its prompt: the prompt does
+    /// not say whom it strikes.
+    warned_reaction: Option<String>,
 }
 
 impl Spares {
@@ -30,9 +33,19 @@ impl Spares {
     }
 
     /// `command`, with the wish on it when it is an option of the human's at somebody they mean to
-    /// leave alive. A wish that comes on the command itself is kept from now on.
+    /// leave alive. A wish that comes on the command itself is kept from now on. A reaction takes
+    /// every wish: the engine knows whom it strikes.
     pub(super) fn on(&mut self, mut command: Value, human: Option<&Handle>) -> Value {
-        if command["cmd"] != "submit" || human.is_none_or(|h| command["actor"] != h.0.as_str()) {
+        if human.is_none_or(|h| command["actor"] != h.0.as_str()) {
+            return command;
+        }
+        if command["cmd"] == "react" && !command["choice"].is_null() {
+            let mut wished: Vec<&str> = self.wished.iter().map(|h| &h.0[..]).collect();
+            wished.sort_unstable();
+            command["spare"] = json!(wished);
+            return command;
+        }
+        if command["cmd"] != "submit" {
             return command;
         }
         let targets = targets(&command);
@@ -45,15 +58,21 @@ impl Spares {
     }
 
     /// `command` can't leave its targets alive. True when they were not all told of before: the
-    /// refusal is said, once for each foe.
+    /// refusal is said, once for each foe, and once for a reaction.
     pub(super) fn cannot(&mut self, command: &Value) -> bool {
+        if command["cmd"] == "react" {
+            let prompt = command["prompt_id"].as_str().map(String::from);
+            let news = self.warned_reaction != prompt;
+            self.warned_reaction = prompt;
+            return news;
+        }
         let before = self.warned.len();
         self.warned.extend(targets(command));
         self.warned.len() > before
     }
 }
 
-/// `command` with nobody spared, asked for a second time.
+/// `command` with no word on whom it spares, asked for a second time.
 pub(super) fn without(mut command: Value) -> Value {
     if let Some(fields) = command.as_object_mut() {
         fields.remove("spare");

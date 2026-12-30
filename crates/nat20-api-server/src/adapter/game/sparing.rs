@@ -15,6 +15,14 @@ fn deals_damage(action: &ActionId, variant: Option<&ActionVariantId>) -> bool {
     })
 }
 
+/// The refusal of an attack that can't leave its target alive.
+fn cannot_spare(attack: &str) -> ApiError {
+    rejected(
+        RejectReason::CannotSpare,
+        format!("{attack} can't be held back: only a melee attack can leave its target alive."),
+    )
+}
+
 impl Game {
     /// Refuses `spare` on an option that deals damage and is no melee attack, before anything is
     /// spent. One that deals none has nothing to hold back, and the word changes nothing.
@@ -47,13 +55,50 @@ impl Game {
         if can {
             return Ok(());
         }
-        Err(rejected(
-            RejectReason::CannotSpare,
-            format!(
-                "{} can't be held back: only a melee attack can leave its target alive.",
-                option.option.name
-            ),
-        ))
+        Err(cannot_spare(&option.option.name))
+    }
+
+    /// Takes the reactor's word on whom it means to leave alive to the creatures the reaction
+    /// strikes, or refuses one that can't be held back, before anything is spent. Returns whose
+    /// word changed, and what it was.
+    pub(super) fn mean_in_reaction(
+        &mut self,
+        actor: Entity,
+        reaction: &ActionData,
+        spare: &[Handle],
+    ) -> Result<Vec<(Entity, bool)>, ApiError> {
+        if !deals_damage(&reaction.action_id, reaction.variant.as_ref()) {
+            return Ok(Vec::new());
+        }
+        let struck: Vec<(Entity, bool)> = reaction
+            .targets
+            .iter()
+            .filter_map(|target| match target {
+                TargetInstance::Entity { entity, .. } => Some(entity.id()),
+                TargetInstance::Point(_) => None,
+            })
+            .map(|entity| (entity, spare.iter().any(|h| h.0 == self.handle_of(entity))))
+            .collect();
+        let held_back = struck.iter().any(|&(_, spared)| spared);
+        if held_back
+            && !systems::knock_out::can_spare(
+                &self.engine.world,
+                actor,
+                &reaction.action_id,
+                reaction.variant.as_ref(),
+                &reaction.context,
+            )
+        {
+            let (_, name) =
+                names::option_for(&self.engine, actor, &reaction.action_id, &reaction.context);
+            return Err(cannot_spare(&name));
+        }
+        let mut changed = Vec::new();
+        for (target, spared) in struck {
+            let news = self.mean_to_spare(actor, &[target], spared);
+            changed.extend(news.into_iter().map(|target| (target, !spared)));
+        }
+        Ok(changed)
     }
 
     /// Whether the option does a creature that was knocked out no harm: binding it or waking it

@@ -1358,9 +1358,10 @@ impl Session {
         actor: &str,
         prompt_id: &str,
         choice: Option<u32>,
+        spare: Option<&[Handle]>,
     ) -> Result<CommandResult, ApiError> {
         self.require_prompt(actor, Some(prompt_id), true)?;
-        let result = self.game_mut()?.react(actor, choice);
+        let result = self.game_mut()?.react(actor, choice, spare);
         self.after_decision(result)?;
         Ok(CommandResult::React {})
     }

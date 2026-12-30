@@ -1585,6 +1585,56 @@ fn a_caster_of_ours_casts_the_spell_a_hit_sets_off() {
     }
 }
 
+/// A reaction that harms somebody the reactor means to leave alive and is no melee attack is
+/// refused with its prompt still open (API-119, protocol §4.4); without the word it goes.
+#[test]
+fn a_rebuke_cannot_be_held_back() {
+    let block = ("monster", "nat20_demo::monster.clause_debtor");
+    let mut debtor = creature("debtor", block, "party", 0.0);
+    debtor["control"] = json!("client");
+    let yard = json!({ "id": "yard", "creatures": [debtor, held_goblin()],
+        "encounters": [{ "id": "yard", "participants": ["debtor", "goblin"] }] });
+    let dir = data_dir("held_rebuke", &[("yard", yard)]);
+    let server = Server::with_data_dir(dir.clone());
+    let mut api = Api::start(server, json!({ "cmd": "new_session", "seed": 1 }));
+    let mut last = api.call("dm", json!({ "cmd": "load_scene", "scene_id": "yard" }));
+    assert_eq!(last["ok"], true, "{last}");
+    last = api.call(
+        "dm",
+        json!({ "cmd": "start_combat", "encounter_id": "yard" }),
+    );
+    // The goblin swings once a turn until a hit opens the debtor's prompt.
+    for _ in 0..40 {
+        let awaiting = last["awaiting"].clone();
+        if awaiting["kind"] == "reaction" {
+            break;
+        }
+        let (actor, prompt) = (&awaiting["actor"], &awaiting["prompt_id"]);
+        let swing = json!({ "cmd": "submit", "actor": actor, "prompt_id": prompt,
+            "option_id": "melee_attack/scimitar", "targets": ["debtor"] });
+        if actor == "goblin" {
+            last = api.call("dm", swing);
+        }
+        if actor != "goblin" || last["ok"] != true {
+            let done = json!({ "cmd": "end_turn", "actor": actor, "prompt_id": prompt });
+            last = api.call("dm", done);
+        }
+    }
+    let prompt = last["awaiting"]["prompt_id"].clone();
+    let rebuke = json!({ "cmd": "react", "actor": "debtor", "prompt_id": prompt, "choice": 0 });
+    let mut sparing = rebuke.clone();
+    sparing["spare"] = json!(["goblin"]);
+    let refused = api.call("dm", sparing);
+    let cast = api.call("dm", rebuke);
+    std::fs::remove_dir_all(dir).ok();
+    assert_eq!(
+        refused["error"]["reason"], "cannot_spare",
+        "{last} {refused}"
+    );
+    assert_eq!(refused["awaiting"]["prompt_id"], prompt, "{refused}");
+    assert_eq!(cast["ok"], true, "{cast}");
+}
+
 #[test]
 fn a_party_creature_that_surrenders_can_share_the_next_scene_with_its_captor() {
     let dir = data_dir(

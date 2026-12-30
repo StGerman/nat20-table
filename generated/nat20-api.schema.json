@@ -8628,6 +8628,16 @@
             "prompt_id": {
               "description": "The pending prompt's id.",
               "$ref": "#/$defs/PromptId"
+            },
+            "spare": {
+              "description": "Everybody the actor means to leave alive (see `submit.spare`): the reaction holds back\nwhen the creature it strikes is among them, and means to kill when it is not. A\nreaction that harms one of them and is no melee attack is `rejected` with\n`cannot_spare` and spends nothing. Absent, the actor's last word on that creature\nstands.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "$ref": "#/$defs/Handle"
+              }
             }
           },
           "required": [

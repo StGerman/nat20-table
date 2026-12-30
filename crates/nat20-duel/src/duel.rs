@@ -83,6 +83,7 @@ fn play(client: &mut Client, seed: Option<u32>) -> (String, Vec<Event>) {
                         actor,
                         prompt_id,
                         choice: Some(0),
+                        spare: None,
                     },
                 );
             }

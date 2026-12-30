@@ -3551,10 +3551,16 @@ impl Game {
             .then(|| names::item_name(&item))
     }
 
-    /// Answers `actor`'s pending reaction prompt; `None` declines.
-    pub fn react(&mut self, actor: &str, choice: Option<u32>) -> Result<(), ApiError> {
+    /// Answers `actor`'s pending reaction prompt; `None` declines. `spare` is everybody it means
+    /// to leave alive, when that is said anew.
+    pub fn react(
+        &mut self,
+        actor: &str,
+        choice: Option<u32>,
+        spare: Option<&[Handle]>,
+    ) -> Result<(), ApiError> {
         let entity = self.entity(actor)?;
-        let index = match self.awaiting() {
+        let taken = match self.awaiting() {
             Awaiting::Reaction {
                 reactor, options, ..
             } if reactor == entity => match choice.map(|c| options.get(c as usize)) {
@@ -3564,7 +3570,7 @@ impl Game {
                         format!("{actor} has {} reaction options.", options.len()),
                     ));
                 }
-                Some(Some((index, _))) => Some(*index),
+                Some(Some((index, option))) => Some((*index, option.clone())),
                 None => None,
             },
             other => {
@@ -3577,7 +3583,16 @@ impl Game {
                 ));
             }
         };
-        self.react_entity(entity, index)?;
+        let meant = match (&taken, spare) {
+            (Some((_, option)), Some(spare)) => self.mean_in_reaction(entity, option, spare)?,
+            _ => Vec::new(),
+        };
+        if let Err(refused) = self.react_entity(entity, taken.map(|(index, _)| index)) {
+            for (target, before) in meant {
+                self.mean_to_spare(entity, &[target], before);
+            }
+            return Err(refused);
+        }
         self.settle();
         self.drain();
         self.advance();

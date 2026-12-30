@@ -257,7 +257,7 @@ mod tests {
                 }
                 Awaiting::Reaction { reactor, .. } => {
                     let who = game.handle_of(reactor);
-                    game.react(&who, None).unwrap();
+                    game.react(&who, None, None).unwrap();
                 }
                 other => panic!("the fight stops at {other:?}"),
             }

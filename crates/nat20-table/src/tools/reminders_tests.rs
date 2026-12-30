@@ -394,3 +394,24 @@ async fn what_cannot_be_held_back_is_said_once() {
     assert_eq!(refused.data.expect("why")["reason"], "cannot_spare");
     ok(send(&game, "maren", flame, |_| String::new(), None, None).await);
 }
+
+/// Rule K4 on a reaction: an Opportunity Attack before any blow at the foe carries the wish, and
+/// one that can't be held back is said once for its prompt.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_wish_to_spare_reaches_a_reaction() {
+    let (game, dm) = yard().await;
+    ok(dm.start_combat("yard").await);
+    ok(dm.spare("goblin_1", true).await);
+    let react = |choice: Value| json!({"cmd": "react", "actor": "bren", "prompt_id": "p7", "choice": choice});
+    let bren = Handle("bren".into());
+    game.with(|s| {
+        let taken = s.spares.on(react(json!(0)), Some(&bren));
+        assert_eq!(taken["spare"], json!(["goblin_1"]));
+        let declined = s.spares.on(react(Value::Null), Some(&bren));
+        assert!(declined.get("spare").is_none(), "{declined}");
+        assert!(s.spares.cannot(&taken) && !s.spares.cannot(&taken));
+        s.spares.wish(&Handle("goblin_1".into()), false);
+        let after = s.spares.on(react(json!(0)), Some(&bren));
+        assert_eq!(after["spare"], json!([]), "the word is taken back");
+    });
+}

@@ -14,9 +14,10 @@ The table server's scene save keeps who was left behind, so its format is 2: a s
 
 ## 1.0.0-dev.121, a melee attack can leave its target alive (API-119, 2026-12-30)
 - Additive (protocol §4.4, decision 0177): `submit` gains `spare`. A blow of that attack that would bring the target to 0 Hit Points leaves it at 1, Unconscious and `knocked_out`, a new value of `life_state`. On an option that deals damage and is no melee attack it is refused with the new reason `cannot_spare`, and nothing is spent.
+- Additive: `react` gains `spare`, the list of everybody the reactor means to leave alive, so an Opportunity Attack made before any blow at that foe can hold back. Absent, the last word on that creature stands.
 - `health` is `down` for a creature that is knocked out too: it counts as down for the end of a fight, its Experience Points, `search`, `loot` and tying up. Outside a fight an option that deals no damage reaches it, so it can be tied and woken without a new fight.
 - An `on_end` surrender rule (protocol §4.13) counts a creature of the surrender condition that ends the fight knocked out: it was taken alive, so the scene remembers a captive and not a yard of dead.
-- `spare.jsonl` is new: a Sacred Flame refused, one goblin knocked out by a sword and the other killed, the fight over with full pay, the first searched, still an enemy to a sword, tied and woken by first aid; then a scene's own fight whose last goblin is knocked out writes `goblin_taken_alive`, not `yard_to_the_end`. No other fixture moves.
+- `spare.jsonl` is new: a Sacred Flame refused, one goblin knocked out by a sword and the other killed, the fight over with full pay, the first searched, still an enemy to a sword, tied and woken by first aid; then a scene's own fight whose last goblin is knocked out writes `goblin_taken_alive`, not `yard_to_the_end`; then an Opportunity Attack with `react.spare`, before any other blow, knocks out a goblin that walks away. No other fixture moves.
 - Seat wire: it carries the engine's events, so its hash changes with them; the app and the table are updated together.
 
 ## Engine contract unchanged, a scripted foe out of reach comes for the party (MON-29, 2026-12-30)

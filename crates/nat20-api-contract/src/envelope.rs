@@ -147,6 +147,13 @@ pub enum Command {
         /// The `choice` of one of the prompt's options, or absent to decline.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         choice: Option<u32>,
+        /// Everybody the actor means to leave alive (see `submit.spare`): the reaction holds back
+        /// when the creature it strikes is among them, and means to kill when it is not. A
+        /// reaction that harms one of them and is no melee attack is `rejected` with
+        /// `cannot_spare` and spends nothing. Absent, the actor's last word on that creature
+        /// stands.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        spare: Option<Vec<Handle>>,
     },
     /// Ends the actor's turn.
     EndTurn {

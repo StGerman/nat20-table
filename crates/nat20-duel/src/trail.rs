@@ -257,6 +257,7 @@ fn fight(
                         actor,
                         prompt_id,
                         choice: Some(0),
+                        spare: None,
                     },
                 );
             }
