@@ -3,7 +3,7 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
-## 1.0.0-dev.117, a session goes on with one left in the middle (CON-149, 2026-12-30)
+## 1.0.0-dev.118, a session goes on with one left in the middle (CON-149, 2026-12-30)
 - Additive (protocol §4.15): `new_session` takes `resume {flags, dead}` beside a `roster`. The flags an earlier session set stand again, its dead are dead, and at a `site` the visit is the same one, so the day and the contract count stay. Without it nothing changes.
 - New fixture `site_resume.jsonl`: a visit to a site saved and gone on with, with its flag and its dead, and the same roster loaded as a new visit, a day later and one contract more.
 - The seat, relay and agent wires and their hashes are unchanged.
@@ -15,6 +15,12 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 ## Table server, a story waits for its phone (CON-148, 2026-12-30)
 - Behaviour (protocol §10): a game a phone plays keeps its table's id and tokens when the server starts again, and opens from its save when the phone comes. The seat, relay and agents sockets answer 503 for a story that can't be opened now; 401 still means the server doesn't know the link. `DELETE /admin/tables/{id}` leaves the story, and `GET /admin/tables/{id}` answers for one no game plays.
 - No type changes; the engine contract, the seat, relay and agent wires and their hashes are unchanged. The test is `crates/nat20-cli/tests/stories.rs`: a recorded seat has no server that dies.
+
+## 1.0.0-dev.117, `search` names what the fallen carry and `loot` takes what is named (API-116, 2026-12-29)
+- Additive (protocol §4.9, decision 0174): `search { actor, from }`, the DM's, names the coins and the things a fallen or surrendered creature within reach carries, in the public event `searched`. It moves nothing and rolls nothing, and an empty body is an answer, not an error.
+- Additive: `loot` gains an optional `what`, coins or one item, as in `give` and `steal`. Without it `loot` takes everything, as before.
+- `goods.jsonl` is recorded again with the search refused on a goblin that still stands and from a player, a purse taken in part, a thing taken by name, more than there is, a thing that is not there, and a body with nothing left. Its earlier steps answer as before under new ids. `errors.jsonl` is recorded again for the list of commands in one message.
+- Seat wire: it carries the engine's events, so its hash changes with them; the app and the table are updated together.
 
 ## 1.0.0-dev.116, Divine Sense says what it finds (ENG-76, 2026-12-30)
 - Additive (protocol §4.2, §5): `Revealed` gains an optional `creature_type`, with the new `CreatureType` (the SRD's fourteen kinds), and `distance_ft`. While a Paladin's Divine Sense lasts, `Sheet.revealed` has an entry for each living Celestial, Fiend and Undead within 60 feet; the DM and the Paladin's own player see it, nobody else. In an entry with a `creature_type` the lists say nothing.

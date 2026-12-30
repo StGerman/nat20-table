@@ -311,6 +311,10 @@ fn dm_only(command: &Command, viewer: &Viewer, in_combat: bool) -> Result<(), Ap
         {
             "equip and unequip are the DM's to send, and in a fight the creature's own."
         }
+        // Who goes through the fallen's things is the story's to say (§4.9).
+        Command::Search { .. } if *viewer != Viewer::Dm => {
+            "search is the DM's to send; send it as dm."
+        }
         // Where an illusion is and who believes it is the story's to say (§4.24).
         Command::LayMark { .. } | Command::NoticeMark { .. } if *viewer != Viewer::Dm => {
             "lay_mark and notice_mark are the DM's to send; send them as dm."
@@ -325,6 +329,21 @@ fn dm_only(command: &Command, viewer: &Viewer, in_combat: bool) -> Result<(), Ap
         _ => return Ok(()),
     };
     Err(errors::error(ErrorCode::NotVisible, refusal))
+}
+
+/// Runs a command that moves goods between creatures, or looks at what one carries.
+fn goods(session: &mut Session, command: &Command) -> Result<CommandResult, ApiError> {
+    match command {
+        Command::Give { actor, to, what } => session.give(&actor.0, &to.0, what),
+        Command::Steal {
+            actor,
+            target,
+            what,
+        } => session.steal(&actor.0, &target.0, what),
+        Command::Search { actor, from } => session.search(&actor.0, &from.0),
+        Command::Loot { actor, from, what } => session.loot(&actor.0, &from.0, what.as_ref()),
+        _ => unreachable!("not about goods"),
+    }
 }
 
 /// Runs a command of the session.
@@ -375,13 +394,10 @@ fn play(
         } => session.short_rest(participants, hit_dice),
         Command::Spawn { spawn_id } => session.spawn(spawn_id, viewer),
         Command::Help { actor, help } => session.help(&actor.0, help),
-        Command::Give { actor, to, what } => session.give(&actor.0, &to.0, what),
-        Command::Steal {
-            actor,
-            target,
-            what,
-        } => session.steal(&actor.0, &target.0, what),
-        Command::Loot { actor, from } => session.loot(&actor.0, &from.0),
+        Command::Give { .. }
+        | Command::Steal { .. }
+        | Command::Search { .. }
+        | Command::Loot { .. } => goods(session, command),
         Command::Attune { actor, item, end } => session.attune(&actor.0, item, *end),
         Command::Equip { actor, item } => session.equip(&actor.0, item),
         Command::Unequip { actor, item } => session.unequip(&actor.0, item),

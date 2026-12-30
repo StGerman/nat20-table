@@ -2,10 +2,10 @@
 //! text can never carry a number the view type left out (CLAUDE.md Rule 3).
 
 use nat20_api_contract::{
-    AgainstKind, ArrivalPurse, CardCame, CombatOverReason, CompelledKind, CompulsionEndReason,
-    ConcentrationEndReason, DamageType, DiceRolled, EventKind, Form, FormReason, Handle,
-    LedgerGoods, LedgerReason, LifeState, Lodging, MarkKind, Mode, RollKind, RollOutcome, RollView,
-    Side,
+    AgainstKind, ArrivalPurse, CardCame, CarriedItem, Coins, CombatOverReason, CompelledKind,
+    CompulsionEndReason, ConcentrationEndReason, DamageType, DiceRolled, EventKind, Form,
+    FormReason, Handle, LedgerGoods, LedgerReason, LifeState, Lodging, MarkKind, Mode, RollKind,
+    RollOutcome, RollView, Side,
 };
 
 /// The sentence for one event.
@@ -55,6 +55,7 @@ pub fn text(kind: &EventKind) -> String {
         | EventKind::TheftNoticed { .. }
         | EventKind::ItemDropped { .. }
         | EventKind::ItemPlaced { .. }
+        | EventKind::Searched { .. }
         | EventKind::ItemPickedUp { .. }
         | EventKind::ItemEquipped { .. }
         | EventKind::ItemUnequipped { .. }
@@ -415,6 +416,24 @@ fn item_text(kind: &EventKind) -> String {
         }
         EventKind::ItemPlaced { item, at, .. } => {
             format!("A {} lies at {at}.", item_name(item))
+        }
+        EventKind::Searched {
+            actor,
+            from,
+            coins,
+            items,
+        } => {
+            let found = found_words(coins, items);
+            if found.is_empty() {
+                format!("{} searches {} and finds nothing.", actor.0, from.0)
+            } else {
+                format!(
+                    "{} searches {} and finds {}.",
+                    actor.0,
+                    from.0,
+                    found.join(", ")
+                )
+            }
         }
         EventKind::ItemPickedUp { actor, item, .. } => {
             format!("{} picks up a {}.", actor.0, item_name(item))
@@ -827,6 +846,28 @@ fn list(handles: &[Handle]) -> String {
         .map(|h| h.0.as_str())
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+/// What a search turned up, thing by thing, the coins first; empty when nothing did.
+fn found_words(coins: &Coins, items: &[CarriedItem]) -> Vec<String> {
+    let mut found: Vec<String> = [
+        (coins.pp, "platinum"),
+        (coins.gp, "gold"),
+        (coins.ep, "electrum"),
+        (coins.sp, "silver"),
+        (coins.cp, "copper"),
+    ]
+    .into_iter()
+    .filter(|(n, _)| *n > 0)
+    .map(|(n, metal)| format!("{n} {metal} piece{}", if n == 1 { "" } else { "s" }))
+    .collect();
+    found.extend(items.iter().map(|line| {
+        goods_words(&LedgerGoods::Item {
+            item: line.item.clone(),
+            quantity: line.quantity,
+        })
+    }));
+    found
 }
 
 /// Goods in words: coins as gold, silver and copper pieces (as a shopkeeper counts them), or an

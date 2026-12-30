@@ -1,4 +1,4 @@
-//! Coin and items changing hands out of combat: `give`, `steal` and `loot` (ITM-6). Core moves
+//! Coin and items changing hands out of combat: `give`, `steal`, `search` and `loot` (ITM-6, API-116). Core moves
 //! the coins and items (ENG-28) and computes passive scores (ENG-32); every movement is posted to
 //! the session's ledger (`nat20-ledger`) and logged as a `ledger` entry.
 
@@ -120,23 +120,64 @@ impl Game {
         })
     }
 
-    /// `loot`: takes every coin and carried item of a fallen or surrendered creature within 5
-    /// feet. Worn and wielded gear stays.
-    pub fn loot(&mut self, actor: &str, from: &str) -> Result<(), ApiError> {
-        let (looter, fallen) = self.hand_to_hand(actor, from, "loot")?;
-        self.require_conscious(looter, actor, "loot")?;
-        let down = !systems::health::is_alive(&self.engine.world, fallen)
-            || life_state_name(&self.engine, fallen) != "normal";
-        if !down && !self.yielded.contains(&fallen) {
-            return Err(rejected(
-                RejectReason::NotFallen,
-                format!(
-                    "{from} is still on its feet; only a fallen or surrendered creature can be looted."
-                ),
-            ));
-        }
+    /// `search`: names the coins and pack items of a fallen or surrendered creature within 5
+    /// feet, to everyone. Nothing moves, and nothing found is an answer.
+    pub fn search(&mut self, actor: &str, from: &str) -> Result<(), ApiError> {
+        let (_, fallen) = self.over_the_fallen(actor, from, "search")?;
+        let coins = purse(&self.engine, fallen).coins;
+        let items = stacks(&carried_items(&self.engine, fallen))
+            .into_iter()
+            .map(|(item, quantity)| CarriedItem {
+                item: short_item_id(&item),
+                quantity,
+            })
+            .collect();
+        self.close_finished_fight();
+        self.pending.push(Pending {
+            round: None,
+            visibility: Visibility::Public,
+            kind: EventKind::Searched {
+                actor: Handle(actor.to_owned()),
+                from: Handle(from.to_owned()),
+                coins,
+                items,
+            },
+        });
+        Ok(())
+    }
+
+    /// `loot`: takes what is named from a fallen or surrendered creature within 5 feet, or
+    /// every coin and carried item when nothing is. Worn and wielded gear stays.
+    pub fn loot(&mut self, actor: &str, from: &str, what: Option<&Goods>) -> Result<(), ApiError> {
+        let (looter, fallen) = self.over_the_fallen(actor, from, "loot")?;
         ensure_inventory(&mut self.engine, looter);
         ensure_inventory(&mut self.engine, fallen);
+        let taken = match what {
+            Some(what) => vec![self.move_goods(fallen, looter, what)?],
+            None => self.take_everything(looter, fallen, from)?,
+        };
+        self.close_finished_fight();
+        for goods in taken {
+            self.post(
+                from,
+                actor,
+                goods,
+                LedgerReason::Loot,
+                None,
+                Visibility::Public,
+            );
+        }
+        Ok(())
+    }
+
+    /// Moves every coin and carried item from the fallen creature to the looter; what moved,
+    /// the coins first.
+    fn take_everything(
+        &mut self,
+        looter: Entity,
+        fallen: Entity,
+        from: &str,
+    ) -> Result<Vec<LedgerGoods>, ApiError> {
         let (money, items) = {
             let inventory =
                 systems::helpers::get_component::<Inventory>(&self.engine.world, fallen);
@@ -148,48 +189,50 @@ impl Game {
                 format!("{from} carries nothing."),
             ));
         }
-        self.close_finished_fight();
+        let mut taken = Vec::new();
         if money.total_in_copper() > 0 {
             let copper = copper_u32(money.total_in_copper())?;
             systems::inventory::give_money(&mut self.engine.world, fallen, looter, money)
                 .map_err(|_| error(ErrorCode::Internal, "the fallen creature's purse moved"))?;
-            self.post(
-                from,
-                actor,
-                LedgerGoods::Coins { copper },
-                LedgerReason::Loot,
-                None,
-                Visibility::Public,
-            );
+            taken.push(LedgerGoods::Coins { copper });
         }
-        let mut stacks: Vec<(ItemId, u32)> = Vec::new();
-        for item in items {
-            match stacks.iter_mut().find(|(id, _)| *id == item) {
-                Some((_, n)) => *n += 1,
-                None => stacks.push((item, 1)),
-            }
-        }
-        for (item, quantity) in stacks {
+        for (item, quantity) in stacks(&items) {
             for _ in 0..quantity {
                 systems::inventory::give_item(&mut self.engine.world, fallen, looter, &item);
             }
-            self.post(
-                from,
-                actor,
-                LedgerGoods::Item {
-                    item: short_item_id(&item),
-                    quantity,
-                },
-                LedgerReason::Loot,
-                None,
-                Visibility::Public,
-            );
+            taken.push(LedgerGoods::Item {
+                item: short_item_id(&item),
+                quantity,
+            });
         }
         // Core moves items between packs without touching what they do for their holders.
         for holder in [fallen, looter] {
             systems::attunement::sync_carried(&mut self.engine, holder);
         }
-        Ok(())
+        Ok(taken)
+    }
+
+    /// The creature that goes through another's things and the one they belong to: within 5
+    /// feet, the first conscious, the second dead, at 0 Hit Points or surrendered.
+    fn over_the_fallen(
+        &self,
+        actor: &str,
+        from: &str,
+        verb: &str,
+    ) -> Result<(Entity, Entity), ApiError> {
+        let (taker, fallen) = self.hand_to_hand(actor, from, verb)?;
+        self.require_conscious(taker, actor, verb)?;
+        let down = !systems::health::is_alive(&self.engine.world, fallen)
+            || life_state_name(&self.engine, fallen) != "normal";
+        if !down && !self.yielded.contains(&fallen) {
+            return Err(rejected(
+                RejectReason::NotFallen,
+                format!(
+                    "{from} is still on its feet; only a fallen or surrendered creature can be {verb}ed."
+                ),
+            ));
+        }
+        Ok((taker, fallen))
     }
 
     /// The two creatures of a hand-to-hand exchange: explore mode, two different creatures,
@@ -324,6 +367,27 @@ impl Game {
             },
         });
     }
+}
+
+/// The pack of a creature, item by item; empty for one that has none.
+fn carried_items(engine: &EngineState, entity: Entity) -> Vec<ItemId> {
+    engine
+        .world
+        .get::<&Inventory>(entity)
+        .map(|inventory| inventory.items().to_vec())
+        .unwrap_or_default()
+}
+
+/// The items by kind, in the order the first of each comes, with how many there are.
+fn stacks(items: &[ItemId]) -> Vec<(ItemId, u32)> {
+    let mut stacks: Vec<(ItemId, u32)> = Vec::new();
+    for item in items {
+        match stacks.iter_mut().find(|(id, _)| id == item) {
+            Some((_, n)) => *n += 1,
+            None => stacks.push((item.clone(), 1)),
+        }
+    }
+    stacks
 }
 
 /// A creature's purse as the sheet shows it.

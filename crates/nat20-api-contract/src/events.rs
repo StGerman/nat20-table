@@ -9,9 +9,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Ability, AdvantageState, CardCame, CardChoiceView, CardDecided, CardTarget, CardWhen,
-    ClockView, Compelled, CompelledKind, Condition, DamageType, DeedDm, Form, Handle, LegView,
-    LifeState, MarkKind, Mode, NightView, OfferedCard, OptionId, PointFt, RollId, Side, Skill,
-    state::CombatOverReason,
+    CarriedItem, ClockView, Coins, Compelled, CompelledKind, Condition, DamageType, DeedDm, Form,
+    Handle, LegView, LifeState, MarkKind, Mode, NightView, OfferedCard, OptionId, PointFt, RollId,
+    Side, Skill, state::CombatOverReason,
 };
 
 /// One log entry.
@@ -365,6 +365,19 @@ pub enum EventKind {
         mark: Handle,
         /// What was heard or seen there.
         name: String,
+    },
+    /// A creature went through what a fallen or surrendered one carries (protocol §4.9). Public;
+    /// nothing has moved yet.
+    Searched {
+        /// Who searched.
+        actor: Handle,
+        /// Whose things they are.
+        from: Handle,
+        /// The coins found, all 0 when there are none.
+        coins: Coins,
+        /// The pack items found, empty when there are none. What it wears and wields is not
+        /// listed: `loot` never takes it.
+        items: Vec<CarriedItem>,
     },
     /// A creature picked up an item lying on the ground (protocol §4.19). Public.
     ItemPickedUp {
