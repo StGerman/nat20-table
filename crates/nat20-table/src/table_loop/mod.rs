@@ -1598,14 +1598,28 @@ impl TableLoop {
         }
     }
 
-    /// Wakes the DM, then answers a surrender it offered.
+    /// Whether the Narrator answered a scene's opening and the player was told nothing: they
+    /// would stand in a place nobody described (AGT-212).
+    fn opened_on_nothing(&self) -> bool {
+        !self.st(|st| st.dm_wake_failed)
+            && self.table(|s| !s.wake_narrated && !s.exhausted("dm") && s.ended.is_none())
+    }
+
+    /// Wakes the DM, then answers a surrender it offered. A scene's opening that told the player
+    /// nothing is asked for once more.
     async fn wake_dm(
         self: &Arc<Self>,
         wake: DmWake,
         events: Option<Vec<Event>>,
         lines: Vec<BriefingLine>,
     ) -> Result<Option<String>, WakeError> {
-        let said = self.wake_dm_once(wake, events, lines).await?;
+        let again = (wake == DmWake::SceneOpen).then(|| lines.clone());
+        let mut said = self.wake_dm_once(wake, events, lines).await?;
+        if let Some(lines) = again.filter(|_| self.opened_on_nothing()) {
+            let why = "the scene opened without a word; the Narrator is asked again";
+            self.log(RecordKind::Retry, why, "dm", About::default());
+            said = self.wake_dm_once(wake, None, lines).await?;
+        }
         if self.dm_tools.holds_a_fight() && !self.ended() {
             let broke = self.st(|st| st.dm_wake_failed);
             self.dm_tools.after_the_wake(broke).await?;

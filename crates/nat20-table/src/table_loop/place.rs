@@ -317,6 +317,8 @@ mod tests {
     struct Heard {
         dm: TrailDm,
         openings: Mutex<Vec<String>>,
+        /// Whether it lets its first opening go by without a word.
+        mute_once: bool,
     }
 
     impl DmAgent for Heard {
@@ -327,10 +329,11 @@ mod tests {
             tools: &'a Arc<DmTools>,
         ) -> BoxFuture<'a, WakeResult> {
             if wake == DmWake::SceneOpen {
-                self.openings
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .push(render(briefing));
+                let mut openings = self.openings.lock().unwrap_or_else(PoisonError::into_inner);
+                openings.push(render(briefing));
+                if self.mute_once && openings.len() == 1 {
+                    return Box::pin(async { Ok(None) });
+                }
             }
             self.dm.wake(wake, briefing, tools)
         }
@@ -414,7 +417,7 @@ mod tests {
             ),
             ("m3_s3_yard".to_string(), yard),
         ]);
-        let (places, openings, opened_at) = play(pictures).await;
+        let (places, openings, opened_at) = play(pictures, false).await;
         // Each place is named before its opening is told, so the page turns under the last words
         // told on the way and not above them (Stas's phone run of 2026-12-23).
         assert_eq!(
@@ -473,11 +476,22 @@ mod tests {
             told, 1,
             "the yard's opening, and no other, is told what the picture shows"
         );
-        let (plain, ..) = play(IndexMap::new()).await;
+        let (plain, ..) = play(IndexMap::new(), false).await;
         assert!(
             plain.iter().all(Option::is_none),
             "a table with no places tells none"
         );
+    }
+
+    /// AGT-212: an opening the Narrator let go by without a word is asked for once more, so the
+    /// player sees where they are.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_opening_with_no_word_is_asked_for_again() {
+        let (_, plain, told) = play(IndexMap::new(), false).await;
+        let (_, asked, told_again) = play(IndexMap::new(), true).await;
+        assert_eq!(asked.len(), plain.len() + 1);
+        assert!(asked[1].contains("Open it for the table"), "{}", asked[1]);
+        assert_eq!(told_again.len(), told.len(), "an opening was never told");
     }
 
     /// The Silent Mill at its site, with a phone's art: the green opens on Wendford's chapter
@@ -611,6 +625,7 @@ mod tests {
     /// seat had last heard of as each opening was told.
     async fn play(
         pictures: IndexMap<String, ScenePictures>,
+        mute_once: bool,
     ) -> (Vec<Option<SeatPlace>>, Vec<String>, Vec<Option<String>>) {
         let data = crate::pack::repo().join("crates/nat20-api-server/data");
         let engine = Arc::new(
@@ -628,7 +643,10 @@ mod tests {
             None,
             Some(seat.clone() as Arc<dyn Seat>),
         ));
-        let dm = Arc::new(Heard::default());
+        let dm = Arc::new(Heard {
+            mute_once,
+            ..Heard::default()
+        });
         let mut lo = LoopOptions::new(
             game,
             dm.clone(),
