@@ -807,6 +807,14 @@ impl Seat {
             "Подсказки выключены. /suggest включает их снова.",
         )
     }
+    /// The table went down in the middle of a beat (saves design §8).
+    pub fn lost_beat(self) -> &'static str {
+        self.pick(
+            "The connection failed and the last moment was lost. Everything before it is kept.",
+            "Связь прервалась, и последний момент потерялся. Всё, что было до него, сохранилось.",
+        )
+    }
+
     /// The heading over [`Seat::starts_again`].
     pub fn starts_again_title(self) -> &'static str {
         self.pick("This scene starts again", "Сцена начинается заново")

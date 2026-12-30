@@ -430,6 +430,7 @@ pub struct Unplayed {
 pub struct Past {
     log: SeatLog,
     unplayed: VecDeque<Unplayed>,
+    lost: bool,
 }
 
 impl Past {
@@ -444,6 +445,7 @@ impl Past {
         let mut list = log.list().cloned();
         let mut asked = HashMap::new();
         let mut told = Vec::new();
+        let lost = after.entries.iter().any(Entry::is_told);
         for entry in after.entries {
             match entry {
                 Entry::Event { event, .. } => {
@@ -490,7 +492,17 @@ impl Past {
             events: log.events,
             ..SeatLog::default()
         };
-        Ok(Past { log, unplayed })
+        Ok(Past {
+            log,
+            unplayed,
+            lost,
+        })
+    }
+
+    /// Whether the player read something of the beat that was struck. Their own words are not
+    /// counted: the story takes them again.
+    pub(crate) fn lost(&self) -> bool {
+        self.lost
     }
 
     /// The answers alone, for a save.
@@ -906,6 +918,25 @@ enum Entry {
     Placed { at: u64, message: HostMessage },
 }
 
+impl Entry {
+    /// The table told the player something: a line of the story, a roll, a question or a note.
+    fn is_told(&self) -> bool {
+        use TableEvent::{Engine, Info, Narration, Question, Reaction, Speech};
+        let Entry::Event { event, .. } = self else {
+            return false;
+        };
+        matches!(
+            event,
+            Narration { .. }
+                | Speech { .. }
+                | Engine { .. }
+                | Question { .. }
+                | Reaction { .. }
+                | Info { .. }
+        )
+    }
+}
+
 /// What a window is sent again when it comes back (TS `SeatLog`, CON-42): every event, and every
 /// `unnarrated` and `ask`, in the order sent; then what stands now.
 #[derive(Debug, Default)]
@@ -1125,6 +1156,7 @@ mod tests {
                     answer(&["Which door?"], "The left one."),
                 ]
                 .into(),
+                lost: false,
             };
             let seat = SeatHandle::reopen(config, past, CancellationToken::new());
             assert_eq!(seat.ask(HumanPrompt::Explore {}).await, text("I go in."));

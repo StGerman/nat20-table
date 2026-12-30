@@ -259,6 +259,11 @@ impl TableLoop {
         Ok(())
     }
 
+    /// The player read something of the beat the story was opened without.
+    pub(crate) fn say_lost(&self) {
+        self.info("", self.words().lost_beat());
+    }
+
     /// Gives each agent back what it carried.
     fn take_agents_back(&self, mut agents: BTreeMap<String, Value>) -> Result<(), String> {
         for agent in &self.agents {

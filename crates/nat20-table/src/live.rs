@@ -905,13 +905,19 @@ pub(crate) fn reopen(table: &TableLoop, save: &Save, run_dir: &Path) -> Result<(
     table.take_back(save.clone(), lines)?;
     // The struck beat's answers go into the save before the files they were in are cut: a process
     // that dies before its first beat loses none.
-    let unplayed = Past::read(run_dir, save)?.unplayed();
+    let past = Past::read(run_dir, save)?;
+    let lost = past.lost();
+    let unplayed = past.unplayed();
     let save = Save {
         unplayed,
         ..save.clone()
     };
     save.write(run_dir)?;
-    save.strike(run_dir)
+    save.strike(run_dir)?;
+    if lost {
+        table.say_lost();
+    }
+    Ok(())
 }
 
 /// Both tapes exist from the start, empty until their first line: a folder without one is
