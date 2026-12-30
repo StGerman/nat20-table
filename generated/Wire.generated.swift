@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "f512f74c47698bf8cd6cea005594f0174f9dac872cd68c89057f498fef0521e0"
+    public static let hash = "ca2ec609ca884c955adc158da7d437d88dfd9a0f993254ad854592820feccd32"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -410,6 +410,56 @@ public enum Wire {
             case "choice": self = .choice
             case "not_carried": self = .notCarried
             case "death": self = .death
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+
+    /// Who tied a creature up, and with what.
+    public struct Binding: Equatable, Sendable, Codable {
+        /// Who tied it, while they are in the scene.
+        public let by: Handle?
+        /// What with.
+        public let with: Bond
+
+        public init(by: Handle? = nil, with: Bond) {
+            self.by = by
+            self.with = with
+        }
+    }
+
+    /// What a creature is tied up with.
+    public enum Bond: Hashable, Sendable, Codable {
+        /// A rope of any kind.
+        case rope
+        /// Manacles.
+        case manacles
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .rope: "rope"
+            case .manacles: "manacles"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "rope": self = .rope
+            case "manacles": self = .manacles
             default: self = .unknown(rawValue)
             }
         }
@@ -1868,6 +1918,10 @@ public enum Wire {
         /// A creature went through what a fallen or surrendered one carries (protocol §4.9). Public;
         /// nothing has moved yet.
         case searched(SearchedBody)
+        /// A captive the party did not take along to the next scene: a living creature that had
+        /// surrendered or was tied up (protocol §2). Public. Logged right before `scene_loaded`:
+        /// the scene it stays in is the one before.
+        case leftBehind(LeftBehindBody)
         /// A creature picked up an item lying on the ground (protocol §4.19). Public.
         case itemPickedUp(ItemPickedUpBody)
         /// A creature put on an item it carried, or took it in hand (protocol §4.20). Public.
@@ -2589,6 +2643,24 @@ public enum Wire {
                 self.coins = coins
                 self.from = from
                 self.items = items
+            }
+        }
+
+        /// A captive the party did not take along to the next scene: a living creature that had
+        /// surrendered or was tied up (protocol §2). Public. Logged right before `scene_loaded`:
+        /// the scene it stays in is the one before.
+        public struct LeftBehindBody: Equatable, Sendable, Codable {
+            /// Who tied it and with what, when it is left `bound`.
+            public let bound: Binding?
+            /// The captive.
+            public let handle: Handle
+            /// How it was left.
+            public let how: LeftHow
+
+            public init(bound: Binding? = nil, handle: Handle, how: LeftHow) {
+                self.bound = bound
+                self.handle = handle
+                self.how = how
             }
         }
 
@@ -3341,6 +3413,7 @@ public enum Wire {
             case "mark_noticed": self = .markNoticed(try MarkNoticedBody(from: decoder))
             case "mark_gone": self = .markGone(try MarkGoneBody(from: decoder))
             case "searched": self = .searched(try SearchedBody(from: decoder))
+            case "left_behind": self = .leftBehind(try LeftBehindBody(from: decoder))
             case "item_picked_up": self = .itemPickedUp(try ItemPickedUpBody(from: decoder))
             case "item_equipped": self = .itemEquipped(try ItemEquippedBody(from: decoder))
             case "item_unequipped": self = .itemUnequipped(try ItemUnequippedBody(from: decoder))
@@ -3487,6 +3560,9 @@ public enum Wire {
                 try body.encode(to: encoder)
             case .searched(let body):
                 try container.encode("searched", forKey: .kind)
+                try body.encode(to: encoder)
+            case .leftBehind(let body):
+                try container.encode("left_behind", forKey: .kind)
                 try body.encode(to: encoder)
             case .itemPickedUp(let body):
                 try container.encode("item_picked_up", forKey: .kind)
@@ -4334,6 +4410,47 @@ public enum Wire {
             case "inn": self = .inn
             case "theft": self = .theft
             case "reward": self = .reward
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+
+    /// How a captive was left behind.
+    public enum LeftHow: Hashable, Sendable, Codable {
+        /// Tied up where it was.
+        case bound
+        /// On its word alone: it surrendered and nobody tied it.
+        case unbound
+        /// Let go by the party (`load_scene.released`): untied if it was tied, and gone.
+        case released
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .bound: "bound"
+            case .unbound: "unbound"
+            case .released: "released"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "bound": self = .bound
+            case "unbound": self = .unbound
+            case "released": self = .released
             default: self = .unknown(rawValue)
             }
         }
