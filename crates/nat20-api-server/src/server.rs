@@ -7,7 +7,7 @@ use std::{
 
 use nat20_api_contract::{
     Aim, ApiError, Awaiting, CONTRACT_VERSION, Command, CommandResult, ErrorCode, PROTOCOL_MAJOR,
-    PROTOCOL_NAME, RejectReason, Request, Response, Roster, Site, V1,
+    PROTOCOL_NAME, RejectReason, Request, Response, Resume, Roster, Site, V1,
 };
 
 use crate::{
@@ -164,8 +164,13 @@ impl Server {
     fn run(&mut self, command: &Command, viewer: &Viewer) -> Result<CommandResult, ApiError> {
         match command {
             Command::Hello => return Ok(hello()),
-            Command::NewSession { seed, roster, site } => {
-                return self.new_session(*seed, roster.as_ref(), site.as_ref());
+            Command::NewSession {
+                seed,
+                roster,
+                site,
+                resume,
+            } => {
+                return self.new_session(*seed, roster.as_ref(), site.as_ref(), resume.as_ref());
             }
             _ => {}
         }
@@ -210,12 +215,13 @@ impl Server {
         seed: Option<u32>,
         roster: Option<&Roster>,
         site: Option<&Site>,
+        resume: Option<&Resume>,
     ) -> Result<CommandResult, ApiError> {
         if let Some(roster) = roster {
             check_roster(roster)?;
         }
         let site = site
-            .map(|site| SiteWorld::open(&self.data_dir, site, roster))
+            .map(|site| SiteWorld::open(&self.data_dir, site, roster, resume.is_some()))
             .transpose()?;
         let seed = seed.unwrap_or_else(random_seed);
         adapter::seed_dice(seed);
@@ -227,6 +233,9 @@ impl Server {
             roster.cloned(),
             site,
         ));
+        if let (Some(session), Some(resume)) = (&mut self.session, resume) {
+            session.goes_on(resume);
+        }
         Ok(CommandResult::NewSession {
             session_id: format!("s{}", self.sessions_started),
             seed,

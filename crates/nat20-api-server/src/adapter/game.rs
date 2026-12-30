@@ -1033,6 +1033,21 @@ impl Game {
         &self.scene.anchors
     }
 
+    /// Flags an earlier session set, which this one goes on with. Nothing is logged: they were.
+    pub fn keep_flags(&mut self, flags: Vec<String>) {
+        self.flags.extend(flags);
+    }
+
+    /// Those who died in the session this one goes on with, dead here from the start.
+    pub fn keep_dead(&mut self, dead: &[Handle]) {
+        for handle in dead {
+            if let Ok(entity) = self.entity(&handle.0) {
+                systems::health::die(&mut self.engine, entity, None);
+            }
+        }
+        self.drain();
+    }
+
     /// Session flags, sorted.
     pub fn flags(&self) -> Vec<String> {
         self.flags.iter().cloned().collect()

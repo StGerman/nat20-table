@@ -39,7 +39,8 @@ use crate::roster::{Party, RosterRecord};
 use crate::run_record::{
     self, CampaignRecord, EngineLogFile, RUN_FORMAT, RunRecord, SceneRecord, Seats,
 };
-use crate::save::{ENGINE_LOG, Save};
+use crate::save::{ENGINE_LOG, Save, SceneSave};
+use crate::scripted::{RoadDm, ScriptedPlayer, ScriptedPlayerPolicy};
 use crate::seat::{Minds, Past, SeatHandle};
 use crate::seat_lines::{PackPerson, PartyPerson, PeopleBook, SeatNames};
 use crate::state::{About, GameState, StopKind, TableEngine, TableOptions, write_out};
@@ -84,6 +85,42 @@ pub struct LiveOptions {
     /// The story in the run's folder goes on from this save of it (CON-146); a new one when
     /// absent. The seat, when there is one, was made with [`SeatHandle::reopen`].
     pub reopen: Option<Box<Save>>,
+    /// The story goes on in a new run from this save of a scene's start (CON-149).
+    pub again: Option<Box<SceneSave>>,
+}
+
+/// Why a game failed.
+#[derive(Debug)]
+pub struct Failed {
+    /// In a line.
+    pub why: String,
+    /// The save it was opened from no longer leads to where it was taken: the rules, the scenes
+    /// or the heroes have changed, or a file is damaged. Its story goes on from the scene's start.
+    pub outdated: bool,
+}
+
+impl Failed {
+    fn outdated(why: String) -> Self {
+        Failed {
+            why,
+            outdated: true,
+        }
+    }
+}
+
+impl From<String> for Failed {
+    fn from(why: String) -> Self {
+        Failed {
+            why,
+            outdated: false,
+        }
+    }
+}
+
+impl std::fmt::Display for Failed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.why)
+    }
 }
 
 impl Default for LiveOptions {
@@ -99,6 +136,7 @@ impl Default for LiveOptions {
             party: None,
             language: Language::En,
             reopen: None,
+            again: None,
         }
     }
 }
@@ -629,6 +667,28 @@ pub async fn check_party(cast: &Cast, party: &Party) -> Result<(), String> {
     .map_err(|why| format!("{}: {why}", party.name))
 }
 
+/// Checks that this build stands `cast`'s table at the start of the scene `save` is of, as the
+/// game's own start will: a refusal before the table opens, and the story is safe.
+pub async fn check_again(cast: &Cast, save: &SceneSave) -> Result<(), String> {
+    let options = LiveOptions {
+        again: Some(Box::new(save.clone())),
+        ..LiveOptions::for_seat(true)
+    };
+    let site = site_of(&cast.pack.adventure)?;
+    let engine = GameEngine::start_again("check", &cast.dir, Some(1), site, save, None).await?;
+    let engine = Arc::new(engine);
+    let (game, _emits) = GameState::new(table_options(cast, &engine, false, options.language)?);
+    // Nobody is woken: the scripted agents only fill the seats.
+    let player = |(h, _, _): &(Handle, _, _)| {
+        Arc::new(ScriptedPlayer::new(&h.0, ScriptedPlayerPolicy::default())) as _
+    };
+    let players = cast.ai.iter().map(player).collect();
+    let lo = LoopOptions::new(game, Arc::new(RoadDm), players, None);
+    let table = TableLoop::new(loop_options(cast, &options, lo)?);
+    let begun = table.begin(first_scene(cast)?, None).await;
+    begun.map_err(|e| e.message().to_owned())
+}
+
 /// Aborts a task when dropped: on every way out of `play`, a panic's too.
 struct AbortOnDrop(tokio::task::AbortHandle);
 
@@ -689,7 +749,7 @@ pub async fn play(
     agents: AgentWire,
     seat: Option<SeatHandle>,
     stop: CancellationToken,
-) -> Result<RunReport, String> {
+) -> Result<RunReport, Failed> {
     std::fs::create_dir_all(run_dir).map_err(|e| format!("{}: {e}", run_dir.display()))?;
     // The run's language reaches the agents through their prompts (CON-82); the seat's words
     // and names follow it.
@@ -704,7 +764,7 @@ pub async fn play(
     record.roster = party.map(Party::record);
     let (game, emits) = GameState::new(table_options(&cast, &engine, seat.is_some(), language)?);
     let night_save = NightSave::default();
-    if let Some(party) = party.filter(|_| options.reopen.is_none()) {
+    if let Some(party) = party.filter(|_| options.reopen.is_none() && options.again.is_none()) {
         game.with(|s| s.log(RecordKind::System, &party.line(), "table", About::default()));
     }
     let asking = seat.clone();
@@ -743,7 +803,7 @@ pub async fn play(
     }
     let table = TableLoop::new(lo);
     if let Some(save) = &options.reopen {
-        reopen(&table, save, run_dir)?;
+        reopen(&table, save, run_dir).map_err(Failed::outdated)?;
     }
     // The writer ends once the last handle on the game's state goes, when the table is dropped.
     drop(game);
@@ -797,21 +857,28 @@ pub async fn play(
     let report = report?;
     written?;
     if let Some(failed) = failed {
-        return Err(failed);
+        return Err(failed.into());
     }
     reported?;
     recorded?;
     Ok(report)
 }
 
-/// The run's engine and its log: a new session, or the one a save stands on, asked again.
+/// The run's engine and its log: a new session, one that goes on with a scene's save, or the one a
+/// save stands on, asked again.
 pub(crate) async fn start_engine(
     cast: &Cast,
     options: &LiveOptions,
     run_dir: &Path,
     site: Option<Value>,
-) -> Result<(Arc<GameEngine>, EngineLogFile), String> {
+) -> Result<(Arc<GameEngine>, EngineLogFile), Failed> {
     let dir = &cast.dir;
+    if let Some(save) = &options.again {
+        let file = EngineLogFile::create(run_dir)?;
+        let (seed, log) = (options.seed, Some(file.log()));
+        let engine = GameEngine::start_again("table", dir, seed, site, save, log).await?;
+        return Ok((Arc::new(engine), file));
+    }
     let Some(save) = &options.reopen else {
         let file = EngineLogFile::create(run_dir)?;
         let loaded = options.party.as_ref().and_then(|p| p.loaded.as_ref());
@@ -820,10 +887,12 @@ pub(crate) async fn start_engine(
             GameEngine::start_with_roster("table", dir, options.seed, site, roster, log).await?;
         return Ok((Arc::new(engine), file));
     };
-    let (logged, _) = save.halves(run_dir, ENGINE_LOG)?;
+    let logged = save.halves(run_dir, ENGINE_LOG);
+    let (logged, _) = logged.map_err(Failed::outdated)?;
     let file = EngineLogFile::go_on(run_dir)?;
     let (mark, log) = (save.engine.clone(), Some(file.log()));
-    let engine = GameEngine::reopen("table", dir, logged, mark, log).await?;
+    let engine = GameEngine::reopen("table", dir, logged, mark, log).await;
+    let engine = engine.map_err(Failed::outdated)?;
     Ok((Arc::new(engine), file))
 }
 
@@ -1109,6 +1178,7 @@ pub(crate) fn loop_options(
             (id, terms)
         })
         .collect();
+    lo.again = options.again.clone();
     lo.situation = lo.seat.is_some();
     lo.names = cast.names.clone();
     lo.cast = cast.seats.clone();
@@ -1851,7 +1921,10 @@ mod tests {
         .await
         .expect("the run ends");
         let failed = played.expect_err("the run fails");
-        assert!(failed.contains("could not write the report"), "{failed}");
+        assert!(
+            failed.why.contains("could not write the report"),
+            "{failed}"
+        );
         let record: Value =
             serde_json::from_str(&std::fs::read_to_string(dir.join("run.json")).expect("run.json"))
                 .expect("run.json is JSON");

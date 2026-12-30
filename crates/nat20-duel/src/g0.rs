@@ -126,6 +126,7 @@ pub fn run_fight(setup: Setup, seed: u32) -> FightResult {
         seed: Some(seed),
         roster: None,
         site: None,
+        resume: None,
     });
     assert!(new_session.ok, "new_session: {:?}", new_session.error);
     table.level_three();

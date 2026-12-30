@@ -12,7 +12,7 @@ use tokio_util::sync::CancellationToken;
 use super::*;
 use crate::agents::{BoxFuture, WakeResult};
 use crate::live::{self, Cast, LiveOptions};
-use crate::save::{SAVE_JSON, Save};
+use crate::save::{SAVE_JSON, SCENE_SAVE_JSON, Save, SceneSave, SceneStart};
 use crate::scripted::{
     ChainDm, RoadDm, ScriptedPlayer, ScriptedPlayerPolicy, ScriptedSeat, SeatPolicy, chain_scenes,
 };
@@ -87,6 +87,9 @@ struct Story {
     dm: Arc<Dies>,
     players: Vec<Arc<dyn PlayerAgent>>,
     person: Arc<ScriptedSeat>,
+    /// The scene's start it goes on from.
+    again: Option<Box<SceneSave>>,
+    seed: u32,
 }
 
 /// One process of it.
@@ -134,8 +137,25 @@ impl Story {
             }),
             players: ais.iter().map(player).collect(),
             person: Arc::new(ScriptedSeat::new(&human, vec![], policy, &[])),
+            again: None,
+            seed: 3,
             cast,
             dir,
+        }
+    }
+
+    /// A story of `adventure` that goes on from `save`.
+    fn again(adventure: &str, name: &str, save: &SceneSave) -> Story {
+        let mut story = Story::new(adventure, name);
+        story.again = Some(Box::new(save.clone()));
+        story
+    }
+
+    /// The scene save in its folder.
+    fn scene_save(&self) -> SceneSave {
+        match SceneSave::read(&self.dir).expect("the scene save") {
+            SceneStart::Save(save) => *save,
+            SceneStart::Another(by) => panic!("saved by {by:?}"),
         }
     }
 
@@ -158,8 +178,9 @@ impl Story {
         let (out, window) = mpsc::channel(100_000);
         seat.connect(1, out).await;
         let options = LiveOptions {
-            seed: Some(3),
+            seed: Some(self.seed),
             reopen: save,
+            again: self.again.clone(),
             ..LiveOptions::for_seat(true)
         };
         let site = live::site_of(&cast.pack.adventure).expect("the site");
@@ -354,4 +375,153 @@ async fn a_story_opened_again_ends_as_if_nobody_left() {
         }
         assert_eq!(now.len(), then.len());
     }
+}
+
+/// The scene saves of `adventure` played for `beats` at most, in order.
+async fn every_scene_of(adventure: &str, beats: u64) -> Vec<SceneSave> {
+    let mut story = Story::new(adventure, "scenes");
+    // The Mill's party lives through both fights.
+    story.seed = 4;
+    let at = story.sit(50_000).await;
+    let first = live::first_scene(&story.cast).expect("a scene");
+    at.table.begin(first, None).await.expect("it begins");
+    let mut saves: Vec<SceneSave> = Vec::new();
+    for beat in 1..=beats {
+        if at.table.ended() {
+            break;
+        }
+        at.table.steps.store(beat, Ordering::SeqCst);
+        at.table.step().await.expect("a beat");
+        at.table.keep().await.expect("the save");
+        if story.dir.join(SCENE_SAVE_JSON).exists() {
+            let save = story.scene_save();
+            if saves.last().is_none_or(|last| last.scene != save.scene) {
+                saves.push(save);
+            }
+        }
+    }
+    saves
+}
+
+/// What must be the same of a scene's start when its story opens there: all but the clocks.
+fn of_the_story(save: &SceneSave) -> Value {
+    let mut save = serde_json::to_value(save).expect("JSON");
+    for scene in save["turns"]["scene_times"].as_array_mut().expect("scenes") {
+        scene["started_at"].take();
+        scene["ended_at"].take();
+    }
+    sorted(&save)
+}
+
+/// `adventure` opens at the start of the scene `save` is of: the same scene, party, flags and
+/// story, on the same day of the same contract, and the living rested.
+async fn opens_at(adventure: &str, save: &SceneSave) -> (Story, Table) {
+    let story = Story::again(adventure, &save.scene, save);
+    let checked = live::check_again(&story.cast, save).await;
+    checked.expect("it opens");
+    let at = story.sit(50_000).await;
+    let first = live::first_scene(&story.cast).expect("a scene");
+    at.table.begin(first, None).await.expect("it begins");
+    let state = serde_json::to_value(at.table.dm_state().await.expect("the state"));
+    for creature in state.expect("JSON")["creatures"].as_array().expect("some") {
+        let is_one_of = |all: &[Handle]| all.iter().any(|h| creature["handle"] == h.0.as_str());
+        if is_one_of(&save.dead) {
+            assert_eq!(creature["life_state"], "dead", "{creature}");
+        } else if is_one_of(&save.party) {
+            assert_eq!(creature["hp"], creature["hp_max"], "{creature}");
+        }
+    }
+    at.table.steps.store(1, Ordering::SeqCst);
+    at.table.step().await.expect("a beat");
+    let (now, then) = (of_the_story(&story.scene_save()), of_the_story(save));
+    for (part, then) in then.as_object().expect("parts") {
+        assert_eq!(&now[part], then, "{part} of {}", save.scene);
+    }
+    (story, at)
+}
+
+/// The Mill opens at the start of each of its scenes with one line to the player and none of what
+/// brought the party there, and plays to its end.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_mill_opens_at_the_start_of_every_scene() {
+    let saves = every_scene_of("the_silent_mill", 50_000).await;
+    let scenes: Vec<&str> = saves.iter().map(|save| &save.scene[..]).collect();
+    assert_eq!(saves.len(), 6, "{scenes:?}");
+    let opened = saves.iter().map(|save| async move {
+        let (story, at) = opens_at("the_silent_mill", save).await;
+        let first = live::first_scene(&story.cast).expect("a scene");
+        let report = at.table.run(first, None).await.expect("the run");
+        assert_eq!(report.stop, None);
+        let played = serde_json::to_value(&report.scenes).expect("JSON");
+        let played = played.as_array().expect("scenes");
+        assert!(played.starts_with(save.scenes["scenes"].as_array().expect("some")));
+        drop(at.table);
+        at.writer.await.expect("the writer").expect("the record");
+        let [_, page, _] = story.record();
+        let again = |line: &&String| line.contains("This scene starts again");
+        assert_eq!(page.iter().filter(again).count(), 1);
+        assert!(page[0].contains("This scene starts again"), "{}", page[0]);
+    });
+    futures_util::future::join_all(opened).await;
+}
+
+/// So does the road to Wend: the caravan stands where it stood, under the same contract.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_road_opens_at_the_start_of_its_scenes() {
+    let saves = every_scene_of("fair_in_wend", 60).await;
+    assert!(saves.len() > 1, "one scene is no road");
+    for save in &saves {
+        opens_at("fair_in_wend", save).await;
+    }
+}
+
+/// A hero who died before the scene is dead when it starts again, their body where the party is,
+/// and nobody is told of the death anew.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_dead_hero_stays_dead() {
+    let mut save = fixture();
+    save.dead = vec![save.party[1].clone()];
+    let story = Story::again("the_silent_mill", "dead", &save);
+    let at = story.sit(50_000).await;
+    let first = live::first_scene(&story.cast).expect("a scene");
+    at.table.begin(first, None).await.expect("it begins");
+    at.table.steps.store(1, Ordering::SeqCst);
+    at.table.step().await.expect("a beat");
+    let again = at.table.scene_kept().await.expect("the engine");
+    let again = again.expect("a save");
+    assert_eq!((again.party, again.dead), (save.party, save.dead));
+    at.table.delivered().await.expect("the page");
+    let page = std::fs::read_to_string(story.dir.join(SEAT_WIRE_JSONL)).expect("the page");
+    assert!(page.contains("A new place opens") || page.contains("Foes wait"));
+    assert!(!page.contains(r#""kind":"life_state""#), "{page}");
+}
+
+/// The scene save written by an earlier build. When this can't be read any more, stories saved by
+/// earlier builds can't either: raise `SCENE_FORMAT`, say so in the PR, and record the fixture
+/// again with `NAT20_RECORD_SCENE_SAVE=1`.
+fn fixture() -> SceneSave {
+    serde_json::from_str(include_str!("../../tests/fixtures/scene-save.json"))
+        .expect("this build reads the scene saves of the one before")
+}
+
+/// A story saved by an earlier build opens.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_earlier_builds_scene_save_opens() {
+    if std::env::var_os("NAT20_RECORD_SCENE_SAVE").is_some() {
+        let save = every_scene_of("the_silent_mill", 50_000)
+            .await
+            .swap_remove(4);
+        let text = serde_json::to_string_pretty(&save).expect("JSON") + "\n";
+        let file = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/scene-save.json"
+        );
+        std::fs::write(file, text).expect("the fixture");
+        return;
+    }
+    let save = fixture();
+    let story = Story::again("the_silent_mill", "earlier", &save);
+    live::check_again(&story.cast, &save)
+        .await
+        .expect("it opens");
 }

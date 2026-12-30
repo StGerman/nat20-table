@@ -112,6 +112,7 @@ fn goblin_warrior_matches_the_srd_stat_block() {
             seed: None,
             roster: None,
             site: None,
+            resume: None,
         },
     );
     client.send(

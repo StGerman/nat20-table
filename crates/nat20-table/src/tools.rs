@@ -1628,6 +1628,19 @@ impl DmTools {
         self.with(|d| d.take_back(kept))
     }
 
+    /// Puts back what outlives a scene.
+    pub(crate) fn take_back_story(
+        &self,
+        story: serde_json::Map<String, Value>,
+    ) -> Result<(), String> {
+        self.with(|d| d.take_back_story(story))
+    }
+
+    /// No scene counts as played.
+    pub(crate) fn forget_played(&self) {
+        self.with(|d| d.played.clear());
+    }
+
     /// The DM's tools on `game`, with the run's scene passes.
     pub fn new(game: Arc<GameState>, passes: Option<ScenePasses>) -> Self {
         DmTools {
