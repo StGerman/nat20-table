@@ -269,6 +269,17 @@ impl Cast {
         crate::pack::pick::read_scene_pictures(&self.dir, &self.pack.adventure, true)
     }
 
+    /// The title of the adventure that comes after this one, when its skeleton names one
+    /// (`then`, prologue party design H3): the pack in the folder beside this pack's.
+    pub fn then_title_in(&self, language: Language) -> Option<String> {
+        let then = self.pack.adventure.then.as_ref()?;
+        let next = crate::pack::read::read_skeleton(&self.dir.parent()?.join(then)).ok()?;
+        let ru = next
+            .title_ru
+            .filter(|t| language == Language::Ru && !t.is_empty());
+        Some(ru.unwrap_or(next.title))
+    }
+
     /// How the seat names each party member: the name on its card.
     pub fn seat_names(&self) -> BTreeMap<String, String> {
         self.names
@@ -358,6 +369,18 @@ pub fn cast(repo: &Path, adventure: &str, seated: bool) -> Result<Cast, String> 
 /// their trade, built from the hero's own build at every scene load; the table reads the hero's
 /// name and look for that seat. The rest is the world's default table.
 pub fn cast_hero(repo: &Path, adventure: &str, hero: &str) -> Result<Cast, String> {
+    cast_hero_without(repo, adventure, hero, NOBODY_DEAD)
+}
+
+/// [`cast_hero`] for a hero whose saved party holds `dead` of the table's seats dead
+/// (API-122, CON-155): nobody sits there. Refused, in the run's language, when the hero's own
+/// seat is among them.
+pub fn cast_hero_without(
+    repo: &Path,
+    adventure: &str,
+    hero: &str,
+    dead: (&[String], Language),
+) -> Result<Cast, String> {
     let character = characters::read_made(hero)
         .map_err(|_| format!("There is no hero {hero} in the characters folder."))?;
     let build: Value = read_json(&nat20_api_server::paths::find_build(hero)?)?;
@@ -370,14 +393,7 @@ pub fn cast_hero(repo: &Path, adventure: &str, hero: &str) -> Result<Cast, Strin
         )
     })?;
     let seat = seats[0].handle.0.clone();
-    let mut cast = cast_with(
-        repo,
-        adventure,
-        true,
-        None,
-        Some((&seat, hero)),
-        NOBODY_DEAD,
-    )?;
+    let mut cast = cast_with(repo, adventure, true, None, Some((&seat, hero)), dead)?;
     let mut names = vec![seat.clone(), character.header.name.clone()];
     for n in &character.header.names {
         if !names.contains(n) {
