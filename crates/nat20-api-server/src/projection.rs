@@ -66,6 +66,8 @@ pub struct FullState {
     pub captives: Vec<Handle>,
     /// The living world, once a campaign runs.
     pub world: Option<WorldFull>,
+    /// The deeds a site session's memory holds, with no campaign (API-121). The DM's alone.
+    pub site_deeds: Vec<DeedDm>,
     /// The party map's margin notes, every one with whether it shows (decision 0104).
     pub notes: Vec<MarginNoteDm>,
 }
@@ -139,6 +141,7 @@ pub fn state(viewer: &Viewer, full: FullState) -> Option<State> {
         spawns,
         captives,
         world,
+        site_deeds,
         notes,
     } = full;
     let handle = match viewer {
@@ -167,6 +170,7 @@ pub fn state(viewer: &Viewer, full: FullState) -> Option<State> {
                 spawns,
                 captives,
                 world: world.map(|w| w.view),
+                site_deeds,
                 notes,
             });
         }

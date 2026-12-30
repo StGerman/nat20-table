@@ -18,6 +18,7 @@ pub mod adventure;
 pub mod campaign;
 pub mod chapter;
 pub mod characters;
+pub mod company;
 pub mod deed_index;
 pub mod deeds;
 pub mod json;
