@@ -102,6 +102,10 @@ pub struct Failed {
     /// The save it was opened from no longer leads to where it was taken: the rules, the scenes
     /// or the heroes have changed, or a file is damaged. Its story goes on from the scene's start.
     pub outdated: bool,
+    /// The adventure the seat was told follows at this table, by its title, when the run failed
+    /// after that was said (CON-155): the table that ended takes it back, since nothing follows
+    /// a run that failed.
+    pub then: Option<String>,
 }
 
 impl Failed {
@@ -109,6 +113,7 @@ impl Failed {
         Failed {
             why,
             outdated: true,
+            then: None,
         }
     }
 }
@@ -118,6 +123,7 @@ impl From<String> for Failed {
         Failed {
             why,
             outdated: false,
+            then: None,
         }
     }
 }
@@ -1028,13 +1034,30 @@ pub async fn play(
     }
     let recorded = record.write(run_dir);
     let report = report?;
-    written?;
-    if let Some(failed) = failed {
-        return Err(failed.into());
-    }
-    reported?;
-    recorded?;
+    let writes = [written, failed.map_or(Ok(()), Err), reported, recorded];
+    closed(report.then.as_deref(), writes)?;
     Ok(report)
+}
+
+/// Whether a run that played to its report closed whole: the first of its last writes that
+/// failed fails the run, and names the adventure the seat was told follows (`then`), which now
+/// does not.
+fn closed(then: Option<&str>, writes: [Result<(), String>; 4]) -> Result<(), Failed> {
+    let whole: Result<(), String> = writes.into_iter().collect();
+    whole.map_err(|why| Failed {
+        why,
+        outdated: false,
+        then: then.map(str::to_string),
+    })
+}
+
+/// Whether a level the made hero is owed is asked before the first scene opens (rule H5). The
+/// game plays the hero's `own` party, and the story is new, or starts again from the start of
+/// the adventure's `first` scene: that start was kept before the level was asked, so the level
+/// is still owed there. A story that goes on from its `exact` save, or starts again at a later
+/// scene (`again`), is past it, and there the level is the player's to take when they choose.
+fn level_first(own: bool, exact: bool, again: Option<&str>, first: Option<&str>) -> bool {
+    own && !exact && again.is_none_or(|scene| Some(scene) == first)
 }
 
 /// The run's engine and its log: a new session, one that goes on with a scene's save, or the one a
@@ -1347,10 +1370,13 @@ pub(crate) fn loop_options(
     lo.seating = cast.seating.clone();
     lo.route_line = cast.route_line.clone();
     lo.fallen_line = cast.fallen_line.clone();
-    // A made hero comes to an adventure with what the one before gave (rule H5); a story opened
-    // again is past its first scene.
-    lo.level_up_first =
-        options.own.is_some() && options.reopen.is_none() && options.again.is_none();
+    // A made hero comes to an adventure with what the one before gave (rule H5).
+    lo.level_up_first = level_first(
+        options.own.is_some(),
+        options.reopen.is_some(),
+        options.again.as_ref().map(|save| save.scene.as_str()),
+        scenes.first().map(|s| s.id.as_str()),
+    );
     lo.max_steps = options.max_steps;
     lo.stall_rounds = options.stall_rounds;
     lo.campaign = cast.campaign.as_ref().map(|c| CampaignLoop {
@@ -1776,6 +1802,48 @@ mod tests {
 
     fn repo() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    }
+
+    /// Rule H5 where a story starts again: the start of the adventure's first scene was kept
+    /// before the owed level was asked, so a story that starts again there is asked it; one
+    /// that goes on from its exact save or starts again at a later scene is not.
+    #[test]
+    fn the_owed_level_is_asked_again_at_the_first_scenes_start() {
+        let first = Some("s1_green");
+        assert!(level_first(true, false, None, first), "a new story");
+        assert!(
+            level_first(true, false, first, first),
+            "the first scene again"
+        );
+        assert!(
+            !level_first(true, false, Some("s2_lane"), first),
+            "a later one"
+        );
+        assert!(!level_first(true, true, None, first), "its exact save");
+        assert!(
+            !level_first(false, false, None, first),
+            "no party of the hero's own"
+        );
+    }
+
+    /// A run that told its seat of the adventure that follows and then could not be written
+    /// whole fails, and its failure names that adventure for the table to take back.
+    #[test]
+    fn a_run_that_fails_after_the_hand_off_names_what_it_told() {
+        let ok = || Ok::<(), String>(());
+        assert!(closed(None, [ok(), ok(), ok(), ok()]).is_ok());
+        let failed = closed(None, [ok(), ok(), Err("report.json".into()), ok()]);
+        assert_eq!(failed.expect_err("it failed").then, None);
+        let mill = Some("The Silent Mill");
+        assert!(closed(mill, [ok(), ok(), ok(), ok()]).is_ok());
+        let failed = closed(
+            mill,
+            [ok(), Err("the log".into()), Err("later".into()), ok()],
+        )
+        .expect_err("it failed");
+        assert_eq!(failed.why, "the log");
+        assert_eq!(failed.then.as_deref(), mill);
+        assert!(!failed.outdated);
     }
 
     /// An all-AI table plays on TS's unattended efforts, a phone's table on low with

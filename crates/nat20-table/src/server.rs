@@ -1693,6 +1693,11 @@ impl After {
                 if failed.outdated {
                     self.shared.outdated(&self.run_dir);
                 }
+                // The page was told that a game follows, and the run failed after that.
+                if let (Some(title), Some(seat)) = (&failed.then, &seat) {
+                    let story = self.kept.then_some(StoryLeft::Waits);
+                    self.takes_back(seat, title, story).await;
+                }
                 // No game is left to ask or to say anything: the phone is let go and may
                 // come back, to a story that opens again.
                 if self.kept {
@@ -1721,13 +1726,18 @@ impl After {
         if let Err(why) = opened {
             eprintln!("{}: {title} did not open: {why}", self.run_dir.display());
             self.shared.story_over(&self.run_dir);
-            // The page was told that a game follows: its last line takes that back.
-            if let Some(seat) = seat {
-                let text = words::Seat(seat_language(&self.source)).next_not_opened(title);
-                let (story, then) = (None, None);
-                seat.show(TableEvent::End { text, story, then }).await;
+            if let Some(seat) = &seat {
+                self.takes_back(seat, title, None).await;
             }
         }
+    }
+
+    /// The page was told that `title` follows at this table, and it does not: one more `end`
+    /// line takes that back, and says what becomes of the story that ended.
+    async fn takes_back(&self, seat: &SeatHandle, title: &str, story: Option<StoryLeft>) {
+        let text = words::Seat(seat_language(&self.source)).next_not_opened(title);
+        let then = None;
+        seat.show(TableEvent::End { text, story, then }).await;
     }
 
     /// The table this game is at and the game that follows there: the same seat, hero and
