@@ -1878,6 +1878,7 @@ fn life_ru(who: &str, state: LifeState) -> String {
         LifeState::Conscious => format!("{who} приходит в себя."),
         LifeState::Unconscious => format!("{who} падает без сознания."),
         LifeState::Stable => format!("{who}: кровь остановлена, смерть отступила."),
+        LifeState::KnockedOut => format!("Удар не насмерть. {who} без сознания, но дышит."),
         LifeState::Dead => format!("{who} гибнет."),
     }
 }

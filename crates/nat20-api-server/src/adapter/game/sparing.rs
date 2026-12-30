@@ -1,0 +1,106 @@
+//! Leaving a creature alive (SRD 5.2.1, Knocking Out a Creature; API-119, what-never-worked design
+//! rules K1 to K3). Core knocks it out; here is who meant to, and what the log says of it.
+
+use super::*;
+
+/// Whether some phase of the option deals damage.
+fn deals_damage(action: &ActionId, variant: Option<&ActionVariantId>) -> bool {
+    systems::actions::get_action(action).is_some_and(|action| {
+        action.kind.phases(variant).iter().any(|phase| {
+            let parts = phase.payload.components();
+            parts
+                .iter()
+                .any(|part| matches!(part, ActionPayloadComponent::Damage { .. }))
+        })
+    })
+}
+
+impl Game {
+    /// Refuses `spare` on an option that deals damage and is no melee attack, before anything is
+    /// spent. One that deals none has nothing to hold back, and the word changes nothing.
+    pub(super) fn may_spare(
+        &mut self,
+        actor: Entity,
+        option: &OptionEntry,
+        variant: Option<&ActionVariantId>,
+        spare: bool,
+    ) -> Result<(), ApiError> {
+        if !spare || !deals_damage(&option.action_id, variant) {
+            return Ok(());
+        }
+        let contexts = match ActionBuilder::available(&self.engine, actor).state() {
+            Ok(ActionBuilderState::Action { actions }) => actions.get(&option.action_id).cloned(),
+            _ => None,
+        };
+        let can = contexts
+            .as_ref()
+            .and_then(|contexts| contexts.get(option.context))
+            .is_some_and(|(context, _)| {
+                systems::knock_out::can_spare(
+                    &self.engine.world,
+                    actor,
+                    &option.action_id,
+                    variant,
+                    context,
+                )
+            });
+        if can {
+            return Ok(());
+        }
+        Err(rejected(
+            RejectReason::CannotSpare,
+            format!(
+                "{} can't be held back: only a melee attack can leave its target alive.",
+                option.option.name
+            ),
+        ))
+    }
+
+    /// Whether the option does a creature that was knocked out no harm: binding it or waking it
+    /// once the fight is over starts no new one.
+    pub(super) fn tends_the_fallen(
+        &self,
+        option: &OptionEntry,
+        variant: Option<&ActionVariantId>,
+        target: Entity,
+    ) -> bool {
+        systems::knock_out::is_knocked_out(&self.engine.world, target)
+            && !deals_damage(&option.action_id, variant)
+    }
+
+    /// Whether `actor` means to leave each of `targets` alive, from this option on: an
+    /// Opportunity Attack that follows holds to the last word on that creature.
+    pub(super) fn mean_to_spare(&mut self, actor: Entity, targets: &[Entity], spare: bool) {
+        for target in targets {
+            systems::knock_out::spare(&mut self.engine.world, actor, *target, spare);
+        }
+    }
+
+    /// Logs the `life_state` of a creature that was knocked out, or has come to. Core keeps its
+    /// life state as it was, above 0 Hit Points, so it logs neither. One brought to 0 while it
+    /// lay there has its own entry.
+    pub(super) fn log_knock_out(
+        &mut self,
+        entity: Entity,
+        target: &Handle,
+        before: bool,
+        now: bool,
+    ) {
+        if before == now || (!now && life_state_name(&self.engine, entity) != "normal") {
+            return;
+        }
+        let state = if now {
+            nat20_api_contract::LifeState::KnockedOut
+        } else {
+            nat20_api_contract::LifeState::Conscious
+        };
+        self.insert_after(
+            None,
+            Visibility::Public,
+            EventKind::LifeState {
+                target: target.clone(),
+                state,
+            },
+        );
+    }
+}

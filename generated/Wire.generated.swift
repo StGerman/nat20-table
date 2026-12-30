@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "90312252570903e2de2b8e618c898fa02eab11f565b8f9fd27d0b98af7bf5507"
+    public static let hash = "811bc9a50c8e6b6c99305cfd7fe4d5834cc1ef5ed5876d4932c2c36fe16e18fa"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -3810,7 +3810,7 @@ public enum Wire {
         case unhurt
         /// Half Hit Points or fewer, above 0.
         case bloodied
-        /// At 0 Hit Points or dead.
+        /// At 0 Hit Points, dead or knocked out.
         case down
         /// A value this build does not know: kept as sent, never made here.
         case unknown(String)
@@ -4411,12 +4411,16 @@ public enum Wire {
 
     /// Life state of a creature.
     public enum LifeState: Hashable, Sendable, Codable {
-        /// Above 0 Hit Points.
+        /// Above 0 Hit Points and not knocked out.
         case conscious
         /// At 0 Hit Points, making death saving throws.
         case unconscious
         /// At 0 Hit Points and stable.
         case stable
+        /// At 1 Hit Point and Unconscious, left alive by a melee attack that would have brought it to
+        /// 0 (API-119). It counts as down, and wakes when it regains Hit Points, when someone gives
+        /// it first aid, or after an hour.
+        case knockedOut
         /// Dead.
         case dead
         /// A value this build does not know: kept as sent, never made here.
@@ -4428,6 +4432,7 @@ public enum Wire {
             case .conscious: "conscious"
             case .unconscious: "unconscious"
             case .stable: "stable"
+            case .knockedOut: "knocked_out"
             case .dead: "dead"
             case .unknown(let raw): raw
             }
@@ -4439,6 +4444,7 @@ public enum Wire {
             case "conscious": self = .conscious
             case "unconscious": self = .unconscious
             case "stable": self = .stable
+            case "knocked_out": self = .knockedOut
             case "dead": self = .dead
             default: self = .unknown(rawValue)
             }

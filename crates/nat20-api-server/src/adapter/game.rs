@@ -96,6 +96,7 @@ mod options;
 mod policy;
 mod roster;
 mod shoves;
+mod sparing;
 mod spent;
 mod spots;
 #[cfg(test)]
@@ -197,6 +198,8 @@ pub struct With<'a> {
     pub variant: Option<&'a str>,
     /// The course a Suggestion tells its target to follow (CON-124).
     pub words: Option<&'a str>,
+    /// Whether the attack means to leave its target alive (API-119).
+    pub spare: bool,
 }
 
 /// The terms the DM names for a `start_fight` (API-65): what a scene file's encounter holds.
@@ -719,9 +722,11 @@ impl Game {
                 sources: conditions::sources_of(&self.engine, entity, &self.scene.handles),
                 effects: conditions::effects_of(&self.engine, entity, &self.scene.handles),
                 form: conditions::form_of(&self.engine, entity),
+                knocked_out: systems::knock_out::is_knocked_out(&self.engine.world, entity),
             };
             let before = self.shown.remove(&entity).unwrap_or_default();
             let target = Handle(handle.clone());
+            self.log_knock_out(entity, &target, before.knocked_out, snap.knocked_out);
             // Whoever laid an effect hears of it, but not of one on the dead.
             let dead = life_state_name(&self.engine, entity) == "dead";
             let owners = |source: &Handle| Visibility::Owner {
@@ -1015,7 +1020,11 @@ impl Game {
                     ),
                     exhaustion: systems::exhaustion::level(&engine.world, c.entity),
                     life_state: life_state_of(engine, c.entity),
-                    health: health_band(hp, hp_max),
+                    health: if life_state_name(engine, c.entity) == "knocked_out" {
+                        HealthBand::Down
+                    } else {
+                        health_band(hp, hp_max)
+                    },
                     in_plain_sight: conditions::in_plain_sight(
                         engine,
                         c.entity,
@@ -3198,7 +3207,9 @@ impl Game {
         self.require_action_prompt(entity)?;
         let (option, variant, target_entities, area) =
             self.pick_option(entity, actor, option_id, targets, with)?;
+        self.may_spare(entity, &option, variant.as_ref(), with.spare)?;
         self.keep_words(entity, &option.option, with.words)?;
+        self.mean_to_spare(entity, &target_entities, with.spare);
         if area.is_some() {
             self.area_caught.clone_from(&target_entities);
         }
@@ -3267,10 +3278,11 @@ impl Game {
         // Breaking a hostile's hold is no attack: a grapple can outlast the fight that made it
         // (one ended by the scene), and Escape must still reach its grappler (protocol §4.8).
         let escape = option.action_id.to_string() == ESCAPE;
-        if let Some(&enemy) = target_entities
-            .iter()
-            .find(|&&t| !escape && enemies(side(entity), side(t)))
-        {
+        if let Some(&enemy) = target_entities.iter().find(|&&t| {
+            !escape
+                && enemies(side(entity), side(t))
+                && !self.tends_the_fallen(&option, variant.as_ref(), t)
+        }) {
             return Err(error(
                 ErrorCode::WrongMode,
                 format!(
@@ -3280,7 +3292,9 @@ impl Game {
             ));
         }
         self.spare_the_party(&option, &target_entities)?;
+        self.may_spare(entity, &option, variant.as_ref(), with.spare)?;
         self.keep_words(entity, &option.option, with.words)?;
+        self.mean_to_spare(entity, &target_entities, with.spare);
         self.next_explore_turn(entity);
         if area.is_some() {
             self.area_caught.clone_from(&target_entities);
@@ -5032,6 +5046,9 @@ fn hit_dice_left(engine: &EngineState, entity: Entity) -> u32 {
 
 fn life_state_name(engine: &EngineState, entity: Entity) -> &'static str {
     match engine.world.get::<&LifeState>(entity).map(|s| *s) {
+        Ok(LifeState::Normal) if systems::knock_out::is_knocked_out(&engine.world, entity) => {
+            "knocked_out"
+        }
         Ok(LifeState::Normal) => "normal",
         Ok(LifeState::Unconscious(_)) => "unconscious",
         Ok(LifeState::Stable) => "stable",
@@ -5445,6 +5462,9 @@ fn reaction_cost(map: &HashMap<ResourceId, ResourceAmount>) -> Option<ActionCost
 
 fn life_state_of(engine: &EngineState, entity: Entity) -> nat20_api_contract::LifeState {
     match engine.world.get::<&LifeState>(entity) {
+        Ok(_) if life_state_name(engine, entity) == "knocked_out" => {
+            nat20_api_contract::LifeState::KnockedOut
+        }
         Ok(state) => wire_life_state(&state),
         Err(_) => nat20_api_contract::LifeState::Dead,
     }

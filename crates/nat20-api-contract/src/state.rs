@@ -348,7 +348,7 @@ pub struct CreatureFull {
     pub condition_sources: Vec<ConditionSource>,
     /// Exhaustion level, 0 to 6.
     pub exhaustion: u8,
-    /// Conscious, unconscious, stable or dead.
+    /// Conscious, unconscious, stable, knocked out or dead.
     pub life_state: LifeState,
     /// The health band other players see.
     pub health: HealthBand,

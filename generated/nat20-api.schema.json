@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.118"
+    "version": "1.0.0-dev.119"
   },
   "$defs": {
     "Ability": {
@@ -2756,7 +2756,7 @@
           }
         },
         "life_state": {
-          "description": "Conscious, unconscious, stable or dead.",
+          "description": "Conscious, unconscious, stable, knocked out or dead.",
           "$ref": "#/$defs/LifeState"
         },
         "name": {
@@ -6019,7 +6019,7 @@
           "const": "bloodied"
         },
         {
-          "description": "At 0 Hit Points or dead.",
+          "description": "At 0 Hit Points, dead or knocked out.",
           "type": "string",
           "const": "down"
         }
@@ -6552,7 +6552,7 @@
       "description": "Life state of a creature.",
       "oneOf": [
         {
-          "description": "Above 0 Hit Points.",
+          "description": "Above 0 Hit Points and not knocked out.",
           "type": "string",
           "const": "conscious"
         },
@@ -6565,6 +6565,11 @@
           "description": "At 0 Hit Points and stable.",
           "type": "string",
           "const": "stable"
+        },
+        {
+          "description": "At 1 Hit Point and Unconscious, left alive by a melee attack that would have brought it to\n0 (API-119). It counts as down, and wakes when it regains Hit Points, when someone gives\nit first aid, or after an hour.",
+          "type": "string",
+          "const": "knocked_out"
         },
         {
           "description": "Dead.",
@@ -8117,6 +8122,11 @@
           "const": "not_fallen"
         },
         {
+          "description": "The option is no melee attack, so it can't knock its target out instead of killing it\n(`submit.spare`, API-119).",
+          "type": "string",
+          "const": "cannot_spare"
+        },
+        {
           "description": "`loot` of a creature that carries nothing.",
           "type": "string",
           "const": "nothing_carried"
@@ -8464,6 +8474,10 @@
                   "type": "null"
                 }
               ]
+            },
+            "spare": {
+              "description": "The attack means to leave its target alive (API-119, SRD 5.2.1, Knocking Out a\nCreature): a blow that would bring it to 0 Hit Points leaves it at 1 and\n`knocked_out` instead. Only a melee attack can: any other option is `rejected` with\n`cannot_spare` and spends nothing.",
+              "type": "boolean"
             },
             "targets": {
               "description": "Targets, for options whose `targeting` is `single` or `multiple`.",

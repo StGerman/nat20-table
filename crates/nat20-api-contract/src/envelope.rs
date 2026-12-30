@@ -126,6 +126,12 @@ pub enum Command {
         /// everyone in the effect's `compelled.words`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         words: Option<String>,
+        /// The attack means to leave its target alive (API-119, SRD 5.2.1, Knocking Out a
+        /// Creature): a blow that would bring it to 0 Hit Points leaves it at 1 and
+        /// `knocked_out` instead. Only a melee attack can: any other option is `rejected` with
+        /// `cannot_spare` and spends nothing.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        spare: bool,
     },
     /// Answers the pending reaction prompt.
     React {

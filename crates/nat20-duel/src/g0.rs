@@ -330,6 +330,7 @@ impl Table {
             aim,
             variant: None,
             words: None,
+            spare: false,
         });
         response.ok && self.settle(response).ok
     }
@@ -523,6 +524,7 @@ impl Table {
                 aim: None,
                 variant: None,
                 words: None,
+                spare: false,
             });
             if response.ok {
                 let settled = self.settle(response);

@@ -836,6 +836,7 @@ fn life_state(state: LifeState) -> &'static str {
         LifeState::Conscious => "conscious",
         LifeState::Unconscious => "unconscious",
         LifeState::Stable => "stable",
+        LifeState::KnockedOut => "out cold, not dead",
         LifeState::Dead => "dead",
     }
 }

@@ -1087,6 +1087,10 @@ fn refused(reason: RejectReason) -> (&'static str, &'static str) {
             "They haven't fallen: not like that.",
             "Он не упал: так нельзя.",
         ),
+        R::CannotSpare => (
+            "That blow can't be held back, it may kill. Nothing is spent: strike up close, or do it all the same.",
+            "Такой удар не сдержать, он может убить. Ничего не потрачено: бей вблизи или бей всё равно.",
+        ),
         R::PersonDead
         | R::NotDriver
         | R::NoRoad
@@ -1636,6 +1640,7 @@ impl Panel {
             LifeState::Conscious => "в сознании",
             LifeState::Unconscious => "без сознания",
             LifeState::Stable => "вне опасности",
+            LifeState::KnockedOut => "без сознания, но дышит",
             LifeState::Dead => "погиб",
         }
         .into()

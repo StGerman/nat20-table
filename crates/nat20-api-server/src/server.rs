@@ -493,6 +493,7 @@ fn submit(
         aim,
         variant,
         words,
+        spare,
     } = command
     else {
         unreachable!("play sends a submit");
@@ -518,6 +519,7 @@ fn submit(
             aim: aim.as_ref(),
             variant: variant.as_deref(),
             words: words.as_deref(),
+            spare: *spare,
         },
     );
     // A refused variant lists the actor's valid ones (AGT-50): only the actor's

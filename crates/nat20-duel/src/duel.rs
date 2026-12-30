@@ -152,6 +152,7 @@ fn fighters_command(
         aim: None,
         variant: None,
         words: None,
+        spare: false,
     };
     if me.hp * 2 <= me.hp_max && has("fighter/second_wind") {
         submit("fighter/second_wind", Vec::new())

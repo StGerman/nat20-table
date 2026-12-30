@@ -41,6 +41,8 @@ pub struct Snapshot {
     pub sources: Vec<ConditionSource>,
     pub effects: Vec<EffectSnap>,
     pub form: Option<FormSnap>,
+    /// It lies knocked out (API-119).
+    pub knocked_out: bool,
 }
 
 /// The Beast's shape a creature is in.

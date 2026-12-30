@@ -6683,7 +6683,7 @@
           "const": "bloodied"
         },
         {
-          "description": "At 0 Hit Points or dead.",
+          "description": "At 0 Hit Points, dead or knocked out.",
           "type": "string",
           "const": "down"
         }
@@ -7465,7 +7465,7 @@
       "description": "Life state of a creature.",
       "oneOf": [
         {
-          "description": "Above 0 Hit Points.",
+          "description": "Above 0 Hit Points and not knocked out.",
           "type": "string",
           "const": "conscious"
         },
@@ -7478,6 +7478,11 @@
           "description": "At 0 Hit Points and stable.",
           "type": "string",
           "const": "stable"
+        },
+        {
+          "description": "At 1 Hit Point and Unconscious, left alive by a melee attack that would have brought it to\n0 (API-119). It counts as down, and wakes when it regains Hit Points, when someone gives\nit first aid, or after an hour.",
+          "type": "string",
+          "const": "knocked_out"
         },
         {
           "description": "Dead.",

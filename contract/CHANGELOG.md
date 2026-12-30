@@ -3,6 +3,12 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.119, a melee attack can leave its target alive (API-119, 2026-12-30)
+- Additive (protocol §4.4, decision 0177): `submit` gains `spare`. A blow of that attack that would bring the target to 0 Hit Points leaves it at 1, Unconscious and `knocked_out`, a new value of `life_state`. On an option that deals damage and is no melee attack it is refused with the new reason `cannot_spare`, and nothing is spent.
+- `health` is `down` for a creature that is knocked out too: it counts as down for the end of a fight, its Experience Points, `search`, `loot` and tying up. Outside a fight an option that deals no damage reaches it, so it can be tied and woken without a new fight.
+- `spare.jsonl` is new: a Sacred Flame refused, one goblin knocked out by a sword and the other killed, the fight over with full pay, the first searched, still an enemy to a sword, tied and woken by first aid. No other fixture moves.
+- Seat wire: it carries the engine's events, so its hash changes with them; the app and the table are updated together.
+
 ## Engine contract unchanged, a scripted foe out of reach comes for the party (MON-29, 2026-12-30)
 - No wire change: the monster policy behind `awaiting` changed (design `what-never-worked-design.md` rules W1 to W4 and F6, decision 0174). A foe with no attack in reach or range, and nobody it can reach this turn, walks toward its nearest target and Dashes when that brings it closer; it used to end its turn where it stood. One that `stays` holds its place, and a charmed one still walks to nobody who charmed it.
 - A burning foe drops and rolls as its action, which leaves it Prone with the fire out, before it thinks of anything else.
