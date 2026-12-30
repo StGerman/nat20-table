@@ -63,7 +63,7 @@ impl Game {
     /// Whether the engine offers `actor` the action now.
     fn offers(&mut self, actor: Entity, action: &ActionId) -> bool {
         matches!(
-            ActionBuilder::available(&mut self.engine, actor).state(),
+            ActionBuilder::available(&self.engine, actor).state(),
             Ok(ActionBuilderState::Action { actions }) if actions.contains_key(action)
         )
     }
@@ -158,7 +158,8 @@ impl Game {
         let (end, _) = self.last_free_spot(actor, &route.taken_path)?;
         ((end - from).norm() >= 0.05).then_some(end)
     }
-: [`Game::hostiles_of`] without
+
+    /// The hostile creatures `actor` may go for, nearest first: [`Game::hostiles_of`] without
     /// whoever has charmed it.
     pub(super) fn targets_of(&self, actor: Entity) -> Vec<Candidate> {
         let charmers = systems::charmed::charmers(&self.engine.world, actor);
