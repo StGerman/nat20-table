@@ -165,6 +165,11 @@ struct Hour {
 
 impl Hour {
     async fn new(name: &str) -> Hour {
+        Hour::seeded(name, 1).await
+    }
+
+    /// The hour with its engine's dice on `seed`.
+    async fn seeded(name: &str, seed: u32) -> Hour {
         let studio = Studio::new(name);
         // A foe the yard can be lost to: the small pack has none of its own.
         studio.small.skeleton(|s| {
@@ -186,7 +191,7 @@ impl Hour {
             std::env::temp_dir().join(format!("nat20-hand-off-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&rosters);
         let party = Party::open(&rosters, "party", PartyChoice::New).expect("the party");
-        let engine = GameEngine::start_with_roster("hour", &dir, Some(1), site, None, None);
+        let engine = GameEngine::start_with_roster("hour", &dir, Some(seed), site, None, None);
         let engine = Arc::new(engine.await.expect("the engine"));
         Hour {
             studio,
@@ -309,8 +314,18 @@ impl TableLoop {
         // An Ogre hits a level 1 character about every other turn: this is far more than it takes.
         for _ in 0..600 {
             let state = self.observed("dm", json!({"cmd": "get_state"})).await;
-            let Awaiting::Action { prompt_id, actor } = state.expect("the state").awaiting else {
-                return;
+            let (prompt_id, actor) = match state.expect("the state").awaiting {
+                Awaiting::Action { prompt_id, actor } => (prompt_id, actor),
+                // An Ogre that walks from one of the party to the next leaves a reach: let it go.
+                Awaiting::Reaction {
+                    prompt_id, actor, ..
+                } => {
+                    let pass = json!({"cmd": "react", "actor": actor.0, "prompt_id": prompt_id.0});
+                    let passed = self.observed("dm", pass).await.expect("answered");
+                    assert!(passed.ok, "{:?}", passed.error);
+                    continue;
+                }
+                _ => return,
             };
             if done(&self.party_now().await) {
                 let ended = json!({"cmd": "end_combat", "reason": "fled"});
@@ -346,16 +361,25 @@ async fn the_next_adventure_follows_only_a_run_that_ended_in_play() {
     table.ends_after("yard_won").await;
     assert!(table.follows_on().await);
 
-    // The hero died in the yard: the party is closed, whatever the run's last line says.
-    let hour = Hour::new("died").await;
-    let table = hour.in_the_yard("p3_yard").await;
-    let hero = table.human().expect("the hero").0;
-    let dead = |party: &[CreatureFull]| {
-        let hero = party.iter().find(|c| c.handle.0 == hero);
-        hero.is_some_and(|c| c.life_state == LifeState::Dead)
-    };
-    table.beaten(&[&hero], dead).await;
-    assert!(dead(&table.party_now().await), "the Ogre killed the hero");
+    // The hero died in the yard: the party is closed, whatever the run's last line says. The
+    // Ogre only fells them; whether they then die or steady is the engine's death saves, so the
+    // yard is fought on one seed after another until the dice take the hero.
+    let mut died = None;
+    for seed in 1..=20 {
+        let hour = Hour::seeded(&format!("died-{seed}"), seed).await;
+        let table = hour.in_the_yard("p3_yard").await;
+        let hero = table.human().expect("the hero").0;
+        let dead = |party: &[CreatureFull]| {
+            let hero = party.iter().find(|c| c.handle.0 == hero);
+            hero.is_some_and(|c| c.life_state == LifeState::Dead)
+        };
+        table.beaten(&[&hero], dead).await;
+        if dead(&table.party_now().await) {
+            died = Some((hour, table));
+            break;
+        }
+    }
+    let (_hour, table) = died.expect("on one seed of twenty the hero dies in the yard");
     table.ends_after("yard_won").await;
     assert!(!table.follows_on().await);
 

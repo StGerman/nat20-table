@@ -66,7 +66,9 @@ pub enum Command {
         /// Scene id from the scenario file.
         scene_id: String,
         /// Creatures carried in from the previous scene, with their HP, resources and conditions,
-        /// placed at the scene's `party_start` anchors in order (the last anchor takes any extra).
+        /// placed at the scene's `party_start` anchors in order. The last anchor takes any extra,
+        /// and no two creatures stand in one space: one whose anchor is taken stands in the first
+        /// free space beside it, two abreast and 5 feet apart.
         /// Empty for a scene that places its own creatures; required by a scene that places none.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         party: Vec<Handle>,
@@ -81,7 +83,8 @@ pub enum Command {
         /// (API-120, prologue party design §5): each entry adds the party creature `handle`,
         /// decided by the client, built from `pregen` and from the session roster's entry of
         /// that handle if there is one. They stand at the scene's `party_start` anchors after
-        /// those carried in `party`, in order, the last anchor taking any extra. For `dm` only,
+        /// those carried in `party`, in order, the last anchor taking any extra and one whose
+        /// anchor is taken standing in the first free space beside it. For `dm` only,
         /// and only in a session with no campaign: a caravan's party is the one
         /// `start_campaign` named. A handle that cannot be a creature's, carried in, defined by
         /// the scene or its spawns, or listed twice is `bad_request`, and so is a scene with no

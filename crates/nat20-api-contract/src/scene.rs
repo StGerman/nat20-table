@@ -32,7 +32,10 @@ pub struct SceneFile {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub creatures: Vec<SceneCreature>,
     /// Anchor ids where creatures carried in by `load_scene{party}` are placed, in the order the
-    /// party lists them. An anchor may repeat. Empty for a scene that takes no party.
+    /// party lists them. An anchor may repeat, and the last one takes every creature past the
+    /// list: a creature whose anchor is taken, by the party before it or by a creature the scene
+    /// places, stands in the first free space beside it, two abreast and 5 feet apart. Empty for a
+    /// scene that takes no party.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub party_start: Vec<String>,
     /// Checks the DM can ask for by id with `request_check{check:{kind:"scenario"}}`.
