@@ -1492,6 +1492,7 @@ impl TableLoop {
             });
         }
         self.dm.new_scene(&dm_summary).await;
+        self.table(|s| s.close_the_talk());
         Ok(())
     }
 
