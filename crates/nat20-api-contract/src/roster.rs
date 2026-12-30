@@ -76,14 +76,17 @@ pub struct Resume {
     /// The scene flags set in it, as the DM's state listed them.
     #[serde(default)]
     pub flags: Vec<String>,
-    /// The party's dead, as the DM's state listed them. A roster does not say who died: without
-    /// this they stand up again.
+    /// The party's dead who lie in the scene the session was left in, as the DM's state listed
+    /// them: each is built in the first scene loaded and is dead there. A roster's own `dead`
+    /// (API-122) leaves a character out of every scene; this list says whose body is in this
+    /// one. A roster saved before API-122 does not say who died, and without this they stand
+    /// up again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dead: Vec<Handle>,
 }
 
 /// One character as it left a game session: a pregen with a history. Hit Points are not kept;
-/// the next session starts after a Long Rest.
+/// the next session starts after a Long Rest, for the living.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RosterCharacter {
@@ -123,6 +126,11 @@ pub struct RosterCharacter {
     /// Days in a row it has eaten nothing.
     #[serde(default)]
     pub days_without_food: u32,
+    /// Whether it is dead (API-122, protocol §4.15). The roster keeps a dead character with what
+    /// it had, and no scene of a later session builds it: its seat is left out. Left out when it
+    /// is alive, so a roster saved before this reads as all alive.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dead: bool,
 }
 
 /// The charges spent of one item (SRD 5.2.1, Charges).

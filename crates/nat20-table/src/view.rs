@@ -1228,6 +1228,7 @@ pub fn format_dm_state(state: &State) -> String {
         encounters,
         spawns,
         world,
+        site_deeds,
         ground_items,
         marks,
         unplaced_illusions,
@@ -1291,7 +1292,28 @@ pub fn format_dm_state(state: &State) -> String {
         let placed: Vec<&str> = creatures.iter().map(|c| c.handle.0.as_str()).collect();
         lines.extend(dm_world_lines(world, &placed));
     }
+    lines.extend(deeds_line(site_deeds));
     lines.join("\n")
+}
+
+/// What the world remembers, as one line of data for the DM: each deed, who did it and the
+/// day. None when it remembers nothing.
+pub fn deeds_line(deeds: &[DeedDm]) -> Option<String> {
+    if deeds.is_empty() {
+        return None;
+    }
+    let deeds: Vec<String> = deeds
+        .iter()
+        .map(|d| {
+            let by = if d.by.is_empty() {
+                "nobody".to_owned()
+            } else {
+                handles(&d.by)
+            };
+            format!("{} (by {by}, day {})", d.deed, d.day)
+        })
+        .collect();
+    Some(format!("Deeds the world remembers: {}.", deeds.join("; ")))
 }
 
 /// The told illusions of the scene for the DM: where each is and who notices it, by the handle
@@ -1451,21 +1473,7 @@ pub fn dm_world_lines(world: &WorldDm, placed: &[&str]) -> Vec<String> {
     for (i, c) in world.offered.iter().enumerate() {
         lines.push(offered_line(c, i + 1));
     }
-    if !world.deeds.is_empty() {
-        let deeds: Vec<String> = world
-            .deeds
-            .iter()
-            .map(|d| {
-                let by = if d.by.is_empty() {
-                    "nobody".to_owned()
-                } else {
-                    handles(&d.by)
-                };
-                format!("{} (by {by}, day {})", d.deed, d.day)
-            })
-            .collect();
-        lines.push(format!("Deeds the world remembers: {}.", deeds.join("; ")));
-    }
+    lines.extend(deeds_line(&world.deeds));
     if let Some(e) = &world.escort {
         let done = if e.contract.done { ", done" } else { "" };
         lines.push(format!(

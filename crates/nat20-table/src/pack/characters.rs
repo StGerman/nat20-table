@@ -58,14 +58,22 @@ pub struct Character {
     pub file: PathBuf,
     /// Its header.
     pub header: Header,
-    /// The card below the header: the AI player's prompt.
+    /// The card below the header, whole: the AI player's prompt and its route notes
+    /// ([`super::company::route_notes`]).
     pub card: String,
     /// `build.json`'s `id` and `name`, when it reads.
     pub build: Option<(String, String)>,
 }
 
-/// The card of a `character.md`: the text below its header (all of it when it has none).
+/// The card of a `character.md` as a player's prompt holds it: the text below its header (all of
+/// it when it has none), without the notes it keeps for a route ([`super::company`], rule S7: a
+/// table with no made hero holds neither).
 pub fn card_of(text: &str) -> String {
+    super::company::without_route_notes(&card_of_whole(text))
+}
+
+/// The card of a `character.md` whole, its route notes too.
+pub fn card_of_whole(text: &str) -> String {
     split(text)
         .map_or(text, |(_, body)| body)
         .trim_start()
@@ -144,6 +152,14 @@ pub struct Table {
     /// it, whose header the table reads (a made hero in a companion's seat). Never in a world file.
     #[serde(skip)]
     pub stands_in: std::collections::BTreeMap<String, String>,
+}
+
+impl Table {
+    /// The companion whose seat a made hero took: the one who left the company (rule O1 of
+    /// `docs/design/prologue-party-and-handoff-design.md`).
+    pub fn left(&self) -> Option<&str> {
+        self.stands_in.keys().next().map(String::as_str)
+    }
 }
 
 #[derive(Deserialize)]

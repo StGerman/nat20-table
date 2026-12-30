@@ -45,6 +45,21 @@ fn goes_on(
     assert_eq!(sheet["result"]["sheet"]["name"], "Ann", "{sheet}");
 }
 
+/// A hero whose saved party holds a companion dead sits with the two who are left (API-122,
+/// CON-155): nobody plays the third seat.
+fn sits_with_those_who_are_left(repo: &Path, cast: &live::Cast) {
+    let fell = cast.ai[0].0.0.clone();
+    let dead = (
+        std::slice::from_ref(&fell),
+        nat20_seat_contract::Language::En,
+    );
+    let fewer = live::cast_hero_without(repo, "the_silent_mill", "ann", dead).expect("fewer");
+    assert_eq!(fewer.ai.len(), 2);
+    assert!(fewer.ai.iter().all(|(h, _, _)| h.0 != fell));
+    assert_eq!(fewer.human, cast.human);
+    assert!(fewer.fallen_line.is_some(), "the Narrator is told");
+}
+
 #[test]
 fn a_saved_hero_takes_the_companions_seat_at_the_mill() {
     let dir = std::env::temp_dir().join(format!("hero-at-the-mill-{}", std::process::id()));
@@ -125,6 +140,8 @@ fn a_saved_hero_takes_the_companions_seat_at_the_mill() {
     assert_eq!(sheet["level"], 2, "{sheet}");
 
     goes_on(&mut call, &first, &cast.seats, seat);
+
+    sits_with_those_who_are_left(&repo, &cast);
 
     // A hero nobody saved.
     assert!(live::cast_hero(&repo, "the_silent_mill", "no_such_hero").is_err());

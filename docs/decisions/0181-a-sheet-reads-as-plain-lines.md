@@ -1,8 +1,8 @@
 # 0181. A character's sheet reads as plain lines
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-30
-- **Decided by:** Stas asked for TOON, compared with TRON (project chat, 2026-12-30); the choice below waits for him
+- **Decided by:** Stas (a card in the project thread, 2026-12-30: plain text), as Claude recommended; he had asked for TOON, compared with TRON
 
 ## Context
 
@@ -39,7 +39,7 @@ The suggester stayed silent on 3, 3, 2 and 4 of the 12 questions; 12 are too few
 
 ## Decision
 
-D, recommended. All four read without a mistake, so length decides.
+D. All four read without a mistake, so length decides.
 
 ## Consequences
 

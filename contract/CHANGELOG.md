@@ -3,6 +3,29 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Relay behaviour, one cache key for every session of a prompt (AGT-214, 2026-12-30; engine contract unchanged)
+- No wire type changes and no hash changes: a call's body stays opaque. `prompt_cache_key`, and with it the headers `session-id` and `session_id`, is now the same in every session of one agent's prompt (protocol §10).
+
+## Engine contract unchanged, a gained level's Hit Points are the character's at once (CON-155, 2026-12-30)
+- No wire change: the core pin moves to the head of core #300, which adds core #299 to fork `master` and brings in the knock-out commit the table already pinned. A level-up raised the Hit Point maximum and left the current Hit Points where they were, so a character at 12 of 12 stood at 12 of 20 at the next level. Now whatever a level-up's decision adds to the maximum (the level, a higher Constitution, a feat) is added to the current Hit Points too; a character at 0 Hit Points stays down (protocol §4.14). SRD 5.2.1 names the maximum alone, so this is our reading.
+- Recorded again, for the Hit Points after a `level_up` only: `divine_sense.jsonl`, `feat_swap.jsonl`, `gifts.jsonl`, `hunters_lore.jsonl`, `invocation_swap.jsonl`, `level_four.jsonl`, `level_up.jsonl`, `rest_hour.jsonl`, `roster.jsonl`, `spell_swap.jsonl`, `spellbook.jsonl`, `wilds.jsonl`.
+- `beast_shape.jsonl` gains a round: the Druid now enters the fight at 19 of 19, so the Goblin Boss needs a third blow to bring her to 0 Hit Points, where the wolf's shape falls away as before.
+
+## 1.0.0-dev.125, a roster keeps its dead (API-122, 2026-12-30)
+- Additive (protocol §4.15): `dead` on a roster character, `true` for one who is dead and left out for the living, so a roster saved before this reads as all alive and needs no new format. Until now a roster did not say who died, and the next session's Long Rest stood them up.
+- `save_roster` keeps the dead with what they had: a party character dead in the scene, one a `load_scene` of the session left where they fell, and one the session's roster already held dead.
+- `load_scene` leaves out a pregen creature whose roster character is dead, in the scene file, a `cast` seat or a `join`, and the same within a session for one left dead in an earlier scene. A caravan whose escort contract is under way carries its dead instead: each is built in the first scene and is dead there, so its party stays the one `start_campaign` named.
+- `new_session{resume: {dead}}` (CON-149) now names the bodies that lie in the scene the session was left in: they are built there and are dead, whatever the roster says; the roster's other dead are left out.
+- A caravan's roster keeps its dead too: a Blade left dead in an earlier scene stays in the party's list, and one who died before this contract, whom `start_campaign` no longer names, comes after it. A `load_scene` whose viewer is a creature the scene leaves out as dead is `unknown_creature` before anything changes.
+- Fixture `roster_dead.jsonl`: a character dead in the scene is saved dead; left behind, she stays in the roster after the three in the scene; the next session's scene loads with three and saves four; a session that goes on has her body in its scene; a caravan on the road loads with its dead Blade in the scene, dead, and keeps her in its roster once she is left behind; a new contract's roster keeps the one who died before it; a dead character as the viewer of a load is refused and the scene stays.
+- Recorded again, for the new field only: one `save_roster` of `site_resume.jsonl`, taken with a dead character in the scene.
+
+## 1.0.0-dev.124, the DM sees what a site's world remembers (API-121, 2026-12-30)
+- Additive (protocol §4.15, §5): `site_deeds` in the DM's state, every deed the memory of a session at a site holds, with no campaign: `deed`, `by`, `day`, `contract`, `saw`, as `world.deeds` shows a campaign's. Left out when there is none or a campaign runs. Until now a deed a site session wrote reached the DM only as its `deed_remembered` event, and one a saved party brought from an earlier session not at all.
+- DM only: no player view type has the field (the visibility table's deeds row).
+- Fixture `site_deeds.jsonl`: a session at a site writes a deed and the DM's state lists it, a player's does not; the roster is saved; the next session at the site lists the deed from the first, with its day and contract, before anything is played.
+- Recorded again, for the new field only: four DM states of `site.jsonl` and three of `margin_notes.jsonl`, the ones read at a site after a deed.
+
 ## 1.0.0-dev.123, a party creature joins at a later scene (API-120, 2026-12-30)
 - Additive (protocol §2, §4): `load_scene.join`, a list of `{handle, pregen}` (`CastSeat`, as `cast` uses). Each adds a party creature of that handle, decided by the client, built from the build and from the roster's entry of that handle if there is one, at the scene's `party_start` after those carried in. A handle that cannot be a creature's (`dm`, `world`, not a plain name), carried in, defined by the scene or its spawns, or listed twice is `bad_request`, and so is a scene with no `party_start`; an unknown build is `bad_scene`. A scene with no creature of its own loads with `join` alone.
 - The DM's to send: a creature's viewer gets `not_visible`. Only in a session with no campaign: while a campaign runs it is `bad_request`, since a caravan's party is the one `start_campaign` named. No view type changes: the creature is a party creature in every view.

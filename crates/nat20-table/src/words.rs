@@ -859,6 +859,52 @@ impl Seat {
         )
     }
 
+    /// A saved party whose dead include the human's own character, `name`, is not played
+    /// (API-122): the others are the game's to play, and the party stays as it was saved.
+    pub fn your_character_is_dead(self, name: &str) -> String {
+        if self.ru() {
+            format!(
+                "{name}: этого персонажа больше нет в живых. В этом отряде он был твоим; за остальных играет игра. Отряд остаётся сохранённым как есть. Чтобы играть, начни новый отряд."
+            )
+        } else {
+            format!(
+                "{name} is dead, and {name} was your character in this party; the game plays the others. The party stays saved as it is. To play, start a new party."
+            )
+        }
+    }
+
+    /// A made hero written down dead is offered no table (CON-155, prologue party design H2).
+    pub fn hero_is_dead(self, name: &str) -> String {
+        if self.ru() {
+            format!(
+                "{name}: этого героя больше нет в живых, и его история окончена. Чтобы играть снова, создай нового героя."
+            )
+        } else {
+            format!(
+                "{name} is dead, and a dead hero's story is over. To play again, make a new hero."
+            )
+        }
+    }
+
+    /// The adventure that starts a hero's party, `title`, is gone through once by each hero
+    /// (CON-155); `next` is the one that comes after it, when the pack names one.
+    pub fn played_once(self, name: &str, title: &str, next: Option<&str>) -> String {
+        if self.ru() {
+            let on = match next {
+                Some(next) => format!("Герой и отряд идут дальше: «{next}»."),
+                None => "Герой и отряд идут дальше, в приключение, которое следует за этим.".into(),
+            };
+            format!(
+                "{name}: «{title}» этот герой уже прошёл, а каждый герой проходит это приключение один раз. {on}"
+            )
+        } else {
+            let on = next.unwrap_or("the adventure that follows it");
+            format!(
+                "{name} has already been through {title}, and each hero goes through it once. {name} and the company go on in {on}."
+            )
+        }
+    }
+
     /// A story this build can't open, saved by version `then` (saves design §8).
     pub fn cannot_go_on(self, title: &str, then: &str, now: &str) -> String {
         if self.ru() {

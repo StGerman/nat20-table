@@ -236,7 +236,7 @@ mod tests {
             taken,
             [
                 "Teasel takes the shape of a wolf.",
-                "Teasel has 11/19 Hit Points and 2 temporary."
+                "Teasel has 19/19 Hit Points and 2 temporary."
             ]
         );
         let fell = told(FormReason::Dropped, Language::Ru);

@@ -52,8 +52,12 @@ impl Game {
 
     /// A creature that is burning drops and rolls before anything else (rule F6). Whether it did.
     pub(super) fn drop_and_roll(&mut self, actor: Entity) -> bool {
+        // Core lists the action for every creature, and refuses it to one that isn't burning
+        let burning = EffectId::new("nat20_core", "effect.burning");
+        if !systems::effects::has_effect(&self.engine, actor, &burning) {
+            return false;
+        }
         let extinguish: ActionId = EXTINGUISH.parse().expect("a valid action id");
-        // Core offers it to a burning creature only, while it has its action
         self.offers(actor, &extinguish)
             && self
                 .submit_entity(actor, &extinguish, None, 0, &[], None)

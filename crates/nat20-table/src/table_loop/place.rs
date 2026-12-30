@@ -68,14 +68,24 @@ impl TableLoop {
                 });
             }
         }
-        let deeds = self.places(|p| p.deeds_written.clone());
+        let mut deeds = self.places(|p| p.deeds_written.clone());
         let (creatures, flags, world) = match &state {
             Some(State::Dm {
                 creatures,
                 flags,
                 world,
+                site_deeds,
                 ..
-            }) => (creatures.as_slice(), flags.as_slice(), world.as_ref()),
+            }) => {
+                // What a site's world remembers from the sessions before counts as this
+                // run's own deeds do (API-121).
+                for d in site_deeds {
+                    if !deeds.contains(&d.deed) {
+                        deeds.push(d.deed.clone());
+                    }
+                }
+                (creatures.as_slice(), flags.as_slice(), world.as_ref())
+            }
             _ => (&[][..], &[][..], None),
         };
         let facts = facts_of(creatures, flags, world, &deeds, scene.inside.as_deref());
