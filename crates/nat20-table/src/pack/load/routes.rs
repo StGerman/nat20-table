@@ -104,7 +104,9 @@ fn route_load(
     let mut loaded = Vec::new();
     for scene in &adventure.scenes {
         let header = pack.text_scenes.get(&scene.id).map(|s| &s.header);
-        let company = header.and_then(|h| h.company.as_deref()).unwrap_or_default();
+        let company = header
+            .and_then(|h| h.company.as_deref())
+            .unwrap_or_default();
         let standing = company::standing(company, route);
         let mut join: Vec<Value> = Vec::new();
         for who in standing.iter().filter(|w| !party.contains(w)) {

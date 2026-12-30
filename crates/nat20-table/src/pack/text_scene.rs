@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::adventure::{Beat, Rest, plain_id};
-use super::json::Json;
 use super::company::Role;
+use super::json::Json;
 use super::place::snake_id;
 
 /// One rule of the scene's fight: the first that holds writes its deed and no other does.

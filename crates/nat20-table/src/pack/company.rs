@@ -489,7 +489,11 @@ fn xp_problems(
         let Some(header) = text.get(&scene.id).map(|s| &s.header) else {
             continue;
         };
-        for ending in header.endings.iter().filter(|e| header.closes.contains(&e.id)) {
+        for ending in header
+            .endings
+            .iter()
+            .filter(|e| header.closes.contains(&e.id))
+        {
             let sum = before + ending.xp;
             if sum < LEVEL_TWO_XP {
                 out.push(format!(
@@ -536,7 +540,9 @@ fn note_problems(characters: &Path, text: &IndexMap<String, TextScene>) -> Vec<S
                     "{at} has a note for the route where {id} left, and on it nobody plays this card"
                 ));
             } else if !made_hero::COMPANY.iter().any(|c| c.handle == who) {
-                out.push(format!("{at} has a note for the route {who}, who is no companion"));
+                out.push(format!(
+                    "{at} has a note for the route {who}, who is no companion"
+                ));
             }
         }
         for other in made_hero::COMPANY.iter().filter(|c| c.handle != id) {

@@ -11,7 +11,8 @@ use crate::pack::places::{scene_places, write_pack_places};
 use crate::pack::read::{pack_world, read_skeleton, read_text_scenes};
 
 /// The paper the companion at the gate reads aloud: the scene's text and the reader's note.
-const PAPER: &str = "> “We, the Undersigned, take the hand who marks below into our company.\n> Equal shares.”";
+const PAPER: &str =
+    "> “We, the Undersigned, take the hand who marks below into our company.\n> Equal shares.”";
 
 /// A studio in the temp folder: the small pack, the Mill beside it, the world, and a copy of
 /// the four companions whose cards have their route notes and whose headers all have a pronoun.
@@ -21,7 +22,8 @@ struct Small {
 
 impl Small {
     fn new(name: &str) -> Self {
-        let root = std::env::temp_dir().join(format!("nat20-company-{name}-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("nat20-company-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let studio = crate::pack::studio();
         let small = Self { root };
@@ -48,7 +50,10 @@ impl Small {
         });
         small.write("adventure.json", &skeleton.to_string());
         small.write("prose/adventure.md", "The hero's first hour.\n");
-        small.write("prose/npcs/show_owner.md", "Owns the show; left the company.\n");
+        small.write(
+            "prose/npcs/show_owner.md",
+            "Owns the show; left the company.\n",
+        );
         small.write(
             "scenes/p1_quay.md",
             "---\nplace: cork_outer_quay\ntitle: The outer quay\ncompany: []\nendings:\n  - {id: off_the_island, xp: 50}\n---\n\nThe quay.\n",
@@ -222,7 +227,10 @@ fn the_one_who_left_is_one_nameless_entry_with_a_pronoun() {
 
     let small = Small::new("o1-pronoun");
     small.card("torva", |t| {
-        let line = t.lines().find(|l| l.starts_with("pronouns:")).expect("a pronoun");
+        let line = t
+            .lines()
+            .find(|l| l.starts_with("pronouns:"))
+            .expect("a pronoun");
         t.replacen(&format!("{line}\n"), "", 1)
     });
     small.broken("characters/torva/character.md has no pronouns");
@@ -230,7 +238,10 @@ fn the_one_who_left_is_one_nameless_entry_with_a_pronoun() {
     let small = Small::new("o1-unseated");
     for scene in ["p1_quay", "p2_gate", "p3_yard"] {
         small.edit(&format!("scenes/{scene}.md"), |t| {
-            let line = t.lines().find(|l| l.starts_with("company:")).expect("company");
+            let line = t
+                .lines()
+                .find(|l| l.starts_with("company:"))
+                .expect("company");
             t.replacen(&format!("{line}\n"), "", 1)
         });
     }
@@ -246,7 +257,9 @@ fn nothing_has_a_companions_handle() {
         s["stat_blocks"][0]["id"] = json!("kit");
         s["npcs"][0]["stat_block"] = json!("kit");
     });
-    small.edit("scenes/p3_yard.md", |t| t.replace("here: [show_owner]", "here: [bren]"));
+    small.edit("scenes/p3_yard.md", |t| {
+        t.replace("here: [show_owner]", "here: [bren]")
+    });
     small.broken("npc bren has a companion's handle");
     small.broken("stat_blocks kit has a companion's handle");
 
@@ -261,7 +274,9 @@ fn nothing_has_a_companions_handle() {
     std::fs::write(&file, scene.to_string()).expect("written");
     let problems = problems_of(&small.pack(), &small.characters());
     assert!(
-        problems.iter().any(|p| p.starts_with("scenes/p1_quay.json places torva")),
+        problems
+            .iter()
+            .any(|p| p.starts_with("scenes/p1_quay.json places torva")),
         "{problems:#?}"
     );
 }
@@ -271,7 +286,10 @@ fn nothing_has_a_companions_handle() {
 fn closes_names_endings_of_its_own_scene() {
     let small = Small::new("closes");
     small.edit("scenes/p3_yard.md", |t| {
-        t.replace("closes: [yard_lost]", "closes: [signed, yard_lost, yard_lost]")
+        t.replace(
+            "closes: [yard_lost]",
+            "closes: [signed, yard_lost, yard_lost]",
+        )
     });
     small.broken("scenes/p3_yard.md closes: signed is no ending of this scene");
     small.broken("scenes/p3_yard.md closes: yard_lost is listed twice");
@@ -279,7 +297,10 @@ fn closes_names_endings_of_its_own_scene() {
 
 /// A skeleton with no site: in no world, so it lists its own party.
 fn unsited(skeleton: &mut Value) {
-    skeleton.as_object_mut().expect("the skeleton").remove("site");
+    skeleton
+        .as_object_mut()
+        .expect("the skeleton")
+        .remove("site");
     skeleton["party"] = json!([{"handle": "bren", "seat": "human"}]);
 }
 
@@ -308,7 +329,9 @@ fn then_names_a_pack_of_this_map_that_stands_the_four() {
     // A pack seated by role stands nobody in its first scene's file: the copy as it is.
     let small = Small::new("then-four");
     small.second_hour(|_| {});
-    small.broken("then: the first scene of the_second_hour (p1_quay) stands no bren, torva, kit, ilsa");
+    small.broken(
+        "then: the first scene of the_second_hour (p1_quay) stands no bren, torva, kit, ilsa",
+    );
 }
 
 impl Small {
@@ -368,8 +391,8 @@ fn the_cast_finds_every_companions_class() {
     build.as_object_mut().expect("the build").remove("class");
     std::fs::write(&file, build.to_string()).expect("written");
     small.broken("characters/ilsa/build.json has no class");
-    let (id, class) = companion_build(&crate::pack::studio().join("characters"), "kit")
-        .expect("Kit's build");
+    let (id, class) =
+        companion_build(&crate::pack::studio().join("characters"), "kit").expect("Kit's build");
     assert_eq!((id.as_str(), class.as_str()), ("paladin_l2", "paladin"));
 }
 
@@ -385,7 +408,9 @@ fn every_card_has_two_notes_a_route() {
     small.broken("characters/bren/character.md has no `## Route ilsa: after` note");
 
     let small = Small::new("s7-heading");
-    small.card("ilsa", |t| t.replace("## Route kit: after", "## Route kit: later"));
+    small.card("ilsa", |t| {
+        t.replace("## Route kit: after", "## Route kit: later")
+    });
     small.broken("characters/ilsa/character.md: `## Route kit: later`: a route's note is headed");
 
     let small = Small::new("s7-twice");
@@ -404,9 +429,15 @@ fn every_card_has_two_notes_a_route() {
 #[test]
 fn a_paper_read_aloud_is_the_scenes_text() {
     let small = Small::new("s8");
-    small.card("kit", |t| t.replace("Equal shares.", "Equal shares, more or less."));
+    small.card("kit", |t| {
+        t.replace("Equal shares.", "Equal shares, more or less.")
+    });
     let found = small.broken("the paper it sets off is in no scene of this pack word for word");
-    assert_eq!(found.len(), 3, "once for each route Kit has a note for: {found:#?}");
+    assert_eq!(
+        found.len(),
+        3,
+        "once for each route Kit has a note for: {found:#?}"
+    );
     assert_eq!(
         set_off(&format!("Before.\n\n{PAPER}\n\nAfter.\n> One more.\n")),
         [
@@ -428,13 +459,24 @@ fn a_players_card_has_no_route_notes() {
     assert!(card.contains("## What I play for"), "{card}");
     let notes = route_notes(&crate::pack::characters::card_of_whole(&text)).expect("the notes");
     assert_eq!(notes.keys().collect::<Vec<_>>(), ["bren", "torva", "ilsa"]);
-    assert!(notes["bren"].until_the_green.as_deref().is_some_and(|n| n.contains("Equal shares")));
-    assert_eq!(notes["bren"].after.as_deref(), Some("The new hand has bren's place."));
+    assert!(
+        notes["bren"]
+            .until_the_green
+            .as_deref()
+            .is_some_and(|n| n.contains("Equal shares"))
+    );
+    assert_eq!(
+        notes["bren"].after.as_deref(),
+        Some("The new hand has bren's place.")
+    );
 
     let studio = crate::pack::studio().join("characters/kit/character.md");
     let written = std::fs::read_to_string(studio).expect("Kit's card");
     let (_, body) = crate::pack::text_scene::split(&written).expect("a header");
-    assert_eq!(crate::pack::characters::card_of(&written), body.trim_start());
+    assert_eq!(
+        crate::pack::characters::card_of(&written),
+        body.trim_start()
+    );
 }
 
 /// The engine's refusal on a route is named with who left: Kit's build is one the engine does
