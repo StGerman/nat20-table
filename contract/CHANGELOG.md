@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, a scripted foe out of reach comes for the party (MON-29, 2026-12-30)
+- No wire change: the monster policy behind `awaiting` changed (design `what-never-worked-design.md` rules W1 to W4 and F6, decision 0174). A foe with no attack in reach or range, and nobody it can reach this turn, walks toward its nearest target and Dashes when that brings it closer; it used to end its turn where it stood. One that `stays` holds its place, and a charmed one still walks to nobody who charmed it.
+- A burning foe drops and rolls as its action, which leaves it Prone with the fire out, before it thinks of anything else.
+- `far_foes.jsonl` is new: a rat 110 feet off reaches the party on its second turn, a wolf that `stays` never moves, and an oiled goblin set alight drops and rolls. `m5_fights.jsonl` is recorded again from its cellar fight on, where the rats that arrive in round 3 now come up instead of standing still.
+
 ## 1.0.0-dev.118, everyone sees who burns and who is bound, and a captive left behind is on the record (API-118, 2026-12-30)
 - Additive (protocol §5, decision 0174): `in_plain_sight` on a creature in every view, a list of `{kind: "burning"}` and `{kind: "bound", by?, with}`, left out when empty.
 - `effect_started` and `effect_ended` for `burning` are logged, and to everyone; the log had neither.

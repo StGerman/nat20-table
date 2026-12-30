@@ -90,9 +90,7 @@ impl Game {
             ),
             Approach::Dash => (
                 self.ran_out_of_walk(actor)
-                    && self
-                        .submit_entity(actor, &dash, None, 0, &[], None)
-                        .is_ok(),
+                    && self.submit_entity(actor, &dash, None, 0, &[], None).is_ok(),
                 Approach::WalkOn,
             ),
             Approach::WalkOn => (self.walk_closer(actor), Approach::Done),
@@ -312,7 +310,10 @@ mod tests {
         }
         // Maren is past a Zombie's walk, and Bren in reach: it goes to her, not to him (MON-29).
         let (did, moved) = plays("zombie", 5.0, ("bren", "foe", CHARMED));
-        assert!(moved > 0.0 && at(&did).iter().all(|t| *t == "maren"), "{did:?}");
+        assert!(
+            moved > 0.0 && at(&did).iter().all(|t| *t == "maren"),
+            "{did:?}"
+        );
     }
 
     /// A foe with nobody in reach or range walks, takes Dash and walks again, and strikes on its
@@ -327,7 +328,10 @@ mod tests {
             game.start_combat("yard").unwrap();
             let entries = foes_turns(&mut game, 2);
             let (foe, bren) = (game.entity("foe").unwrap(), game.entity("bren").unwrap());
-            (acts(&entries), distance_m(&game.engine, foe, bren).unwrap() / 0.3048)
+            (
+                acts(&entries),
+                distance_m(&game.engine, foe, bren).unwrap() / 0.3048,
+            )
         };
         let (did, apart) = far(false);
         let taken: Vec<&str> = did.iter().map(|(option, _)| option.as_str()).collect();
