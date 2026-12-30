@@ -7,7 +7,7 @@ const asked = fs.readFileSync(`${run}/inputs.jsonl`, 'utf8').split('\n').filter(
   .filter(x => x.seat.startsWith('suggest:') && x.ask);
 const n = 12, picked = Array.from({ length: n }, (_, i) => asked[Math.floor((i * asked.length) / n)]);
 const A = 'The character sheet:\n', B = '\nWhere the character is, and what they see';
-const mark = { prompt_cache_breakpoint: { mode: 'explicit' } };
+const mark = {};
 const rows = [];
 for (const f of ['json', 'toon', 'tron', 'text']) picked.forEach((x, i) => {
   const a = x.text.indexOf(A) + A.length, b = x.text.indexOf(B);
