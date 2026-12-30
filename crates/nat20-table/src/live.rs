@@ -39,7 +39,8 @@ use crate::roster::{Party, RosterRecord};
 use crate::run_record::{
     self, CampaignRecord, EngineLogFile, RUN_FORMAT, RunRecord, SceneRecord, Seats,
 };
-use crate::seat::{Minds, SeatHandle};
+use crate::save::{ENGINE_LOG, Save};
+use crate::seat::{Minds, Past, SeatHandle};
 use crate::seat_lines::{PackPerson, PartyPerson, PeopleBook, SeatNames};
 use crate::state::{About, GameState, StopKind, TableEngine, TableOptions, write_out};
 use crate::suggest::{Suggester, SuggesterConfig};
@@ -80,6 +81,9 @@ pub struct LiveOptions {
     pub party: Option<Party>,
     /// The run's language (CON-82): the agents' prompts name it, and the seat's words follow it.
     pub language: Language,
+    /// The story in the run's folder goes on from this save of it (CON-146); a new one when
+    /// absent. The seat, when there is one, was made with [`SeatHandle::reopen`].
+    pub reopen: Option<Box<Save>>,
 }
 
 impl Default for LiveOptions {
@@ -94,6 +98,7 @@ impl Default for LiveOptions {
             seed: None,
             party: None,
             language: Language::En,
+            reopen: None,
         }
     }
 }
@@ -665,7 +670,7 @@ fn people_book(adventure: &Adventure) -> PeopleBook {
 }
 
 /// The pack's site as `new_session.site` takes it (ENG-44).
-fn site_of(adventure: &Adventure) -> Result<Option<Value>, String> {
+pub(crate) fn site_of(adventure: &Adventure) -> Result<Option<Value>, String> {
     adventure
         .site
         .as_ref()
@@ -692,20 +697,14 @@ pub async fn play(
     let adventure = &cast.pack.adventure;
     // The pack's site keeps its deeds (ENG-44): a person killed in one scene stays dead later.
     let site = site_of(adventure)?;
-    let started_at = nat20_runtime::now_iso();
-    let engine_log = EngineLogFile::create(run_dir)?;
-    create_tapes(run_dir)?;
     let party = options.party.as_ref();
-    let roster = party.and_then(|p| p.loaded.as_ref()).map(|l| &l.roster);
-    let (dir, log) = (&cast.dir, Some(engine_log.log()));
-    let engine =
-        GameEngine::start_with_roster("table", dir, options.seed, site, roster, log).await?;
-    let engine = Arc::new(engine);
-    let mut record = run_record(&cast, &options, run_dir, engine.seed, started_at);
+    let (engine, engine_log) = start_engine(&cast, &options, run_dir, site).await?;
+    create_tapes(run_dir)?;
+    let mut record = run_record(&cast, &options, run_dir, engine.seed)?;
     record.roster = party.map(Party::record);
     let (game, emits) = GameState::new(table_options(&cast, &engine, seat.is_some(), language)?);
     let night_save = NightSave::default();
-    if let Some(party) = party {
+    if let Some(party) = party.filter(|_| options.reopen.is_none()) {
         game.with(|s| s.log(RecordKind::System, &party.line(), "table", About::default()));
     }
     let asking = seat.clone();
@@ -733,6 +732,8 @@ pub async fn play(
         LoopOptions::new(game.clone(), Arc::new(at.dm), at.players, seat),
     )?;
     lo.run_dir = Some(run_dir.to_path_buf());
+    // Nobody leaves an all-AI game to come back to it.
+    lo.saves = asking.is_some();
     lo.suggester = at.suggester;
     if let Some(campaign) = &mut lo.campaign {
         // The party is saved after every night too, so a crash loses at most one day (API-45).
@@ -741,6 +742,9 @@ pub async fn play(
             .map(|party| save_each_night(party, &engine, &game, &record.run_id, &night_save));
     }
     let table = TableLoop::new(lo);
+    if let Some(save) = &options.reopen {
+        reopen(&table, save, run_dir)?;
+    }
     // The writer ends once the last handle on the game's state goes, when the table is dropped.
     drop(game);
     let first = first_scene(&cast)?;
@@ -800,9 +804,50 @@ pub async fn play(
     Ok(report)
 }
 
+/// The run's engine and its log: a new session, or the one a save stands on, asked again.
+pub(crate) async fn start_engine(
+    cast: &Cast,
+    options: &LiveOptions,
+    run_dir: &Path,
+    site: Option<Value>,
+) -> Result<(Arc<GameEngine>, EngineLogFile), String> {
+    let dir = &cast.dir;
+    let Some(save) = &options.reopen else {
+        let file = EngineLogFile::create(run_dir)?;
+        let loaded = options.party.as_ref().and_then(|p| p.loaded.as_ref());
+        let (roster, log) = (loaded.map(|l| &l.roster), Some(file.log()));
+        let engine =
+            GameEngine::start_with_roster("table", dir, options.seed, site, roster, log).await?;
+        return Ok((Arc::new(engine), file));
+    };
+    let (logged, _) = save.halves(run_dir, ENGINE_LOG)?;
+    let file = EngineLogFile::go_on(run_dir)?;
+    let (mark, log) = (save.engine.clone(), Some(file.log()));
+    let engine = GameEngine::reopen("table", dir, logged, mark, log).await?;
+    Ok((Arc::new(engine), file))
+}
+
+/// Puts the table where `save` left it, and then the record: a save this build can't take leaves
+/// the folder as it was.
+pub(crate) fn reopen(table: &TableLoop, save: &Save, run_dir: &Path) -> Result<(), String> {
+    let (told, _) = save.halves(run_dir, "transcript.jsonl")?;
+    let read = |line| serde_json::from_str(line).map_err(|e| format!("transcript.jsonl: {e}"));
+    let lines = told.lines().map(read).collect::<Result<_, _>>()?;
+    table.take_back(save.clone(), lines)?;
+    // The struck beat's answers go into the save before the files they were in are cut: a process
+    // that dies before its first beat loses none.
+    let unplayed = Past::read(run_dir, save)?.unplayed();
+    let save = Save {
+        unplayed,
+        ..save.clone()
+    };
+    save.write(run_dir)?;
+    save.strike(run_dir)
+}
+
 /// Both tapes exist from the start, empty until their first line: a folder without one is
 /// incomplete, and the audit refuses it rather than read nothing as nothing said.
-fn create_tapes(run_dir: &Path) -> Result<(), String> {
+pub(crate) fn create_tapes(run_dir: &Path) -> Result<(), String> {
     for tape in ["transcript.jsonl", "inputs.jsonl"] {
         std::fs::OpenOptions::new()
             .create(true)
@@ -838,7 +883,7 @@ fn follow_the_run(
 
 /// The table's state as the run starts it: who sits, what they are called and the guards on what
 /// is said.
-fn table_options(
+pub(crate) fn table_options(
     cast: &Cast,
     engine: &Arc<GameEngine>,
     seated: bool,
@@ -905,7 +950,7 @@ fn minds_line(minds: &Minds) -> String {
 
 /// The scene the game starts in: a campaign's start place, with the party fresh in it, or the
 /// adventure's first scene.
-fn first_scene(cast: &Cast) -> Result<&str, String> {
+pub(crate) fn first_scene(cast: &Cast) -> Result<&str, String> {
     match (&cast.campaign, cast.pack.adventure.scenes.first()) {
         (Some(campaign), _) => Ok(&campaign.start_scene),
         (None, Some(scene)) => Ok(&scene.id),
@@ -1028,7 +1073,7 @@ fn narrator(
 }
 
 /// The loop's options from the pack and the run's own settings, on top of the table's agents.
-fn loop_options(
+pub(crate) fn loop_options(
     cast: &Cast,
     options: &LiveOptions,
     mut lo: LoopOptions,
@@ -1274,8 +1319,19 @@ fn run_record(
     options: &LiveOptions,
     run_dir: &Path,
     seed: u32,
-    started_at: String,
-) -> RunRecord {
+) -> Result<RunRecord, String> {
+    let build = run_record::build(
+        &cast.repo,
+        // The content root the pack is in: `<root>/scenarios/<adventure>`.
+        cast.dir
+            .parent()
+            .and_then(Path::parent)
+            .unwrap_or(&cast.dir),
+    );
+    let (started_at, openings) = match &options.reopen {
+        None => (nat20_runtime::now_iso(), Vec::new()),
+        Some(save) => run_record::opened_again(run_dir, save.beat)?,
+    };
     let adventure: Vec<String> = cast
         .pack
         .adventure
@@ -1283,13 +1339,7 @@ fn run_record(
         .iter()
         .map(|s| s.id.clone())
         .collect();
-    // The content root the pack is in: `<root>/scenarios/<adventure>`.
-    let content = cast
-        .dir
-        .parent()
-        .and_then(Path::parent)
-        .unwrap_or(&cast.dir);
-    RunRecord {
+    Ok(RunRecord {
         run_format: RUN_FORMAT,
         run_id: run_dir
             .file_name()
@@ -1298,7 +1348,7 @@ fn run_record(
         command: "nat20 new".into(),
         profile: None,
         settings: settings(cast, options),
-        build: run_record::build(&cast.repo, content),
+        build,
         seed,
         seats: Seats {
             human: cast.human.as_ref().map(|h| h.0.clone()),
@@ -1310,6 +1360,7 @@ fn run_record(
         time_limit_min: options.time_limit.as_secs().div_ceil(60),
         scenes: Vec::new(),
         started_at,
+        openings,
         ended_at: None,
         ended: None,
         stop: None,
@@ -1318,7 +1369,7 @@ fn run_record(
             day_limit: c.day_limit,
         }),
         roster: None,
-    }
+    })
 }
 
 /// The settings as TS's run record names them: the pack's absolute folder (TS readers resolve it
