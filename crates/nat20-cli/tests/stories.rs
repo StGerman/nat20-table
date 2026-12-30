@@ -77,6 +77,15 @@ impl Mac {
         server
     }
 
+    /// The stories' files.
+    fn stories(&self) -> Vec<Value> {
+        let files = std::fs::read_dir(self.dir.join("home/stories")).unwrap();
+        let paths = files.map(|file| file.unwrap().path());
+        let stories = paths.filter(|path| path.extension().is_some_and(|x| x == "json"));
+        let read = |path| serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        stories.map(read).collect()
+    }
+
     /// The one run's folder.
     fn run(&self) -> PathBuf {
         let mut runs = std::fs::read_dir(self.dir.join("checkout/runs")).unwrap();
@@ -159,10 +168,22 @@ impl Phone {
         found.expect("in the link").1.into_owned()
     }
 
+    fn seat(&self) -> String {
+        format!("seat?token={}", self.said("token"))
+    }
+
     async fn knock(&self, door: &str) -> Result<Socket, tungstenite::Error> {
         let (host, port, table) = (self.said("host"), self.said("port"), self.said("table"));
         let url = format!("ws://{host}:{port}/table/{table}/{door}");
         Ok(tokio_tungstenite::connect_async(url).await?.0)
+    }
+
+    /// Knocks at a story that can't be opened now.
+    async fn refused(&self, door: &str) {
+        match self.knock(door).await.unwrap_err() {
+            tungstenite::Error::Http(answer) => assert_eq!(answer.status(), 503),
+            other => panic!("{other}"),
+        }
     }
 
     /// Sits down: both sockets at once, as the app does, and the page from its first line.
@@ -327,12 +348,18 @@ async fn a_story_that_does_not_open_is_kept() {
     // Its table is still there, its game over: no place to sit down at.
     let (run, aside) = (mac.run(), mac.dir.join("aside"));
     std::fs::rename(&run, &aside).unwrap();
-    let door = format!("seat?token={}", phone.said("token"));
-    match phone.knock(&door).await.unwrap_err() {
-        tungstenite::Error::Http(answer) => assert_eq!(answer.status(), 503),
-        other => panic!("{other}"),
-    }
+    let door = phone.seat();
+    phone.refused(&door).await;
     std::fs::rename(&aside, &run).unwrap();
+
+    // A disk that does not take the story's file: it stays as it was written before.
+    let name = run.file_name().unwrap().to_str().unwrap();
+    let blocked = mac.dir.join(format!("home/stories/{name}.json.new"));
+    let written = mac.stories();
+    std::fs::create_dir(&blocked).unwrap();
+    phone.refused(&door).await;
+    assert_eq!(mac.stories(), written);
+    std::fs::remove_dir(&blocked).unwrap();
 
     // An engine that can't be rebuilt lets the phone go.
     let log = run.join("engine-log.jsonl");
