@@ -3,7 +3,7 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
-## 1.0.0-dev.118, a session goes on with one left in the middle (CON-149, 2026-12-30)
+## 1.0.0-dev.119, a session goes on with one left in the middle (CON-149, 2026-12-30)
 - Additive (protocol §4.15): `new_session` takes `resume {flags, dead}` beside a `roster`. The flags an earlier session set stand again, its dead are dead, and at a `site` the visit is the same one, so the day and the contract count stay. Without it nothing changes.
 - New fixture `site_resume.jsonl`: a visit to a site saved and gone on with, with its flag and its dead, and the same roster loaded as a new visit, a day later and one contract more.
 - The seat, relay and agent wires and their hashes are unchanged.
@@ -15,6 +15,13 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 ## Table server, a story waits for its phone (CON-148, 2026-12-30)
 - Behaviour (protocol §10): a game a phone plays keeps its table's id and tokens when the server starts again, and opens from its save when the phone comes. The seat, relay and agents sockets answer 503 for a story that can't be opened now; 401 still means the server doesn't know the link. `DELETE /admin/tables/{id}` leaves the story, and `GET /admin/tables/{id}` answers for one no game plays.
 - No type changes; the engine contract, the seat, relay and agent wires and their hashes are unchanged. The test is `crates/nat20-cli/tests/stories.rs`: a recorded seat has no server that dies.
+
+## 1.0.0-dev.118, a foe pays Experience Points by how its fight ended (API-117, 2026-12-29)
+- Additive (protocol §4.14, decision 0174): `xp_awarded` gains `half_for`, the foes that paid only half their worth, and `rest_for`, those that paid the rest of it in a later fight. Both are left out when empty, so no other recorded award moves.
+- Behaviour: a fight that ends by `truce` or `scenario` now pays for the fallen; it paid nothing. A foe that flees, or stands at a truce, pays half its worth, rounded down; a fled foe paid in full. What a foe has paid is kept for the session, under its `npc` id when it has one, so no foe pays twice.
+- `fled.jsonl`: the rout with nobody fallen pays 50 instead of 100, and the one with a goblin dead 75. `truce.jsonl`: the truce pays half for both goblins, and a new session fights them again after it: a second truce pays nothing, and their death pays the rest.
+- Two scenes whose foes run so that a party can level up get Bandit Captains for Goblin Bosses, worth twice as much: `level_up_yard` and `g0_road`. The fixtures played in the first, and those where a fight ends short of victory, are recorded again (`feat_swap`, `fight_terms`, `gifts`, `invocation_swap`, `level_four`, `level_up`, `m3_trail`, `rest_hour`, `roster`, `scene_deeds`, `spell_swap`, `wilds`): every request is answered or refused as before, with other names and amounts.
+- Seat wire: it carries the engine's events, so its hash changes with them; the app and the table are updated together.
 
 ## 1.0.0-dev.117, `search` names what the fallen carry and `loot` takes what is named (API-116, 2026-12-29)
 - Additive (protocol §4.9, decision 0174): `search { actor, from }`, the DM's, names the coins and the things a fallen or surrendered creature within reach carries, in the public event `searched`. It moves nothing and rolls nothing, and an empty body is an answer, not an error.

@@ -211,6 +211,7 @@ impl Game {
                     control: def.control,
                     pregen: def.pregen.clone(),
                     monster: def.monster.clone(),
+                    npc: def.npc.clone(),
                 }),
                 Err(e) => {
                     self.remove_spawned(&spawned);

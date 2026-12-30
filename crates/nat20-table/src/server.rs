@@ -1546,7 +1546,9 @@ fn no_way_back(
         async move {
             seat.show(TableEvent::End { text }).await;
             tokio::select! {
-                () = seat.seated() => shared.story_over(&run_dir),
+                sent = seat.page_sent() => if sent {
+                    shared.story_over(&run_dir);
+                },
                 () = stop.cancelled() => {}
             }
         }

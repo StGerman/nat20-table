@@ -105,6 +105,7 @@ enum SeatMsg {
     Status(oneshot::Sender<SeatStatus>),
     Settled(oneshot::Sender<Vec<Unplayed>>),
     WhenSeated(oneshot::Sender<()>),
+    WhenPageSent(oneshot::Sender<()>),
     StopAsking(Option<String>),
 }
 
@@ -331,12 +332,19 @@ impl SeatHandle {
         answer.await.unwrap_or_default()
     }
 
-    /// Returns once a window has sat at the seat and was sent its page (at once if one was), or
-    /// the seat is gone.
+    /// Returns once a window has sat at the seat (at once if one has), or the seat is gone.
     pub async fn seated(&self) {
         let (reply, answer) = oneshot::channel();
         self.send(SeatMsg::WhenSeated(reply)).await;
         let _ = answer.await;
+    }
+
+    /// Returns once a window was sent its page, and not only the `hello`; false when the seat is
+    /// gone before that.
+    pub async fn page_sent(&self) -> bool {
+        let (reply, answer) = oneshot::channel();
+        self.send(SeatMsg::WhenPageSent(reply)).await;
+        answer.await.is_ok()
     }
 
     /// A window's socket arrived: `out` is where the actor writes to it. Called by the server.
@@ -528,9 +536,9 @@ struct Seat {
     /// repeats it cannot queue the log again and again.
     resumed: bool,
     ever_seated: bool,
-    /// A window resumed, so it was sent the page and not only the `hello`.
-    ever_resumed: bool,
     waiting_for_seat: Vec<oneshot::Sender<()>>,
+    /// Told at the first `resume`.
+    waiting_for_page: Vec<oneshot::Sender<()>>,
     open: Option<OpenAsk>,
     quitting: bool,
     /// Cancelled when the window quits.
@@ -563,8 +571,8 @@ impl Seat {
             client: None,
             resumed: false,
             ever_seated: false,
-            ever_resumed: false,
             waiting_for_seat: Vec::new(),
+            waiting_for_page: Vec::new(),
             open: None,
             quitting: false,
             quit,
@@ -668,10 +676,17 @@ impl Seat {
                 let _ = reply.send(self.unplayed.iter().cloned().collect());
             }
             SeatMsg::WhenSeated(reply) => {
-                if self.ever_resumed {
+                if self.ever_seated {
                     let _ = reply.send(());
                 } else {
                     self.waiting_for_seat.push(reply);
+                }
+            }
+            SeatMsg::WhenPageSent(reply) => {
+                if self.resumed {
+                    let _ = reply.send(());
+                } else {
+                    self.waiting_for_page.push(reply);
                 }
             }
         }
@@ -684,6 +699,9 @@ impl Seat {
         self.client = Some((conn, out));
         self.resumed = false;
         self.ever_seated = true;
+        for waiting in self.waiting_for_seat.drain(..) {
+            let _ = waiting.send(());
+        }
         let wire = wires::seat();
         self.send(&HostMessage::Hello {
             wire: wire.version,
@@ -720,8 +738,7 @@ impl Seat {
                 });
                 let texts = self.log.resume(seq).iter().map(to_text).collect();
                 self.put(Outgoing::Batch(texts));
-                self.ever_resumed = true;
-                for waiting in self.waiting_for_seat.drain(..) {
+                for waiting in self.waiting_for_page.drain(..) {
                     let _ = waiting.send(());
                 }
             }

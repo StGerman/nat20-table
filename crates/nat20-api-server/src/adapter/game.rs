@@ -149,6 +149,9 @@ struct SceneCreature {
     /// The scene file's stat block id it was spawned from, for a monster: the monster policy
     /// reads the block's listed actions from it (MON-25, rule T1).
     monster: Option<String>,
+    /// The person of the story it is, by `npc` id: they stay themselves in a later scene, so what
+    /// they paid in Experience Points is kept under it (rule X2).
+    npc: Option<String>,
 }
 
 /// A target the monster policy weighs.
@@ -420,6 +423,8 @@ pub struct Game {
     spawn_round: u32,
     /// Creatures that surrendered this session; `loot` may take what they carry.
     yielded: HashSet<Entity>,
+    /// What each foe has paid in Experience Points this session (rule X2).
+    paid: level_up::Paid,
     /// The round of the running fight's last blow (an attack, a saving throw, a damage roll or
     /// damage taken), 0 before its first: from two rounds after it, a truce may end the fight
     /// (AGT-193). Counted as the log's entries are taken.
@@ -506,6 +511,7 @@ impl Game {
             provokers: None,
             spawn_round: 0,
             yielded: HashSet::new(),
+            paid: level_up::Paid::default(),
             blow_round: 0,
             fight_end: None,
             told: None,
@@ -2321,6 +2327,7 @@ impl Game {
                     control: def.control,
                     pregen: def.pregen.clone(),
                     monster: def.monster.clone(),
+                    npc: def.npc.clone(),
                 }),
                 Err(e) => {
                     failed = Some(e);
@@ -2690,7 +2697,7 @@ impl Game {
         let round = self.round();
         self.drain();
         // XP is counted before the surrendered change sides and the fled leave.
-        let xp = self.award_xp(&participants, winner);
+        let xp = self.award_xp(&participants, winner, reason, &surrendering);
         if reason == CombatOverReason::Surrender {
             self.lay_down_arms(&surrendering, winner, round);
         }
@@ -4594,7 +4601,7 @@ impl Game {
             None
         };
         self.drain();
-        let xp = self.award_xp(&participants, winner);
+        let xp = self.award_xp(&participants, winner, CombatOverReason::SideDown, &[]);
         systems::combat::end_encounter(&mut self.engine, &encounter);
         self.drain();
         self.log_let_go();
