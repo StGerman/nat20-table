@@ -3,7 +3,8 @@
 //! (rules P1 to P5), a turn ended on a deed the engine refused (F7) and a captive nobody has
 //! asked about (C5). Each refuses once, with its reason, and the same call goes through after it.
 
-use nat20_api_contract::{CommandResult, Event, OptionSpell, RollKind, RollOutcome, RollView};
+use nat20_api_contract::{CommandResult, Event, RollKind, RollOutcome, RollView};
+use nat20_api_server::adapter::names::said_aloud;
 
 use super::*;
 
@@ -170,7 +171,7 @@ impl DmTools {
         if !left.is_empty() {
             return Ok(Ready::Not(self.before_it_starts(&left, &start)));
         }
-        if let Some(caster) = self.heard(&quick).await? {
+        if let Some(caster) = Self::heard(&quick) {
             let asked = self.with(|d| {
                 d.before_fight
                     .as_mut()
@@ -265,34 +266,11 @@ impl DmTools {
     }
 
     /// Whose spell was said aloud with no check for the noise yet, if anyone's was.
-    async fn heard(&self, quick: &Quick) -> Result<Option<Handle>, String> {
-        if quick.noise.is_some() {
-            return Ok(None);
-        }
-        for (caster, option) in &quick.cast {
-            if self.is_verbal(caster, option).await? {
-                return Ok(Some(caster.clone()));
-            }
-        }
-        Ok(None)
-    }
-
-    /// Whether the option `actor` took casts a spell with a Verbal component.
-    async fn is_verbal(&self, actor: &Handle, option: &str) -> Result<bool, String> {
-        let ask = Command::LegalActions {
-            actor: actor.clone(),
-        };
-        let answer = self.game.engine.request("dm", ask).await?;
-        let Some(CommandResult::LegalActions { options, .. }) = answer.result else {
-            return Ok(false);
-        };
-        let spell = |id: &str| id.split('/').nth(1).map(str::to_owned);
-        let cast = spell(option);
-        Ok(options
-            .iter()
-            .filter(|o| o.option_id.0.starts_with(CAST) && spell(&o.option_id.0) == cast)
-            .filter_map(|o| o.spell.as_ref())
-            .any(|s: &OptionSpell| s.verbal))
+    fn heard(quick: &Quick) -> Option<Handle> {
+        let aloud = |(_, option): &&(Handle, String)| said_aloud(option);
+        let unchecked = quick.noise.is_none();
+        let (caster, _) = quick.cast.iter().find(aloud).filter(|_| unchecked)?;
+        Some(caster.clone())
     }
 
     /// The refusal of a second quick deed before the fight (rule P4), or of a walk too long for
@@ -336,7 +314,7 @@ impl DmTools {
             return Ok(Vec::new());
         };
         let call = held.start.call();
-        let heard = self.heard(&self.quick(held.since).await?).await?;
+        let heard = Self::heard(&self.quick(held.since).await?);
         let mut lines = vec![BriefingLine::FightWaits { call }];
         lines.extend(heard.map(|caster| BriefingLine::SpellHeard { caster: caster.0 }));
         Ok(lines)
@@ -455,13 +433,13 @@ fn only_one(why: &str) -> ToolOutcome {
 fn too_far(state: &Value, actor: &str, to: &Value) -> Option<i64> {
     let me = creatures(state).find(|c| c["handle"] == actor)?;
     let spot = match str_of(&to["kind"]) {
-        "anchor" => items(&state["anchors"]).find(|a| a["id"] == to["anchor"])?,
-        "creature" => creatures(state).find(|c| c["handle"] == to["handle"])?,
-        "mark" => items(&state["marks"]).find(|m| m["handle"] == to["mark"])?,
+        "anchor" => &items(&state["anchors"]).find(|a| a["id"] == to["anchor"])?["position_ft"],
+        "creature" => &creatures(state).find(|c| c["handle"] == to["handle"])?["position_ft"],
+        "mark" => &items(&state["marks"]).find(|m| m["handle"] == to["mark"])?["position_ft"],
+        "point" => &to["point"],
         _ => return None,
     };
-    let at = |v: &Value, axis: &str| v["position_ft"][axis].as_f64();
-    let across = |axis: &str| Some(at(me, axis)? - at(spot, axis)?);
+    let across = |axis: &str| Some(me["position_ft"][axis].as_f64()? - spot[axis].as_f64()?);
     let feet = across("x_ft")?.hypot(across("y_ft")?);
     // Beside a creature is five feet short of it, and a hair more is still the same walk.
     (feet > me["speed_ft"].as_f64()? + 5.0).then_some(feet.round() as i64)

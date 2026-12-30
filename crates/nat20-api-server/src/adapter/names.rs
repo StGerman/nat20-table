@@ -257,6 +257,19 @@ pub fn option_spell(context: &ActionContext) -> Option<OptionSpell> {
     })
 }
 
+/// Whether the option `option_id` casts a spell with a Verbal component. It asks the registry, not
+/// the caster's options, where a spell whose last slot is spent is offered no more.
+pub fn said_aloud(option_id: &str) -> bool {
+    let mut parts = option_id.split('/');
+    let Some(word) = parts.next().filter(|p| *p == "cast").and(parts.next()) else {
+        return false;
+    };
+    SpellsRegistry::keys()
+        .filter(|id| id.id().strip_prefix("spell.") == Some(word))
+        .filter_map(SpellsRegistry::get)
+        .any(|spell| spell.has_flag(SpellFlag::Verbal))
+}
+
 /// The spell a concentration instance belongs to, by the id the sheet uses: core names a
 /// spell's effects `effect.spell.<spell>` (a variant adds `.<variant>`).
 pub fn concentration_spell(instance: &ConcentrationInstance) -> String {

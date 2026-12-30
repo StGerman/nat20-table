@@ -144,6 +144,52 @@ async fn a_fight_waits_for_a_declared_deed_and_its_noise() {
     assert_eq!(game.with(|s| s.take_undone(&Handle("maren".into()))), None);
 }
 
+/// Rule P5 holds for a spell that took the last slot: it is offered no more, and it was still said
+/// aloud.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_last_slot_is_heard_too() {
+    let (game, dm) = yard().await;
+    let maren = PlayerTools::new("maren", game.clone());
+    let bless = json!({"option_id": "cast/bless/1", "targets": ["maren", "bren"]});
+    let offered = async || {
+        let ask = Command::LegalActions {
+            actor: Handle("maren".into()),
+        };
+        let answer = game.engine.request("dm", ask).await.expect("answered");
+        let Some(CommandResult::LegalActions { options, .. }) = answer.result else {
+            panic!("no options");
+        };
+        options.iter().any(|o| o.option_id.0 == "cast/bless/1")
+    };
+    while offered().await {
+        dm.start_wake();
+        ok(dm.grant_action("maren").await);
+        ok(maren.submit_decision(&bless).await);
+    }
+    held(&game, dm.start_combat("yard").await, "stealth");
+}
+
+/// Rule P1: a walk to a bare place is measured like any other.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_place_too_far_for_one_walk_waits() {
+    let (game, dm) = yard().await;
+    ok(game.declare("maren", "I bless the three of us.").await);
+    held(&game, dm.start_combat("yard").await, "maren");
+    let to = |x: f64| json!({"kind": "point", "point": {"x_ft": x, "y_ft": 0.0, "z_ft": 0.0}});
+    let state = dm.dm_state_value().await.expect("asked").expect("a state");
+    let me = creatures(&state)
+        .find(|c| c["handle"] == "maren")
+        .expect("maren");
+    let x = me["position_ft"]["x_ft"].as_f64().expect("a place");
+    held(
+        &game,
+        dm.move_to("maren", &to(x - 60.0)).await,
+        "feet, more than",
+    );
+    let near = dm.one_quick_deed("maren", Some(&to(x - 5.0))).await;
+    assert!(near.expect("asked").is_none());
+}
+
 /// The second call starts the fight over a deed nobody did, and the deed waits for its hero's
 /// first turn.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
