@@ -39,14 +39,14 @@ So a save that is only a log to replay would last about a week of our merges. Th
 | | **The exact save** | **The scene save** |
 | --- | --- | --- |
 | Written | after every beat | when a scene opens |
-| Holds | the requests that changed something, each with its `ok`, log head and rolls; the table's state at the last beat; the player's answer, if one was given since | the party and its world as a roster (`save_roster`, contract §4.15), as it is today; the scene's id; the part of the table's state that belongs to the story |
+| Holds | the engine's log as the table writes it already, each answer with its `ok`, log head and rolls; the table's state at the last beat; the player's answers | the party and its world as a roster (`save_roster`, contract §4.15), as it is today; the scene's id; the part of the table's state that belongs to the story |
 | Opened by | a build that gives the same answers to the same requests | a build with the same format number |
 | The player loses | nothing, or the beat in hand after a crash | what happened in this scene; the party comes to it rested |
-| Format | the hash of its own schema; another hash is no harm, the scene save is next | a number, raised by hand when an old one can no longer be read |
+| Format | none: a field missing or unknown is another build's save, which is no harm, the scene save is next | a number, raised by hand when an old one can no longer be read |
 
 **One state file, not two.** Every field of the table's state says one of three things: *story* (goes into both saves), *scene* (into the exact one) or *not saved*. A new field does not compile until someone says which.
 
-**What is on disk already is not written again.** The seat's log is `seat-wire.jsonl` and the transcript is `transcript.jsonl`; the state only says how many lines of each it stands on. Lines past that count are the beat that was lost: they stay in the record, and the audit reads up to the count (Rule 4).
+**What is on disk already is not written again.** The seat's log is `seat-wire.jsonl` and the transcript is `transcript.jsonl`; the engine's log is `engine-log.jsonl`. The state only says how long each file was. What a file holds past that is the beat that was lost: opening the story moves it into the record's `struck/<n>/` and cuts the file, so the audit reads whole files and never a roll that was struck (Rule 4).
 
 **The scene save is taken at the end of the step that opened the scene.** The table asks for the roster then; the engine and its contract stay as they are. A roster keeps no Hit Points and no spent spells, and loading one is a Long Rest, so a scene that starts again starts with a rested party (Stas dropped the exact numbers, §12). Row 4 settles two things a roster does not say: a hero who died stays dead, which the table's state knows, and opening a story again is not a new visit, so a site's day and contract count do not move.
 
@@ -54,15 +54,15 @@ So a save that is only a log to replay would last about a week of our merges. Th
 
 **Why after a step, and not at any moment.** Between two steps nothing of the game is held in a running function: it is all in the table's state. Inside a step it is not (the votes on a road card, a half-made level-up).
 
-**The player's answer is saved as it arrives.** A phone that locks right after "Send" is the ordinary way to leave. The story opens at the last beat, takes the saved answer to the first question it asks, if it is still that question, and goes on.
+**The player's answer is saved as it arrives,** in `answers.jsonl`. A phone that locks right after "Send" is the ordinary way to leave. The story opens at the last beat, takes the saved answer to the first question it asks, if it is still that question, and goes on.
 
 **Dice.** The rebuilt engine stands at the same place in its dice, so closing the app after a bad roll and coming back gives the same roll for the same move.
 
 ## 4. Opening a story
 
-1. Read the exact save. If it is damaged, or its schema's hash is not this build's, go to step 5.
+1. Read the exact save. If it is damaged, or another build's, go to step 5.
 2. Send the seat's log to the phone at once, so the page is there to read while the rest starts. The seat's `hello` names a new run, `<run>.<opening>`; the app already draws a new run from an empty page.
-3. Replay the engine's requests, comparing each answer's `ok`, log head and rolls with the save. The first difference goes to step 5. Dina's digest has this loop; it moves into the table and both use it.
+3. Replay the engine's requests that changed something, comparing each answer's `ok`, log head and rolls with the log. The first difference goes to step 5. Dina's digest keeps its own loop, which goes on past a difference.
 4. Put back the table's state, start every agent on a new session, and take the next step.
 5. **The scene save:** start the engine with the roster, load the scene, and tell the player in one line (§8). The page is drawn anew, up to the scene's first paragraph.
 6. **Deleted:** the scene save has another format number. The player is told both versions (§8), and the save goes. The game's record stays, as R8 says.
