@@ -589,7 +589,7 @@ impl Game {
 
     /// Works out what a scene fight's end writes (API-57): `None` for a fight that is not the
     /// scene's, that the party did not win, or where no `on_end` rule holds. `surrendered` are the
-    /// creatures that gave up, if it ended so.
+    /// creatures that gave up, if it ended so; one that could have and was knocked out counts too.
     fn end_deeds(&self, winner: Option<Side>, surrendered: &[Entity]) -> Option<FightEnd> {
         let encounter = self
             .scene_encounter
@@ -608,7 +608,8 @@ impl Game {
         {
             return None;
         }
-        let yielded: Vec<String> = surrendered.iter().map(|e| self.handle_of(*e)).collect();
+        let mut yielded: Vec<String> = surrendered.iter().map(|e| self.handle_of(*e)).collect();
+        yielded.extend(self.taken_alive(encounter));
         let deed = encounter
             .on_end
             .iter()
@@ -3258,9 +3259,14 @@ impl Game {
                 format!("{actor} is down and cannot act."),
             ));
         }
-        let (option, variant, target_entities, area) = self.as_if_next_turn(entity, |game| {
-            game.pick_option(entity, actor, option_id, targets, with)
+        // What may be spared is read in the same turn the option is picked in: core lists only
+        // what the action left can still take.
+        let (picked, sparing) = self.as_if_next_turn(entity, |game| {
+            let picked = game.pick_option(entity, actor, option_id, targets, with)?;
+            let sparing = game.may_spare(entity, &picked.0, picked.1.as_ref(), with.spare);
+            Ok((picked, sparing))
         })?;
+        let (option, variant, target_entities, area) = picked;
         // Acting on an enemy starts a fight, and a fight starts only with start_combat, so
         // Initiative and surprise come from the scene.
         let side = |e: Entity| {
@@ -3293,7 +3299,7 @@ impl Game {
             ));
         }
         self.spare_the_party(&option, &target_entities)?;
-        self.may_spare(entity, &option, variant.as_ref(), with.spare)?;
+        sparing?;
         self.keep_words(entity, &option.option, with.words)?;
         self.mean_to_spare(entity, &target_entities, with.spare);
         self.next_explore_turn(entity);

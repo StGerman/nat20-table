@@ -311,8 +311,9 @@ pub struct EndRule {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum EndWhen {
-    /// The fight ended by `end_combat{reason:"surrender"}` and at least one of `yielded` is in
-    /// the `surrendered` event. The encounter must declare a surrender condition, and each
+    /// At least one of `yielded` is in the party's hands alive: the fight ended by
+    /// `end_combat{reason:"surrender"}` and the `surrendered` event names it, or the party won
+    /// and it lies knocked out. The encounter must declare a surrender condition, and each
     /// handle must be one of its `creatures`.
     Surrender {
         /// The creatures whose surrender counts. A scene file must name at least one; in a
