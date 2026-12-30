@@ -83,6 +83,9 @@ struct Studio {
     heard: Arc<Heard>,
 }
 
+/// What a live table's cast says of a saved party's dead (API-122).
+const FALLEN: &str = "Nell died before this story began and is not in the party.";
+
 impl Studio {
     fn new(name: &str) -> Self {
         let small = Small::new(name);
@@ -142,6 +145,7 @@ impl Studio {
         lo.stat_blocks = adventure.stat_blocks.clone();
         lo.text_scenes = TextSceneTerms::of_pack(&scenes, &adventure.npcs);
         lo.route_line = Some(seating.route_line_in("Hero", &characters));
+        lo.fallen_line = Some(FALLEN.into());
         lo.seating = Some(seating.clone());
         (TableLoop::new(lo), seating, counted)
     }
@@ -402,7 +406,7 @@ async fn the_one_who_left_stands_neutral_and_is_nobodys_foe() {
 }
 
 /// Rule S9: every scene's opening tells the Narrator the route, since each scene's Narrator
-/// starts from his notes alone.
+/// starts from his notes alone; and with it who of a saved party is dead.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn every_opening_tells_the_narrator_the_route() {
     let studio = Studio::new("route");
@@ -423,5 +427,7 @@ async fn every_opening_tells_the_narrator_the_route() {
     for told in openings {
         let route = "Kit is the one who left, and the hero Hero is a cleric in that seat. The headers' `saltmouth` is Bren;";
         assert!(told.contains(route), "{told}");
+        // And who of a saved party is dead (API-122).
+        assert!(told.contains(FALLEN), "{told}");
     }
 }

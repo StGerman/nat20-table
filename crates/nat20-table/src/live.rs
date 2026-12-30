@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use indexmap::IndexMap;
-use nat20_api_contract::Handle;
+use nat20_api_contract::{Command, CommandResult, Handle, State};
 use nat20_runtime::UsageLog;
 use nat20_seat_contract::admin::TableSeats;
 use nat20_seat_contract::{Language, NarratorVoice};
@@ -221,6 +221,8 @@ pub struct Cast {
     /// The Narrator's line of the route in such a pack (rule S9): who left, who the hero is and
     /// of what trade, who the headers' roles are.
     pub route_line: Option<String>,
+    /// The Narrator's line of the saved party's dead, whose seats are empty (API-122).
+    pub fallen_line: Option<String>,
 }
 
 /// What the human's seat draws of the pack's world (TS `driver.ts` with a web seat).
@@ -273,6 +275,14 @@ impl Cast {
             .iter()
             .map(|(h, names)| (h.0.clone(), names.get(1).unwrap_or(&h.0).clone()))
             .collect()
+    }
+
+    /// The AI players' seats that `seated` does not have: a story's save names every seat that
+    /// plays in it, so these were empty when it began, their characters dead in its saved
+    /// party (API-122).
+    pub fn empty_in(&self, seated: &BTreeMap<String, Value>) -> Vec<String> {
+        let ai = self.ai.iter().map(|(handle, _, _)| &handle.0);
+        ai.filter(|h| !seated.contains_key(*h)).cloned().collect()
     }
 
     /// How the seat names each party member in `language`: a Russian run's is the member's
@@ -360,7 +370,7 @@ pub fn cast_hero(repo: &Path, adventure: &str, hero: &str) -> Result<Cast, Strin
         )
     })?;
     let seat = seats[0].handle.0.clone();
-    let mut cast = cast_with(repo, adventure, true, None, Some((&seat, hero)))?;
+    let mut cast = cast_with(repo, adventure, true, None, Some((&seat, hero)), &[])?;
     let mut names = vec![seat.clone(), character.header.name.clone()];
     for n in &character.header.names {
         if !names.contains(n) {
@@ -393,19 +403,87 @@ pub fn cast_seated(
     seated: bool,
     table: Option<&TableSeats>,
 ) -> Result<Cast, String> {
-    cast_with(repo, adventure, seated, table, None)
+    cast_with(repo, adventure, seated, table, None, &[])
 }
 
-/// The cast, with `hero` = (the seat, the made hero who takes it, the human's) when given.
+/// [`cast_seated`] for a saved party that holds `dead` of the table's seats dead (API-122): the
+/// engine builds none of them again, so the table seats nobody there, neither a player nor a
+/// name. Refused when the human's own seat is among them.
+pub fn cast_without(
+    repo: &Path,
+    adventure: &str,
+    seated: bool,
+    table: Option<&TableSeats>,
+    dead: &[String],
+) -> Result<Cast, String> {
+    cast_with(repo, adventure, seated, table, None, dead)
+}
+
+/// `table` with the seats of `dead` empty; the world's table when none was named.
+fn without_the_dead(
+    dir: &Path,
+    adventure: &str,
+    seated: bool,
+    table: Option<characters::Table>,
+    dead: &[String],
+) -> Result<Option<characters::Table>, String> {
+    if dead.is_empty() {
+        return Ok(table);
+    }
+    let table = match table {
+        Some(table) => Some(table),
+        None => characters::world_table(dir)?,
+    };
+    let Some(mut table) = table else {
+        return Err(format!(
+            "{adventure} has no world table, so a party with its dead has no seats in it."
+        ));
+    };
+    if let Some(human) = table.human.as_ref().filter(|h| seated && dead.contains(h)) {
+        let read = characters::read_character(human);
+        let name = read.map_or_else(|_| human.clone(), |c| c.header.name);
+        return Err(format!(
+            "{name} is dead, and {name} was your character in this party; the game plays the \
+             others. The party stays saved as it is. To play, start a new party."
+        ));
+    }
+    table.party.retain(|seat| !dead.contains(seat));
+    Ok(Some(table))
+}
+
+/// What the Narrator is told of the saved party's `dead`: the world's lore names the whole
+/// company, and nobody sits in their seats.
+fn fallen_line(dead: &[String]) -> Option<String> {
+    let name = |seat: &String| {
+        let read = characters::read_character(seat);
+        read.map_or_else(|_| seat.clone(), |c| c.header.name)
+    };
+    let names: Vec<String> = dead.iter().map(name).collect();
+    let (last, rest) = names.split_last()?;
+    let (who, are) = match rest {
+        [] => (last.clone(), "is"),
+        rest => (format!("{} and {last}", rest.join(", ")), "are"),
+    };
+    Some(format!(
+        "{who} died before this story began and {are} not in the party. Nobody plays the dead: \
+         they neither speak nor act, and the living may speak of them."
+    ))
+}
+
+/// The cast, with `hero` = (the seat, the made hero who takes it, the human's) when given, and
+/// the seats of `dead` empty.
 fn cast_with(
     repo: &Path,
     adventure: &str,
     seated: bool,
     table: Option<&TableSeats>,
     hero: Option<(&str, &str)>,
+    dead: &[String],
 ) -> Result<Cast, String> {
     let dir = adventure_dir(adventure)?;
     let table = table_of(&dir, adventure, table, hero)?;
+    let table = without_the_dead(&dir, adventure, seated, table, dead)?;
+    let fallen_line = fallen_line(dead);
     let pack = read_pack_seated(&dir, table.as_ref())?;
     // Who stands in a pack seated by role turns on the hero's trade (rule S3 of
     // `docs/design/prologue-party-and-handoff-design.md`).
@@ -455,6 +533,7 @@ fn cast_with(
         seats: Vec::new(),
         seating: None,
         route_line: None,
+        fallen_line,
     })
 }
 
@@ -700,23 +779,40 @@ fn classes(dir: &Path, pack: &PackText) -> Result<HashMap<String, String>, Strin
 
 /// Checks that the engine starts a session from `party`'s saved roster on `cast`'s pack, as the
 /// game's own start will (`bad_roster` for a pregen this build lacks, a handle twice, a contract
-/// under way at a site): a refusal before the table opens, not a dead table after.
-pub async fn check_party(cast: &Cast, party: &Party) -> Result<(), String> {
+/// under way at a site): a refusal before the table opens, not a dead table after. Gives the
+/// seats the engine leaves empty: the party's dead, whom no scene builds again (API-122). A
+/// caravan on the road carries its dead, so their seats are not empty; only the engine knows
+/// which it is, so the first scene is loaded to see.
+pub async fn check_party(cast: &Cast, party: &Party) -> Result<Vec<String>, String> {
     let Some(loaded) = &party.loaded else {
-        return Ok(());
+        return Ok(Vec::new());
     };
+    let named = |why: String| format!("{}: {why}", party.name);
     let site = site_of(&cast.pack.adventure)?;
-    GameEngine::start_with_roster(
-        "party-check",
-        &cast.dir,
-        Some(1),
-        site,
-        Some(&loaded.roster),
-        None,
-    )
-    .await
-    .map(drop)
-    .map_err(|why| format!("{}: {why}", party.name))
+    let (dir, roster) = (&cast.dir, Some(&loaded.roster));
+    let engine = GameEngine::start_with_roster("party-check", dir, Some(1), site, roster, None);
+    let engine = engine.await.map_err(named)?;
+    let dead = party.dead();
+    if dead.is_empty() {
+        return Ok(dead);
+    }
+    let load = Command::LoadScene {
+        scene_id: first_scene(cast)?.to_string(),
+        party: Vec::new(),
+        cast: cast.seats.clone(),
+        join: Vec::new(),
+        released: Vec::new(),
+    };
+    let loaded = engine.request("dm", load).await.map_err(named)?;
+    let Some(CommandResult::LoadScene {
+        state: State::Dm { creatures, .. },
+    }) = loaded.result
+    else {
+        let why = loaded.error.map_or_else(String::new, |e| e.message);
+        return Err(named(format!("its first scene does not load: {why}")));
+    };
+    let here = |seat: &String| creatures.iter().any(|c| c.handle.0 == *seat);
+    Ok(dead.into_iter().filter(|seat| !here(seat)).collect())
 }
 
 /// Checks that this build stands `cast`'s table at the start of the scene `save` is of, as the
@@ -1225,6 +1321,7 @@ pub(crate) fn loop_options(
     lo.cast = cast.seats.clone();
     lo.seating = cast.seating.clone();
     lo.route_line = cast.route_line.clone();
+    lo.fallen_line = cast.fallen_line.clone();
     lo.max_steps = options.max_steps;
     lo.stall_rounds = options.stall_rounds;
     lo.campaign = cast.campaign.as_ref().map(|c| CampaignLoop {

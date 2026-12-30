@@ -1291,29 +1291,42 @@ fn way_to_the_model(
 /// The saved party `asked` for, taken for this game, read and checked before anything starts: a
 /// bad one costs nothing, and one another game plays (in any process) is refused before it is read.
 /// A story that goes `back` has its party in its save, and only the leave to write it is taken.
+/// With the party come the seats its dead leave empty (API-122): a new story asks the engine
+/// whom it builds, and a story opened again has the seats its save names, whoever has died
+/// since it began.
 async fn party_of(
     shared: &Shared,
     cast: &live::Cast,
     asked: Option<&TableParty>,
-    back: bool,
-) -> Result<Option<Party>, String> {
-    let Some(asked) = asked else { return Ok(None) };
+    back: Option<&Back>,
+) -> Result<(Option<Party>, Vec<String>), String> {
+    let seated = match back {
+        Some(Back::Beat { save, .. }) => Some(cast.empty_in(&save.agents)),
+        Some(Back::Scene(save)) => Some(cast.empty_in(&save.agents)),
+        _ => None,
+    };
+    let Some(asked) = asked else {
+        return Ok((None, seated.unwrap_or_default()));
+    };
     let start = match asked.start.unwrap_or(PartyStart::Continue) {
-        _ if back => PartyChoice::Continue,
+        _ if back.is_some() => PartyChoice::Continue,
         PartyStart::Continue => PartyChoice::Continue,
         PartyStart::New => PartyChoice::New,
         PartyStart::Again => PartyChoice::Again,
     };
     let party = Party::open(&shared.config.repo.join("rosters"), &asked.roster, start)?;
-    if !back {
+    let empty = match seated {
+        Some(empty) => empty,
         // The engine's own checks of the saved party, before the table opens.
-        live::check_party(cast, &party).await?;
-    }
-    Ok(Some(party))
+        None if back.is_none() => live::check_party(cast, &party).await?,
+        None => Vec::new(),
+    };
+    Ok((Some(party), empty))
 }
 
-/// Who plays a live game of `source`.
-fn cast_of(shared: &Shared, source: &TableSource) -> Result<live::Cast, String> {
+/// Who plays a live game of `source`, with nobody at the seats of `dead`: the ones a saved party
+/// holds dead (API-122).
+fn cast_of(shared: &Shared, source: &TableSource, dead: &[String]) -> Result<live::Cast, String> {
     let TableSource::Adventure {
         adventure,
         seat,
@@ -1327,7 +1340,7 @@ fn cast_of(shared: &Shared, source: &TableSource) -> Result<live::Cast, String> 
     };
     let (repo, phone) = (&shared.config.repo, at_a_phone(*seat));
     match hero {
-        None => live::cast_seated(repo, adventure, phone, table.as_ref()),
+        None => live::cast_without(repo, adventure, phone, table.as_ref(), dead),
         // A made hero is the human's, in the world's table, with no saved party (CON-92).
         Some(_) if table.is_some() || party.is_some() || !phone => Err(
             "A made hero sits at a phone's seat in the world's table: not with a table, a saved party or an all-AI seat.".to_string(),
@@ -1362,6 +1375,24 @@ async fn live_game(
         .map_err(bad)
 }
 
+/// The seat of `cast`'s human as the phone is told of it, in the run called `run`.
+fn seat_config(
+    cast: &live::Cast,
+    language: Language,
+    title: &str,
+    run: String,
+    tape: Option<PathBuf>,
+) -> SeatConfig {
+    SeatConfig {
+        run,
+        language,
+        handle: cast.human.as_ref().map(|h| h.0.clone()).unwrap_or_default(),
+        title: title.to_owned(),
+        names: Some(cast.seat_names_in(language)),
+        tape,
+    }
+}
+
 async fn start_live(
     shared: &Arc<Shared>,
     source: &TableSource,
@@ -1369,7 +1400,7 @@ async fn start_live(
     relay: &RelayHandle,
     stop: &CancellationToken,
 ) -> Result<Game, String> {
-    let cast = cast_of(shared, source)?;
+    let mut cast = cast_of(shared, source, &[])?;
     let TableSource::Adventure {
         adventure,
         seat,
@@ -1390,20 +1421,18 @@ async fn start_live(
         _ => (None, None),
     };
     let title = cast.title_in(language);
-    let seat_of = |run: String, tape: Option<PathBuf>| SeatConfig {
-        run,
-        language,
-        handle: cast.human.as_ref().map(|h| h.0.clone()).unwrap_or_default(),
-        title: title.clone(),
-        names: Some(cast.seat_names_in(language)),
-        tape,
-    };
+    let seat_of = |cast: &live::Cast, run, tape| seat_config(cast, language, &title, run, tape);
     if let Some((Back::Another(by), story)) = &back {
         // Another name than the run's, so the phone draws the page from nothing.
-        let config = seat_of(format!("{}.{}", story.name(), story.openings), None);
+        let config = seat_of(&cast, format!("{}.{}", story.name(), story.openings), None);
         return Ok(no_way_back(shared, story, by, config, stop));
     }
-    let party = party_of(shared, &cast, party.as_ref(), back.is_some()).await?;
+    let back_to = back.as_ref().map(|(back, _)| back);
+    let (party, empty) = party_of(shared, &cast, party.as_ref(), back_to).await?;
+    if !empty.is_empty() {
+        // A saved party's dead have no seat (API-122).
+        cast = cast_of(shared, source, &empty)?;
+    }
     let transport = way_to_the_model(shared, phone, relay)?;
     let opening = story.map_or(0, |story| story.openings);
     let Start {
@@ -1414,7 +1443,7 @@ async fn start_live(
         reopen,
         again,
     } = start_of(shared, &cast, adventure, shelf, (hold, back)).await?;
-    let config = seat_of(run, Some(run_dir.join(seat::SEAT_WIRE_JSONL)));
+    let config = seat_of(&cast, run, Some(run_dir.join(seat::SEAT_WIRE_JSONL)));
     let seat = SeatHandle::reopen(config, past, stop.clone());
     let options = live::LiveOptions {
         party,

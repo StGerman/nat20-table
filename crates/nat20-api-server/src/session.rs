@@ -96,6 +96,37 @@ pub struct Session {
     endings_reached: std::collections::HashSet<String>,
     /// What the session this one goes on with left, until the first scene has it.
     left: Option<nat20_api_contract::Resume>,
+    /// The party's dead who are in no scene, as the roster keeps them (API-122): the ones the
+    /// session's roster came with, and the ones a load of this session left where they fell.
+    /// No scene builds their seat again, and `save_roster` keeps them.
+    fallen: Vec<nat20_api_contract::RosterCharacter>,
+    /// The dead of a caravan whose escort contract is under way, until the first scene has
+    /// them (API-122): the journey is its Blades', so each is built there and is dead, as the
+    /// session that saw them fall left them.
+    rides: Vec<Handle>,
+}
+
+/// The dead of `roster`: those no scene builds again, and those a caravan on the road carries.
+fn dead_of(roster: Option<&Roster>) -> (Vec<nat20_api_contract::RosterCharacter>, Vec<Handle>) {
+    let Some(roster) = roster else {
+        return Default::default();
+    };
+    let dead: Vec<_> = roster
+        .characters
+        .iter()
+        .filter(|c| c.dead)
+        .cloned()
+        .collect();
+    let on_the_road = roster.world.as_ref().is_some_and(|saved| {
+        let state = serde_json::from_value::<world::SavedWorld>(saved.state.clone());
+        let state = state.ok().and_then(|state| state.resume().ok());
+        state.is_some_and(|state| !state.escort.as_ref().is_some_and(|e| e.done))
+    });
+    if on_the_road {
+        (Vec::new(), dead.into_iter().map(|c| c.handle).collect())
+    } else {
+        (dead, Vec::new())
+    }
 }
 
 impl Session {
@@ -111,6 +142,7 @@ impl Session {
         roster: Option<Roster>,
         site: Option<SiteWorld>,
     ) -> Self {
+        let (fallen, rides) = dead_of(roster.as_ref());
         let mut session = Self {
             data_dir,
             game: None,
@@ -123,6 +155,8 @@ impl Session {
             ledger_mismatches: Vec::new(),
             campaign: None,
             contract_start: roster.as_ref().and_then(|r| r.contract_start.clone()),
+            fallen,
+            rides,
             roster,
             npcs_here: Vec::new(),
             card_cast: None,
@@ -248,6 +282,54 @@ impl Session {
         self.leave_for(scene, party, &[])
     }
 
+    /// `scene` without those who are not there. A person of the story the world remembers dead
+    /// (their `killed_<npc>` deed, or a roster person dead to the campaign's world) is left
+    /// out: a later scene that places them again (the Silent Mill's reeve, on the green and at
+    /// the wrap-up) has no them. A fight the scene is built around keeps its participants, as
+    /// before. So is a seat of the party's dead (API-122), the scene file's or a `join`'s:
+    /// those in `left_here`, whom this load leaves where they fell, and those no scene has
+    /// already. The body a session left in the middle lies in the scene it goes on with
+    /// (`resume.dead`), so the first scene builds it.
+    fn without_the_dead<'a>(
+        &self,
+        scene: &'a SceneFile,
+        left_here: &[nat20_api_contract::RosterCharacter],
+    ) -> std::borrow::Cow<'a, SceneFile> {
+        let fights = |handle: &str| {
+            let fighters = scene.encounters.iter().flat_map(|e| &e.participants);
+            fighters.into_iter().any(|p| p.0 == handle)
+        };
+        let of_the_story = |c: &nat20_api_contract::SceneCreature| {
+            !fights(&c.handle.0)
+                && c.npc.as_deref().is_some_and(|npc| {
+                    self.remembers(&world::killed_deed(npc))
+                        || self
+                            .campaign
+                            .as_ref()
+                            .is_some_and(|c| c.world.state.npcs.get(npc).is_some_and(|n| !n.alive))
+                })
+        };
+        let lies_here = |handle: &Handle| {
+            let left = self.left.as_ref();
+            left.is_some_and(|left| left.dead.contains(handle))
+        };
+        let fallen = |c: &nat20_api_contract::SceneCreature| {
+            let mut gone = self.fallen.iter().chain(left_here);
+            c.pregen.is_some() && gone.any(|f| f.handle == c.handle) && !lies_here(&c.handle)
+        };
+        let dead = |c: &nat20_api_contract::SceneCreature| of_the_story(c) || fallen(c);
+        let spawned = scene.spawns.iter().flat_map(|s| &s.creatures);
+        if !scene.creatures.iter().chain(spawned).any(dead) {
+            return std::borrow::Cow::Borrowed(scene);
+        }
+        let mut kept = scene.clone();
+        kept.creatures.retain(|c| !dead(c));
+        for spawn in &mut kept.spawns {
+            spawn.creatures.retain(|c| !dead(c));
+        }
+        std::borrow::Cow::Owned(kept)
+    }
+
     /// `enter_scene`, with the captives in `released` let go first. Every captive the party
     /// does not take along gets its `left_behind` (API-118).
     fn leave_for(
@@ -261,39 +343,13 @@ impl Session {
             None => Vec::new(),
         };
         let from = self.game.as_ref().map(|g| g.scene_id().to_owned());
-        // A person of the story the world remembers dead (their `killed_<npc>` deed, or a
-        // roster person dead to the campaign's world) is not there: a later scene that places
-        // them again (the Silent Mill's reeve, on the green and at the wrap-up) leaves them out. A fight the scene is built around keeps its participants, as before.
-        let fights = |handle: &str| {
-            scene
-                .encounters
-                .iter()
-                .any(|e| e.participants.iter().any(|p| p.0 == handle))
+        // The party's dead whom this load leaves where they fell (API-122).
+        let left_here = match &self.game {
+            Some(game) => game.fallen_left(party),
+            None => Vec::new(),
         };
-        let dead = |c: &nat20_api_contract::SceneCreature| {
-            !fights(&c.handle.0)
-                && c.npc.as_deref().is_some_and(|npc| {
-                    self.remembers(&world::killed_deed(npc))
-                        || self
-                            .campaign
-                            .as_ref()
-                            .is_some_and(|c| c.world.state.npcs.get(npc).is_some_and(|n| !n.alive))
-                })
-        };
-        let living;
-        let scene = if scene.creatures.iter().any(dead)
-            || scene.spawns.iter().any(|s| s.creatures.iter().any(dead))
-        {
-            let mut kept = scene.clone();
-            kept.creatures.retain(|c| !dead(c));
-            for spawn in &mut kept.spawns {
-                spawn.creatures.retain(|c| !dead(c));
-            }
-            living = kept;
-            &living
-        } else {
-            scene
-        };
+        let scene = self.without_the_dead(scene, &left_here);
+        let scene = scene.as_ref();
         // The place NPCs stay as the party leaves them (API-48); a refused load puts the
         // campaign back as it was.
         let campaign_before = self.campaign.clone();
@@ -310,6 +366,10 @@ impl Session {
                 }
                 self.game = Some(game);
                 self.npcs_here.clear();
+                for gone in left_here {
+                    self.fallen.retain(|f| f.handle != gone.handle);
+                    self.fallen.push(gone);
+                }
             }
             Err((previous, e)) => {
                 self.game = previous;
@@ -368,6 +428,8 @@ impl Session {
         if let Some(left) = self.left.take() {
             self.game_mut()?.keep_dead(&left.dead);
         }
+        let rides = std::mem::take(&mut self.rides);
+        self.game_mut()?.keep_dead(&rides);
         self.push_entries();
         Ok(())
     }
@@ -1746,11 +1808,24 @@ impl Session {
             ));
         }
         let party = self.campaign.as_ref().map(|c| c.party.as_slice());
-        let characters = self
+        let mut characters = self
             .game
             .as_ref()
             .map(|g| g.roster_characters(party))
             .unwrap_or_default();
+        // The party's dead who are in no scene stay in the roster, dead (API-122): in a
+        // caravan's party in their own place, else after those in the scene.
+        let in_scene = |handle: &Handle| {
+            let game = self.game.as_ref();
+            game.is_some_and(|g| g.has_creature(&handle.0))
+        };
+        for gone in self.fallen.iter().filter(|f| !in_scene(&f.handle)) {
+            match characters.iter_mut().find(|c| c.handle == gone.handle) {
+                Some(kept) => *kept = gone.clone(),
+                None if party.is_none() => characters.push(gone.clone()),
+                None => {}
+            }
+        }
         // The place NPCs in the scene now are saved as they are now (API-48).
         let mut saving = self.campaign.clone();
         if let (Some(campaign), Some(game)) = (saving.as_mut(), self.game.as_ref()) {
