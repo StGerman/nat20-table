@@ -44,7 +44,9 @@ pub fn adventures(repo: &Path) -> AdventureList {
 }
 
 /// Every hero in the player's characters folder (`NAT20_CHARACTERS_DIR`) whose header and build
-/// read, newest first by when its card was written; one that does not read is left out.
+/// read, newest first by when its card was written; one that does not read is left out, and so
+/// is a dead one, whose story is closed (CON-155, prologue party design H2). A hero with a
+/// saved party is at the level they reached in it.
 pub fn heroes(roots: &ArtRoots) -> HeroList {
     heroes_in(&characters::made_dir(), roots)
 }
@@ -62,9 +64,12 @@ fn heroes_in(made: &Path, roots: &ArtRoots) -> HeroList {
         .unwrap_or_default();
     let mut heroes: Vec<(SystemTime, HeroInfo)> = folders
         .into_iter()
+        .filter(|id| !crate::hero_party::is_dead(&made.join(id)))
         .filter_map(|id| {
             let character = characters::read_character_in(made, &id).ok()?;
             let build: Value = pack::read_json(&made.join(&id).join("build.json")).ok()?;
+            let made_at = u32::try_from(build["level"].as_u64()?).ok()?;
+            let reached = crate::hero_party::level(&made.join(&id), &id).map(u32::from);
             let written = std::fs::metadata(&character.file)
                 .and_then(|m| m.modified())
                 .ok()?;
@@ -75,7 +80,7 @@ fn heroes_in(made: &Path, roots: &ArtRoots) -> HeroList {
                     name: character.header.name,
                     species: plain_word(build["species"].as_str()?),
                     trade: plain_word(build["class"].as_str()?),
-                    level: u32::try_from(build["level"].as_u64()?).ok()?,
+                    level: reached.unwrap_or(made_at),
                     written: day(written),
                     face,
                     id,
@@ -221,6 +226,18 @@ mod tests {
         assert_eq!(korney.written.len(), 10);
         assert!(korney.face);
         assert!(!list.heroes[0].face);
+
+        // A dead hero's story is closed: the list does not offer them (CON-155).
+        let dead = crate::hero_party::Record {
+            pack: "the_first_hour".into(),
+            ended: true,
+            dead: true,
+            ..Default::default()
+        };
+        crate::hero_party::write(&made.join("korney"), &dead).unwrap();
+        let list = heroes_in(&made, &roots(&dir));
+        let ids: Vec<&str> = list.heroes.iter().map(|h| h.id.as_str()).collect();
+        assert_eq!(ids, ["ansa"]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

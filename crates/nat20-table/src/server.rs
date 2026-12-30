@@ -46,8 +46,8 @@ use futures_util::{SinkExt, StreamExt};
 use iroh::Endpoint;
 use nat20_seat_contract::{
     AdminError, AdminErrorCode, AdventureList, ArrivalsClerk, HeroList, Language, NewTable,
-    PartyStart, StoryLeft, TableEvent, TableInfo, TableKind, TableList, TableOpened, TableParty,
-    TableSeat, TableSource, TableState, TableStopped,
+    PartyStart, StoryLeft, TableEvent, TableInfo, TableKind, TableList, TableOpened, TableSeat,
+    TableSource, TableState, TableStopped,
 };
 use serde::Deserialize;
 use tokio::{net::TcpListener, sync::mpsc, task::JoinHandle};
@@ -55,6 +55,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::agent_wire::{self, AgentWire};
 use crate::agents::clerk::{ModelClerk, OpenSession};
+use crate::hero_party;
 use crate::langfuse::LangfuseKeys;
 use crate::prompts::Prompts;
 use crate::roster::{Party, PartyChoice};
@@ -1288,40 +1289,172 @@ fn way_to_the_model(
     Ok(direct.clone())
 }
 
-/// The saved party `asked` for, taken for this game, read and checked before anything starts: a
+/// A made hero's own saved party at this table (CON-155): where it is kept, the pack that plays
+/// it and the hero's seat. It holds the party from the choice of how it starts until the
+/// table's record of the run is written, so no other game reads that record half made.
+struct OwnParty {
+    dir: PathBuf,
+    pack: String,
+    seat: String,
+    /// Whether the pack seats its company by role, and so starts the party.
+    by_role: bool,
+    /// The party, held until [`OwnParty::over`].
+    held: Option<Party>,
+}
+
+impl OwnParty {
+    /// The run is over, `played` to its report or failed: the table's record beside the party
+    /// says whether it ended in play and whether the hero died in it. Only then is the party
+    /// let go.
+    fn over(self, played: Option<&crate::table_loop::RunReport>) {
+        let ended = played.is_some_and(|report| report.stop.is_none());
+        if let Err(why) = hero_party::over(&self.dir, &self.pack, ended, &self.seat) {
+            eprintln!("{}: the party's record is not written: {why}", self.pack);
+        }
+        drop(self.held);
+    }
+}
+
+/// How a live game starts its saved party.
+enum PartyStarts {
+    /// As asked for, or as a story that goes back has it: with the hero whose own it is.
+    As(PartyChoice, Option<OwnParty>),
+    /// As the table's record of the hero's own party says, read once the party is taken.
+    Own(OwnStart),
+}
+
+/// What decides how a made hero's own party starts at a new table.
+struct OwnStart {
+    own: OwnParty,
+    /// The hero's name, the pack's title and the title of the adventure after it, for a refusal.
+    name: String,
+    title: String,
+    next: Option<String>,
+    language: Language,
+}
+
+impl OwnStart {
+    /// How the party starts, read while this game holds it; none for a hero who plays with no
+    /// saved party.
+    fn choice(&self) -> Result<Option<PartyChoice>, String> {
+        let pack = (
+            self.own.pack.as_str(),
+            self.title.as_str(),
+            self.next.as_deref(),
+        );
+        let (dir, by_role) = (&self.own.dir, self.own.by_role);
+        hero_party::start(dir, &self.name, pack, by_role, self.language)
+    }
+}
+
+/// A saved party's folder, its name there and how the game starts it.
+type PartyAt = (PathBuf, String, PartyStarts);
+
+/// Which saved party a live game of `source` plays and how it starts it: the one `party` names
+/// in the checkout's `rosters/`, or a made hero's own in their folder (CON-155, prologue party
+/// design H2). A story that goes `back` has its party in its save. A hero with no saved party
+/// at a pack that starts none plays with none, and nothing is taken or written for them.
+fn party_at(
+    shared: &Shared,
+    source: &TableSource,
+    cast: &live::Cast,
+    back: bool,
+) -> Option<PartyAt> {
+    let TableSource::Adventure {
+        adventure,
+        party,
+        hero,
+        language,
+        ..
+    } = source
+    else {
+        return None;
+    };
+    if let Some(asked) = party {
+        let start = match asked.start.unwrap_or(PartyStart::Continue) {
+            _ if back => PartyChoice::Continue,
+            PartyStart::Continue => PartyChoice::Continue,
+            PartyStart::New => PartyChoice::New,
+            PartyStart::Again => PartyChoice::Again,
+        };
+        let rosters = shared.config.repo.join("rosters");
+        return Some((rosters, asked.roster.clone(), PartyStarts::As(start, None)));
+    }
+    let (hero, seat) = (hero.as_ref()?, cast.human.as_ref()?);
+    let (dir, by_role) = (hero_party::dir(hero), cast.seating.is_some());
+    let saved = dir.join(format!("{}.json", hero_party::PARTY)).exists();
+    if !saved && (back || !by_role) {
+        return None;
+    }
+    let own = OwnParty {
+        dir: dir.clone(),
+        pack: adventure.clone(),
+        seat: seat.0.clone(),
+        by_role,
+        held: None,
+    };
+    let start = if back {
+        // The story's own party, which its save holds: only the leave to write it is taken.
+        PartyStarts::As(PartyChoice::Continue, Some(own))
+    } else {
+        let name = cast.seat_names().get(&seat.0).cloned();
+        let language = language.unwrap_or(Language::En);
+        PartyStarts::Own(OwnStart {
+            own,
+            name: name.unwrap_or_else(|| hero.clone()),
+            title: cast.title_in(language),
+            next: cast.then_title_in(language),
+            language,
+        })
+    };
+    Some((dir, hero_party::PARTY.to_owned(), start))
+}
+
+/// The saved party this game plays, taken for it, read and checked before anything starts: a
 /// bad one costs nothing, and one another game plays (in any process) is refused before it is read.
 /// A story that goes `back` has its party in its save, and only the leave to write it is taken.
 /// With the party come the seats its dead leave empty (API-122): a new story asks the engine
 /// whom it builds, and a story opened again has the seats its save names, whoever has died
-/// since it began.
+/// since it began. A made hero's own party comes with its record, begun here: how it starts is
+/// read from that record only once the party is taken, and the party stays taken until the
+/// record of this run is written.
 async fn party_of(
     shared: &Shared,
+    source: &TableSource,
     cast: &live::Cast,
-    asked: Option<&TableParty>,
     back: Option<&Back>,
-) -> Result<(Option<Party>, Vec<String>), String> {
+) -> Result<(Option<Party>, Vec<String>, Option<OwnParty>), String> {
     let seated = match back {
         Some(Back::Beat { save, .. }) => Some(cast.empty_in(&save.agents)),
         Some(Back::Scene(save)) => Some(cast.empty_in(&save.agents)),
         _ => None,
     };
-    let Some(asked) = asked else {
-        return Ok((None, seated.unwrap_or_default()));
+    let nothing = |seated: Option<Vec<String>>| Ok((None, seated.unwrap_or_default(), None));
+    let Some((dir, name, start)) = party_at(shared, source, cast, back.is_some()) else {
+        return nothing(seated);
     };
-    let start = match asked.start.unwrap_or(PartyStart::Continue) {
-        _ if back.is_some() => PartyChoice::Continue,
-        PartyStart::Continue => PartyChoice::Continue,
-        PartyStart::New => PartyChoice::New,
-        PartyStart::Again => PartyChoice::Again,
+    let taken = Party::take(&dir, &name)?;
+    let (start, mut own) = match start {
+        PartyStarts::As(start, own) => (start, own),
+        PartyStarts::Own(asked) => match asked.choice()? {
+            Some(start) => (start, Some(asked.own)),
+            None => return nothing(seated),
+        },
     };
-    let party = Party::open(&shared.config.repo.join("rosters"), &asked.roster, start)?;
+    let party = taken.read(start)?;
     let empty = match seated {
         Some(empty) => empty,
         // The engine's own checks of the saved party, before the table opens.
         None if back.is_none() => live::check_party(cast, &party).await?,
         None => Vec::new(),
     };
-    Ok((Some(party), empty))
+    if let Some(own) = &mut own {
+        if back.is_none() {
+            hero_party::began(&own.dir, &own.pack, own.by_role, &own.seat)?;
+        }
+        own.held = Some(party.clone());
+    }
+    Ok((Some(party), empty, own))
 }
 
 /// Who plays a live game of `source`, with nobody at the seats of `dead`: the ones a saved party
@@ -1339,16 +1472,15 @@ fn cast_of(shared: &Shared, source: &TableSource, dead: &[String]) -> Result<liv
         return Err("Only an adventure is a live game.".into());
     };
     let (repo, phone) = (&shared.config.repo, at_a_phone(*seat));
+    let dead = (dead, language.unwrap_or(Language::En));
     match hero {
-        None => {
-            let dead = (dead, language.unwrap_or(Language::En));
-            live::cast_without(repo, adventure, phone, table.as_ref(), dead)
-        }
-        // A made hero is the human's, in the world's table, with no saved party (CON-92).
+        None => live::cast_without(repo, adventure, phone, table.as_ref(), dead),
+        // A made hero is the human's, in the world's table, and plays their own saved party
+        // when they have one (CON-92, CON-155).
         Some(_) if table.is_some() || party.is_some() || !phone => Err(
             "A made hero sits at a phone's seat in the world's table: not with a table, a saved party or an all-AI seat.".to_string(),
         ),
-        Some(hero) => live::cast_hero(repo, adventure, hero),
+        Some(hero) => live::cast_hero_without(repo, adventure, hero, dead),
     }
 }
 
@@ -1407,7 +1539,6 @@ async fn start_live(
     let TableSource::Adventure {
         adventure,
         seat,
-        party,
         language,
         ..
     } = source
@@ -1431,7 +1562,7 @@ async fn start_live(
         return Ok(no_way_back(shared, story, by, config, stop));
     }
     let back_to = back.as_ref().map(|(back, _)| back);
-    let (party, empty) = party_of(shared, &cast, party.as_ref(), back_to).await?;
+    let (party, empty, own) = party_of(shared, source, &cast, back_to).await?;
     if !empty.is_empty() {
         // A saved party's dead have no seat (API-122).
         cast = cast_of(shared, source, &empty)?;
@@ -1466,7 +1597,11 @@ async fn start_live(
         let (shared, table_stop, kept_here) = (shared.clone(), stop.clone(), kept.is_some());
         async move {
             let at = phone.then_some(seat);
-            match live::play(cast, options, &run_dir, agents, at, stop).await {
+            let played = live::play(cast, options, &run_dir, agents, at, stop).await;
+            if let Some(own) = own {
+                own.over(played.as_ref().ok());
+            }
+            match played {
                 Ok(report) => {
                     eprintln!("{}: the run ended: {}", run_dir.display(), report.ended);
                     // Stopped early, by whatever, it goes on when its player comes back.
@@ -1799,6 +1934,37 @@ async fn stop_table(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A hero's party stays taken until the table's record of its run is written (CON-155): a
+    /// table that opens for the same hero meanwhile is refused, and never reads a record that
+    /// still says the run goes on.
+    #[test]
+    fn a_heros_party_is_let_go_once_its_record_is_written() {
+        let dir = std::env::temp_dir().join(format!("nat20-own-party-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let party = Party::open(&dir, hero_party::PARTY, PartyChoice::New).expect("taken");
+        hero_party::began(&dir, "the_first_hour", true, "ilsa").expect("begun");
+        let own = OwnParty {
+            dir: dir.clone(),
+            pack: "the_first_hour".into(),
+            seat: "ilsa".into(),
+            by_role: true,
+            held: Some(party.clone()),
+        };
+        // The game's own copy goes when its run is over; the record is not written yet.
+        drop(party);
+        let refused = Party::take(&dir, hero_party::PARTY).expect_err("still taken");
+        assert!(
+            refused.contains("another table is playing this party"),
+            "{refused}"
+        );
+        own.over(None);
+        let record = hero_party::read(&dir).expect("read").expect("the record");
+        assert!(!record.ended, "a run that failed did not end in play");
+        assert_eq!(record.unfinished.as_deref(), Some("the_first_hour"));
+        Party::take(&dir, hero_party::PARTY).expect("free once the record is written");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn an_all_ai_table_takes_no_phone_from_outside() {
