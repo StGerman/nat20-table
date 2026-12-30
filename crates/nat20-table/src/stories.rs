@@ -53,12 +53,15 @@ pub fn run_name(run_dir: &Path) -> &str {
     name.unwrap_or_default()
 }
 
+/// The name of the server's own lock; no run has it, since a run's name ends in its time.
+const SERVER: &str = "server";
+
 /// The folder the stories' files are in.
 #[derive(Debug, Clone)]
 pub struct Shelf(PathBuf);
 
-/// The leave to write in a run's folder: one table has it at a time, in this process or another.
-/// Dropped, it lets the next one in.
+/// The leave to write in a run's folder, or to keep the stories at all: one has it at a time, in
+/// this process or another. Dropped, it lets the next one in.
 pub struct Hold {
     _locked: File,
 }
@@ -118,9 +121,26 @@ impl Shelf {
     }
 
     /// Waits, `patience` at most, until no table writes in `run_dir`: one that was stopped is
-    /// writing its end, or a server that is leaving is.
+    /// writing its end.
     pub async fn hold(&self, run_dir: &Path, patience: Duration) -> Result<Hold, String> {
-        let path = self.file(run_name(run_dir), "lock");
+        let held = self.lock(run_name(run_dir), patience).await?;
+        held.ok_or_else(|| format!("another table still plays {}", run_dir.display()))
+    }
+
+    /// Waits, `patience` at most, until no other server keeps the stories here: each server counts
+    /// the tables and their openings by itself, so two would give one number twice.
+    pub async fn keep(&self, patience: Duration) -> Result<Hold, String> {
+        let mut kept = self.lock(SERVER, Duration::ZERO).await?;
+        if kept.is_none() && !patience.is_zero() {
+            eprintln!("nat20: waiting for the server before this one to write its tables' ends");
+            kept = self.lock(SERVER, patience).await?;
+        }
+        kept.ok_or_else(|| format!("another server keeps the stories in {}", self.0.display()))
+    }
+
+    /// The lock `name`, or `None` when another still has it after `patience`.
+    async fn lock(&self, name: &str, patience: Duration) -> Result<Option<Hold>, String> {
+        let path = self.file(name, "lock");
         let failed = |e: std::io::Error| format!("{}: {e}", path.display());
         fs::create_dir_all(&self.0).map_err(failed)?;
         let mut how = File::options();
@@ -129,10 +149,10 @@ impl Shelf {
         let until = tokio::time::Instant::now() + patience;
         loop {
             match file.try_lock() {
-                Ok(()) => return Ok(Hold { _locked: file }),
+                Ok(()) => return Ok(Some(Hold { _locked: file })),
                 Err(TryLockError::Error(e)) => return Err(failed(e)),
                 Err(TryLockError::WouldBlock) if tokio::time::Instant::now() > until => {
-                    return Err(format!("another table still plays {}", run_dir.display()));
+                    return Ok(None);
                 }
                 Err(TryLockError::WouldBlock) => {
                     tokio::time::sleep(Duration::from_millis(100)).await;
@@ -183,6 +203,12 @@ mod tests {
         assert!(shelf.hold(&run_dir, Duration::ZERO).await.is_err());
         drop(hold);
         assert!(shelf.hold(&run_dir, Duration::ZERO).await.is_ok());
+
+        // One server at a time counts the tables.
+        let kept = shelf.keep(Duration::ZERO).await.unwrap();
+        assert!(shelf.keep(Duration::ZERO).await.is_err());
+        drop(kept);
+        assert!(shelf.keep(Duration::ZERO).await.is_ok());
 
         shelf.forget(&run_dir);
         assert_eq!(shelf.stories(), []);
