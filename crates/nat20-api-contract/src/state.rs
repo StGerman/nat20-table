@@ -508,20 +508,29 @@ pub struct Sheet {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub xp: Option<Experience>,
     /// What its features have shown it of other creatures, each entry for as long as the feature
-    /// holds (Hunter's Lore: while its Hunter's Mark is on the quarry). Stat-block data that no
-    /// other view carries (protocol §5). Left out when none.
+    /// holds (Hunter's Lore: while its Hunter's Mark is on the quarry; Divine Sense: while it lasts
+    /// and the creature is within 60 feet). Stat-block data that no other view carries (protocol
+    /// §5). Left out when none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub revealed: Vec<Revealed>,
 }
 
-/// What one feature has shown a creature of another. A list left out is empty: the creature has
-/// none of that kind, and its knower knows so.
+/// What one feature has shown a creature of another. With no `creature_type` a list left out is
+/// empty: the creature has none of that kind, and its knower knows so. With one, the feature shows
+/// the type and the distance and nothing else, and the lists say nothing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Revealed {
     /// The creature it is about.
     pub about: Handle,
     /// The feature that shows it, by its id in `features` (`ranger.hunter.hunters_lore`).
     pub by: String,
+    /// What kind of creature it is, for a feature that shows that (Divine Sense, ENG-76).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub creature_type: Option<CreatureType>,
+    /// How far it is from the knower now, in whole feet, for a feature that shows where it is
+    /// (Divine Sense). Its position is in the state.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub distance_ft: Option<u32>,
     /// The damage that does nothing to it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub immunities: Vec<DamageType>,
@@ -534,6 +543,40 @@ pub struct Revealed {
     /// The damage it takes double of.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub vulnerabilities: Vec<DamageType>,
+}
+
+/// The SRD's kinds of creature (SRD 5.2.1, Creature Type).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CreatureType {
+    /// An utterly alien being.
+    Aberration,
+    /// An animal of the natural world.
+    Beast,
+    /// A creature of the Upper Planes.
+    Celestial,
+    /// A made thing.
+    Construct,
+    /// A dragon, or its kin.
+    Dragon,
+    /// A creature of the Elemental Planes.
+    Elemental,
+    /// A creature of the Feywild.
+    Fey,
+    /// A creature of the Lower Planes: a demon, a devil.
+    Fiend,
+    /// A giant, or its kin.
+    Giant,
+    /// A person of any people.
+    Humanoid,
+    /// A monster in the strictest sense, not natural.
+    Monstrosity,
+    /// A gelatinous creature.
+    Ooze,
+    /// A walking plant or fungus.
+    Plant,
+    /// A dead creature that walks.
+    Undead,
 }
 
 /// A character's Experience Points (SRD 5.2.1, Character Advancement).

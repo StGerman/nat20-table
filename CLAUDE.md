@@ -240,7 +240,8 @@ Upstream declines AI-authored contributions, so nothing goes upstream and the fo
   - 5e-bits numbers;
   - our own text;
   - a published work's ideas, lists and findings, the Wizards of the Coast books included, named and cited, with every description in our own words (the eight player motivations of the 2024 Dungeon Master's Guide in nat20-studio's `bible/player-archetypes.md`; decision 0145). Never the work's text, tables, examples or art;
-  - fonts under the SIL Open Font License 1.1, each with its `OFL.txt` beside it (the map bake's in nat20-studio's `tools/mapgen/fonts/`).
+  - fonts under the SIL Open Font License 1.1, each with its `OFL.txt` beside it (the map bake's in nat20-studio's `tools/mapgen/fonts/`);
+  - sounds a model makes for us from our own words, under terms that let a sold game carry them: ElevenLabs Sound Effects and Stable Audio 3, both through fal. A list names each file's model, prompt and date. ElevenLabs' terms forbid giving a sound out as a file, so these lie in a private repository and the app's build copies them in; none goes into a public one (nat20-app `docs/picture-book-design.md` §8.2).
 - Our writers' content is in nat20-studio under CC BY-NC 4.0, with a separate right for the game to use it commercially; an outside contribution there merges only under its `CONTRIBUTING.md` terms (decision 0136).
 - Never download, scrape or ingest WotC books or D&D Beyond content, even with a purchased login. Never ship strong-copyleft (GPL, AGPL, LGPL-only, CC-BY-SA) code or data. Weak, file-level copyleft (MPL-2.0) is allowed only in an unmodified third-party crate, each named as an exception in `deny.toml` (decision 0022).
 - Known data bugs:

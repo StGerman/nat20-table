@@ -11,6 +11,7 @@ use nat20_api_contract::{
 use nat20_seat_contract::{
     Choice, ChoiceAct, ChoicePick, HumanPrompt, Language, PlayerIntent, SeatCommand, TableEvent,
 };
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{ListData, LoopState, TableLoop};
@@ -33,7 +34,7 @@ use crate::view::{MapForm, format_options, format_sheet, format_state, map_lines
 use crate::words::{Ui, refused_ru};
 
 /// The human's last `legal_actions`, as the lists read it.
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Listed {
     options: Vec<ActionOption>,
     unavailable: Vec<nat20_api_contract::UnavailableOption>,
@@ -954,12 +955,29 @@ impl TableLoop {
     }
 
     /// Says what the hero has just learned of another creature (CON-113): the engine puts it on
-    /// their sheet alone, so no event tells it.
+    /// their sheet alone, so no event tells it. A Divine Sense says
+    /// all it finds as it begins, or that it finds nobody.
     pub(super) fn tell_revealed(&self, sheet: &Sheet, seq: u64) {
-        let news = self.st(|st| revealed_lines::news(&mut st.revealed_told, &sheet.revealed));
-        for known in news {
+        let senses = revealed_lines::senses(sheet);
+        let (news, begun) = self.st(|st| {
+            let begun = senses && !st.senses_told;
+            st.senses_told = senses;
+            if begun {
+                st.revealed_told.retain(|r| r.creature_type.is_none());
+            }
+            (
+                revealed_lines::news(&mut st.revealed_told, &sheet.revealed),
+                begun,
+            )
+        });
+        let mut lines = self.table(|s| revealed_lines::learned_lines(&news, &s.names));
+        let nobody = sheet.revealed.iter().all(|r| r.creature_type.is_none());
+        if begun && nobody {
+            lines.push(revealed_lines::nobody_sensed(self.language()));
+        }
+        for text in lines {
             self.show(TableEvent::Engine {
-                text: revealed_lines::learned_line(&known, self.language()),
+                text,
                 seq,
                 roll: None,
                 own: Some(true),
@@ -971,7 +989,10 @@ impl TableLoop {
 
     /// A new scene: a handle told of in the last one may be another creature here.
     pub(super) fn forget_quarries(&self) {
-        self.st(|st| st.revealed_told.clear());
+        self.st(|st| {
+            st.revealed_told.clear();
+            st.senses_told = false;
+        });
     }
 
     /// Shows the human's numbered options: their own `legal_actions` and state, projected for them.
@@ -1172,6 +1193,7 @@ fn choice(number: u32, label: String) -> Choice {
 }
 
 /// A follow-up pick on screen: how it is headed, and its lines.
+#[derive(Serialize, Deserialize)]
 pub(super) struct OpenPick {
     head: ChoicePick,
     choices: Vec<Choice>,

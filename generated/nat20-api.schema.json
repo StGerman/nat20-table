@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.120"
+    "version": "1.0.0-dev.119"
   },
   "$defs": {
     "Ability": {
@@ -2756,7 +2756,7 @@
           }
         },
         "life_state": {
-          "description": "Conscious, unconscious, stable, knocked out or dead.",
+          "description": "Conscious, unconscious, stable or dead.",
           "$ref": "#/$defs/LifeState"
         },
         "name": {
@@ -2878,6 +2878,81 @@
         "distance_ft",
         "health",
         "conditions"
+      ]
+    },
+    "CreatureType": {
+      "description": "The SRD's kinds of creature (SRD 5.2.1, Creature Type).",
+      "oneOf": [
+        {
+          "description": "An utterly alien being.",
+          "type": "string",
+          "const": "aberration"
+        },
+        {
+          "description": "An animal of the natural world.",
+          "type": "string",
+          "const": "beast"
+        },
+        {
+          "description": "A creature of the Upper Planes.",
+          "type": "string",
+          "const": "celestial"
+        },
+        {
+          "description": "A made thing.",
+          "type": "string",
+          "const": "construct"
+        },
+        {
+          "description": "A dragon, or its kin.",
+          "type": "string",
+          "const": "dragon"
+        },
+        {
+          "description": "A creature of the Elemental Planes.",
+          "type": "string",
+          "const": "elemental"
+        },
+        {
+          "description": "A creature of the Feywild.",
+          "type": "string",
+          "const": "fey"
+        },
+        {
+          "description": "A creature of the Lower Planes: a demon, a devil.",
+          "type": "string",
+          "const": "fiend"
+        },
+        {
+          "description": "A giant, or its kin.",
+          "type": "string",
+          "const": "giant"
+        },
+        {
+          "description": "A person of any people.",
+          "type": "string",
+          "const": "humanoid"
+        },
+        {
+          "description": "A monster in the strictest sense, not natural.",
+          "type": "string",
+          "const": "monstrosity"
+        },
+        {
+          "description": "A gelatinous creature.",
+          "type": "string",
+          "const": "ooze"
+        },
+        {
+          "description": "A walking plant or fungus.",
+          "type": "string",
+          "const": "plant"
+        },
+        {
+          "description": "A dead creature that walks.",
+          "type": "string",
+          "const": "undead"
+        }
       ]
     },
     "DamageType": {
@@ -3241,7 +3316,7 @@
       "description": "When an `on_end` rule holds. Every rule needs the party to have won.",
       "oneOf": [
         {
-          "description": "At least one of `yielded` is in the party's hands alive: the fight ended by\n`end_combat{reason:\"surrender\"}` and the `surrendered` event names it, or the party won\nand it lies knocked out. The encounter must declare a surrender condition, and each\nhandle must be one of its `creatures`.",
+          "description": "The fight ended by `end_combat{reason:\"surrender\"}` and at least one of `yielded` is in\nthe `surrendered` event. The encounter must declare a surrender condition, and each\nhandle must be one of its `creatures`.",
           "type": "object",
           "properties": {
             "kind": {
@@ -6019,7 +6094,7 @@
           "const": "bloodied"
         },
         {
-          "description": "At 0 Hit Points, dead or knocked out.",
+          "description": "At 0 Hit Points or dead.",
           "type": "string",
           "const": "down"
         }
@@ -6552,7 +6627,7 @@
       "description": "Life state of a creature.",
       "oneOf": [
         {
-          "description": "Above 0 Hit Points and not knocked out.",
+          "description": "Above 0 Hit Points.",
           "type": "string",
           "const": "conscious"
         },
@@ -6565,11 +6640,6 @@
           "description": "At 0 Hit Points and stable.",
           "type": "string",
           "const": "stable"
-        },
-        {
-          "description": "At 1 Hit Point and Unconscious, left alive by a melee attack that would have brought it to\n0 (API-119). It counts as down, and wakes when it regains Hit Points, when someone gives\nit first aid, or after an hour.",
-          "type": "string",
-          "const": "knocked_out"
         },
         {
           "description": "Dead.",
@@ -8122,11 +8192,6 @@
           "const": "not_fallen"
         },
         {
-          "description": "The option is no melee attack, so it can't knock its target out instead of killing it\n(`submit.spare`, API-119).",
-          "type": "string",
-          "const": "cannot_spare"
-        },
-        {
           "description": "`loot` of a creature that carries nothing.",
           "type": "string",
           "const": "nothing_carried"
@@ -8474,10 +8539,6 @@
                   "type": "null"
                 }
               ]
-            },
-            "spare": {
-              "description": "The attack means to leave its target alive (API-119, SRD 5.2.1, Knocking Out a\nCreature): a blow that would bring it to 0 Hit Points leaves it at 1 and\n`knocked_out` instead. Only a melee attack can: any other option is `rejected` with\n`cannot_spare` and spends nothing.",
-              "type": "boolean"
             },
             "targets": {
               "description": "Targets, for options whose `targeting` is `single` or `multiple`.",
@@ -9718,7 +9779,7 @@
       ]
     },
     "Revealed": {
-      "description": "What one feature has shown a creature of another. A list left out is empty: the creature has\nnone of that kind, and its knower knows so.",
+      "description": "What one feature has shown a creature of another. With no `creature_type` a list left out is\nempty: the creature has none of that kind, and its knower knows so. With one, the feature shows\nthe type and the distance and nothing else, and the lists say nothing.",
       "type": "object",
       "properties": {
         "about": {
@@ -9735,6 +9796,26 @@
           "items": {
             "$ref": "#/$defs/Condition"
           }
+        },
+        "creature_type": {
+          "description": "What kind of creature it is, for a feature that shows that (Divine Sense, ENG-76).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CreatureType"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "distance_ft": {
+          "description": "How far it is from the knower now, in whole feet, for a feature that shows where it is\n(Divine Sense). Its position is in the state.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
         },
         "immunities": {
           "description": "The damage that does nothing to it.",
@@ -10597,7 +10678,7 @@
           }
         },
         "revealed": {
-          "description": "What its features have shown it of other creatures, each entry for as long as the feature\nholds (Hunter's Lore: while its Hunter's Mark is on the quarry). Stat-block data that no\nother view carries (protocol §5). Left out when none.",
+          "description": "What its features have shown it of other creatures, each entry for as long as the feature\nholds (Hunter's Lore: while its Hunter's Mark is on the quarry; Divine Sense: while it lasts\nand the creature is within 60 feet). Stat-block data that no other view carries (protocol\n§5). Left out when none.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Revealed"
