@@ -64,15 +64,16 @@ enum Ready {
     Not(ToolOutcome),
 }
 
-/// What a hero did since the window opened.
+/// What the heroes did before a fight.
 #[derive(Default)]
-struct Quick {
-    /// Who acted or walked.
+pub(super) struct Quick {
+    /// Who acted or walked since the window opened.
     done: Vec<Handle>,
-    /// The spells cast, each with its caster and its option.
-    cast: Vec<(Handle, String)>,
+    /// The spells cast in this scene since its last fight, each with its caster and its option: one
+    /// said while the party lay in wait is as loud as one said at the signal (rule P5).
+    pub(super) cast: Vec<(Handle, String)>,
     /// How the last noise check went, when one was rolled after the first of them.
-    noise: Option<bool>,
+    pub(super) noise: Option<bool>,
 }
 
 impl DmTools {
@@ -223,28 +224,36 @@ impl DmTools {
         })
     }
 
-    /// What the heroes did since `since`, by the engine's log.
-    async fn quick(&self, since: u64) -> Result<Quick, String> {
+    /// What the heroes did by the engine's log: their deeds since `since`, and their spells and
+    /// the noise check since the scene began or its last fight ended.
+    pub(super) async fn quick(&self, since: u64) -> Result<Quick, String> {
         let heroes: Vec<Handle> = self
             .game
             .with(|s| s.human.iter().chain(&s.players).cloned().collect());
         let mut quick = Quick::default();
-        for event in self.log_since(since).await? {
+        for event in self.log_since(0).await? {
+            let lately = event.seq > since;
             match event.kind {
+                EventKind::SceneLoaded { .. } | EventKind::CombatOver { .. } => {
+                    quick.cast.clear();
+                    quick.noise = None;
+                }
                 EventKind::Action {
                     actor, option_id, ..
                 } if heroes.contains(&actor) => {
                     if option_id.0.starts_with(CAST) {
                         quick.cast.push((actor.clone(), option_id.0));
                     }
-                    quick.done.push(actor);
+                    if lately {
+                        quick.done.push(actor);
+                    }
                 }
                 EventKind::Moved {
                     actor,
                     forced: None,
                     pulled: None,
                     ..
-                } if heroes.contains(&actor) => quick.done.push(actor),
+                } if lately && heroes.contains(&actor) => quick.done.push(actor),
                 EventKind::Roll {
                     roll:
                         RollView::Full {

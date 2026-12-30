@@ -95,7 +95,7 @@ Core owns a rule on a creature (Rule 5, decision 0057). The table owns who is as
 | P2 | An option aimed at an enemy out of a fight is refused (`wrong_mode`). A strike waits for Initiative. | engine, exists |
 | P3 | If the window is open and a hero declared a deed in that beat and nothing was done for them, the first start call is refused once and names them. The second call starts the fight, and a deed still not done is put to that hero on their first turn. | table |
 | P4 | A second preparation by the same hero is refused. | table |
-| P5 | If the foes are about to be surprised and a preparation is a spell with a Verbal component (core's flag), one check is owed for the fight: Stealth by its caster, the DC the Narrator's from the ladder, the stake written before the roll (Rule 4, decision 0083). On a failure the fight starts with nobody surprised, even if a deed earned the surprise, and the Narrator says both: what earned it and what lost it. | table, engine |
+| P5 | If the foes are about to be surprised and a hero has cast a spell with a Verbal component (core's flag), as a preparation or earlier in the scene since its last fight, one check is owed for the fight: Stealth by its caster, the DC the Narrator's from the ladder, the stake written before the roll (Rule 4, decision 0083). On a failure the fight starts with nobody surprised, even if a deed earned the surprise, and the Narrator says both: what earned it and what lost it. | table, engine |
 | P6 | A preparation never makes a surprise. Surprise comes from the scene (D4) or a `start_fight`'s terms (decision 0115), and stays the 2024 rule. | engine, exists |
 
 **Foes that come**
