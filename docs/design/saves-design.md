@@ -54,7 +54,7 @@ So a save that is only a log to replay would last about a week of our merges. Th
 
 **Why after a step, and not at any moment.** Between two steps nothing of the game is held in a running function: it is all in the table's state. Inside a step it is not (the votes on a road card, a half-made level-up).
 
-**The player's answer is saved as it arrives,** in `answers.jsonl`. A phone that locks right after "Send" is the ordinary way to leave. The story opens at the last beat, takes the saved answer to the first question it asks, if it is still that question, and goes on.
+**The player's answer is saved as it arrives,** in `answers.jsonl`. A phone that locks right after "Send" is the ordinary way to leave. The story opens at the last beat, takes the saved answer to the first question it asks, if it is still that question, told in the same words, and goes on.
 
 **Dice.** The rebuilt engine stands at the same place in its dice, so closing the app after a bad roll and coming back gives the same roll for the same move.
 
@@ -104,10 +104,11 @@ Continue       lobby ── starts one Machine of today's build with read links 
 
 ## 7. On the Mac
 
-- Saves are in `~/.nat20/stories/<story>/`, for this user only.
+- A story's save lies in its run's folder, beside the record it continues. `~/.nat20/stories/<run>.json`, for this user only, says which table it was, its link's tokens and what it plays.
 - **A restarted server knows its stories** and opens one when its phone comes. Nothing is replayed before that.
-- **The phone's link goes on working:** the story keeps its table id and its tokens (in a file beside the save, never in it), and the server takes its last port again. The phone knows a Mac's story by that token. If something else holds the port, a link that works only at home is dead until its code is scanned again; a link over iroh names the Mac, not the port, and goes on working.
-- `nat20 stop` puts a table away, and its story stays. A story is removed by removing its folder. A table with no phone stays in memory until the server stops, as today.
+- **The phone's link goes on working:** the story keeps its table id and its tokens (in that file, never in the save), and the server takes its last port again. The phone knows a Mac's story by that token. If something else holds the port, a link that works only at home is dead until its code is scanned again; a link over iroh names the Mac, not the port, and goes on working.
+- `nat20 stop` puts a table away, and its story stays: it opens when its phone comes, or at once if the phone is still there. A story that has ended is forgotten, its save too, and its record stays. One is removed by removing its file. A table with no phone stays in memory until the server stops, as today.
+- A phone whose story can't be opened is answered 503, never 401: the app reads a 401 as "this story is gone".
 - All-AI games are not saved. Nobody left them.
 
 Would Vera lose a story on a Mac? By deleting it, or by an update that breaks saves.

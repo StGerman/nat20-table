@@ -3,6 +3,10 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Table server, a story waits for its phone (CON-148, 2026-12-30)
+- Behaviour (protocol §10): a game a phone plays keeps its table's id and tokens when the server starts again, and opens from its save when the phone comes. The seat, relay and agents sockets answer 503 for a story that can't be opened now; 401 still means the server doesn't know the link. `DELETE /admin/tables/{id}` leaves the story, and `GET /admin/tables/{id}` answers for one no game plays.
+- No type changes; the engine contract, the seat, relay and agent wires and their hashes are unchanged. The test is `crates/nat20-cli/tests/stories.rs`: a recorded seat has no server that dies.
+
 ## Engine contract unchanged, a walk cut short no longer counts as reaching its target (ENG-104, 2026-12-29)
 - No wire change: the core pin moves to fork `master` 1a2e5420, which adds core #291. A walk towards a target that ends early, because another creature stands on the last spot, said the target was in reach when it was not: the creature took no second look, its attack was refused, and its turn was lost. Now the walk says how far it really got, so `legal_actions` offers no strike that can't land, and a scripted creature uses its turn.
 - `m3_trail.jsonl` is recorded again at its seed: only the options and targets of five `legal_actions` change.

@@ -8,6 +8,9 @@
 //! - `GET /table/{id}/art/<path>`: a picture the seat was told of, with the seat token in an
 //!   `Authorization: Bearer` header (never in the URL).
 //!
+//! A phone's live game is a story ([`crate::stories`], saves design §7): a server that knows its
+//! link and has no table for it opens one from the story's save when the phone comes.
+//!
 //! With a [`RemoteConfig`], the seat, the agents and the art answer over iroh too
 //! ([`crate::remote`], CON-101), for a phone on any network. The relay wire and `/admin` answer only on the TCP listener.
 //!
@@ -43,8 +46,8 @@ use futures_util::{SinkExt, StreamExt};
 use iroh::Endpoint;
 use nat20_seat_contract::{
     AdminError, AdminErrorCode, AdventureList, ArrivalsClerk, HeroList, Language, NewTable,
-    PartyStart, TableInfo, TableKind, TableList, TableOpened, TableParty, TableSeat, TableSeats,
-    TableSource, TableState, TableStopped,
+    PartyStart, TableInfo, TableKind, TableList, TableOpened, TableParty, TableSeat, TableSource,
+    TableState, TableStopped,
 };
 use serde::Deserialize;
 use tokio::{net::TcpListener, sync::mpsc, task::JoinHandle};
@@ -55,6 +58,8 @@ use crate::agents::clerk::{ModelClerk, OpenSession};
 use crate::langfuse::LangfuseKeys;
 use crate::prompts::Prompts;
 use crate::roster::{Party, PartyChoice};
+use crate::save::{SAVE_JSON, Save};
+use crate::stories::{Hold, Shelf, Story};
 use crate::tracing::{TraceRun, Tracer};
 use crate::{
     admin_lists, arrivals,
@@ -63,7 +68,7 @@ use crate::{
     remote::{self, RemoteConfig},
     replay::{self, Tape},
     responses::{DirectTransport, RelayTransport, SessionHandle, SharedTransport, read_token_file},
-    seat::{self, SeatConfig, SeatHandle},
+    seat::{self, Past, SeatConfig, SeatHandle},
     token,
 };
 use nat20_runtime::{OUTBOX, Outbox, Outgoing, RelayHandle};
@@ -102,6 +107,9 @@ pub struct ServerConfig {
     pub traces: Option<LangfuseKeys>,
     /// The iroh endpoint a phone off this network dials (CON-101); `None` listens on `bind` only.
     pub remote: Option<RemoteConfig>,
+    /// The folder that says which stories a phone can come back to (saves design §7),
+    /// `~/.nat20/stories`; `None` keeps none past this server, as in a test.
+    pub stories: Option<PathBuf>,
 }
 
 /// A server that is running.
@@ -156,6 +164,10 @@ struct Shared {
     /// Every game's task, a stopped table's too: the server waits for them as it stops, so each
     /// live game writes its run folder.
     games: Mutex<Vec<JoinHandle<()>>>,
+    /// Where the stories are kept, when they are.
+    shelf: Option<Shelf>,
+    /// Held while a story is opened: its phone's sockets come together, and it opens once.
+    waking: tokio::sync::Mutex<()>,
 }
 
 /// How long a stopping server waits for its games to write their run folders.
@@ -174,6 +186,33 @@ impl Shared {
         };
         Some(Tracer::langfuse(run, keys, client))
     }
+
+    /// Whether `token` is the seat's of a story that has no table now. A picture opens none: the
+    /// app asks for one to learn whether the server still knows the story.
+    fn knows_asleep(&self, id: &str, token: &str) -> bool {
+        let registry = self.tables.lock().expect("registry lock");
+        let story = registry.asleep(id);
+        story.is_some_and(|story| token::same(token, &story.seat_token))
+    }
+
+    /// Writes `story` down, and knows it from now on.
+    fn keep_story(&self, story: Story) {
+        let Some(shelf) = &self.shelf else { return };
+        if let Err(why) = shelf.write(&story) {
+            eprintln!("nat20: this story will not outlive the server: {why}");
+        }
+        let mut registry = self.tables.lock().expect("registry lock");
+        registry.stories.insert(story.table, story);
+    }
+
+    /// The story played in `run_dir` is over.
+    fn story_over(&self, run_dir: &Path) {
+        if let Some(shelf) = &self.shelf {
+            shelf.forget(run_dir);
+        }
+        let mut registry = self.tables.lock().expect("registry lock");
+        registry.stories.retain(|_, story| story.run_dir != run_dir);
+    }
 }
 
 /// Waits until a game's last traces are out, at most [`TRACES_GRACE`]: a server that stops waits
@@ -188,9 +227,28 @@ async fn traces_out(tracer: Option<Tracer>) {
 struct Registry {
     next: u64,
     tables: BTreeMap<u64, Table>,
+    /// The stories a phone can come back to, by their table's number, those being played too.
+    stories: BTreeMap<u64, Story>,
 }
 
 impl Registry {
+    /// The registry of a server that starts with `stories`: their tables' numbers are taken.
+    fn with(stories: Vec<Story>) -> Self {
+        let stories: BTreeMap<u64, Story> = stories.into_iter().map(|s| (s.table, s)).collect();
+        Registry {
+            next: stories.keys().next_back().copied().unwrap_or(0),
+            tables: BTreeMap::new(),
+            stories,
+        }
+    }
+
+    /// The story of table `id` that no game plays now.
+    fn asleep(&self, id: &str) -> Option<&Story> {
+        let story = self.stories.get(&number(id)?)?;
+        let played = |t: &Table| !t.game.is_finished();
+        (!self.get(id).is_some_and(played)).then_some(story)
+    }
+
     fn get(&self, id: &str) -> Option<&Table> {
         number(id).and_then(|n| self.tables.get(&n))
     }
@@ -220,12 +278,16 @@ pub async fn start(config: ServerConfig) -> io::Result<Running> {
         Some(remote) => Some(remote::bind(remote, addr).await?),
         None => None,
     };
+    let shelf = config.stories.clone().map(Shelf::new);
+    let stories = shelf.as_ref().map(Shelf::stories).unwrap_or_default();
     let shared = Arc::new(Shared {
+        shelf,
+        waking: tokio::sync::Mutex::new(()),
         config,
         langfuse,
         port: addr.port(),
         stop: stop.clone(),
-        tables: Mutex::new(Registry::default()),
+        tables: Mutex::new(Registry::with(stories)),
         connections: AtomicU64::new(0),
         etags: Etags::default(),
         direct,
@@ -389,7 +451,9 @@ async fn seat_socket(
         (token::same(&query.token, &t.seat_token) && carrier.seats(t.phone))
             .then(|| Door::Seat(t.seat.clone()))
     };
-    open_socket(&shared, &id, door, &headers, ws, seat::MAX_FRAME)
+    let opens = |story: &Story| token::same(&query.token, &story.seat_token);
+    let unknown = wake(&shared, &id, &headers, opens).await;
+    open_socket(&shared, &id, door, &headers, ws, seat::MAX_FRAME, unknown)
 }
 
 async fn relay_socket(
@@ -401,7 +465,9 @@ async fn relay_socket(
 ) -> Response {
     let door =
         |t: &Table| token::same(&query.relay, &t.relay_token).then(|| Door::Relay(t.relay.clone()));
-    open_socket(&shared, &id, door, &headers, ws, RELAY_FRAME)
+    let opens = |story: &Story| token::same(&query.relay, &story.relay_token);
+    let unknown = wake(&shared, &id, &headers, opens).await;
+    open_socket(&shared, &id, door, &headers, ws, RELAY_FRAME, unknown)
 }
 
 /// The agent wire (protocol §10): the player's device takes the table's agents over with the relay's
@@ -418,7 +484,17 @@ async fn agents_socket(
         let agents = t.agents.clone()?;
         token::same(&query.relay, &t.relay_token).then_some(Door::Agents(agents))
     };
-    open_socket(&shared, &id, door, &headers, ws, agent_wire::MAX_FRAME)
+    let opens = |story: &Story| token::same(&query.relay, &story.relay_token);
+    let unknown = wake(&shared, &id, &headers, opens).await;
+    open_socket(
+        &shared,
+        &id,
+        door,
+        &headers,
+        ws,
+        agent_wire::MAX_FRAME,
+        unknown,
+    )
 }
 
 /// The table's prompt pack (CON-97, protocol §10), by the id `welcome` named: every prompt, tool and
@@ -445,9 +521,35 @@ async fn prompt_pack(
     }
 }
 
+/// Opens the story of table `id` when a phone with its link comes (`opens`) and no game plays it.
+/// Gives what the phone is answered when there is no table all the same: 401, or 503 for a story
+/// that did not open, since a 401 tells the app that its story is gone.
+async fn wake(
+    shared: &Arc<Shared>,
+    id: &str,
+    headers: &HeaderMap,
+    opens: impl Fn(&Story) -> bool,
+) -> StatusCode {
+    let asleep = || {
+        let registry = shared.tables.lock().expect("registry lock");
+        registry.asleep(id).filter(|story| opens(story)).cloned()
+    };
+    if headers.contains_key(header::ORIGIN) || asleep().is_none() {
+        return StatusCode::UNAUTHORIZED;
+    }
+    let _one = shared.waking.lock().await;
+    // The phone's other socket may have opened it meanwhile.
+    if let Some(story) = asleep()
+        && let Err(why) = open_story(shared, story).await
+    {
+        eprintln!("nat20: the story of {id} did not open: {why}");
+    }
+    StatusCode::SERVICE_UNAVAILABLE
+}
+
 /// Upgrades a socket for table `id` when `door` finds a good token and there is no `Origin`; else
-/// 401, the same for an unknown table as for a wrong token, so the route says nothing a caller was
-/// not told.
+/// it answers `unknown`: 401, the same for an unknown table as for a wrong token, so the route says
+/// nothing a caller was not told, or what [`wake`] says of a story.
 fn open_socket(
     shared: &Shared,
     id: &str,
@@ -455,6 +557,7 @@ fn open_socket(
     headers: &HeaderMap,
     ws: WebSocketUpgrade,
     max_frame: usize,
+    unknown: StatusCode,
 ) -> Response {
     let found = {
         let tables = shared.tables.lock().expect("registry lock");
@@ -463,7 +566,7 @@ fn open_socket(
             .and_then(|t| Some((door(t)?, t.stop.clone())))
     };
     let Some((door, stop)) = found.filter(|_| !headers.contains_key(header::ORIGIN)) else {
-        return StatusCode::UNAUTHORIZED.into_response();
+        return unknown.into_response();
     };
     let conn = shared.connections.fetch_add(1, Ordering::Relaxed) + 1;
     ws.max_message_size(max_frame)
@@ -601,6 +704,9 @@ async fn art_answer(
         return (StatusCode::BAD_REQUEST, TOKEN_IN_URL, None);
     }
     let given = bearer(headers);
+    if table.is_none() && shared.knows_asleep(id, given) {
+        return (StatusCode::NOT_FOUND, "asleep", None);
+    }
     // An unknown table answers as a wrong token does.
     let Some((_, gate)) = table.filter(|(token, _)| token::same(given, token)) else {
         let mut response = StatusCode::UNAUTHORIZED.into_response();
@@ -752,12 +858,18 @@ async fn described(info: TableInfo, seat: &SeatHandle, phone: bool) -> TableInfo
 /// are not its agents': only the relay route brings those, and iroh carries none (decision 0142).
 fn opened(shared: &Shared, table: &Table) -> String {
     let anywhere = table.agents.is_some() || !table.calls;
+    let relay = table.calls.then_some(table.relay_token.as_str());
+    link_to(shared, &table.id, &table.seat_token, relay, anywhere)
+}
+
+/// The link of table `id`; `anywhere` when it can be played from another network.
+fn link_to(shared: &Shared, id: &str, token: &str, relay: Option<&str>, anywhere: bool) -> String {
     link::TableLink {
         host: &shared.config.link_host,
         port: shared.port,
-        token: &table.seat_token,
-        relay: table.calls.then_some(table.relay_token.as_str()),
-        table: &table.id,
+        token,
+        relay,
+        table: id,
         dial: shared
             .config
             .remote
@@ -796,74 +908,108 @@ async fn new_table(
     // checked, ends the relay with it.
     let unopened = stop.clone().drop_guard();
     let relay = RelayHandle::spawn(stop.clone());
+    let source = request.source.clone();
     let opened_game = match request.source {
         TableSource::Replay {
             tape,
             pace_ms,
             language,
         } => replay_game(&tape, pace_ms, language, &stop),
-        TableSource::Adventure {
-            adventure,
-            seat,
-            party,
-            table,
-            hero,
-            language,
-        } => {
-            live_game(
-                &shared,
-                &adventure,
-                Seating {
-                    seat,
-                    party: party.as_ref(),
-                    table: table.as_ref(),
-                    hero: hero.as_deref(),
-                },
-                language.unwrap_or(Language::En),
-                &relay,
-                &stop,
-            )
-            .await
-        }
+        TableSource::Adventure { .. } => live_game(&shared, &source, None, &relay, &stop).await,
         TableSource::Arrivals { language, clerk } => {
             arrivals_game(&shared, language, clerk, &relay, &stop)
         }
     };
     let game = opened_game?;
     unopened.disarm();
-    let (info, link) = {
-        let mut registry = shared.tables.lock().expect("registry lock");
-        registry.next += 1;
-        let n = registry.next;
-        let table = Table {
-            id: format!("t{n}"),
-            title: game.title,
-            kind: game.kind,
-            seat: game.seat.clone(),
-            relay,
-            agents: game.agents,
-            seat_token: token::fresh(),
-            relay_token: token::fresh(),
-            phone: game.phone,
-            calls: game.calls,
-            stop,
-            game: game.task.abort_handle(),
-            saved: game.saved.clone(),
-        };
-        let out = (info(&table), opened(&shared, &table));
-        registry.tables.insert(n, table);
-        let mut games = shared.games.lock().expect("games lock");
-        games.retain(|g| !g.is_finished());
-        games.push(game.task);
-        out
-    };
+    let (seat, phone) = (game.seat.clone(), game.phone);
+    let tokens = (token::fresh(), token::fresh());
+    let story = game.story.clone().map(|run_dir| Story {
+        table: 0,
+        seat_token: tokens.0.clone(),
+        relay_token: tokens.1.clone(),
+        run_dir,
+        openings: 0,
+        title: game.title.clone(),
+        source,
+    });
+    let (n, info, link) = register(&shared, None, tokens, game, relay, stop);
+    if let Some(story) = story {
+        shared.keep_story(Story { table: n, ..story });
+    }
     Ok((
         StatusCode::CREATED,
         Json(TableOpened {
-            table: described(info, &game.seat, game.phone).await,
+            table: described(info, &seat, phone).await,
             link,
         }),
     ))
+}
+
+/// Puts a started game at table `number`, or at the next free one, and gives that number with what
+/// `/admin` says of the table. The table that was there, whose game is over, is put away.
+fn register(
+    shared: &Shared,
+    number: Option<u64>,
+    (seat_token, relay_token): (String, String),
+    game: Game,
+    relay: RelayHandle,
+    stop: CancellationToken,
+) -> (u64, TableInfo, String) {
+    let mut registry = shared.tables.lock().expect("registry lock");
+    let n = number.unwrap_or_else(|| {
+        registry.next += 1;
+        registry.next
+    });
+    let table = Table {
+        id: format!("t{n}"),
+        title: game.title,
+        kind: game.kind,
+        seat: game.seat,
+        relay,
+        agents: game.agents,
+        seat_token,
+        relay_token,
+        phone: game.phone,
+        calls: game.calls,
+        stop,
+        game: game.task.abort_handle(),
+        saved: game.saved,
+    };
+    let (info, link) = (info(&table), opened(shared, &table));
+    if let Some(before) = registry.tables.insert(n, table) {
+        before.stop.cancel();
+    }
+    let mut games = shared.games.lock().expect("games lock");
+    games.retain(|g| !g.is_finished());
+    games.push(game.task);
+    (n, info, link)
+}
+
+/// Opens the table of a story its phone came back to. Its page is there at once, and its game goes
+/// on once the engine stands where it stood.
+async fn open_story(shared: &Arc<Shared>, mut story: Story) -> Result<(), String> {
+    let said = |(_, Json(error)): (StatusCode, Json<AdminError>)| error.message;
+    story.openings += 1;
+    // Written first: an opening's number is never used twice, whatever becomes of it.
+    shared.keep_story(story.clone());
+    let stop = shared.stop.child_token();
+    let unopened = stop.clone().drop_guard();
+    let relay = RelayHandle::spawn(stop.clone());
+    let game = live_game(shared, &story.source, Some(&story), &relay, &stop)
+        .await
+        .map_err(said)?;
+    unopened.disarm();
+    if let Some(run_dir) = game.story.clone().filter(|now| *now != story.run_dir) {
+        let before = std::mem::replace(&mut story.run_dir, run_dir);
+        shared.keep_story(story.clone());
+        if let Some(shelf) = &shared.shelf {
+            shelf.forget(&before);
+        }
+    }
+    let tokens = (story.seat_token, story.relay_token);
+    register(shared, Some(story.table), tokens, game, relay, stop);
+    Ok(())
 }
 
 /// A table's game, started.
@@ -877,6 +1023,8 @@ struct Game {
     task: JoinHandle<()>,
     /// Where an arrivals game puts the id of the hero it saved; never set by another game.
     saved: Saved,
+    /// The run's folder of a game its player can come back to.
+    story: Option<PathBuf>,
 }
 
 /// A recorded tape played to the phone.
@@ -918,6 +1066,7 @@ fn replay_game(
         calls: false,
         task,
         saved: Saved::default(),
+        story: None,
     })
 }
 
@@ -1018,6 +1167,7 @@ fn arrivals_game(
         calls,
         task,
         saved,
+        story: None,
     })
 }
 
@@ -1046,31 +1196,107 @@ fn keep(made: Option<&arrivals::Made>, save: bool, saved: &Saved) {
     }
 }
 
-/// Who sits at a live game: the human's seat, a saved party, a named table, a made hero.
-struct Seating<'a> {
-    seat: Option<TableSeat>,
-    party: Option<&'a TableParty>,
-    table: Option<&'a TableSeats>,
-    hero: Option<&'a str>,
+/// What a story opened again goes on from.
+struct Back {
+    save: Box<Save>,
+    past: Past,
 }
 
-/// A live game of an adventure (CON-54): the phone at the human's seat makes the model calls, or
-/// nobody sits there and the server makes them with its ChatGPT sign-in. Its run folder is
-/// `<adventure>-<time>/` in the server's runs folder.
-async fn live_game(
-    shared: &Arc<Shared>,
-    adventure: &str,
-    seating: Seating<'_>,
-    language: Language,
+/// Looks at what `story` left, once no table writes there any more; `None` when it stopped before
+/// its first save, and starts anew.
+async fn look_back(shelf: &Shelf, story: &Story) -> Result<(Hold, Option<Back>), String> {
+    let run_dir = &story.run_dir;
+    let hold = shelf.hold(run_dir, GAMES_GRACE).await?;
+    if !run_dir.is_dir() {
+        return Err(format!("its folder {} is not there", run_dir.display()));
+    }
+    if !run_dir.join(SAVE_JSON).exists() {
+        return Ok((hold, None));
+    }
+    let save = Box::new(Save::read(run_dir)?);
+    let past = Past::read(run_dir, &save)?;
+    Ok((hold, Some(Back { save, past })))
+}
+
+/// How a table's agents reach the model: through its phone, or with this server's ChatGPT sign-in.
+fn way_to_the_model(
+    shared: &Shared,
+    phone: bool,
     relay: &RelayHandle,
-    stop: &CancellationToken,
-) -> Result<Game, (StatusCode, Json<AdminError>)> {
-    let Seating {
+) -> Result<SharedTransport, String> {
+    if phone {
+        return Ok(Arc::new(RelayTransport::new(relay.clone())));
+    }
+    let (Some(file), Some(direct)) = (&shared.config.token_file, &shared.direct) else {
+        return Err("An all-AI table makes its model calls with this server's ChatGPT sign-in: start `nat20 serve` with NAT20_CHATGPT_TOKEN_FILE set, or sit at the table with a phone.".into());
+    };
+    // Read now, so a bad sign-in is refused before anything starts; the file is never quoted.
+    read_token_file(file).map_err(|why| format!("NAT20_CHATGPT_TOKEN_FILE: {why}"))?;
+    Ok(direct.clone())
+}
+
+/// The saved party `asked` for, taken for this game, read and checked before anything starts: a
+/// bad one costs nothing, and one another game plays (in any process) is refused before it is read.
+/// A story that goes `back` has its party in its save, and only the leave to write it is taken.
+async fn party_of(
+    shared: &Shared,
+    cast: &live::Cast,
+    asked: Option<&TableParty>,
+    back: bool,
+) -> Result<Option<Party>, String> {
+    let Some(asked) = asked else { return Ok(None) };
+    let start = match asked.start.unwrap_or(PartyStart::Continue) {
+        _ if back => PartyChoice::Continue,
+        PartyStart::Continue => PartyChoice::Continue,
+        PartyStart::New => PartyChoice::New,
+        PartyStart::Again => PartyChoice::Again,
+    };
+    let party = Party::open(&shared.config.repo.join("rosters"), &asked.roster, start)?;
+    if !back {
+        // The engine's own checks of the saved party, before the table opens.
+        live::check_party(cast, &party).await?;
+    }
+    Ok(Some(party))
+}
+
+/// Who plays a live game of `source`.
+fn cast_of(shared: &Shared, source: &TableSource) -> Result<live::Cast, String> {
+    let TableSource::Adventure {
+        adventure,
         seat,
         party,
         table,
         hero,
-    } = seating;
+        ..
+    } = source
+    else {
+        return Err("Only an adventure is a live game.".into());
+    };
+    let (repo, phone) = (&shared.config.repo, at_a_phone(*seat));
+    match hero {
+        None => live::cast_seated(repo, adventure, phone, table.as_ref()),
+        // A made hero is the human's, in the world's table, with no saved party (CON-92).
+        Some(_) if table.is_some() || party.is_some() || !phone => Err(
+            "A made hero sits at a phone's seat in the world's table: not with a table, a saved party or an all-AI seat.".to_string(),
+        ),
+        Some(hero) => live::cast_hero(repo, adventure, hero),
+    }
+}
+
+fn at_a_phone(seat: Option<TableSeat>) -> bool {
+    seat.unwrap_or(TableSeat::Phone) == TableSeat::Phone
+}
+
+/// A live game of an adventure (CON-54): the phone at the human's seat makes the model calls, or
+/// nobody sits there and the server makes them with its ChatGPT sign-in. Its run folder is
+/// `<adventure>-<time>/` in the server's runs folder, or the one `story` was played in before.
+async fn live_game(
+    shared: &Arc<Shared>,
+    source: &TableSource,
+    story: Option<&Story>,
+    relay: &RelayHandle,
+    stop: &CancellationToken,
+) -> Result<Game, (StatusCode, Json<AdminError>)> {
     let bad = |why: String| {
         refusal(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -1078,80 +1304,94 @@ async fn live_game(
             why,
         )
     };
-    let phone = seat.unwrap_or(TableSeat::Phone) == TableSeat::Phone;
-    let cast = match hero {
-        None => live::cast_seated(&shared.config.repo, adventure, phone, table),
-        // A made hero is the human's, in the world's table, with no saved party (CON-92).
-        Some(_) if table.is_some() || party.is_some() || !phone => Err(
-            "A made hero sits at a phone's seat in the world's table: not with a table, a saved party or an all-AI seat.".to_string(),
-        ),
-        Some(hero) => live::cast_hero(&shared.config.repo, adventure, hero),
-    }
-    .map_err(bad)?;
-    // The saved party is taken for this game, read and checked before anything starts: a bad one
-    // costs nothing, and one another game plays (in any process) is refused before it is read.
-    let party = party
-        .map(|p| {
-            let start = match p.start.unwrap_or(PartyStart::Continue) {
-                PartyStart::Continue => PartyChoice::Continue,
-                PartyStart::New => PartyChoice::New,
-                PartyStart::Again => PartyChoice::Again,
-            };
-            Party::open(&shared.config.repo.join("rosters"), &p.roster, start)
-        })
-        .transpose()
-        .map_err(bad)?;
-    if let Some(party) = &party {
-        // The engine's own checks of the saved party, before the table opens.
-        live::check_party(&cast, party).await.map_err(bad)?;
-    }
-    let transport: SharedTransport = if phone {
-        Arc::new(RelayTransport::new(relay.clone()))
-    } else {
-        let (Some(file), Some(direct)) = (&shared.config.token_file, &shared.direct) else {
-            return Err(bad("An all-AI table makes its model calls with this server's ChatGPT sign-in: start `nat20 serve` with NAT20_CHATGPT_TOKEN_FILE set, or sit at the table with a phone.".into()));
-        };
-        // Read now, so a bad sign-in is refused before anything starts; the file is never quoted.
-        read_token_file(file).map_err(|why| bad(format!("NAT20_CHATGPT_TOKEN_FILE: {why}")))?;
-        direct.clone()
+    start_live(shared, source, story, relay, stop)
+        .await
+        .map_err(bad)
+}
+
+async fn start_live(
+    shared: &Arc<Shared>,
+    source: &TableSource,
+    story: Option<&Story>,
+    relay: &RelayHandle,
+    stop: &CancellationToken,
+) -> Result<Game, String> {
+    let cast = cast_of(shared, source)?;
+    let TableSource::Adventure {
+        adventure,
+        seat,
+        party,
+        language,
+        ..
+    } = source
+    else {
+        return Err("Only an adventure is a live game.".into());
     };
-    let run = format!("{adventure}-{}", run_time());
-    let run_dir = shared.config.runs.join(&run);
-    std::fs::create_dir_all(&run_dir).map_err(|e| {
-        bad(format!(
-            "cannot make the run folder {}: {e}",
-            run_dir.display()
-        ))
-    })?;
+    let (phone, language) = (at_a_phone(*seat), language.unwrap_or(Language::En));
+    let shelf = shared.shelf.as_ref().filter(|_| phone);
+    let (mut hold, back) = match (shelf, story) {
+        (Some(shelf), Some(story)) => {
+            let (hold, back) = look_back(shelf, story).await?;
+            (Some(hold), back.map(|back| (back, story.run_dir.clone())))
+        }
+        _ => (None, None),
+    };
+    let party = party_of(shared, &cast, party.as_ref(), back.is_some()).await?;
+    let transport = way_to_the_model(shared, phone, relay)?;
+    let opening = story.map_or(0, |story| story.openings);
+    let (run_dir, reopen, past) = match back {
+        Some((back, run_dir)) => (run_dir, Some(back.save), back.past),
+        None => {
+            let run_dir = new_run(&shared.config.runs, adventure)?;
+            if let Some(shelf) = shelf {
+                hold = Some(shelf.hold(&run_dir, Duration::ZERO).await?);
+            }
+            (run_dir, None, Past::default())
+        }
+    };
+    let run = run_dir.file_name().unwrap_or_default().to_string_lossy();
     let title = cast.title_in(language);
-    let seat = SeatHandle::spawn(
-        SeatConfig {
-            run: run.clone(),
-            language,
-            handle: cast.human.as_ref().map(|h| h.0.clone()).unwrap_or_default(),
-            title: title.clone(),
-            names: Some(cast.seat_names_in(language)),
-            tape: Some(run_dir.join(seat::SEAT_WIRE_JSONL)),
+    let config = SeatConfig {
+        // Another name at each opening, so the phone draws the page from nothing.
+        run: match reopen {
+            Some(_) => format!("{run}.{opening}"),
+            None => run.to_string(),
         },
-        stop.clone(),
-    );
+        language,
+        handle: cast.human.as_ref().map(|h| h.0.clone()).unwrap_or_default(),
+        title: title.clone(),
+        names: Some(cast.seat_names_in(language)),
+        tape: Some(run_dir.join(seat::SEAT_WIRE_JSONL)),
+    };
+    let seat = SeatHandle::reopen(config, past, stop.clone());
     let options = live::LiveOptions {
         party,
         language,
+        reopen,
         ..live::LiveOptions::for_seat(phone)
     };
     let seated = if phone { "phone" } else { "ai" };
     let tracer = shared.tracer(&run, &[adventure, seated]);
     let traces = tracer.as_ref().map(|t| t.traces(cast.prompts.clone()));
     let agents = AgentWire::here_traced(transport, traces);
+    agents.number_from(opening);
+    let kept = shelf.map(|_| run_dir.clone());
     let task = tokio::spawn({
         let (seat, stop, agents) = (seat.clone(), stop.clone(), agents.clone());
+        let shared = shared.clone();
         async move {
             let at = phone.then_some(seat);
             match live::play(cast, options, &run_dir, agents, at, stop).await {
-                Ok(report) => eprintln!("{}: the run ended: {}", run_dir.display(), report.ended),
+                Ok(report) => {
+                    eprintln!("{}: the run ended: {}", run_dir.display(), report.ended);
+                    // Stopped early, by whatever, it goes on when its player comes back.
+                    if report.stop.is_none() {
+                        shared.story_over(&run_dir);
+                    }
+                }
                 Err(why) => eprintln!("{}: the run failed: {why}", run_dir.display()),
             }
+            drop(hold);
             traces_out(tracer).await;
         }
     });
@@ -1164,7 +1404,18 @@ async fn live_game(
         calls: phone,
         task,
         saved: Saved::default(),
+        story: kept,
     })
+}
+
+/// A new run's folder, `<adventure>-<time>/` in `runs`.
+fn new_run(runs: &Path, adventure: &str) -> Result<PathBuf, String> {
+    // In full, since a story's file names it for a server started from another folder.
+    let run_dir = std::path::absolute(runs.join(format!("{adventure}-{}", run_time())))
+        .map_err(|e| format!("{}: {e}", runs.display()))?;
+    std::fs::create_dir_all(&run_dir)
+        .map_err(|e| format!("cannot make the run folder {}: {e}", run_dir.display()))?;
+    Ok(run_dir)
 }
 
 /// Now as a run folder's name takes it: `2026-12-11T15-04-05-123Z`, as TS `runFolder` writes.
@@ -1293,6 +1544,9 @@ async fn show_table(
     authorize(&shared, from, &headers)?;
     let (info, seat, phone, link) = {
         let registry = shared.tables.lock().expect("registry lock");
+        if let Some(story) = registry.asleep(&id).filter(|_| registry.get(&id).is_none()) {
+            return Ok((StatusCode::OK, Json(asleep(&shared, &id, story))));
+        }
         let table = registry.get(&id).ok_or_else(|| not_found(&id))?;
         (
             info(table),
@@ -1310,6 +1564,28 @@ async fn show_table(
     ))
 }
 
+/// What `/admin` says of a story no table plays: it waits for its phone.
+fn asleep(shared: &Shared, id: &str, story: &Story) -> TableOpened {
+    TableOpened {
+        table: TableInfo {
+            id: id.to_owned(),
+            title: story.title.clone(),
+            kind: TableKind::Adventure,
+            state: TableState::Waiting,
+            seated: false,
+            hero: None,
+        },
+        link: link_to(
+            shared,
+            id,
+            &story.seat_token,
+            Some(&story.relay_token),
+            true,
+        ),
+    }
+}
+
+/// Puts a table away. Its story, when it has one, stays, and opens again when its phone comes.
 async fn stop_table(
     State(shared): State<Arc<Shared>>,
     ConnectInfo(from): ConnectInfo<SocketAddr>,

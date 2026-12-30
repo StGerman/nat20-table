@@ -61,6 +61,7 @@ async fn a_party_is_checked_before_its_table_opens_and_plays_at_one_table() {
         token_file: None,
         traces: None,
         remote: None,
+        stories: None,
     })
     .await
     .unwrap();
