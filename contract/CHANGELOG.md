@@ -3,6 +3,15 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.125, a roster keeps its dead (API-122, 2026-12-30)
+- Additive (protocol §4.15): `dead` on a roster character, `true` for one who is dead and left out for the living, so a roster saved before this reads as all alive and needs no new format. Until now a roster did not say who died, and the next session's Long Rest stood them up.
+- `save_roster` keeps the dead with what they had: a party character dead in the scene, one a `load_scene` of the session left where they fell, and one the session's roster already held dead.
+- `load_scene` leaves out a pregen creature whose roster character is dead, in the scene file, a `cast` seat or a `join`, and the same within a session for one left dead in an earlier scene. A caravan whose escort contract is under way carries its dead instead: each is built in the first scene and is dead there, so its party stays the one `start_campaign` named.
+- `new_session{resume: {dead}}` (CON-149) now names the bodies that lie in the scene the session was left in: they are built there and are dead, whatever the roster says; the roster's other dead are left out.
+- A caravan's roster keeps its dead too: a Blade left dead in an earlier scene stays in the party's list, and one who died before this contract, whom `start_campaign` no longer names, comes after it. A `load_scene` whose viewer is a creature the scene leaves out as dead is `unknown_creature` before anything changes.
+- Fixture `roster_dead.jsonl`: a character dead in the scene is saved dead; left behind, she stays in the roster after the three in the scene; the next session's scene loads with three and saves four; a session that goes on has her body in its scene; a caravan on the road loads with its dead Blade in the scene, dead, and keeps her in its roster once she is left behind; a new contract's roster keeps the one who died before it; a dead character as the viewer of a load is refused and the scene stays.
+- Recorded again, for the new field only: one `save_roster` of `site_resume.jsonl`, taken with a dead character in the scene.
+
 ## 1.0.0-dev.124, the DM sees what a site's world remembers (API-121, 2026-12-30)
 - Additive (protocol §4.15, §5): `site_deeds` in the DM's state, every deed the memory of a session at a site holds, with no campaign: `deed`, `by`, `day`, `contract`, `saw`, as `world.deeds` shows a campaign's. Left out when there is none or a campaign runs. Until now a deed a site session wrote reached the DM only as its `deed_remembered` event, and one a saved party brought from an earlier session not at all.
 - DM only: no player view type has the field (the visibility table's deeds row).

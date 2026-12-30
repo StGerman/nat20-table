@@ -563,6 +563,9 @@ fn place_stat_blocks(
 mod routes;
 
 #[cfg(test)]
+pub(crate) use routes::TrialHeroes;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

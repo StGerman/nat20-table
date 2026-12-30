@@ -16,12 +16,12 @@ const PAPER: &str =
 
 /// A studio in the temp folder: the small pack, the Mill beside it, the world, and a copy of
 /// the four companions whose cards have their route notes and whose headers all have a pronoun.
-struct Small {
+pub(crate) struct Small {
     root: PathBuf,
 }
 
 impl Small {
-    fn new(name: &str) -> Self {
+    pub(crate) fn new(name: &str) -> Self {
         let root =
             std::env::temp_dir().join(format!("nat20-company-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -95,11 +95,11 @@ impl Small {
         std::fs::write(to.join("character.md"), card).expect("the card");
     }
 
-    fn pack(&self) -> PathBuf {
+    pub(crate) fn pack(&self) -> PathBuf {
         self.root.join("scenarios/the_first_hour")
     }
 
-    fn characters(&self) -> PathBuf {
+    pub(crate) fn characters(&self) -> PathBuf {
         self.root.join("characters")
     }
 
@@ -115,7 +115,7 @@ impl Small {
     }
 
     /// Rewrites the skeleton.
-    fn skeleton(&self, change: impl Fn(&mut Value)) {
+    pub(crate) fn skeleton(&self, change: impl Fn(&mut Value)) {
         self.edit("adventure.json", |text| {
             let mut skeleton: Value = serde_json::from_str(text).expect("the skeleton");
             change(&mut skeleton);
@@ -131,7 +131,7 @@ impl Small {
     }
 
     /// Writes the scene files as `pack places` does, then loads the pack.
-    fn load(&self) -> LoadReport {
+    pub(crate) fn load(&self) -> LoadReport {
         let dir = self.pack();
         if let Ok(adventure) = read_skeleton(&dir)
             && let Some(world) = pack_world(&dir, &adventure)
@@ -487,6 +487,62 @@ fn a_players_card_has_no_route_notes() {
         crate::pack::characters::card_of(&written),
         body.trim_start()
     );
+}
+
+/// S7: at a table with a made hero a player's prompt holds the notes of this run's route and
+/// no other: both in the prologue, only *after* anywhere else, and none on the card's own route.
+#[test]
+fn a_prompt_holds_the_notes_of_its_own_route() {
+    let small = Small::new("route-notes");
+    let text = std::fs::read_to_string(small.characters().join("kit/character.md")).expect("it");
+    let whole = crate::pack::characters::card_of_whole(&text);
+    let plain = crate::pack::characters::card_of(&text);
+
+    let prologue = card_on_route(&whole, "bren", true).expect("the card");
+    let told = format!(
+        "{plain}\n{ROUTE_IN_PROMPT}\n\nbren left this autumn.\n\n{PAPER}\n\nThe new hand has bren's place.\n"
+    );
+    assert_eq!(prologue, told);
+
+    let mill = card_on_route(&whole, "bren", false).expect("the card");
+    let told = format!("{plain}\n{ROUTE_IN_PROMPT}\n\nThe new hand has bren's place.\n");
+    assert_eq!(mill, told);
+
+    // Kit is the one who left on Kit's own route, and no card of Kit's is played there.
+    assert_eq!(card_on_route(&whole, "kit", true).expect("the card"), plain);
+    // A card with no notes, a made hero's, is the card as written.
+    assert_eq!(
+        card_on_route(&plain, "bren", true).expect("the card"),
+        plain
+    );
+}
+
+/// S9: the Narrator's line says who left, the hero's trade and who each header's role is, by
+/// the names on the cards.
+#[test]
+fn the_narrator_is_told_the_route() {
+    let small = Small::new("route-line");
+    let dir = small.pack();
+    let (adventure, scenes) = (
+        read_skeleton(&dir).expect("the skeleton"),
+        read_text_scenes(&dir).expect("the scenes"),
+    );
+    let line = |trade: &str| {
+        let seating = Seating::of(&adventure, &scenes, trade, "hero_l1", &small.characters());
+        let seating = seating.expect("the builds").expect("seated by role");
+        assert_eq!(seating.owner.as_deref(), Some("show_owner"));
+        seating.route_line_in("Ann", &small.characters())
+    };
+    assert_eq!(
+        line("wizard"),
+        "The company on this route, set by the table: Ilsa is the one who left, and the hero Ann is a wizard in that seat. The headers' `saltmouth` is Kit; `halfway` is Bren and Torva. Where a scene speaks of the one who left, of the missing trade or of the hero's own trade, it means these: never work the route out from the prose."
+    );
+    let cleric = line("cleric");
+    assert!(
+        cleric.contains("Kit is the one who left, and the hero Ann is a cleric in that seat."),
+        "{cleric}"
+    );
+    assert!(cleric.contains("`saltmouth` is Bren;"), "{cleric}");
 }
 
 /// The engine's refusal on a route is named with who left: Kit's build is one the engine does

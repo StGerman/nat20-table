@@ -10,6 +10,8 @@
 //!
 //! The living world's road, cards, nights, pay and level-ups are in `road`.
 
+#[cfg(test)]
+mod company_tests;
 mod driven;
 #[cfg(test)]
 mod driven_tests;
@@ -131,6 +133,15 @@ pub struct LoopOptions {
     pub chapter: Option<crate::pack::chapter::ChapterBook>,
     /// Seats a made hero takes (CON-92), sent with every scene load that does not carry them.
     pub cast: Vec<nat20_api_contract::CastSeat>,
+    /// How a pack seated by role seats its company (rule S3 of
+    /// `docs/design/prologue-party-and-handoff-design.md`); none for any other pack.
+    pub seating: Option<crate::pack::company::Seating>,
+    /// The Narrator's line of the route in such a pack (rule S9), told with every scene's
+    /// opening.
+    pub route_line: Option<String>,
+    /// The Narrator's line of the saved party's dead, whose seats are empty (API-122), told
+    /// with every scene's opening.
+    pub fallen_line: Option<String>,
     /// Who suggests three moves to the human at an open question (AGT-181); nobody by default.
     pub suggester: Option<Suggester>,
     /// Whether the table is saved into the run's folder after every beat (CON-146).
@@ -188,6 +199,9 @@ impl LoopOptions {
             map: None,
             chapter: None,
             cast: Vec::new(),
+            seating: None,
+            route_line: None,
+            fallen_line: None,
             suggester: None,
             saves: false,
             again: None,
@@ -535,6 +549,10 @@ pub struct TableLoop {
     pictures: indexmap::IndexMap<String, crate::pack::pick::ScenePictures>,
     map: Option<crate::seat_map::MapSource>,
     chapter: Option<crate::pack::chapter::ChapterBook>,
+    /// The Narrator's line of the route in a pack seated by role (rule S9).
+    route_line: Option<String>,
+    /// The Narrator's line of the saved party's dead (API-122).
+    fallen_line: Option<String>,
     suggester: Option<Suggester>,
     saves: bool,
     /// Taken when the run begins.
@@ -793,7 +811,11 @@ impl TableLoop {
             stat_blocks: options.stat_blocks,
             text_scenes: options.text_scenes,
         };
-        let dm_tools = Arc::new(DmTools::new(game.clone(), Some(passes)).with_cast(options.cast));
+        let dm_tools = Arc::new(
+            DmTools::new(game.clone(), Some(passes))
+                .with_cast(options.cast)
+                .with_seating(options.seating),
+        );
         Arc::new(TableLoop {
             game,
             dm: options.dm,
@@ -814,6 +836,8 @@ impl TableLoop {
             pictures: options.pictures,
             map: options.map,
             chapter: options.chapter,
+            route_line: options.route_line,
+            fallen_line: options.fallen_line,
             suggester: options.suggester,
             saves: options.saves,
             again: Mutex::new(options.again),
@@ -1184,6 +1208,7 @@ impl TableLoop {
                 }
                 EventKind::CombatStarted { participants } => {
                     self.bring_back(participants, event.seq);
+                    self.meet_in_fight(event.seq);
                 }
                 _ => {}
             }
@@ -1446,6 +1471,12 @@ impl TableLoop {
         if first && let Some(State::Dm { site_deeds, .. }) = self.dm_state().await? {
             lines.extend(crate::view::deeds_line(&site_deeds).map(data));
         }
+        // Who left, who the hero is and who the headers' roles are, in a pack seated by role
+        // (rule S9): each scene's Narrator starts from his notes, so each opening says it.
+        lines.extend(self.route_line.clone().map(data));
+        // Who of the saved party is dead (API-122): nobody sits there, and the lore still names
+        // them among the company.
+        lines.extend(self.fallen_line.clone().map(data));
         if pay_later {
             lines.push(BriefingLine::PayComesNext);
         }
@@ -1464,6 +1495,18 @@ impl TableLoop {
             if self.game.bring_back(handle, seq.saturating_sub(1)) {
                 self.table(|s| s.tell_dm(&format!("{} is back with the company", handle.0)));
             }
+        }
+    }
+
+    /// A fight has started at the event `seq`: whoever the table brought into the scene and
+    /// nobody introduced is in it, met from here on, and the DM hears so (rule S6).
+    fn meet_in_fight(&self, seq: u64) {
+        for handle in self.game.meet_held(seq.saturating_sub(1)) {
+            let told = format!(
+                "Nobody introduced {}, and the fight has them in it: they are with the company from here",
+                handle.0
+            );
+            self.table(|s| s.tell_dm(&told));
         }
     }
 
@@ -1486,20 +1529,29 @@ impl TableLoop {
         if self.ended() {
             return Ok(());
         }
+        // One the hero has not met saw nothing of the scene: no model call for them (rule S6).
+        let unmet = self.table(|s| s.unmet.clone());
+        let agents: Vec<_> = self.agents.iter().collect();
+        let (unseen, agents): (Vec<_>, Vec<_>) = agents
+            .into_iter()
+            .partition(|a| unmet.contains_key(a.handle()));
+        for agent in unseen {
+            agent.new_scene("").await;
+        }
         let mut briefings = Vec::new();
-        for agent in &self.agents {
+        for agent in &agents {
             briefings.push(
                 self.player_briefing(agent.handle(), [BriefingLine::SceneOver])
                     .await?,
             );
         }
         self.table(|s| s.collect());
-        let wakes = self.agents.iter().zip(&briefings).map(|(agent, briefing)| {
-            self.wake_player(agent.clone(), PlayerWake::Summary, briefing, None)
+        let wakes = agents.iter().zip(&briefings).map(|(agent, briefing)| {
+            self.wake_player((*agent).clone(), PlayerWake::Summary, briefing, None)
         });
         let summaries = futures_util::future::join_all(wakes).await;
         self.game.commit().await?;
-        for (agent, summary) in self.agents.iter().zip(summaries) {
+        for (agent, summary) in agents.iter().zip(summaries) {
             let summary = summary?.text().unwrap_or("").to_string();
             if !summary.is_empty() {
                 let h = &agent.handle().0;
@@ -1736,6 +1788,7 @@ impl TableLoop {
             briefing.extend(told.iter().map(|e| data(told_line(e))));
         }
         briefing.extend(self.table(|s| s.away_line()));
+        briefing.extend(self.table(|s| s.unmet_line()).map(data));
         briefing.extend(lines);
         // A scene held for a road card is not opened yet: the wakes before it say so (AGT-100).
         if wake != DmWake::SceneOpen && self.st(|st| st.open_later.is_some()) {
