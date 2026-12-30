@@ -2,10 +2,10 @@
 //! text can never carry a number the view type left out (CLAUDE.md Rule 3).
 
 use nat20_api_contract::{
-    AgainstKind, ArrivalPurse, CardCame, CombatOverReason, CompelledKind, CompulsionEndReason,
-    ConcentrationEndReason, DamageType, DiceRolled, EventKind, Form, FormReason, Handle,
-    LedgerGoods, LedgerReason, LifeState, Lodging, MarkKind, Mode, RollKind, RollOutcome, RollView,
-    Side,
+    AgainstKind, ArrivalPurse, CardCame, CarriedItem, Coins, CombatOverReason, CompelledKind,
+    CompulsionEndReason, ConcentrationEndReason, DamageType, DiceRolled, EventKind, Form,
+    FormReason, Handle, LedgerGoods, LedgerReason, LeftHow, LifeState, Lodging, MarkKind, Mode,
+    RollKind, RollOutcome, RollView, Side,
 };
 
 /// The sentence for one event.
@@ -55,6 +55,8 @@ pub fn text(kind: &EventKind) -> String {
         | EventKind::TheftNoticed { .. }
         | EventKind::ItemDropped { .. }
         | EventKind::ItemPlaced { .. }
+        | EventKind::Searched { .. }
+        | EventKind::LeftBehind { .. }
         | EventKind::ItemPickedUp { .. }
         | EventKind::ItemEquipped { .. }
         | EventKind::ItemUnequipped { .. }
@@ -293,21 +295,7 @@ fn state_text(kind: &EventKind) -> String {
                 ConcentrationEndReason::Ended => "",
             }
         ),
-        EventKind::EffectStarted {
-            target,
-            name,
-            source,
-            ..
-        } => {
-            if target == source {
-                format!("{} is under {}.", target.0, name)
-            } else {
-                format!("{} is under {} from {}.", target.0, name, source.0)
-            }
-        }
-        EventKind::EffectEnded { target, name, .. } => {
-            format!("{} is no longer under {}.", target.0, name)
-        }
+        EventKind::EffectStarted { .. } | EventKind::EffectEnded { .. } => effect_text(kind),
         EventKind::Rest { participants, rest } => format!(
             "{} {} a {} rest.",
             list(participants),
@@ -324,8 +312,10 @@ fn state_text(kind: &EventKind) -> String {
             total,
             can_level_up,
             reason,
+            half_for,
+            rest_for,
         } => format!(
-            "{} gains {xp} XP{}, {total} in all{}.",
+            "{} gains {xp} XP{}, {total} in all{}{}{}.",
             actor.0,
             if reason.is_some() {
                 " for the story"
@@ -336,6 +326,16 @@ fn state_text(kind: &EventKind) -> String {
                 ", enough for the next level"
             } else {
                 ""
+            },
+            if half_for.is_empty() {
+                String::new()
+            } else {
+                format!("; half for {}", list(half_for))
+            },
+            if rest_for.is_empty() {
+                String::new()
+            } else {
+                format!("; the rest for {}", list(rest_for))
             }
         ),
         EventKind::LeveledUp { actor, level } => format!("{} reaches level {level}.", actor.0),
@@ -343,6 +343,29 @@ fn state_text(kind: &EventKind) -> String {
             format!("{} has other spells ready.", actor.0)
         }
         other => unreachable!("not a state event: {other:?}"),
+    }
+}
+
+/// A lasting effect that begins or ends; fire is told as fire.
+fn effect_text(kind: &EventKind) -> String {
+    match kind {
+        EventKind::EffectStarted { target, effect, .. } if effect == "burning" => {
+            format!("{} is on fire.", target.0)
+        }
+        EventKind::EffectEnded { target, effect, .. } if effect == "burning" => {
+            format!("{} is no longer on fire.", target.0)
+        }
+        EventKind::EffectStarted {
+            target,
+            name,
+            source,
+            ..
+        } if target != source => format!("{} is under {} from {}.", target.0, name, source.0),
+        EventKind::EffectStarted { target, name, .. } => format!("{} is under {}.", target.0, name),
+        EventKind::EffectEnded { target, name, .. } => {
+            format!("{} is no longer under {}.", target.0, name)
+        }
+        other => unreachable!("not an effect's event: {other:?}"),
     }
 }
 
@@ -416,6 +439,29 @@ fn item_text(kind: &EventKind) -> String {
         EventKind::ItemPlaced { item, at, .. } => {
             format!("A {} lies at {at}.", item_name(item))
         }
+        EventKind::Searched {
+            actor,
+            from,
+            coins,
+            items,
+        } => {
+            let found = found_words(coins, items);
+            if found.is_empty() {
+                format!("{} searches {} and finds nothing.", actor.0, from.0)
+            } else {
+                format!(
+                    "{} searches {} and finds {}.",
+                    actor.0,
+                    from.0,
+                    found.join(", ")
+                )
+            }
+        }
+        EventKind::LeftBehind { handle, how, .. } => match how {
+            LeftHow::Bound => format!("{} is left behind, tied up.", handle.0),
+            LeftHow::Unbound => format!("{} is left behind, untied.", handle.0),
+            LeftHow::Released => format!("{} is let go.", handle.0),
+        },
         EventKind::ItemPickedUp { actor, item, .. } => {
             format!("{} picks up a {}.", actor.0, item_name(item))
         }
@@ -790,6 +836,7 @@ fn life_state(state: LifeState) -> &'static str {
         LifeState::Conscious => "conscious",
         LifeState::Unconscious => "unconscious",
         LifeState::Stable => "stable",
+        LifeState::KnockedOut => "out cold, but breathing",
         LifeState::Dead => "dead",
     }
 }
@@ -827,6 +874,28 @@ fn list(handles: &[Handle]) -> String {
         .map(|h| h.0.as_str())
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+/// What a search turned up, thing by thing, the coins first; empty when nothing did.
+fn found_words(coins: &Coins, items: &[CarriedItem]) -> Vec<String> {
+    let mut found: Vec<String> = [
+        (coins.pp, "platinum"),
+        (coins.gp, "gold"),
+        (coins.ep, "electrum"),
+        (coins.sp, "silver"),
+        (coins.cp, "copper"),
+    ]
+    .into_iter()
+    .filter(|(n, _)| *n > 0)
+    .map(|(n, metal)| format!("{n} {metal} piece{}", if n == 1 { "" } else { "s" }))
+    .collect();
+    found.extend(items.iter().map(|line| {
+        goods_words(&LedgerGoods::Item {
+            item: line.item.clone(),
+            quantity: line.quantity,
+        })
+    }));
+    found
 }
 
 /// Goods in words: coins as gold, silver and copper pieces (as a shopkeeper counts them), or an

@@ -1,5 +1,5 @@
 # Our iroh relay (CON-103, iroh-transport-design.md §4, decision 0142): one small always-on Machine
-# in iad, HTTPS on the shared IPv4, beside the front and the game Machines.
+# in iad, HTTPS on the shared IPv4, beside the lobby and the game Machines.
 # First time, from this folder: see README.md.
 app = "nat20-relay"
 primary_region = "iad"

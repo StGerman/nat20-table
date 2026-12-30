@@ -20,4 +20,4 @@ This is also the saves of the product spec's P2 (`docs/scope/cloud-deploy-spec.m
 
 ## Status
 
-todo. Written 2026-12-14 at Stas's ask («запиши в backlog на post-v1»).
+todo. Written 2026-12-14 at Stas's ask («запиши в backlog на post-v1»). Its saves went into v1 on 2026-12-29 with a design of their own (`docs/design/saves-design.md`, CON-146 to CON-151); what stays here is the serverless table.

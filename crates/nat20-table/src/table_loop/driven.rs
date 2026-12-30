@@ -8,6 +8,7 @@ use nat20_api_contract::{
     ActionOption, Awaiting, CommandResult, CompelledKind, Driven, Event, EventKind, Handle,
 };
 use nat20_seat_contract::{HumanPrompt, PlayerIntent, TableEvent};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{LoopState, TableLoop};
@@ -42,7 +43,7 @@ struct Body {
 }
 
 /// A held creature's turn that is under way: a reaction may break in and give it back.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct OpenTurn {
     actor: Handle,
     /// Where the log stood when the turn opened.

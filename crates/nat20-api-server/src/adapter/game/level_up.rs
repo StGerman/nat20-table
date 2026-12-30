@@ -1,4 +1,4 @@
-//! Experience and level-ups in play (API-44): the XP a won fight earns (ENG-31) and core's
+//! Experience and level-ups in play (API-44): the XP a fight earns (ENG-31, API-117) and core's
 //! `LevelUpSession`, asked one choice at a time of the levelling character's player. The change of
 //! ready spells a Long Rest allows (API-111) is asked the same way.
 
@@ -63,36 +63,84 @@ struct Asked {
     offer: Offer,
 }
 
+/// What each foe has paid in Experience Points this session (rule X2): a person of the story
+/// under their `npc` id, whatever scene they come back in, and anyone else as the creature they
+/// are, which a new scene leaves behind.
+#[derive(Default)]
+pub(super) struct Paid {
+    people: HashMap<String, u32>,
+    creatures: HashMap<Entity, u32>,
+}
+
+/// How a fight ended for one foe in it (rule X1).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Ended {
+    /// Dead, at 0 Hit Points or surrendered.
+    Defeated,
+    /// It left the fight, or stood when the fighting stopped.
+    GotAway,
+    /// It stood when the scene cut the fight short.
+    CutShort,
+}
+
 impl Game {
-    /// A fight the party won earns each of its characters an even share of the XP of every
-    /// hostile creature in it (SRD 5.2.1). Applies it through core and returns the
-    /// `xp_awarded` entries (owner and DM), to log after `combat_over`. They carry no round:
-    /// the fight is over when they are logged.
+    /// A fight the party did not lose earns each of its characters an even share of what the
+    /// hostile creatures in it pay (SRD 5.2.1; rules X1 to X4): each by how the fight ended for
+    /// it, [`Game::pays`]. Applies it through core and returns the `xp_awarded` entries (owner and
+    /// DM), to log after `combat_over`. They carry no round: the fight is over when they are
+    /// logged.
     pub(super) fn award_xp(
         &mut self,
         participants: &[Entity],
         winner: Option<Side>,
+        reason: CombatOverReason,
+        surrendering: &[Entity],
     ) -> Vec<Pending> {
-        if winner != Some(Side::Party) {
+        // Neither side wins a truce or a fight the scene cuts short, and the fallen still pay.
+        let unbeaten = winner == Some(Side::Party)
+            || matches!(reason, CombatOverReason::Truce | CombatOverReason::Scenario);
+        if !unbeaten {
             return Vec::new();
         }
-        // Core's own award on defeat skips monsters: `monster::spawn` marks them
-        // `ExperienceAwarded`.
-        let foes: u32 = participants
-            .iter()
-            .filter(|e| self.side_of(**e) == Some(Side::Hostile))
-            .map(|e| systems::experience::worth(&self.engine.world, *e))
-            .sum();
         let party: Vec<Entity> = participants
             .iter()
             .copied()
             .filter(|e| self.side_of(*e) == Some(Side::Party))
             .filter(|e| self.engine.world.get::<&CharacterLevels>(*e).is_ok())
             .collect();
-        if foes == 0 || party.is_empty() {
+        if party.is_empty() {
             return Vec::new();
         }
-        let share = systems::experience::award(&mut self.engine, &party, foes);
+        // In the scene's order, so the lists read the same whoever won Initiative.
+        let foes: Vec<Entity> = self
+            .scene
+            .creatures
+            .iter()
+            .filter(|c| c.side == Side::Hostile && participants.contains(&c.entity))
+            .map(|c| c.entity)
+            .collect();
+        let (mut sum, mut half_for, mut rest_for) = (0, Vec::new(), Vec::new());
+        for foe in foes {
+            let ended =
+                if life_state_name(&self.engine, foe) != "normal" || surrendering.contains(&foe) {
+                    Ended::Defeated
+                } else if reason == CombatOverReason::Scenario {
+                    Ended::CutShort
+                } else {
+                    Ended::GotAway
+                };
+            let (pays, before) = self.pays(foe, ended);
+            if pays > 0 && ended == Ended::GotAway {
+                half_for.push(Handle(self.handle_of(foe)));
+            } else if pays > 0 && before > 0 {
+                rest_for.push(Handle(self.handle_of(foe)));
+            }
+            sum += pays;
+        }
+        if sum == 0 {
+            return Vec::new();
+        }
+        let share = systems::experience::award(&mut self.engine, &party, sum);
         party
             .iter()
             .map(|e| {
@@ -109,10 +157,38 @@ impl Game {
                         total: systems::experience::experience(&self.engine.world, *e),
                         can_level_up: systems::experience::can_level_up(&self.engine.world, *e),
                         reason: None,
+                        half_for: half_for.clone(),
+                        rest_for: rest_for.clone(),
                     },
                 }
             })
             .collect()
+    }
+
+    /// What `foe` pays for a fight that ended so for it, and what it had paid before. The
+    /// defeated pay whatever is left of their worth; one that got away pays half its worth,
+    /// rounded down, once (rules X1 and X3). Core's own award on defeat skips monsters:
+    /// `monster::spawn` marks them `ExperienceAwarded`.
+    fn pays(&mut self, foe: Entity, ended: Ended) -> (u32, u32) {
+        let worth = systems::experience::worth(&self.engine.world, foe);
+        let npc = self
+            .scene
+            .creatures
+            .iter()
+            .find(|c| c.entity == foe)
+            .and_then(|c| c.npc.clone());
+        let paid = match npc {
+            Some(npc) => self.paid.people.entry(npc).or_default(),
+            None => self.paid.creatures.entry(foe).or_default(),
+        };
+        let before = *paid;
+        let owes = match ended {
+            Ended::Defeated => worth,
+            Ended::GotAway => worth / 2,
+            Ended::CutShort => 0,
+        };
+        *paid = before.max(owes);
+        (*paid - before, before)
     }
 
     /// A scene's written ending gives each party character in the scene its story XP (API-79,
@@ -146,6 +222,8 @@ impl Game {
                     total: systems::experience::experience(&self.engine.world, e),
                     can_level_up: systems::experience::can_level_up(&self.engine.world, e),
                     reason: Some(XpReason::Story),
+                    half_for: Vec::new(),
+                    rest_for: Vec::new(),
                 },
             });
         }

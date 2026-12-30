@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use nat20_api_contract::{Event, EventKind, Handle, RollKind};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::seat_lines::Roll;
 
@@ -23,7 +23,7 @@ pub struct DrivenTurns {
 }
 
 /// One seat's driven turns.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DrivenSeat {
     /// Whose body.
     pub handle: Handle,
@@ -38,7 +38,7 @@ pub struct DrivenSeat {
 }
 
 /// Counts driven turns as the fights' events come.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Serialize, Deserialize)]
 pub(super) struct LostTurns {
     seats: Vec<DrivenSeat>,
     /// Whoever a Suggestion holds.

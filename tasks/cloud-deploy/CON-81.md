@@ -9,7 +9,7 @@ state: todo
 area: "8. Agents, game loop, interface (all new)"
 ---
 
-Done: Scope §4 rows 8 to 10 on one cloud build: Stas on his phone signs up and plays Mill scene 1 while a merge deploys under it; the all-AI full Mill on `DirectTransport` on his Mac at the same commit; then a person who is not Stas and not a developer installs the app from the App Store, signs up and plays Mill scenes 1 and 3 while Stas holds a second live table. Waits on the store release (the store-readiness owner), on CON-82 (Russian back at the Rust table), on the agents on the phone (CON-94 to CON-99, decision 0140), and, for row 10, on OpenAI's answer to the Sign in with ChatGPT interest form Stas filed on 2026-12-14 for a remotely hosted app.
+Done: Scope §4 rows 8 to 10 on one cloud build: Stas on his phone signs up and plays Mill scene 1 while a merge deploys under it; the all-AI full Mill on `DirectTransport` on his Mac at the same commit; then a person who is not Stas and not a developer installs the app from the App Store, signs up, plays Mill scene 1, leaves, and goes on another day through scene 3 while Stas holds a second live table. Waits on the store release (the store-readiness owner), on CON-82 (Russian back at the Rust table), on the agents on the phone (CON-94 to CON-99, decision 0140), and, for row 10, on OpenAI's answer to the Sign in with ChatGPT interest form Stas filed on 2026-12-14 for a remotely hosted app.
 
 ## Status
 

@@ -44,7 +44,10 @@ fn main() {
         "Cargo.lock",
     ])
     .is_none_or(|status| !status.is_empty());
+    // As the app counts its own builds.
+    let number = git(&["rev-list", "--count", "HEAD"]).unwrap_or_else(|| "0".into());
     println!("cargo:rustc-env=NAT20_TABLE_BUILD_COMMIT={commit}");
+    println!("cargo:rustc-env=NAT20_TABLE_BUILD_NUMBER={number}");
     println!("cargo:rustc-env=NAT20_TABLE_BUILD_DIRTY={dirty}");
     let lock = std::fs::read_to_string(root.join("content.lock"))
         .map(|t| t.lines().next().unwrap_or("").trim().to_string())

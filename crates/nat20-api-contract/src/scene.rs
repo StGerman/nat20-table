@@ -125,6 +125,10 @@ pub struct SceneCreature {
     /// blow (API-57, as a card fight's NPC does). Never on a party creature. DM-only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub npc: Option<String>,
+    /// A scripted creature that holds its place: it attacks what comes within its reach or range
+    /// and never walks to an enemy out of it (decision 0174). DM-only: no view carries it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stays: bool,
 }
 
 /// What a creature carries for `loot`.
@@ -307,8 +311,9 @@ pub struct EndRule {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum EndWhen {
-    /// The fight ended by `end_combat{reason:"surrender"}` and at least one of `yielded` is in
-    /// the `surrendered` event. The encounter must declare a surrender condition, and each
+    /// At least one of `yielded` is in the party's hands alive: the fight ended by
+    /// `end_combat{reason:"surrender"}` and the `surrendered` event names it, or the party won
+    /// and it lies knocked out. The encounter must declare a surrender condition, and each
     /// handle must be one of its `creatures`.
     Surrender {
         /// The creatures whose surrender counts. A scene file must name at least one; in a

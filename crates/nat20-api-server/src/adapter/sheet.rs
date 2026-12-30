@@ -230,14 +230,18 @@ fn skill_lines(engine: &EngineState, entity: Entity) -> (Vec<SkillLine>, i8) {
     (skills, initiative)
 }
 
-/// The life state, with the death saves an unconscious creature has made.
-fn life(world: &World, entity: Entity) -> (nat20_api_contract::LifeState, DeathSaves) {
+/// The life state, with the death saves an unconscious creature has made. A creature knocked out
+/// lies at 1 Hit Point with core's life state unchanged.
+pub(super) fn life(world: &World, entity: Entity) -> (nat20_api_contract::LifeState, DeathSaves) {
     let state = world.get::<&LifeState>(entity).ok();
     let (successes, failures) = match state.as_deref() {
         Some(LifeState::Unconscious(throws)) => (throws.successes(), throws.failures()),
         _ => (0, 0),
     };
     let life_state = match state.as_deref() {
+        Some(LifeState::Normal) if systems::knock_out::is_knocked_out(world, entity) => {
+            nat20_api_contract::LifeState::KnockedOut
+        }
         Some(state) => wire_life_state(state),
         None => nat20_api_contract::LifeState::Dead,
     };

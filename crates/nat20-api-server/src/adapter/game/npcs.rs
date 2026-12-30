@@ -45,11 +45,31 @@ impl Game {
             Some(name),
             Some(carries),
         )?;
+        self.name_person(handle, handle);
         if let Some(hp) = hp {
             let entity = self.entity(handle)?;
             systems::health::restore(&mut self.engine.world, entity, hp);
         }
         Ok(())
+    }
+
+    /// Says which person of the story a creature placed in play is, by their `npc` id. One the
+    /// scene file lists is named there.
+    pub fn name_person(&mut self, handle: &str, npc: &str) {
+        for creature in &mut self.scene.creatures {
+            if creature.handle == handle {
+                creature.npc = Some(npc.to_owned());
+            }
+        }
+    }
+
+    /// Has a creature placed in play hold its place, as a scene creature's `stays` does.
+    pub fn hold_place(&mut self, handle: &str) {
+        for creature in &mut self.scene.creatures {
+            if creature.handle == handle {
+                creature.stays = true;
+            }
+        }
     }
 
     /// Whether a creature in the scene is dead; false for one not in it.

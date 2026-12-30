@@ -1,7 +1,7 @@
 ---
 type: Task
 id: MON-26
-title: "A scripted foe that can't attack from where it stands moves to where it can"
+title: "A scripted archer with no line of fire walks to a spot it can shoot from"
 pri: P1
 dest: Ours
 size: S
@@ -13,10 +13,12 @@ Found by MAP-64 in the Russian all-AI Mill run the_silent_mill-2026-12-19T08-50-
 
 Even with ENG-73 fixed, a live creature in the way or a wall gives the same stall.
 
+MON-29 built the other half: a foe with no attack in reach or range walks toward its nearest target, with a Dash when that brings it closer. So the goblins above would close in now instead of standing still, and what is left is the bow: they walk up to a sword when a few steps aside would clear the shot.
+
 Done:
-1. A scripted foe that has no attack from where it stands takes a ranged attack after moving to a spot it can shoot from, or else moves toward its nearest target; it ends its turn standing still only when no move helps.
-2. An adapter test with no model: a goblin with no shot and no reach this turn moves, and shoots or closes in on the next.
+1. A scripted foe with a ranged attack and no line of fire from where it stands moves to a spot within this turn's walk that has one, and shoots; only when there is none does it walk toward its nearest target.
+2. An adapter test with no model: a goblin with a body between it and its target steps aside and shoots in the same turn.
 
 ## Status
 
-todo. Traced 2026-12-19 in thread "Fix the Mill scene loop" (MAP-64 item 3).
+todo. Traced 2026-12-19 in thread "Fix the Mill scene loop" (MAP-64 item 3). Cut to the ranged half 2026-12-30 by MON-29.

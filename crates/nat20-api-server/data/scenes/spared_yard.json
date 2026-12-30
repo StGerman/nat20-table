@@ -1,0 +1,71 @@
+{
+    "id": "spared_yard",
+    "description": "One goblin beside Bren and a fight whose end the scene remembers (API-119): the goblin gives up or is knocked out, and it was taken alive; or it dies, and the yard went to the end. Carry Bren in with load_scene{party}.",
+    "anchors": [
+        {
+            "id": "yard_gate",
+            "name": "the yard gate",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        }
+    ],
+    "party_start": [
+        "yard_gate"
+    ],
+    "creatures": [
+        {
+            "handle": "goblin_1",
+            "monster": "goblin_warrior",
+            "side": "hostile",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 5.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        }
+    ],
+    "encounters": [
+        {
+            "id": "yard",
+            "participants": [
+                "bren",
+                "goblin_1"
+            ],
+            "surrender": {
+                "creatures": [
+                    "goblin_1"
+                ],
+                "any_of": [
+                    {
+                        "kind": "standing_at_most",
+                        "count": 0
+                    }
+                ]
+            },
+            "on_end": [
+                {
+                    "when": {
+                        "kind": "surrender",
+                        "yielded": [
+                            "goblin_1"
+                        ]
+                    },
+                    "remember": "goblin_taken_alive"
+                },
+                {
+                    "when": {
+                        "kind": "won"
+                    },
+                    "remember": "yard_to_the_end"
+                }
+            ]
+        }
+    ]
+}

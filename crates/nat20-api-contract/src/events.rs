@@ -8,11 +8,23 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Ability, AdvantageState, CardCame, CardChoiceView, CardDecided, CardTarget, CardWhen,
-    ClockView, Compelled, CompelledKind, Condition, DamageType, DeedDm, Form, Handle, LegView,
-    LifeState, MarkKind, Mode, NightView, OfferedCard, OptionId, PointFt, RollId, Side, Skill,
-    state::CombatOverReason,
+    Ability, AdvantageState, Binding, CardCame, CardChoiceView, CardDecided, CardTarget, CardWhen,
+    CarriedItem, ClockView, Coins, Compelled, CompelledKind, Condition, DamageType, DeedDm, Form,
+    Handle, LegView, LifeState, MarkKind, Mode, NightView, OfferedCard, OptionId, PointFt, RollId,
+    Side, Skill, state::CombatOverReason,
 };
+
+/// How a captive was left behind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LeftHow {
+    /// Tied up where it was.
+    Bound,
+    /// On its word alone: it surrendered and nobody tied it.
+    Unbound,
+    /// Let go by the party (`load_scene.released`): untied if it was tied, and gone.
+    Released,
+}
 
 /// One log entry.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -366,6 +378,31 @@ pub enum EventKind {
         /// What was heard or seen there.
         name: String,
     },
+    /// A creature went through what a fallen or surrendered one carries (protocol §4.9). Public;
+    /// nothing has moved yet.
+    Searched {
+        /// Who searched.
+        actor: Handle,
+        /// Whose things they are.
+        from: Handle,
+        /// The coins found, all 0 when there are none.
+        coins: Coins,
+        /// The pack items found, empty when there are none. What it wears and wields is not
+        /// listed: `loot` never takes it.
+        items: Vec<CarriedItem>,
+    },
+    /// A captive the party did not take along to the next scene: a living creature that had
+    /// surrendered or was tied up (protocol §2). Public. Logged right before `scene_loaded`:
+    /// the scene it stays in is the one before.
+    LeftBehind {
+        /// The captive.
+        handle: Handle,
+        /// How it was left.
+        how: LeftHow,
+        /// Who tied it and with what, when it is left `bound`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bound: Option<Binding>,
+    },
     /// A creature picked up an item lying on the ground (protocol §4.19). Public.
     ItemPickedUp {
         /// Who picked it up.
@@ -560,8 +597,9 @@ pub enum EventKind {
         /// Units gained (positive) or lost (negative).
         change: i32,
     },
-    /// A character gained Experience Points for a fight its side won (SRD 5.2.1: the XP of the
-    /// defeated foes, split evenly). Owner and DM only.
+    /// A character gained Experience Points for a fight its side did not lose (SRD 5.2.1: the XP
+    /// of the defeated foes, split evenly; a foe that got away pays half, protocol §4.14). Owner
+    /// and DM only.
     XpAwarded {
         /// The character.
         actor: Handle,
@@ -574,6 +612,14 @@ pub enum EventKind {
         /// `story` when a scene's ending gave it (API-79); absent for a won fight's share.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<XpReason>,
+        /// The foes that paid only half their worth in this fight: they left it, or stood at its
+        /// end. Empty, and left out, when none did.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        half_for: Vec<Handle>,
+        /// The foes that paid the rest of their worth in this fight, having paid half in an
+        /// earlier one. Empty, and left out, when none did.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        rest_for: Vec<Handle>,
     },
     /// A character reached a new level (`level_up`). Public.
     LeveledUp {

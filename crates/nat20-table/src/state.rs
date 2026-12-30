@@ -21,7 +21,8 @@ use std::time::Instant;
 
 use indexmap::IndexMap;
 use nat20_api_contract::{
-    Awaiting, Command, Event, EventKind, Handle, LedgerGoods, LedgerReason, Response,
+    Awaiting, Binding, Bond, Command, Event, EventKind, Handle, LedgerGoods, LedgerReason, LeftHow,
+    Response,
 };
 use nat20_seat_contract::{Language, PlayerIntent, TableEvent};
 use serde::{Deserialize, Serialize};
@@ -35,6 +36,7 @@ use crate::floor::Address;
 use crate::hold_lines::{HoldSeat, HoldTold, Holds};
 use crate::mentions::{RosterNames, named_in};
 use crate::responses::whole_sentences;
+use crate::save::{EngineMark, RECORD, Save, length};
 use crate::seat_data::{event_names, text_only};
 use crate::seat_lines::{
     CardOnSeat, SeatContext, SeatNames, SeatSite, event_line, narrated_words, roll_of, seat_line,
@@ -81,6 +83,17 @@ pub trait TableEngine: Send + Sync {
     fn log_head(&self) -> u64;
     /// Never gives `reader` an event up to `seq`; one already past it stays where it is.
     fn pass_over(&self, reader: &str, seq: u64);
+    /// Nobody reads what is logged so far.
+    fn skip_all(&self) {}
+    /// Waits for the request in hand and holds back the next until the guard goes, so a save sees
+    /// the engine, its log and its readers at one moment; an engine of a test has nothing to hold.
+    fn still(&self) -> EngineFuture<'_, Option<tokio::sync::MutexGuard<'_, ()>>> {
+        Box::pin(async { None })
+    }
+    /// Where its readers stand, for a save; an engine of a test keeps none.
+    fn mark(&self) -> EngineMark {
+        EngineMark::default()
+    }
 }
 
 /// What a tool call answers (TS `ToolOutcome`).
@@ -153,7 +166,7 @@ pub enum RoadStep {
 }
 
 /// A surrender the DM offered that the human hasn't answered (AGT-30).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Surrender {
     /// The creatures the DM named.
     pub handles: Vec<Handle>,
@@ -173,7 +186,7 @@ pub struct TalkSoFar {
 }
 
 /// A note's kind and words.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Note {
     /// One of [`NOTE_KINDS`].
     pub kind: String,
@@ -194,6 +207,9 @@ pub enum Emit {
     Preview(Option<String>),
     /// The DM's narration of the lines the seat was shown failed: show them as they are.
     Unnarrated,
+    /// The beat is over: the save the story opens from is written into this folder, once all sent
+    /// before it is in the record.
+    Save(PathBuf, Box<Save>),
     /// Everything sent before it was written out: the loop waits for it before it asks the seat,
     /// so the seat has seen what it is asked about.
     Barrier(Barrier),
@@ -272,6 +288,17 @@ pub async fn write_out(
                     seat.unnarrated().await;
                 }
             }
+            Emit::Save(dir, mut save) => {
+                if let Some(seat) = &seat {
+                    save.unplayed = seat.settled().await;
+                }
+                for name in RECORD {
+                    // The engine's log runs ahead of the writer, so the loop measured it.
+                    let len = || length(&dir, name);
+                    save.record.entry(name.into()).or_insert_with(len);
+                }
+                save.write(&dir)?;
+            }
             Emit::Barrier(barrier) => barrier.reached(),
         }
     }
@@ -280,7 +307,7 @@ pub async fn write_out(
 
 /// Where an AI player's character went when it left the company, out of sight and hearing
 /// (AGT-195). The engine keeps the creature where it last stood in the scene.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Away {
     /// Where it said it goes, in the DM's words.
     pub place: String,
@@ -378,8 +405,16 @@ pub struct TableState {
     pub grants: HashSet<Handle>,
     /// The AI players' characters away from the company, in the order they left (AGT-195).
     pub away: IndexMap<Handle, Away>,
+    /// The companions the hero has not met, in a pack seated by role (rule S6 of
+    /// `docs/design/prologue-party-and-handoff-design.md`), each with whether they stand in the
+    /// scene yet. Until the Narrator introduces one, its player hears nothing and has no floor,
+    /// as one who is away.
+    pub unmet: IndexMap<Handle, bool>,
     inboxes: HashMap<Handle, Vec<String>>,
     dm_inbox: Vec<String>,
+    /// What was said in this scene as each agent heard it, its own words among it; the Narrator's
+    /// under `dm`. A session that opens in the middle of the scene is told it (CON-147).
+    said_here: HashMap<String, Vec<String>>,
     human_lines: HashSet<String>,
     /// Each AI player's private notes, in order (spec §3.6).
     pub notes: HashMap<Handle, Vec<Note>>,
@@ -441,10 +476,20 @@ pub struct TableState {
     pub fight_open: bool,
     addresses: Vec<Address>,
     spoke_this_round: HashSet<Handle>,
-    declared_this_round: HashSet<Handle>,
+    /// What each AI player declared this round, in its own words.
+    declared_this_round: IndexMap<Handle, String>,
+    /// What an AI player declared before a fight that nothing came of: put to it on its first
+    /// turn (design `what-never-worked-design.md`, rule P3).
+    undone: HashMap<Handle, String>,
+    /// Whom the human means to leave alive (rule K4).
+    pub spares: crate::tools::Spares,
     talk_started: Instant,
     /// Whom the human took each thing from, by item id, as the seat names them (CON-58).
     pub taken: BTreeMap<String, String>,
+    /// Whom the party left behind and how, scene by scene, from the engine's record (rule C6).
+    pub left_behind: Vec<String>,
+    /// The scene being played, which those lines name.
+    playing: Option<String>,
     /// The fallen the human has searched (CON-58): the search line goes once every fallen foe
     /// in the place is here.
     pub searched: HashSet<Handle>,
@@ -475,6 +520,113 @@ pub struct TableState {
     out: Outbox,
 }
 
+crate::save::keeps!(TableState {
+    story: [
+        // What the agents wrote down, and the run's counts.
+        notes,
+        dm_memory,
+        dm_to_human,
+        human_rejections,
+        fallbacks,
+        // Whom the party left behind, for the scenes after it.
+        left_behind,
+    ],
+    scene: [
+        names,
+        cards_shown,
+        seat_card,
+        awaiting,
+        awaiting_head,
+        grants,
+        away,
+        unmet,
+        inboxes,
+        dm_inbox,
+        said_here,
+        human_lines,
+        roster,
+        deaths,
+        retry_counts,
+        acted,
+        question,
+        surrender,
+        road,
+        scout_offered,
+        ended,
+        stop,
+        narrated_to,
+        narrated_to_human,
+        recent,
+        heard,
+        narrations,
+        fight_narrations,
+        fight_open,
+        addresses,
+        spoke_this_round,
+        declared_this_round,
+        undone,
+        spares,
+        taken,
+        playing,
+        searched,
+        search_said,
+        screen,
+        dm_lines,
+        dm_shown_to,
+        unnarrated,
+        cut_short,
+        unspoken,
+        came,
+        screen_turn,
+        holds,
+        untold,
+        shown_rolls,
+        last_list,
+        last_reaction,
+    ],
+    not_saved: [
+        // What the table is made with.
+        human,
+        players,
+        seated,
+        max_retries,
+        record_inputs,
+        narration_guard,
+        speech_guard,
+        out,
+        // The record keeps it: `transcript.jsonl`.
+        transcript,
+        // Set and unset inside one beat.
+        flush_limit,
+        hold,
+        dm_wake,
+        wake_narrated,
+        written,
+        collecting,
+        // Clocks and a bell of this process.
+        told,
+        talk_started,
+        first_shown,
+    ],
+});
+
+/// The transcript, each line sent to the writer as it is written.
+fn transcript_to(
+    out: &Outbox,
+    engine: &Arc<dyn TableEngine>,
+    clock: Option<Box<dyn Fn() -> String + Send>>,
+) -> Transcript {
+    let sink = out.clone();
+    let head = engine.clone();
+    Transcript::new(
+        Some(Box::new(move |line: &str| {
+            let _ = sink.send(Emit::Transcript(line.into()));
+        })),
+        move || head.log_head(),
+        clock.unwrap_or_else(|| Box::new(nat20_runtime::now_iso)),
+    )
+}
+
 /// One game's state, shared by its tasks (design §7.4).
 pub struct GameState {
     /// The engine.
@@ -486,22 +638,19 @@ pub struct GameState {
     changing: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
 }
 
+impl TableState {
+    /// Sends `save` to be written into `dir`, after all the table has told so far.
+    pub(crate) fn keep(&self, dir: PathBuf, save: Save) {
+        let _ = self.out.send(Emit::Save(dir, Box::new(save)));
+    }
+}
+
 impl GameState {
     /// The state of a new table, and the outbox its changes go to.
     pub fn new(options: TableOptions) -> (Arc<GameState>, mpsc::UnboundedReceiver<Emit>) {
         let (out, emits) = mpsc::unbounded_channel();
         let engine = options.engine;
-        let sink = out.clone();
-        let head = engine.clone();
-        let transcript = Transcript::new(
-            Some(Box::new(move |line: &str| {
-                let _ = sink.send(Emit::Transcript(line.into()));
-            })),
-            move || head.log_head(),
-            options
-                .clock
-                .unwrap_or_else(|| Box::new(nat20_runtime::now_iso)),
-        );
+        let transcript = transcript_to(&out, &engine, options.clock);
         let players = options.players;
         let state = TableState {
             human: options.human,
@@ -519,7 +668,9 @@ impl GameState {
             awaiting_head: 0,
             grants: HashSet::new(),
             away: IndexMap::new(),
+            unmet: IndexMap::new(),
             dm_inbox: Vec::new(),
+            said_here: HashMap::new(),
             human_lines: HashSet::new(),
             dm_memory: Vec::new(),
             roster: Vec::new(),
@@ -552,9 +703,13 @@ impl GameState {
             fight_open: false,
             addresses: Vec::new(),
             spoke_this_round: HashSet::new(),
-            declared_this_round: HashSet::new(),
+            declared_this_round: IndexMap::new(),
+            undone: HashMap::new(),
+            spares: Default::default(),
             talk_started: Instant::now(),
             taken: BTreeMap::new(),
+            left_behind: Vec::new(),
+            playing: None,
             searched: HashSet::new(),
             search_said: false,
             first_shown: None,
@@ -619,6 +774,26 @@ impl GameState {
             }
         }
         back
+    }
+
+    /// The Narrator introduced `handle`, or the scene did without him (rule S6): they are with
+    /// the company, their player hears so, and never reads what the engine logged up to `seq`.
+    /// False for one who is met already or does not stand in the scene yet.
+    pub fn meet(&self, handle: &Handle, seq: u64) -> bool {
+        let met = self.with(|s| s.meet(handle));
+        if met {
+            for reader in [handle.0.clone(), format!("bark:{}", handle.0)] {
+                self.engine.pass_over(&reader, seq);
+            }
+        }
+        met
+    }
+
+    /// Everyone who stands in the scene and is not met comes in without the Narrator (rule S6:
+    /// a fight, the scene's ending, the next load); who they were.
+    pub fn meet_held(&self, seq: u64) -> Vec<Handle> {
+        let held = self.with(|s| s.held());
+        held.into_iter().filter(|h| self.meet(h, seq)).collect()
     }
 
     /// Runs `change` once every earlier change `seat` started has been answered, so each one sees
@@ -746,6 +921,7 @@ impl GameState {
                 RecordKind::Question,
                 text,
             ));
+            s.keep_said("dm", format!("DM asks {}: {text}", human.0));
             s.question = Some(text.into());
             s.dm_to_human += 1;
             s.show(TableEvent::Question { text: text.into() }, false);
@@ -927,6 +1103,32 @@ struct InputLine<'a> {
 }
 
 impl TableState {
+    /// Keeps whom the party left behind for the openings of later scenes: the engine logs them
+    /// right before the next scene loads.
+    fn note_left(&mut self, kind: &EventKind) {
+        match kind {
+            EventKind::SceneLoaded { scene_id, .. } => self.playing = Some(scene_id.clone()),
+            EventKind::LeftBehind { handle, how, bound } => {
+                let how = match (how, bound) {
+                    (LeftHow::Released, _) => "let go".into(),
+                    (_, None) => "not tied".into(),
+                    (_, Some(Binding { by, with })) => {
+                        let with = match with {
+                            Bond::Rope => "with a rope",
+                            Bond::Manacles => "in manacles",
+                        };
+                        let by = by.as_ref().map(|by| format!(" by {}", by.0));
+                        format!("tied {with}{}", by.unwrap_or_default())
+                    }
+                };
+                let scene = self.playing.as_deref().unwrap_or("the scene before");
+                let line = format!("{} in {scene}, {how}", handle.0);
+                self.left_behind.push(line);
+            }
+            _ => {}
+        }
+    }
+
     /// What the human's things went through (CON-58): a loot into their pack remembers whom each
     /// thing came from and counts that body as searched; a thing of that id that leaves them, is
     /// used, or comes to them any other way forgets it, so a mixed or new stack never claims a
@@ -940,6 +1142,10 @@ impl TableState {
             EventKind::SceneLoaded { .. } => {
                 self.searched.clear();
                 self.search_said = false;
+            }
+            // Whoever searched, the whole table heard what is there.
+            EventKind::Searched { from, .. } => {
+                self.searched.insert(from.clone());
             }
             EventKind::Ledger {
                 from,
@@ -976,9 +1182,70 @@ impl TableState {
         self.human.iter().chain(&self.players).cloned().collect()
     }
 
-    /// Whether `handle` went its own way and is out of sight and hearing (AGT-195).
+    /// Whether `handle` is out of sight and hearing: it went its own way (AGT-195), or the hero
+    /// has not met it yet (rule S6).
     pub fn is_away(&self, handle: &Handle) -> bool {
-        self.away.contains_key(handle)
+        self.away.contains_key(handle) || self.unmet.contains_key(handle)
+    }
+
+    /// A scene of a pack seated by role has loaded (rule S6): `held` joined at this load and wait
+    /// for the Narrator to introduce them, `ahead` have not come yet. Whoever was held before is
+    /// met first ([`GameState::meet_held`]).
+    pub fn seat_company(&mut self, held: &[Handle], ahead: &[Handle]) {
+        let held = held.iter().map(|h| (h.clone(), true));
+        let ahead = ahead.iter().map(|h| (h.clone(), false));
+        self.unmet = held.chain(ahead).collect();
+        for handle in self.unmet.keys() {
+            self.grants.remove(handle);
+        }
+    }
+
+    /// The companions who stand in the scene and are not met.
+    pub fn held(&self) -> Vec<Handle> {
+        let held = self.unmet.iter().filter(|(_, here)| **here);
+        held.map(|(h, _)| h.clone()).collect()
+    }
+
+    /// A companion who stands in the scene and is not met is with the company from here on, and
+    /// its player hears so; false for anyone else. [`GameState::meet`] is the way in: it passes
+    /// over what the engine logged before they came.
+    fn meet(&mut self, handle: &Handle) -> bool {
+        if self.unmet.get(handle) != Some(&true) {
+            return false;
+        }
+        self.unmet.shift_remove(handle);
+        self.log(
+            RecordKind::System,
+            &format!("{} is met and with the company", handle.0),
+            "table",
+            About::default(),
+        );
+        let told = "You have just come into the story: the Narrator is bringing your character in now. You saw and heard nothing of it before this.";
+        self.hears(&handle.0, told.into());
+        true
+    }
+
+    /// Who is not met, for the DM's brief (rule S6); none when everybody is.
+    pub fn unmet_line(&self) -> Option<String> {
+        let names = |here: bool| -> Vec<&str> {
+            let of = self.unmet.iter().filter(|(_, h)| **h == here);
+            of.map(|(h, _)| h.0.as_str()).collect()
+        };
+        let (held, ahead) = (names(true), names(false));
+        let mut line = Vec::new();
+        if !held.is_empty() {
+            line.push(format!(
+                "In this scene and not met yet: {}. Nobody has seen or heard them, and their players do nothing. Call companion_returns for each one as the scene introduces them, before you narrate the meeting; a fight, the scene's ending or the next scene brings in whoever is left.",
+                held.join(", ")
+            ));
+        }
+        if !ahead.is_empty() {
+            line.push(format!(
+                "Not with the company yet: {}. The table brings each one in at the scene that has them; never place or play them yourself.",
+                ahead.join(", ")
+            ));
+        }
+        (!line.is_empty()).then(|| line.join(" "))
     }
 
     /// An AI player's character leaves the company: from here on its player hears nothing and
@@ -994,6 +1261,12 @@ impl TableState {
                     "{actor} is not an AI player; AI players: {}",
                     players.join(", ")
                 ),
+            );
+        }
+        if self.unmet.contains_key(&handle) {
+            return ToolOutcome::refused(
+                false,
+                &format!("not now: {actor} has not been met yet, so they can't leave the company"),
             );
         }
         if let Some(refused) = [place, doing]
@@ -1031,12 +1304,11 @@ impl TableState {
             "table",
             About::default(),
         );
-        if let Some(inbox) = self.inboxes.get_mut(handle) {
-            inbox.push(format!(
-                "You went your own way ({}; {}), and now you are back with the company. You heard nothing of what they said or did meanwhile.",
-                away.place, away.doing
-            ));
-        }
+        let told = format!(
+            "You went your own way ({}; {}), and now you are back with the company. You heard nothing of what they said or did meanwhile.",
+            away.place, away.doing
+        );
+        self.hears(&handle.0, told);
         true
     }
 
@@ -1094,6 +1366,14 @@ impl TableState {
         // to a mark is taken in with the answer that moved them.
         for event in &response.events {
             self.came.note(&event.kind);
+            // A wish to spare and a deed kept for a first turn are that fight's and that scene's.
+            if matches!(
+                event.kind,
+                EventKind::CombatOver { .. } | EventKind::SceneLoaded { .. }
+            ) {
+                self.spares.clear();
+                self.undone.clear();
+            }
         }
         if response.log_head < self.awaiting_head {
             return;
@@ -1255,6 +1535,7 @@ impl TableState {
                 self.cards_shown.push((e.seq, card.clone()));
             }
             self.note_loot(&e.kind);
+            self.note_left(&e.kind);
             self.dm_lines.push(e.clone());
         }
         let mut limit = self.flush_limit.map_or(i64::MAX, seq_of);
@@ -1439,6 +1720,45 @@ impl TableState {
         std::mem::take(&mut self.dm_inbox)
     }
 
+    /// Queues a line for an AI player's next wake.
+    fn hears(&mut self, player: &str, line: String) {
+        if let Some(inbox) = self.inboxes.get_mut(&Handle(player.into())) {
+            inbox.push(line.clone());
+            self.keep_said(player, line);
+        }
+    }
+
+    /// Keeps a line of this scene as `agent` heard or said it.
+    fn keep_said(&mut self, agent: &str, line: String) {
+        self.said_here.entry(agent.into()).or_default().push(line);
+    }
+
+    /// What `agent` heard and said in this scene, without what `briefing` tells it now and what
+    /// its next one will.
+    pub fn said_before(&self, agent: &str, briefing: &[BriefingLine]) -> Vec<String> {
+        let mut said = self.said_here.get(agent).cloned().unwrap_or_default();
+        let told = briefing.iter().filter_map(|line| match line {
+            BriefingLine::Text { text } => Some(text),
+            _ => None,
+        });
+        let queued = match agent {
+            "dm" => Some(&self.dm_inbox),
+            _ => self.inboxes.get(&Handle(agent.into())),
+        };
+        let told: Vec<&String> = told.chain(queued.into_iter().flatten()).collect();
+        for line in told.into_iter().rev() {
+            if let Some(at) = said.iter().rposition(|l| l == line) {
+                said.remove(at);
+            }
+        }
+        said
+    }
+
+    /// The scene is over and every agent has summed it up: what was said in it is theirs to keep.
+    pub fn close_the_talk(&mut self) {
+        self.said_here.clear();
+    }
+
     /// Queues a line for the DM only.
     pub fn tell_dm(&mut self, line: &str) {
         self.dm_inbox.push(line.into());
@@ -1536,14 +1856,13 @@ impl TableState {
             self.fight_narrations.push(text.into());
         }
         let heard = format!("DM{}: {text}", if to.is_some() { " (to you)" } else { "" });
-        for player in &self.players {
-            if !self.away.contains_key(player)
-                && (to.is_none() || to == Some(player.0.as_str()))
-                && let Some(inbox) = self.inboxes.get_mut(player)
-            {
-                inbox.push(heard.clone());
+        for player in self.players.clone() {
+            if !self.is_away(&player) && (to.is_none() || to == Some(player.0.as_str())) {
+                self.hears(&player.0, heard.clone());
             }
         }
+        let told = to.map_or_else(String::new, |to| format!(" (to {to})"));
+        self.keep_said("dm", format!("DM{told}: {text}"));
         if self.human.is_some() && to_human {
             self.dm_to_human += 1;
             let to = to.map(|t| Handle(t.into()));
@@ -1592,8 +1911,12 @@ impl TableState {
                 self.human_lines.insert(part.into());
             }
         }
-        for player in &self.players {
-            if player.0 == from || self.away.contains_key(player) {
+        for player in self.players.clone() {
+            if player.0 == from {
+                self.keep_said(from, line.clone());
+                continue;
+            }
+            if self.is_away(&player) {
                 continue;
             }
             let said = if Some(player.0.as_str()) == to {
@@ -1601,11 +1924,10 @@ impl TableState {
             } else {
                 line.clone()
             };
-            if let Some(inbox) = self.inboxes.get_mut(player) {
-                inbox.push(said);
-            }
+            self.hears(&player.0, said);
         }
         self.dm_inbox.push(line.clone());
+        self.keep_said("dm", line.clone());
         if human {
             self.hear(line);
             return;
@@ -1623,7 +1945,14 @@ impl TableState {
                 });
             }
         } else {
-            self.declared_this_round.insert(say.from.clone());
+            let words = self
+                .declared_this_round
+                .entry(say.from.clone())
+                .or_default();
+            if !words.is_empty() {
+                words.push(' ');
+            }
+            words.push_str(&say.text);
             if self.spoke_this_round.contains(&say.from) {
                 return;
             }
@@ -1676,18 +2005,37 @@ impl TableState {
         self.first_shown = None;
     }
 
+    /// What each AI player declared this round.
+    pub fn declared(&self) -> Vec<(Handle, String)> {
+        let said = |(who, what): (&Handle, &String)| (who.clone(), what.clone());
+        self.declared_this_round.iter().map(said).collect()
+    }
+
+    /// A fight begins: what the AI players declared `before` it was held and in this round waits
+    /// for their first turns, the newest word of each, but for those in `done`, whose deed came
+    /// of something. An action granted and not taken yet waits with it.
+    pub fn keep_undone(&mut self, before: Vec<(Handle, String)>, done: &[Handle]) {
+        self.grants.clear();
+        self.undone = before
+            .into_iter()
+            .chain(std::mem::take(&mut self.declared_this_round))
+            .filter(|(who, _)| !done.contains(who))
+            .collect();
+    }
+
+    /// Takes what `who` declared before the fight and could not do, on its first turn in it.
+    pub fn take_undone(&mut self, who: &Handle) -> Option<String> {
+        self.undone.remove(who)
+    }
+
     /// The talk round so far.
     pub fn talk_so_far(&self) -> TalkSoFar {
-        let of = |set: &HashSet<Handle>| {
-            self.players
-                .iter()
-                .filter(|p| set.contains(*p))
-                .cloned()
-                .collect()
+        let of = |in_it: &dyn Fn(&Handle) -> bool| {
+            self.players.iter().filter(|p| in_it(p)).cloned().collect()
         };
         TalkSoFar {
-            spoke: of(&self.spoke_this_round),
-            declared: of(&self.declared_this_round),
+            spoke: of(&|p| self.spoke_this_round.contains(p)),
+            declared: of(&|p| self.declared_this_round.contains_key(p)),
             first_line_ms: self.first_shown.map(|f| {
                 let ms = f.duration_since(self.talk_started).as_secs_f64() * 1000.0;
                 f64::round(ms) as u64
@@ -2211,6 +2559,52 @@ mod tests {
             sent.iter()
                 .any(|e| matches!(e, Emit::Input(line) if line.contains("The lock is stiff.")))
         );
+    }
+
+    /// A session opened in mid-scene is told what its own viewer heard and no more (Rule 3): a
+    /// word in one ear, a private question and a talk one was away from stay where they were.
+    #[tokio::test]
+    async fn each_agent_is_told_the_scene_as_it_heard_it() {
+        let (game, _emits) = table();
+        let ok = |o: Result<ToolOutcome, String>| assert!(o.expect("answered").ok);
+        ok(game.narrate("The mill is quiet.", None).await);
+        ok(game.narrate("You smell smoke.", Some("ilsa")).await);
+        ok(game.speak("torva", "Listen.", Some("ilsa"), false).await);
+        ok(Ok(game.with(|s| {
+            s.leave("maren", "the ford", "watering the mule")
+        })));
+        ok(game.speak("ilsa", "Smoke.", None, false).await);
+        let told = |who: &str| {
+            game.with(|s| {
+                s.drain_inbox(who);
+                s.drain_dm_inbox();
+                s.said_before(who, &[])
+            })
+        };
+        assert_eq!(
+            told("ilsa"),
+            [
+                "DM: The mill is quiet.",
+                "DM (to you): You smell smoke.",
+                "torva says to you: Listen.",
+                "ilsa says: Smoke.",
+            ]
+        );
+        assert_eq!(
+            told("torva"),
+            [
+                "DM: The mill is quiet.",
+                "torva says to ilsa: Listen.",
+                "ilsa says: Smoke.",
+            ]
+        );
+        assert_eq!(
+            told("maren"),
+            ["DM: The mill is quiet.", "torva says to ilsa: Listen."]
+        );
+        assert_eq!(told("dm")[1], "DM (to ilsa): You smell smoke.");
+        game.with(TableState::close_the_talk);
+        assert!(told("ilsa").is_empty());
     }
 
     /// Design §7.4's outbox rule: many lines said at once, on many threads, reach the

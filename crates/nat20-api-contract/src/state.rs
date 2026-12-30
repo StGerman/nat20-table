@@ -7,9 +7,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Ability, Aim, CheckTest, CompelledKind, Condition, DamageType, Handle, HealthBand, LifeState,
-    Light, MarginNote, MarginNoteDm, Mode, OptionId, PointFt, PromptId, RejectReason, Side, Skill,
-    SpawnWhen, WorldDm, WorldPlayer,
+    Ability, Aim, CheckTest, CompelledKind, Condition, DamageType, DeedDm, Handle, HealthBand,
+    LifeState, Light, MarginNote, MarginNoteDm, Mode, OptionId, PointFt, PromptId, RejectReason,
+    Side, Skill, SpawnWhen, WorldDm, WorldPlayer,
 };
 
 /// The session state, projected for the request's `viewer`, tagged by `view`.
@@ -56,9 +56,20 @@ pub enum State {
         encounters: Vec<EncounterView>,
         /// The loaded scene's spawns, in scene file order.
         spawns: Vec<SpawnView>,
+        /// The living creatures of the scene that surrendered or are tied up, in scene order:
+        /// whom a `load_scene` that does not take them along leaves behind (protocol §2). Empty,
+        /// and left out, when there is none.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        captives: Vec<Handle>,
         /// The living world, once `start_campaign` ran.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         world: Option<WorldDm>,
+        /// Every deed the world remembers in a session played at a site with no campaign
+        /// (API-121, protocol §4.15), by id: this session's and those of the sessions before
+        /// that the roster's world carried in. `world.deeds` holds a campaign's. DM only: no
+        /// player view has the field. Empty, and left out, when there is none or a campaign runs.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        site_deeds: Vec<DeedDm>,
         /// The margin notes of the party's map (decision 0104), in the world file's order:
         /// every one, with whether it shows. Filled when the session is on a world map, by a
         /// campaign or at a site, whose world has notes; empty, and left out, otherwise.
@@ -131,6 +142,10 @@ pub struct EncounterView {
     /// whether the two sides have made peace. Left out while false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub truce_available: bool,
+    /// The side the scene would have surprised if this encounter started now (decision D4). Left
+    /// out when it would surprise nobody.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub surprises: Option<Side>,
 }
 
 /// A scene spawn as the DM sees it.
@@ -281,6 +296,43 @@ pub struct ConditionSource {
     pub by: Handle,
 }
 
+/// What anyone who looks at a creature sees on it (protocol §5): a fire and a knot are never
+/// hidden from anyone at the table (API-118).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum InPlainSight {
+    /// It is on fire: Fire damage at the start of each of its turns until someone puts it out.
+    Burning,
+    /// It is tied up.
+    Bound {
+        /// Who tied it, while they are in the scene.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<Handle>,
+        /// What with.
+        with: Bond,
+    },
+}
+
+/// Who tied a creature up, and with what.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Binding {
+    /// Who tied it, while they are in the scene.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<Handle>,
+    /// What with.
+    pub with: Bond,
+}
+
+/// What a creature is tied up with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Bond {
+    /// A rope of any kind.
+    Rope,
+    /// Manacles.
+    Manacles,
+}
+
 /// A creature as its owner and the DM see it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct CreatureFull {
@@ -311,10 +363,13 @@ pub struct CreatureFull {
     pub condition_sources: Vec<ConditionSource>,
     /// Exhaustion level, 0 to 6.
     pub exhaustion: u8,
-    /// Conscious, unconscious, stable or dead.
+    /// Conscious, unconscious, stable, knocked out or dead.
     pub life_state: LifeState,
     /// The health band other players see.
     pub health: HealthBand,
+    /// What anyone sees on it: that it burns, or is tied up; left out when neither (API-118).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub in_plain_sight: Vec<InPlainSight>,
     /// Lasting effects on it that run out or end, such as Bless or a Help's Advantage, in the
     /// order they began. Owner and DM only: other players learn of them from the table, and see
     /// only those that compel it.
@@ -359,6 +414,9 @@ pub struct CreatureObserved {
     /// frightens or charms it), for the conditions listed here; left out when none (CON-71).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub condition_sources: Vec<ConditionSource>,
+    /// What anyone sees on it: that it burns, or is tied up; left out when neither (API-118).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub in_plain_sight: Vec<InPlainSight>,
     /// The effects that compel it, each with `compelled` (CON-124); left out when none. Its other
     /// effects are its owner's and the DM's.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -465,20 +523,29 @@ pub struct Sheet {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub xp: Option<Experience>,
     /// What its features have shown it of other creatures, each entry for as long as the feature
-    /// holds (Hunter's Lore: while its Hunter's Mark is on the quarry). Stat-block data that no
-    /// other view carries (protocol §5). Left out when none.
+    /// holds (Hunter's Lore: while its Hunter's Mark is on the quarry; Divine Sense: while it lasts
+    /// and the creature is within 60 feet). Stat-block data that no other view carries (protocol
+    /// §5). Left out when none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub revealed: Vec<Revealed>,
 }
 
-/// What one feature has shown a creature of another. A list left out is empty: the creature has
-/// none of that kind, and its knower knows so.
+/// What one feature has shown a creature of another. With no `creature_type` a list left out is
+/// empty: the creature has none of that kind, and its knower knows so. With one, the feature shows
+/// the type and the distance and nothing else, and the lists say nothing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Revealed {
     /// The creature it is about.
     pub about: Handle,
     /// The feature that shows it, by its id in `features` (`ranger.hunter.hunters_lore`).
     pub by: String,
+    /// What kind of creature it is, for a feature that shows that (Divine Sense, ENG-76).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub creature_type: Option<CreatureType>,
+    /// How far it is from the knower now, in whole feet, for a feature that shows where it is
+    /// (Divine Sense). Its position is in the state.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub distance_ft: Option<u32>,
     /// The damage that does nothing to it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub immunities: Vec<DamageType>,
@@ -491,6 +558,40 @@ pub struct Revealed {
     /// The damage it takes double of.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub vulnerabilities: Vec<DamageType>,
+}
+
+/// The SRD's kinds of creature (SRD 5.2.1, Creature Type).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CreatureType {
+    /// An utterly alien being.
+    Aberration,
+    /// An animal of the natural world.
+    Beast,
+    /// A creature of the Upper Planes.
+    Celestial,
+    /// A made thing.
+    Construct,
+    /// A dragon, or its kin.
+    Dragon,
+    /// A creature of the Elemental Planes.
+    Elemental,
+    /// A creature of the Feywild.
+    Fey,
+    /// A creature of the Lower Planes: a demon, a devil.
+    Fiend,
+    /// A giant, or its kin.
+    Giant,
+    /// A person of any people.
+    Humanoid,
+    /// A monster in the strictest sense, not natural.
+    Monstrosity,
+    /// A gelatinous creature.
+    Ooze,
+    /// A walking plant or fungus.
+    Plant,
+    /// A dead creature that walks.
+    Undead,
 }
 
 /// A character's Experience Points (SRD 5.2.1, Character Advancement).
@@ -960,6 +1061,10 @@ pub struct OptionSpell {
     pub level: u8,
     /// Whether casting it starts Concentration, ending any Concentration the caster holds.
     pub concentration: bool,
+    /// Whether it has a Verbal component, so its casting can be heard; absent when it has none
+    /// (API-118).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub verbal: bool,
     /// Cast as a Ritual: ten minutes longer, with no slot and no use spent. Offered only out of a
     /// fight; absent when it is not one.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

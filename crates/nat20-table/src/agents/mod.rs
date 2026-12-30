@@ -20,8 +20,9 @@ use nat20_seat_contract::{
     BriefingLine, HumanPrompt, PlayerIntent, SuggestState, TableEvent, WakeKind,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
-use crate::seat::{Answer, SeatHandle, Waits};
+use crate::seat::{Answer, SeatHandle, Unplayed, Waits};
 use crate::tools::{DmTools, PlayerTools};
 use crate::transcript::DmWake;
 
@@ -208,6 +209,14 @@ pub trait PlayerAgent: Send + Sync {
         briefing: &'a [BriefingLine],
         tools: &'a Arc<PlayerTools>,
     ) -> BoxFuture<'a, WakeResult>;
+    /// What it carries from one session to the next, for a save.
+    fn kept(&self) -> Value {
+        Value::Null
+    }
+    /// Takes back what a save kept of it.
+    fn take_back(&self, _kept: Value) -> Result<(), String> {
+        Ok(())
+    }
     /// Ends the wake in flight, if any: its answer is no longer wanted.
     fn cancel(&self) {}
     /// A scene changed: start again from the summary (AGT-6).
@@ -229,6 +238,14 @@ pub trait DmAgent: Send + Sync {
         briefing: &'a [BriefingLine],
         tools: &'a Arc<DmTools>,
     ) -> BoxFuture<'a, WakeResult>;
+    /// What it carries from one session to the next, for a save.
+    fn kept(&self) -> Value {
+        Value::Null
+    }
+    /// Takes back what a save kept of it.
+    fn take_back(&self, _kept: Value) -> Result<(), String> {
+        Ok(())
+    }
     /// A scene changed: start again from the summary (AGT-6).
     fn new_scene<'a>(&'a self, _summary: &'a str) -> BoxFuture<'a, ()> {
         Box::pin(async {})
@@ -282,6 +299,11 @@ pub trait Seat: Send + Sync {
     fn answering(&self, _on: bool) -> BoxFuture<'_, ()> {
         Box::pin(async {})
     }
+    /// Returns once everything it was given is in its record, with the answers of a struck beat it
+    /// still holds.
+    fn settled(&self) -> BoxFuture<'_, Vec<Unplayed>> {
+        Box::pin(async { Vec::new() })
+    }
 }
 
 impl Seat for SeatHandle {
@@ -321,5 +343,8 @@ impl Seat for SeatHandle {
 
     fn answering(&self, on: bool) -> BoxFuture<'_, ()> {
         Box::pin(SeatHandle::answering(self, on))
+    }
+    fn settled(&self) -> BoxFuture<'_, Vec<Unplayed>> {
+        Box::pin(SeatHandle::settled(self))
     }
 }

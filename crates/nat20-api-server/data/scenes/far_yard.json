@@ -1,0 +1,89 @@
+{
+    "id": "far_yard",
+    "description": "Foes that come (MON-29): a goblin beside Bren, who has a torch and oil, one rat 110 feet off, and a wolf 90 feet off that holds its place.",
+    "creatures": [
+        {
+            "handle": "maren",
+            "pregen": "cleric_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": -15.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "bren",
+            "pregen": "fighter_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 0.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "goblin",
+            "monster": "goblin_warrior",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 5.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "rat",
+            "monster": "giant_rat",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": -125.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "wolf",
+            "monster": "wolf",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 0.0,
+                    "y_ft": 90.0,
+                    "z_ft": 0.0
+                }
+            },
+            "stays": true
+        }
+    ],
+    "encounters": [
+        {
+            "id": "yard",
+            "participants": [
+                "bren",
+                "maren",
+                "goblin",
+                "rat",
+                "wolf"
+            ]
+        }
+    ]
+}

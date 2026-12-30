@@ -1,0 +1,479 @@
+{
+  "format": 2,
+  "build": {
+    "commit": "efeeb54dd1395158c2010653437278436b5bf8a1",
+    "number": "147"
+  },
+  "scene": "s5_mill_cellar",
+  "party": [
+    "torva",
+    "kit",
+    "ilsa",
+    "bren"
+  ],
+  "dead": [
+    "torva"
+  ],
+  "flags": [
+    "knows_cellar_layout",
+    "knows_miller_debt"
+  ],
+  "roster": {
+    "format": 2,
+    "characters": [
+      {
+        "handle": "torva",
+        "pregen": "barbarian_l2",
+        "level": 2,
+        "xp": 387,
+        "equipment": [
+          {
+            "item": "nat20_core::item.greataxe",
+            "quantity": 1,
+            "equip": "melee_main_hand"
+          },
+          {
+            "item": "nat20_core::item.potion_of_healing",
+            "quantity": 1
+          },
+          {
+            "item": "nat20_core::item.torch",
+            "quantity": 10
+          },
+          {
+            "item": "nat20_core::item.oil",
+            "quantity": 2
+          }
+        ],
+        "purse": {
+          "cp": 0,
+          "sp": 0,
+          "ep": 0,
+          "gp": 15,
+          "pp": 0
+        },
+        "exhaustion": 0,
+        "malnutrition": 0,
+        "days_without_food": 0
+      },
+      {
+        "handle": "kit",
+        "pregen": "paladin_l2",
+        "level": 2,
+        "xp": 387,
+        "equipment": [
+          {
+            "item": "nat20_core::item.chain_mail",
+            "quantity": 1,
+            "equip": "armor"
+          },
+          {
+            "item": "nat20_core::item.longsword",
+            "quantity": 1,
+            "equip": "melee_main_hand"
+          },
+          {
+            "item": "nat20_core::item.shield",
+            "quantity": 1,
+            "equip": "melee_off_hand"
+          },
+          {
+            "item": "nat20_core::item.javelin",
+            "quantity": 6
+          },
+          {
+            "item": "nat20_core::item.potion_of_healing",
+            "quantity": 1
+          },
+          {
+            "item": "nat20_core::item.lamp",
+            "quantity": 1
+          },
+          {
+            "item": "nat20_core::item.robe",
+            "quantity": 1
+          }
+        ],
+        "purse": {
+          "cp": 0,
+          "sp": 0,
+          "ep": 0,
+          "gp": 17,
+          "pp": 0
+        },
+        "exhaustion": 0,
+        "malnutrition": 0,
+        "days_without_food": 0
+      },
+      {
+        "handle": "ilsa",
+        "pregen": "wizard_l2",
+        "level": 2,
+        "xp": 387,
+        "equipment": [
+          {
+            "item": "nat20_core::item.quarterstaff",
+            "quantity": 1,
+            "equip": "melee_main_hand"
+          },
+          {
+            "item": "nat20_core::item.potion_of_healing",
+            "quantity": 1
+          },
+          {
+            "item": "nat20_core::item.lamp",
+            "quantity": 1
+          },
+          {
+            "item": "nat20_core::item.oil",
+            "quantity": 10
+          }
+        ],
+        "purse": {
+          "cp": 0,
+          "sp": 0,
+          "ep": 0,
+          "gp": 5,
+          "pp": 0
+        },
+        "exhaustion": 0,
+        "malnutrition": 0,
+        "days_without_food": 0
+      },
+      {
+        "handle": "bren",
+        "pregen": "fighter_l2",
+        "level": 2,
+        "xp": 387,
+        "equipment": [
+          {
+            "item": "nat20_core::item.chain_mail",
+            "quantity": 1,
+            "equip": "armor"
+          },
+          {
+            "item": "nat20_core::item.longsword",
+            "quantity": 1,
+            "equip": "melee_main_hand"
+          },
+          {
+            "item": "nat20_core::item.shield",
+            "quantity": 1,
+            "equip": "melee_off_hand"
+          },
+          {
+            "item": "nat20_core::item.potion_of_healing",
+            "quantity": 1
+          },
+          {
+            "item": "nat20_core::item.torch",
+            "quantity": 10
+          },
+          {
+            "item": "nat20_core::item.oil",
+            "quantity": 2
+          }
+        ],
+        "purse": {
+          "cp": 0,
+          "sp": 0,
+          "ep": 0,
+          "gp": 54,
+          "pp": 0
+        },
+        "exhaustion": 0,
+        "malnutrition": 0,
+        "days_without_food": 0
+      }
+    ],
+    "world": {
+      "map": "wend",
+      "state": {
+        "memory": {
+          "clock": {
+            "day": 1,
+            "minute": 480
+          },
+          "deck": {
+            "added": [],
+            "discard": [],
+            "gone": []
+          },
+          "deeds": {
+            "yard_to_the_end": {
+              "by": [
+                "bren",
+                "torva",
+                "kit",
+                "ilsa"
+              ],
+              "contract": 1,
+              "day": 1
+            }
+          },
+          "discovered": [
+            "pells_mill"
+          ],
+          "left_at": "pells_mill"
+        }
+      }
+    }
+  },
+  "table": {
+    "dm_memory": [],
+    "dm_to_human": 53,
+    "fallbacks": 0,
+    "human_rejections": 0,
+    "left_behind": [],
+    "notes": {
+      "ilsa": [],
+      "kit": [],
+      "torva": []
+    }
+  },
+  "turns": {
+    "fight_rounds": [
+      "0:s3_mill_yard:1",
+      "0:s3_mill_yard:2",
+      "0:s3_mill_yard:3",
+      "0:s3_mill_yard:4",
+      "0:s3_mill_yard:5",
+      "0:s3_mill_yard:6",
+      "0:s3_mill_yard:7"
+    ],
+    "fights_over": 1,
+    "first_day": null,
+    "last_day": null,
+    "lost_turns": {
+      "in_fight": {},
+      "now": null,
+      "seats": [],
+      "suggested": {}
+    },
+    "player_turns": [
+      {
+        "handle": "torva",
+        "wakes": 1,
+        "wall_ms": 122
+      },
+      {
+        "handle": "torva",
+        "wakes": 1,
+        "wall_ms": 278
+      },
+      {
+        "handle": "ilsa",
+        "wakes": 1,
+        "wall_ms": 240
+      },
+      {
+        "handle": "kit",
+        "wakes": 1,
+        "wall_ms": 899
+      },
+      {
+        "handle": "torva",
+        "wakes": 1,
+        "wall_ms": 227
+      },
+      {
+        "handle": "ilsa",
+        "wakes": 1,
+        "wall_ms": 230
+      },
+      {
+        "handle": "kit",
+        "wakes": 1,
+        "wall_ms": 337
+      },
+      {
+        "handle": "kit",
+        "wakes": 1,
+        "wall_ms": 49
+      },
+      {
+        "handle": "ilsa",
+        "wakes": 1,
+        "wall_ms": 190
+      },
+      {
+        "handle": "kit",
+        "wakes": 1,
+        "wall_ms": 768
+      },
+      {
+        "handle": "ilsa",
+        "wakes": 1,
+        "wall_ms": 187
+      },
+      {
+        "handle": "kit",
+        "wakes": 1,
+        "wall_ms": 766
+      },
+      {
+        "handle": "ilsa",
+        "wakes": 1,
+        "wall_ms": 154
+      },
+      {
+        "handle": "kit",
+        "wakes": 1,
+        "wall_ms": 526
+      },
+      {
+        "handle": "ilsa",
+        "wakes": 1,
+        "wall_ms": 141
+      },
+      {
+        "handle": "kit",
+        "wakes": 1,
+        "wall_ms": 546
+      }
+    ],
+    "reactions": [],
+    "scene_times": [
+      {
+        "ended_at": "2026-12-30T03:18:45.029Z",
+        "id": "s1_village_green",
+        "rounds": 0,
+        "started_at": "2026-12-30T03:18:44.955Z"
+      },
+      {
+        "ended_at": "2026-12-30T03:18:45.093Z",
+        "id": "s2_mill_road",
+        "rounds": 0,
+        "started_at": "2026-12-30T03:18:45.029Z"
+      },
+      {
+        "ended_at": "2026-12-30T03:18:59.670Z",
+        "id": "s3_mill_yard",
+        "rounds": 7,
+        "started_at": "2026-12-30T03:18:45.093Z"
+      },
+      {
+        "ended_at": "2026-12-30T03:18:59.738Z",
+        "id": "s4_captured_goblin",
+        "rounds": 0,
+        "started_at": "2026-12-30T03:18:59.670Z"
+      },
+      {
+        "id": "s5_mill_cellar",
+        "rounds": 0,
+        "started_at": "2026-12-30T03:18:59.738Z"
+      }
+    ],
+    "start_xp": null,
+    "suggest_off": false,
+    "talk_rounds": [
+      {
+        "carried": [],
+        "declared": [],
+        "floor_wakes": 0,
+        "hand_lines": 0,
+        "hands": {
+          "ilsa": "pass",
+          "kit": "pass",
+          "torva": "pass"
+        },
+        "lapsed": [],
+        "named": [],
+        "silent": [
+          "torva",
+          "kit",
+          "ilsa"
+        ],
+        "spoke": [],
+        "wall_ms": 22
+      },
+      {
+        "carried": [],
+        "declared": [],
+        "floor_wakes": 0,
+        "hand_lines": 0,
+        "hands": {
+          "ilsa": "pass",
+          "kit": "pass",
+          "torva": "pass"
+        },
+        "lapsed": [],
+        "named": [],
+        "silent": [
+          "torva",
+          "kit",
+          "ilsa"
+        ],
+        "spoke": [],
+        "wall_ms": 1
+      },
+      {
+        "carried": [],
+        "declared": [],
+        "floor_wakes": 0,
+        "hand_lines": 0,
+        "hands": {
+          "ilsa": "pass",
+          "kit": "pass",
+          "torva": "pass"
+        },
+        "lapsed": [],
+        "named": [],
+        "silent": [
+          "torva",
+          "kit",
+          "ilsa"
+        ],
+        "spoke": [],
+        "wall_ms": 3
+      },
+      {
+        "carried": [],
+        "declared": [],
+        "floor_wakes": 0,
+        "hand_lines": 0,
+        "hands": {
+          "ilsa": "pass",
+          "kit": "pass",
+          "torva": "pass"
+        },
+        "lapsed": [],
+        "named": [],
+        "silent": [
+          "torva",
+          "kit",
+          "ilsa"
+        ],
+        "spoke": [],
+        "wall_ms": 2
+      }
+    ]
+  },
+  "scenes": {
+    "passed": [],
+    "scenes": [
+      "s1_village_green",
+      "s2_mill_road",
+      "s3_mill_yard",
+      "s4_captured_goblin",
+      "s5_mill_cellar"
+    ]
+  },
+  "dm_tools": {
+    "dead": [],
+    "person_of": [],
+    "played": [
+      "s2_mill_road",
+      "s5_mill_cellar",
+      "s4_captured_goblin",
+      "s1_village_green",
+      "s3_mill_yard"
+    ]
+  },
+  "agents": {
+    "dm": null,
+    "ilsa": null,
+    "kit": null,
+    "torva": null
+  }
+}

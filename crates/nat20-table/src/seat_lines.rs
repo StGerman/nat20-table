@@ -17,13 +17,13 @@ use indexmap::IndexMap;
 
 use nat20_api_contract::state::CombatOverReason;
 use nat20_api_contract::{
-    Ability, ArrivalPurse, AttunementEnd, CardTarget, ConcentrationEndReason, Condition,
-    DamageType, DiceRolled, Event, EventKind, Handle, LedgerGoods, LedgerReason, LifeState,
-    Lodging, MarkKind, NightView, RestKind, RollKind, RollOutcome, RollView, Side, Skill, Watch,
-    WorldPosition,
+    Ability, ArrivalPurse, AttunementEnd, Bond, CardTarget, CarriedItem, Coins,
+    ConcentrationEndReason, Condition, DamageType, DiceRolled, Event, EventKind, Handle,
+    LedgerGoods, LedgerReason, LeftHow, LifeState, Lodging, MarkKind, NightView, RestKind,
+    RollKind, RollOutcome, RollView, Side, Skill, Watch, WorldPosition,
 };
 use nat20_seat_contract::Language;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::arrivals::Pronoun;
 use crate::words::{plural, skill_ru, titled};
@@ -162,7 +162,7 @@ fn spell_of(option_id: &str) -> Option<&str> {
 /// A road card as the seat reads it: the card an event belongs to (the card named by the latest
 /// `card_shown` at or before the event), with its choices' words in the run's language and the
 /// own move's words, so advice names a choice, not its id.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CardOnSeat {
     /// The card's id, from the Narrator's `card_shown`, when the seat saw it.
     pub id: Option<String>,
@@ -177,7 +177,7 @@ pub struct CardOnSeat {
 }
 
 /// One of the party in the people book: their names and looks from `campaign.json`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct PartyPerson {
     /// Their handle.
     pub handle: String,
@@ -195,7 +195,7 @@ pub struct PartyPerson {
 }
 
 /// One of the pack's own people a scene places as a creature (`npc` on a scene creature).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct PackPerson {
     /// Their id, which is the creature's handle.
     pub id: String,
@@ -206,7 +206,7 @@ pub struct PackPerson {
 /// What the seat knows of people beyond the engine's view (AGT-107): the run-language lines the
 /// engine sends in English, and the party's own forms and looks. A table with no campaign has
 /// none.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PeopleBook {
     /// Each person's run-language lines, keyed by [`line_key`].
     pub lines: HashMap<String, String>,
@@ -222,7 +222,7 @@ pub fn line_key(id: &str, en: &str) -> String {
 }
 
 /// How the seat names things in one run: Russian names by id from the pack and the world.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeatNames {
     /// The run's language.
     pub language: Language,
@@ -920,11 +920,85 @@ pub fn coin_phrase(copper: u32) -> String {
     .filter(|(n, _)| *n > 0)
     .map(|(n, metal)| format!("{n} {metal} piece{}", if n == 1 { "" } else { "s" }))
     .collect();
-    match parts.as_slice() {
-        [] => "nothing".into(),
-        [one] => one.clone(),
-        [head @ .., last] => format!("{} and {last}", head.join(", ")),
+    joined_en(&parts).unwrap_or_else(|| "nothing".into())
+}
+
+/// A purse's own coins in English, by denomination, none for an empty one: "1 platinum piece and
+/// 3 gold pieces".
+fn purse_en(coins: &Coins) -> Option<String> {
+    let parts: Vec<String> = [
+        (coins.pp, "platinum"),
+        (coins.gp, "gold"),
+        (coins.ep, "electrum"),
+        (coins.sp, "silver"),
+        (coins.cp, "copper"),
+    ]
+    .into_iter()
+    .filter(|(n, _)| *n > 0)
+    .map(|(n, metal)| format!("{n} {metal} piece{}", if n == 1 { "" } else { "s" }))
+    .collect();
+    joined_en(&parts)
+}
+
+/// "a", "a and b", "a, b and c"; none for nothing.
+fn joined_en(parts: &[String]) -> Option<String> {
+    match parts {
+        [] => None,
+        [one] => Some(one.clone()),
+        [head @ .., last] => Some(format!("{} and {last}", head.join(", "))),
     }
+}
+
+/// The items a search turned up, by their names at the seat, each with how many there are.
+fn found_things(items: &[CarriedItem], names: &SeatNames) -> Vec<String> {
+    items
+        .iter()
+        .map(|line| {
+            let thing = names.thing(&line.item, &titled(&line.item));
+            if line.quantity > 1 {
+                format!("{thing} ×{}", line.quantity)
+            } else {
+                thing
+            }
+        })
+        .collect()
+}
+
+/// Why the experience is what it is, after its line: the foes that got away bring half, and one
+/// that did not get away again brings the rest (rules X1 and X3). Empty when all paid in full.
+fn paid_en(half_for: &[Handle], rest_for: &[Handle], names: &SeatNames) -> String {
+    let who = |foes: &[Handle]| {
+        let named: Vec<String> = foes.iter().map(|h| names.who(&h.0)).collect();
+        joined_en(&named).map(|all| raised(&all))
+    };
+    let mut said = String::new();
+    if let Some(alive) = who(half_for) {
+        said += &match half_for {
+            [_] => format!(" {alive} is still alive, so that is only half of what it was worth."),
+            _ => format!(" {alive} are still alive, so they bring only half of theirs."),
+        };
+    }
+    if let Some(caught) = who(rest_for) {
+        said += &format!(" {caught} did not get away this time.");
+    }
+    said
+}
+
+/// The same in Russian. The names stand after a colon: the seat has only their nominative, and
+/// the words before it fit one foe and many.
+fn paid_ru(half_for: &[Handle], rest_for: &[Handle], names: &SeatNames) -> String {
+    let who = |foes: &[Handle]| -> String {
+        let named: Vec<String> = foes.iter().map(|h| names.who(&h.0)).collect();
+        named.join(", ")
+    };
+    let mut said = String::new();
+    if !half_for.is_empty() {
+        said += &format!(" За тех, кто уцелел, только половина: {}.", who(half_for));
+    }
+    if !rest_for.is_empty() {
+        said += &format!(" А эти на сей раз не ушли: {}.", who(rest_for));
+    }
+    said
 }
 
 /// What an engine event did for the human's own character, as one plain line the human sees at
@@ -941,14 +1015,17 @@ pub fn your_line(event: &Event, human: &str, names: &SeatNames) -> Option<String
             xp,
             total,
             can_level_up,
+            half_for,
+            rest_for,
             ..
         } if actor.0 == human => Some(format!(
-            "You gain {xp} experience, {total} in all{}.",
+            "You gain {xp} experience, {total} in all{}.{}",
             if *can_level_up {
                 ": enough for your next level"
             } else {
                 ""
-            }
+            },
+            paid_en(half_for, rest_for, names)
         )),
         // A thing taken off the ground or a post into the human's pack: the same found line.
         EventKind::ItemPickedUp { actor, item, .. } if actor.0 == human => Some(format!(
@@ -1164,8 +1241,8 @@ fn you_or_name(ctx: &SeatContext, actor: &Handle) -> String {
     }
 }
 
-/// What a weapon's own way did to a creature, in plain words, and how it ended: spent on a roll or
-/// simply over (CON-112). `None`: another effect, told by its name.
+/// What a weapon's own way or fire did to a creature, in plain words, and how it ended: spent on a
+/// roll or simply over (CON-112). `None`: another effect, told by its name.
 fn mastery_line(event: &Event, ctx: &SeatContext) -> Option<String> {
     match &event.kind {
         EventKind::EffectStarted {
@@ -1189,6 +1266,8 @@ fn mastery_laid(effect: &str, on: &Handle, by: &Handle, ctx: &SeatContext) -> Op
     let yours = ctx.human == Some(by.0.as_str());
     let striker = ctx.names.person(&by.0);
     Some(match (effect, ctx.names.ru()) {
+        ("burning", true) => format!("{who} горит."),
+        ("burning", false) => format!("{who} is on fire."),
         ("mastery/sap", true) => format!("{who} теряет равновесие и в следующий раз бьёт неточно."),
         ("mastery/sap", false) => {
             format!("{who} is knocked off balance and likelier to miss with the next attack.")
@@ -1216,6 +1295,8 @@ fn mastery_laid(effect: &str, on: &Handle, by: &Handle, ctx: &SeatContext) -> Op
 fn mastery_over(effect: &str, on: &Handle, spent: bool, ctx: &SeatContext) -> Option<String> {
     let who = ctx.names.person(&on.0);
     Some(match (effect, ctx.names.ru(), spent) {
+        ("burning", true, _) => format!("{who} больше не горит."),
+        ("burning", false, _) => format!("{who} is no longer on fire."),
         ("mastery/sap", true, true) => format!("{who} бьёт, ещё не поймав равновесие."),
         ("mastery/sap", false, true) => format!("{who} was still off balance for that strike."),
         ("mastery/sap", true, false) => format!("{who} снова держит равновесие."),
@@ -1250,6 +1331,8 @@ fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         | EventKind::ItemUnequipped { .. }
         | EventKind::ItemUsed { .. }
         | EventKind::ItemDestroyed { .. }
+        | EventKind::Searched { .. }
+        | EventKind::LeftBehind { .. }
         | EventKind::ItemPickedUp { .. } => thing_en(event, ctx),
         EventKind::Attuned { .. } | EventKind::AttunementEnded { .. } => serves_en(event, ctx),
         // The map shows it and the Narrator tells it; `/log` keeps the line.
@@ -1350,6 +1433,32 @@ fn thing_en(event: &Event, ctx: &SeatContext) -> Option<String> {
         // The last charge's own line says that the thing crumbled, and a thing its owner breaks is
         // the Narrator's to tell (Vera on API-94: a second line only repeats it).
         EventKind::ItemDestroyed { .. } if seat => return None,
+        EventKind::Searched {
+            actor,
+            from,
+            coins,
+            items,
+        } => {
+            let who = format!("{} searches {}", n.person(&actor.0), n.who(&from.0));
+            let mut found = Vec::new();
+            if let Some(purse) = purse_en(coins) {
+                found.push(format!("a purse with {purse} in it"));
+            }
+            found.extend(found_things(items, n));
+            if found.is_empty() {
+                format!("{who} and finds nothing worth taking.")
+            } else {
+                format!("{who}: {}.", found.join(", "))
+            }
+        }
+        EventKind::LeftBehind { handle, how, .. } => {
+            let who = n.person(&handle.0);
+            match how {
+                LeftHow::Bound => format!("{who} is left behind, tied up."),
+                LeftHow::Unbound => format!("{who} is left behind, and nobody tied those hands."),
+                LeftHow::Released => format!("{who} is free to go, and already running."),
+            }
+        }
         EventKind::ItemPickedUp { actor, item, .. } if seat => format!(
             "{} takes the {}.",
             n.person(&actor.0),
@@ -1634,6 +1743,8 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         | K::ItemEquipped { .. }
         | K::ItemUnequipped { .. }
         | K::ItemDestroyed { .. }
+        | K::Searched { .. }
+        | K::LeftBehind { .. }
         | K::ItemPickedUp { .. }
         | K::Ledger { .. }
         | K::TheftNoticed { .. } => thing_ru(event, ctx),
@@ -1767,6 +1878,7 @@ fn life_ru(who: &str, state: LifeState) -> String {
         LifeState::Conscious => format!("{who} приходит в себя."),
         LifeState::Unconscious => format!("{who} падает без сознания."),
         LifeState::Stable => format!("{who}: кровь остановлена, смерть отступила."),
+        LifeState::KnockedOut => format!("{who} падает без сознания, но дышит."),
         LifeState::Dead => format!("{who} гибнет."),
     }
 }
@@ -1851,21 +1963,7 @@ fn body_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
             )
         }
         EventKind::LifeState { target, state } => life_ru(&who(target), *state),
-        EventKind::XpAwarded {
-            actor,
-            xp,
-            total,
-            can_level_up,
-            ..
-        } if you(actor) => {
-            let enough = if *can_level_up {
-                ": хватает на следующий уровень"
-            } else {
-                ""
-            };
-            format!("Ты получаешь {xp} опыта, всего {total}{enough}.")
-        }
-        EventKind::XpAwarded { actor, xp, .. } => format!("{} получает {xp} опыта.", who(actor)),
+        EventKind::XpAwarded { .. } => xp_ru(&event.kind, ctx)?,
         EventKind::LeveledUp { actor, level } => {
             format!("{} достигает {level}-го уровня.", who(actor))
         }
@@ -1874,6 +1972,50 @@ fn body_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
         _ => return None,
     };
     Some(line)
+}
+
+/// Experience: to the human with what it is made of, to anyone else the bare number.
+fn xp_ru(kind: &EventKind, ctx: &SeatContext) -> Option<String> {
+    let EventKind::XpAwarded {
+        actor,
+        xp,
+        total,
+        can_level_up,
+        half_for,
+        rest_for,
+        ..
+    } = kind
+    else {
+        return None;
+    };
+    if ctx.human != Some(actor.0.as_str()) {
+        return Some(format!(
+            "{} получает {xp} опыта.",
+            ctx.names.person(&actor.0)
+        ));
+    }
+    let enough = if *can_level_up {
+        ": хватает на следующий уровень"
+    } else {
+        ""
+    };
+    let paid = paid_ru(half_for, rest_for, ctx.names);
+    Some(format!(
+        "Ты получаешь {xp} опыта, всего {total}{enough}.{paid}"
+    ))
+}
+
+/// A captive the party walks away from. No line knows whether `who` is he or she, so none says
+/// "связанный".
+fn left_ru(who: &str, how: LeftHow, with: Option<Bond>) -> String {
+    match (how, with) {
+        (LeftHow::Bound, Some(Bond::Manacles)) => {
+            format!("{who} остаётся позади: кандалы держат.")
+        }
+        (LeftHow::Bound, _) => format!("{who} остаётся позади: верёвка держит."),
+        (LeftHow::Unbound, _) => format!("{who} остаётся позади. Связывать не стали."),
+        (LeftHow::Released, _) => format!("{who} может идти и уже бежит."),
+    }
 }
 
 /// What happened to a thing or to coin.
@@ -1937,6 +2079,29 @@ fn thing_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
         EventKind::ItemDestroyed { item, .. } => {
             return (ctx.site == SeatSite::Log)
                 .then(|| format!("{}: этой вещи больше нет.", n.thing(item, &titled(item))));
+        }
+        // The seat has no name but the nominative, so the one searched stands after a colon.
+        EventKind::Searched {
+            actor,
+            from,
+            coins,
+            items,
+        } => {
+            let purse = purse_ru(coins.pp, coins.gp, coins.ep, coins.sp, coins.cp);
+            let mut found = Vec::new();
+            if !purse.is_empty() {
+                found.push(format!("кошель, а в нём {purse}"));
+            }
+            found.extend(found_things(items, n));
+            let found = if found.is_empty() {
+                "Ничего стоящего.".to_owned()
+            } else {
+                format!("Нашлось: {}.", found.join(", "))
+            };
+            format!("{} обыскивает: {}. {found}", who(actor), n.who(&from.0))
+        }
+        EventKind::LeftBehind { handle, how, bound } => {
+            left_ru(&who(handle), *how, bound.as_ref().map(|b| b.with))
         }
         // Taken off the ground or off a post alike: the line names who has it now.
         EventKind::ItemPickedUp { actor, item, .. } if you(actor) => {
@@ -2629,6 +2794,79 @@ mod tests {
         let resolved = thaumaturgy(None);
         assert_eq!(told_line(&resolved), event_line(&resolved));
         assert_eq!(narrated_words(&resolved, &names(Language::En)), None);
+    }
+
+    /// What a search turned up, at the seat: a purse, things with how many, or nothing (API-116).
+    #[test]
+    fn a_search_names_what_the_fallen_carry() {
+        let line = |language, coins: serde_json::Value, items: serde_json::Value| {
+            let names = SeatNames::new(language, Vec::new(), PeopleBook::default());
+            let event: Event = serde_json::from_value(serde_json::json!({
+                "seq": 1, "scene": "cellar", "text": "the engine's own line", "kind": "searched",
+                "visibility": {"scope": "public"},
+                "actor": "bren", "from": "goblin_5", "coins": coins, "items": items,
+            }))
+            .expect("an event");
+            let ctx = SeatContext {
+                names: &names,
+                human: Some("bren"),
+                site: SeatSite::Seat,
+                party: None,
+                card: None,
+            };
+            seat_line(&event, &ctx).expect("a line")
+        };
+        let purse = serde_json::json!({ "cp": 0, "sp": 2, "ep": 0, "gp": 1, "pp": 0 });
+        let empty = serde_json::json!({ "cp": 0, "sp": 0, "ep": 0, "gp": 0, "pp": 0 });
+        let things = serde_json::json!([{ "item": "potion_of_healing", "quantity": 2 }]);
+        let none = serde_json::json!([]);
+        assert_eq!(
+            line(Language::En, purse.clone(), things.clone()),
+            "Bren searches goblin 5: a purse with 1 gold piece and 2 silver pieces in it, Potion of Healing ×2."
+        );
+        assert_eq!(
+            line(Language::En, empty.clone(), none.clone()),
+            "Bren searches goblin 5 and finds nothing worth taking."
+        );
+        let ru = line(Language::Ru, purse, things);
+        assert!(ru.contains("кошель, а в нём 1 золотой"), "{ru}");
+        assert!(ru.ends_with(" ×2."), "{ru}");
+        let words = ru.replace("Bren", "");
+        assert!(!words.contains(|c: char| c.is_ascii_alphabetic()), "{ru}");
+        let ru = line(Language::Ru, empty, none);
+        assert!(ru.ends_with(". Ничего стоящего."), "{ru}");
+    }
+
+    /// The experience line says why it is less, or more, than the fight was worth (API-117).
+    #[test]
+    fn experience_says_who_paid_half_and_who_paid_the_rest() {
+        let foes = |list: &[&str]| -> Vec<Handle> {
+            list.iter().map(|foe| Handle((*foe).into())).collect()
+        };
+        let en = SeatNames::new(Language::En, Vec::new(), PeopleBook::default());
+        let ru = SeatNames::new(Language::Ru, Vec::new(), PeopleBook::default());
+        let (two, one) = (foes(&["rat_1", "rat_2"]), foes(&["boss"]));
+
+        assert_eq!(paid_en(&[], &[], &en), "");
+        assert_eq!(paid_ru(&[], &[], &ru), "");
+        assert_eq!(
+            paid_en(&two, &[], &en),
+            " Rat 1 and rat 2 are still alive, so they bring only half of theirs."
+        );
+        assert_eq!(
+            paid_en(&one, &two, &en),
+            " Boss is still alive, so that is only half of what it was worth. \
+             Rat 1 and rat 2 did not get away this time."
+        );
+        let said = paid_ru(&two, &one, &ru);
+        assert!(
+            said.starts_with(" За тех, кто уцелел, только половина: "),
+            "{said}"
+        );
+        assert!(
+            said.contains(". А эти на сей раз не ушли: ") && said.ends_with('.'),
+            "{said}"
+        );
     }
 
     /// A Ritual is named apart from the same spell cast from a slot (ENG-83).

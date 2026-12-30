@@ -96,6 +96,15 @@ pub struct Party {
 }
 
 impl Party {
+    /// The characters the saved party holds dead (API-122). The engine builds none of them
+    /// again, unless they ride with a caravan on the road: [`crate::live::check_party`] asks it
+    /// whose seats are empty.
+    pub fn dead(&self) -> Vec<String> {
+        let characters = self.loaded.iter().flat_map(|l| &l.roster.characters);
+        let dead = characters.filter(|c| c.dead);
+        dead.map(|c| c.handle.0.clone()).collect()
+    }
+
     /// Takes the party called `name` in `dir` for this game, then reads its roster and checks it
     /// can start as `asked` (`continue` unless said otherwise). A `continue` with no saved file
     /// starts a new party. Refused while another game, in any process, plays it.

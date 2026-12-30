@@ -668,6 +668,37 @@ impl Seat {
             "Сейчас нельзя: стол ждёт другого.",
         )
     }
+    /// A second quick deed before a fight (design `what-never-worked-design.md`, L11).
+    pub fn one_quick_deed(self) -> &'static str {
+        self.pick(
+            "There is time for one quick thing before the fight, and yours is spent. The rest can wait for your turn.",
+            "До боя есть время на что-то одно, и оно уже потрачено. Остальное сделаешь в свой ход.",
+        )
+    }
+    /// A blow picked before a fight has begun (L12).
+    pub fn strike_waits(self) -> &'static str {
+        self.pick(
+            "That starts a fight. Say that you attack and it begins; you strike on your turn.",
+            "С этого начинается бой. Скажи, что нападаешь, и он начнётся, а ударишь в свой ход.",
+        )
+    }
+    /// The hero's turn begins on fire: the title.
+    pub fn you_burn(self) -> &'static str {
+        self.pick("You are on fire!", "Ты горишь!")
+    }
+    /// What the hero can do about it, `douse` when someone at hand has water or a blanket (L6).
+    pub fn how_to_put_out(self, douse: bool) -> String {
+        let fall = self.pick(
+            "Drop and roll: the flames go out for sure, but you will have to get up again.",
+            "Падай и катись: пламя погаснет наверняка, но потом придётся вставать.",
+        );
+        let water = self.pick(
+            " Or put it out with the water or the blanket you have at hand, and stay on your feet.",
+            " Или потуши огонь водой или одеялом, они под рукой, и устоишь на ногах.",
+        );
+        let fight = self.pick(" Or fight on and burn.", " Или дерись дальше и гори.");
+        format!("{fall}{}{fight}", if douse { water } else { "" })
+    }
     /// Words not understood: the title.
     pub fn not_understood(self) -> &'static str {
         self.pick("Not understood", "Не понято")
@@ -807,6 +838,54 @@ impl Seat {
             "Подсказки выключены. /suggest включает их снова.",
         )
     }
+    /// The table went down in the middle of a beat (saves design §8).
+    pub fn lost_beat(self) -> &'static str {
+        self.pick(
+            "The connection failed and the last moment was lost. Everything before it is kept.",
+            "Связь прервалась, и последний момент потерялся. Всё, что было до него, сохранилось.",
+        )
+    }
+
+    /// The heading over [`Seat::starts_again`].
+    pub fn starts_again_title(self) -> &'static str {
+        self.pick("This scene starts again", "Сцена начинается заново")
+    }
+
+    /// A story whose rules have changed opens at its scene's start (saves design §8).
+    pub fn starts_again(self) -> &'static str {
+        self.pick(
+            "We have changed the game since you last played, so you play this scene from its beginning. Everything said, found and fought in it is undone, and everything before it is kept. You and your companions start it rested and unhurt.",
+            "Мы изменили игру, поэтому эту сцену придётся сыграть с самого начала. Разговоры, находки и бои в ней отменяются, а то, что было раньше, сохранилось. Ты и твои спутники начинаете её отдохнувшими и невредимыми.",
+        )
+    }
+
+    /// A saved party whose dead include the human's own character, `name`, is not played
+    /// (API-122): the others are the game's to play, and the party stays as it was saved.
+    pub fn your_character_is_dead(self, name: &str) -> String {
+        if self.ru() {
+            format!(
+                "{name}: этого персонажа больше нет в живых. В этом отряде он был твоим; за остальных играет игра. Отряд остаётся сохранённым как есть. Чтобы играть, начни новый отряд."
+            )
+        } else {
+            format!(
+                "{name} is dead, and {name} was your character in this party; the game plays the others. The party stays saved as it is. To play, start a new party."
+            )
+        }
+    }
+
+    /// A story this build can't open, saved by version `then` (saves design §8).
+    pub fn cannot_go_on(self, title: &str, then: &str, now: &str) -> String {
+        if self.ru() {
+            format!(
+                "Твою историю «{title}» больше не открыть. Мы изменили игру: сейчас это версия {now}, и истории из версии {then} она не читает. Это сделали мы, а не ты. Если захочешь, эту историю можно начать заново."
+            )
+        } else {
+            format!(
+                "Your story in {title} can't be opened any more. We have changed the game: this is version {now}, and it can't read a story from version {then}. This is our doing, not yours. If you like, you can begin {title} anew."
+            )
+        }
+    }
+
     /// The run's end, from why it ended and how it stopped.
     pub fn ended(self, reason: &str, stop: Option<StopKind>) -> String {
         if stop == Some(StopKind::UsageLimit) {
@@ -996,6 +1075,19 @@ pub fn refused_ru(code: Option<ErrorCode>, reason: Option<RejectReason>) -> &'st
     }
 }
 
+/// The refusal of a blow that can't leave a foe alive, in the seat's language: the engine's own
+/// message does not say what to do about it.
+pub fn cannot_spare(language: Language, reason: RejectReason) -> Option<&'static str> {
+    if reason != RejectReason::CannotSpare {
+        return None;
+    }
+    let (en, ru) = refused(reason);
+    Some(match language {
+        Language::En => en,
+        Language::Ru => ru,
+    })
+}
+
 /// The engine closes a move with `insufficient_resource` whether the turn's action is gone, the
 /// move's own uses ran out or the walk is too long; a seat tells the three apart (TS
 /// `CLOSED_WORDS`). Time takes `action_already_used`'s line.
@@ -1086,6 +1178,10 @@ fn refused(reason: RejectReason) -> (&'static str, &'static str) {
         R::NotFallen => (
             "They haven't fallen: not like that.",
             "Он не упал: так нельзя.",
+        ),
+        R::CannotSpare => (
+            "You mean to leave your foe alive, and only a blow up close can be held back: this may kill. It is still your turn. Strike up close, or choose the same again to do it anyway.",
+            "Не насмерть можно ударить только вблизи, а это может убить. Ход ещё твой: ударь вблизи или выбери то же самое ещё раз, если всё равно.",
         ),
         R::PersonDead
         | R::NotDriver
@@ -1636,6 +1732,7 @@ impl Panel {
             LifeState::Conscious => "в сознании",
             LifeState::Unconscious => "без сознания",
             LifeState::Stable => "вне опасности",
+            LifeState::KnockedOut => "без сознания, но дышит",
             LifeState::Dead => "погиб",
         }
         .into()

@@ -7,7 +7,7 @@ use std::{
 
 use nat20_api_contract::{
     Aim, ApiError, Awaiting, CONTRACT_VERSION, Command, CommandResult, ErrorCode, PROTOCOL_MAJOR,
-    PROTOCOL_NAME, RejectReason, Request, Response, Roster, Site, V1,
+    PROTOCOL_NAME, RejectReason, Request, Response, Resume, Roster, Site, V1,
 };
 
 use crate::{
@@ -164,8 +164,13 @@ impl Server {
     fn run(&mut self, command: &Command, viewer: &Viewer) -> Result<CommandResult, ApiError> {
         match command {
             Command::Hello => return Ok(hello()),
-            Command::NewSession { seed, roster, site } => {
-                return self.new_session(*seed, roster.as_ref(), site.as_ref());
+            Command::NewSession {
+                seed,
+                roster,
+                site,
+                resume,
+            } => {
+                return self.new_session(*seed, roster.as_ref(), site.as_ref(), resume.as_ref());
             }
             _ => {}
         }
@@ -210,12 +215,13 @@ impl Server {
         seed: Option<u32>,
         roster: Option<&Roster>,
         site: Option<&Site>,
+        resume: Option<&Resume>,
     ) -> Result<CommandResult, ApiError> {
         if let Some(roster) = roster {
             check_roster(roster)?;
         }
         let site = site
-            .map(|site| SiteWorld::open(&self.data_dir, site, roster))
+            .map(|site| SiteWorld::open(&self.data_dir, site, roster, resume.is_some()))
             .transpose()?;
         let seed = seed.unwrap_or_else(random_seed);
         adapter::seed_dice(seed);
@@ -227,6 +233,9 @@ impl Server {
             roster.cloned(),
             site,
         ));
+        if let (Some(session), Some(resume)) = (&mut self.session, resume) {
+            session.goes_on(resume);
+        }
         Ok(CommandResult::NewSession {
             session_id: format!("s{}", self.sessions_started),
             seed,
@@ -302,9 +311,24 @@ fn dm_only(command: &Command, viewer: &Viewer, in_combat: bool) -> Result<(), Ap
         {
             "equip and unequip are the DM's to send, and in a fight the creature's own."
         }
+        // Who goes through the fallen's things is the story's to say (§4.9).
+        Command::Search { .. } if *viewer != Viewer::Dm => {
+            "search is the DM's to send; send it as dm."
+        }
         // Where an illusion is and who believes it is the story's to say (§4.24).
         Command::LayMark { .. } | Command::NoticeMark { .. } if *viewer != Viewer::Dm => {
             "lay_mark and notice_mark are the DM's to send; send them as dm."
+        }
+        // Who is let go and whether the foes were warned are the story's to say (§4.4, §4.9).
+        Command::LoadScene { released, .. } if !released.is_empty() && *viewer != Viewer::Dm => {
+            "load_scene's released is the DM's to send; send it as dm."
+        }
+        // Who walks with the party is the story's to say (§2).
+        Command::LoadScene { join, .. } if !join.is_empty() && *viewer != Viewer::Dm => {
+            "load_scene's join is the DM's to send; send it as dm."
+        }
+        Command::StartCombat { alerted: true, .. } if *viewer != Viewer::Dm => {
+            "start_combat's alerted is the DM's to send; send it as dm."
         }
         Command::Attune { .. } if *viewer != Viewer::Dm => {
             "attune is the DM's to send; send it as dm."
@@ -316,6 +340,61 @@ fn dm_only(command: &Command, viewer: &Viewer, in_combat: bool) -> Result<(), Ap
         _ => return Ok(()),
     };
     Err(errors::error(ErrorCode::NotVisible, refusal))
+}
+
+/// Runs a command that moves goods between creatures, or looks at what one carries.
+fn goods(session: &mut Session, command: &Command) -> Result<CommandResult, ApiError> {
+    match command {
+        Command::Give { actor, to, what } => session.give(&actor.0, &to.0, what),
+        Command::Steal {
+            actor,
+            target,
+            what,
+        } => session.steal(&actor.0, &target.0, what),
+        Command::Search { actor, from } => session.search(&actor.0, &from.0),
+        Command::Loot { actor, from, what } => session.loot(&actor.0, &from.0, what.as_ref()),
+        _ => unreachable!("not about goods"),
+    }
+}
+
+/// Runs a command about one item: worn, in hand, attuned to, or on the ground.
+fn things(session: &mut Session, command: &Command) -> Result<CommandResult, ApiError> {
+    match command {
+        Command::Attune { actor, item, end } => session.attune(&actor.0, item, *end),
+        Command::Equip { actor, item } => session.equip(&actor.0, item),
+        Command::Unequip { actor, item } => session.unequip(&actor.0, item),
+        Command::Drop { actor, item } => session.drop_item(&actor.0, item),
+        Command::PlaceItem { item, handle, at } => session.place_item(item, &handle.0, at),
+        Command::PickUp { actor, item } => session.pick_up(&actor.0, &item.0),
+        _ => unreachable!("not about an item"),
+    }
+}
+
+/// Settles the road card with a hero's own words.
+fn own_move(
+    session: &mut Session,
+    command: &Command,
+    viewer: &Viewer,
+) -> Result<CommandResult, ApiError> {
+    let Command::OwnMove {
+        actor,
+        text,
+        ability,
+        skill,
+        dc,
+        success,
+        failure,
+    } = command
+    else {
+        unreachable!("not an own move");
+    };
+    session.own_move(
+        &actor.0,
+        text,
+        (*ability, *skill, *dc),
+        (success, failure.as_deref()),
+        viewer,
+    )
 }
 
 /// Runs a command of the session.
@@ -330,8 +409,13 @@ fn play(
             scene_id,
             party,
             cast,
-        } => session.load_scene(scene_id, party, cast, viewer),
-        Command::StartCombat { encounter_id } => session.start_combat(encounter_id, viewer),
+            join,
+            released,
+        } => session.load_scene(scene_id, party, (cast, join), released, viewer),
+        Command::StartCombat {
+            encounter_id,
+            alerted,
+        } => session.start_combat(encounter_id, *alerted, viewer),
         Command::GetState => session.state(viewer),
         Command::EndCombat { reason } => session.end_combat(*reason, viewer),
         Command::LegalActions { actor } => session.legal_actions(&actor.0, viewer),
@@ -340,7 +424,8 @@ fn play(
             actor,
             prompt_id,
             choice,
-        } => session.react(&actor.0, &prompt_id.0, *choice),
+            spare,
+        } => session.react(&actor.0, &prompt_id.0, *choice, spare.as_deref()),
         Command::EndTurn { actor, prompt_id } => session.end_turn(&actor.0, &prompt_id.0),
         Command::Release { actor, why } => session.release(&actor.0, *why),
         Command::Events { since } => Ok(CommandResult::Events {
@@ -366,21 +451,18 @@ fn play(
         } => session.short_rest(participants, hit_dice),
         Command::Spawn { spawn_id } => session.spawn(spawn_id, viewer),
         Command::Help { actor, help } => session.help(&actor.0, help),
-        Command::Give { actor, to, what } => session.give(&actor.0, &to.0, what),
-        Command::Steal {
-            actor,
-            target,
-            what,
-        } => session.steal(&actor.0, &target.0, what),
-        Command::Loot { actor, from } => session.loot(&actor.0, &from.0),
-        Command::Attune { actor, item, end } => session.attune(&actor.0, item, *end),
-        Command::Equip { actor, item } => session.equip(&actor.0, item),
-        Command::Unequip { actor, item } => session.unequip(&actor.0, item),
-        Command::Drop { actor, item } => session.drop_item(&actor.0, item),
-        Command::PlaceItem { item, handle, at } => session.place_item(item, &handle.0, at),
+        Command::Give { .. }
+        | Command::Steal { .. }
+        | Command::Search { .. }
+        | Command::Loot { .. } => goods(session, command),
+        Command::Attune { .. }
+        | Command::Equip { .. }
+        | Command::Unequip { .. }
+        | Command::Drop { .. }
+        | Command::PlaceItem { .. }
+        | Command::PickUp { .. } => things(session, command),
         Command::LayMark { .. } => session.lay_mark(command, viewer),
         Command::NoticeMark { mark, noticed } => session.notice_mark(&mark.0, noticed, viewer),
-        Command::PickUp { actor, item } => session.pick_up(&actor.0, &item.0),
         Command::PlaceCreature { .. } => session.place_creature(command, viewer),
         Command::StartFight { .. } => session.start_fight(command, viewer),
         Command::Mention { npcs } => session.mention(npcs, viewer),
@@ -396,21 +478,7 @@ fn play(
             reason,
             fallback,
         } => session.pick_card(card, reason, *fallback, viewer),
-        Command::OwnMove {
-            actor,
-            text,
-            ability,
-            skill,
-            dc,
-            success,
-            failure,
-        } => session.own_move(
-            &actor.0,
-            text,
-            (*ability, *skill, *dc),
-            (success, failure.as_deref()),
-            viewer,
-        ),
+        Command::OwnMove { .. } => own_move(session, command, viewer),
         Command::Scout { actor } => session.scout(&actor.0, viewer),
         Command::SaveRoster => session.save_roster(viewer),
         Command::LevelUp { actor } => session.level_up(&actor.0, viewer),
@@ -440,6 +508,7 @@ fn submit(
         aim,
         variant,
         words,
+        spare,
     } = command
     else {
         unreachable!("play sends a submit");
@@ -465,6 +534,7 @@ fn submit(
             aim: aim.as_ref(),
             variant: variant.as_deref(),
             words: words.as_deref(),
+            spare: *spare,
         },
     );
     // A refused variant lists the actor's valid ones (AGT-50): only the actor's

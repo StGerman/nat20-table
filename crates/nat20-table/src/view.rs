@@ -18,7 +18,7 @@ use nat20_api_contract::{
     UnplacedIllusion, WorldDm, WorldPlayer, WorldPosition,
 };
 use regex::Regex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::words::titled;
 use crate::{beasts, revealed_lines};
@@ -994,10 +994,11 @@ pub fn format_sheet(sheet: &Sheet) -> String {
     if !status.is_empty() {
         lines.push(status.join(" · "));
     }
-    lines.extend(sheet.revealed.iter().map(|known| {
-        let name = titled(&known.about.0);
-        revealed_lines::sheet_line(known, &name, nat20_seat_contract::Language::En)
-    }));
+    lines.extend(revealed_lines::sheet_lines(
+        &sheet.revealed,
+        titled,
+        nat20_seat_contract::Language::En,
+    ));
     lines.extend(skill_lines(sheet));
     lines.extend(spell_lines(sheet));
     lines.extend(kit_lines(sheet));
@@ -1227,6 +1228,7 @@ pub fn format_dm_state(state: &State) -> String {
         encounters,
         spawns,
         world,
+        site_deeds,
         ground_items,
         marks,
         unplaced_illusions,
@@ -1290,7 +1292,28 @@ pub fn format_dm_state(state: &State) -> String {
         let placed: Vec<&str> = creatures.iter().map(|c| c.handle.0.as_str()).collect();
         lines.extend(dm_world_lines(world, &placed));
     }
+    lines.extend(deeds_line(site_deeds));
     lines.join("\n")
+}
+
+/// What the world remembers, as one line of data for the DM: each deed, who did it and the
+/// day. None when it remembers nothing.
+pub fn deeds_line(deeds: &[DeedDm]) -> Option<String> {
+    if deeds.is_empty() {
+        return None;
+    }
+    let deeds: Vec<String> = deeds
+        .iter()
+        .map(|d| {
+            let by = if d.by.is_empty() {
+                "nobody".to_owned()
+            } else {
+                handles(&d.by)
+            };
+            format!("{} (by {by}, day {})", d.deed, d.day)
+        })
+        .collect();
+    Some(format!("Deeds the world remembers: {}.", deeds.join("; ")))
 }
 
 /// The told illusions of the scene for the DM: where each is and who notices it, by the handle
@@ -1450,21 +1473,7 @@ pub fn dm_world_lines(world: &WorldDm, placed: &[&str]) -> Vec<String> {
     for (i, c) in world.offered.iter().enumerate() {
         lines.push(offered_line(c, i + 1));
     }
-    if !world.deeds.is_empty() {
-        let deeds: Vec<String> = world
-            .deeds
-            .iter()
-            .map(|d| {
-                let by = if d.by.is_empty() {
-                    "nobody".to_owned()
-                } else {
-                    handles(&d.by)
-                };
-                format!("{} (by {by}, day {})", d.deed, d.day)
-            })
-            .collect();
-        lines.push(format!("Deeds the world remembers: {}.", deeds.join("; ")));
-    }
+    lines.extend(deeds_line(&world.deeds));
     if let Some(e) = &world.escort {
         let done = if e.contract.done { ", done" } else { "" };
         lines.push(format!(
@@ -1586,7 +1595,7 @@ pub fn reacting_to(summary: &str) -> Option<Handle> {
 /// Each creature's deaths and every scene load, by `seq`, as the table has read them so far. A
 /// creature is dead from its death until the next scene load, which may place a new creature
 /// under the same handle (TS `Deaths`; `Default` is TS `noDeaths`).
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Deaths {
     died: HashMap<Handle, Vec<u64>>,
     loads: Vec<u64>,

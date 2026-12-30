@@ -21,7 +21,9 @@ use nat20_table::{
     art::ArtRoots,
     home, link, qr,
     remote::{self, RemoteConfig},
-    server, token,
+    server,
+    stories::Shelf,
+    token,
 };
 use reqwest::{Method, StatusCode};
 use serde::de::DeserializeOwned;
@@ -37,7 +39,7 @@ struct Cli {
 enum Command {
     /// Start the table server in this terminal and keep it running (Ctrl+C stops it).
     Serve {
-        /// The port; a free one when not given.
+        /// The port; the last server's when not given, or a free one if that is taken.
         #[arg(long, default_value_t = 0)]
         port: u16,
         /// Listen on this machine only: no phone can reach it.
@@ -120,7 +122,7 @@ enum Command {
         /// The table's id.
         id: String,
     },
-    /// Stop a table.
+    /// Stop a table. A phone's story stays, and opens again when the phone comes back to it.
     Stop {
         /// The table's id.
         id: String,
@@ -221,6 +223,12 @@ async fn serve(
             art.worlds.display()
         );
     }
+    let stories = home::dir().ok().map(|dir| dir.join("stories"));
+    let port = if port == 0 {
+        port_again(bind, home::last_port(), stories.as_deref())
+    } else {
+        port
+    };
     let from_anywhere = if local {
         None
     } else {
@@ -240,6 +248,7 @@ async fn serve(
         token_file: std::env::var_os("NAT20_CHATGPT_TOKEN_FILE").map(PathBuf::from),
         traces,
         remote: from_anywhere,
+        stories,
     };
     let (running, away) = start(config, remote).await?;
     let file = ServerFile {
@@ -249,6 +258,9 @@ async fn serve(
     };
     let path =
         home::write(&file).map_err(|error| format!("cannot write the server file: {error}"))?;
+    if let Err(error) = home::keep_port(file.port) {
+        eprintln!("nat20: the next server may take another port: {error}");
+    }
     println!(
         "The table server listens on {}:{} (links name {link_host}); its admin token is in {}.",
         bind,
@@ -273,6 +285,26 @@ async fn serve(
     home::remove_own();
     println!("The table server stopped.");
     Ok(())
+}
+
+/// The port to listen on when none was asked for: the last server's, since the links of its stories
+/// name it, or 0 for a free one. When it is taken, says which stories need their code scanned again.
+fn port_again(bind: IpAddr, last: Option<u16>, stories: Option<&Path>) -> u16 {
+    let Some(last) = last else { return 0 };
+    let Err(why) = std::net::TcpListener::bind((bind, last)) else {
+        return last;
+    };
+    eprintln!(
+        "nat20: port {last}, the last server's, can't be used ({why}), so this one takes another."
+    );
+    let shelf = stories.map(|dir| Shelf::new(dir.to_owned()));
+    for story in shelf.iter().flat_map(Shelf::stories) {
+        let (id, title) = (story.table, story.title);
+        eprintln!(
+            "nat20: a phone that plays t{id}, {title}, on this network only scans its code again: nat20 qr t{id}"
+        );
+    }
+    0
 }
 
 /// How this server is reached from other networks: `found`, or `None` with a line on stderr when it

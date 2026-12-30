@@ -168,6 +168,10 @@ pub enum TableEvent {
     End {
         /// Why, in a line.
         text: String,
+        /// What becomes of the story, when it did not come to its end (CON-151). Absent when it did,
+        /// and at a table that saves nothing.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        story: Option<StoryLeft>,
     },
     /// What the human sent, as the seat echoes it (AGT-140).
     Said {
@@ -188,6 +192,17 @@ pub enum TableEvent {
     /// A kind this reader does not know: a reader skips it (Rule 2). Never sent.
     #[serde(other)]
     Unknown,
+}
+
+/// A story whose `end` line came before its end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StoryLeft {
+    /// The table stopped it early (the plan's limit, a lost line): it is kept, and goes on when its
+    /// player comes back.
+    Waits,
+    /// This build can't open it any more: it is forgotten.
+    Lost,
 }
 
 /// The arrivals book's page: the form's seven fields, the description, his observations, the

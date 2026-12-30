@@ -19,6 +19,7 @@ fn life_ru(life: LifeState) -> &'static str {
         LifeState::Conscious => "в сознании",
         LifeState::Unconscious => "без сознания",
         LifeState::Stable => "без сознания, но вне опасности",
+        LifeState::KnockedOut => "без сознания, но дышит",
         LifeState::Dead => "погиб",
     }
 }
@@ -63,7 +64,7 @@ fn species_ru(species: &str) -> Option<&'static str> {
     })
 }
 
-fn feet_ru(n: i64) -> String {
+pub(crate) fn feet_ru(n: i64) -> String {
     plural(n, "фут", "фута", "футов")
 }
 
@@ -143,8 +144,11 @@ pub fn sheet_ru(sheet: &Sheet, names: &SeatNames) -> String {
     if !status.is_empty() {
         lines.push(status.join(" · "));
     }
-    let known = |r| crate::revealed_lines::named_line(r, names);
-    lines.extend(sheet.revealed.iter().map(known));
+    lines.extend(crate::revealed_lines::sheet_lines(
+        &sheet.revealed,
+        |id| names.person(id),
+        names.language,
+    ));
     lines.extend(skills_ru(sheet));
     lines.extend(spells_ru(sheet, names));
     lines.extend(kit_ru(sheet, names));

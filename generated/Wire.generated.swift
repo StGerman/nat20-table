@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "e3e7865bb0adeffc5c858a4adf9913d7953bee7371283725db28e9af3fd68b7b"
+    public static let hash = "4ff93375d2e4a7d0e3b7a859b433f99cba6e49bbb9627eb66095646f36a03545"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -424,6 +424,56 @@ public enum Wire {
         }
     }
 
+    /// Who tied a creature up, and with what.
+    public struct Binding: Equatable, Sendable, Codable {
+        /// Who tied it, while they are in the scene.
+        public let by: Handle?
+        /// What with.
+        public let with: Bond
+
+        public init(by: Handle? = nil, with: Bond) {
+            self.by = by
+            self.with = with
+        }
+    }
+
+    /// What a creature is tied up with.
+    public enum Bond: Hashable, Sendable, Codable {
+        /// A rope of any kind.
+        case rope
+        /// Manacles.
+        case manacles
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .rope: "rope"
+            case .manacles: "manacles"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "rope": self = .rope
+            case "manacles": self = .manacles
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+
     /// One field of the arrivals book's form.
     public struct BookField: Equatable, Sendable, Codable {
         /// The field's id.
@@ -684,6 +734,19 @@ public enum Wire {
         public func encode(to encoder: Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(rawValue)
+        }
+    }
+
+    /// Some of one item a creature carries.
+    public struct CarriedItem: Equatable, Sendable, Codable {
+        /// The item's id, as on a sheet (`potion_of_healing`).
+        public let item: String
+        /// How many.
+        public let quantity: Int
+
+        public init(item: String, quantity: Int) {
+            self.item = item
+            self.quantity = quantity
         }
     }
 
@@ -1357,6 +1420,91 @@ public enum Wire {
         }
     }
 
+    /// The SRD's kinds of creature (SRD 5.2.1, Creature Type).
+    public enum CreatureType: Hashable, Sendable, Codable {
+        /// An utterly alien being.
+        case aberration
+        /// An animal of the natural world.
+        case beast
+        /// A creature of the Upper Planes.
+        case celestial
+        /// A made thing.
+        case construct
+        /// A dragon, or its kin.
+        case dragon
+        /// A creature of the Elemental Planes.
+        case elemental
+        /// A creature of the Feywild.
+        case fey
+        /// A creature of the Lower Planes: a demon, a devil.
+        case fiend
+        /// A giant, or its kin.
+        case giant
+        /// A person of any people.
+        case humanoid
+        /// A monster in the strictest sense, not natural.
+        case monstrosity
+        /// A gelatinous creature.
+        case ooze
+        /// A walking plant or fungus.
+        case plant
+        /// A dead creature that walks.
+        case undead
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .aberration: "aberration"
+            case .beast: "beast"
+            case .celestial: "celestial"
+            case .construct: "construct"
+            case .dragon: "dragon"
+            case .elemental: "elemental"
+            case .fey: "fey"
+            case .fiend: "fiend"
+            case .giant: "giant"
+            case .humanoid: "humanoid"
+            case .monstrosity: "monstrosity"
+            case .ooze: "ooze"
+            case .plant: "plant"
+            case .undead: "undead"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "aberration": self = .aberration
+            case "beast": self = .beast
+            case "celestial": self = .celestial
+            case "construct": self = .construct
+            case "dragon": self = .dragon
+            case "elemental": self = .elemental
+            case "fey": self = .fey
+            case "fiend": self = .fiend
+            case "giant": self = .giant
+            case "humanoid": self = .humanoid
+            case "monstrosity": self = .monstrosity
+            case "ooze": self = .ooze
+            case "plant": self = .plant
+            case "undead": self = .undead
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+
     /// SRD damage types.
     public enum DamageType: Hashable, Sendable, Codable {
         /// Acid.
@@ -1767,6 +1915,13 @@ public enum Wire {
         case markNoticed(MarkNoticedBody)
         /// A mark is gone: nothing is heard or seen there any more (protocol §4.24). Public.
         case markGone(MarkGoneBody)
+        /// A creature went through what a fallen or surrendered one carries (protocol §4.9). Public;
+        /// nothing has moved yet.
+        case searched(SearchedBody)
+        /// A captive the party did not take along to the next scene: a living creature that had
+        /// surrendered or was tied up (protocol §2). Public. Logged right before `scene_loaded`:
+        /// the scene it stays in is the one before.
+        case leftBehind(LeftBehindBody)
         /// A creature picked up an item lying on the ground (protocol §4.19). Public.
         case itemPickedUp(ItemPickedUpBody)
         /// A creature put on an item it carried, or took it in hand (protocol §4.20). Public.
@@ -1826,8 +1981,9 @@ public enum Wire {
         case cardResolved(CardResolvedBody)
         /// A road card added or took goods from the caravan. Public.
         case cargoChanged(CargoChangedBody)
-        /// A character gained Experience Points for a fight its side won (SRD 5.2.1: the XP of the
-        /// defeated foes, split evenly). Owner and DM only.
+        /// A character gained Experience Points for a fight its side did not lose (SRD 5.2.1: the XP
+        /// of the defeated foes, split evenly; a foe that got away pays half, protocol §4.14). Owner
+        /// and DM only.
         case xpAwarded(XpAwardedBody)
         /// A character reached a new level (`level_up`). Public.
         case leveledUp(LeveledUpBody)
@@ -2469,6 +2625,45 @@ public enum Wire {
             }
         }
 
+        /// A creature went through what a fallen or surrendered one carries (protocol §4.9). Public;
+        /// nothing has moved yet.
+        public struct SearchedBody: Equatable, Sendable, Codable {
+            /// Who searched.
+            public let actor: Handle
+            /// The coins found, all 0 when there are none.
+            public let coins: Coins
+            /// Whose things they are.
+            public let from: Handle
+            /// The pack items found, empty when there are none. What it wears and wields is not
+            /// listed: `loot` never takes it.
+            public let items: [CarriedItem]
+
+            public init(actor: Handle, coins: Coins, from: Handle, items: [CarriedItem]) {
+                self.actor = actor
+                self.coins = coins
+                self.from = from
+                self.items = items
+            }
+        }
+
+        /// A captive the party did not take along to the next scene: a living creature that had
+        /// surrendered or was tied up (protocol §2). Public. Logged right before `scene_loaded`:
+        /// the scene it stays in is the one before.
+        public struct LeftBehindBody: Equatable, Sendable, Codable {
+            /// Who tied it and with what, when it is left `bound`.
+            public let bound: Binding?
+            /// The captive.
+            public let handle: Handle
+            /// How it was left.
+            public let how: LeftHow
+
+            public init(bound: Binding? = nil, handle: Handle, how: LeftHow) {
+                self.bound = bound
+                self.handle = handle
+                self.how = how
+            }
+        }
+
         /// A creature picked up an item lying on the ground (protocol §4.19). Public.
         public struct ItemPickedUpBody: Equatable, Sendable, Codable {
             /// Who picked it up.
@@ -2825,24 +3020,33 @@ public enum Wire {
             }
         }
 
-        /// A character gained Experience Points for a fight its side won (SRD 5.2.1: the XP of the
-        /// defeated foes, split evenly). Owner and DM only.
+        /// A character gained Experience Points for a fight its side did not lose (SRD 5.2.1: the XP
+        /// of the defeated foes, split evenly; a foe that got away pays half, protocol §4.14). Owner
+        /// and DM only.
         public struct XpAwardedBody: Equatable, Sendable, Codable {
             /// The character.
             public let actor: Handle
             /// It has the points for its next level.
             public let canLevelUp: Bool
+            /// The foes that paid only half their worth in this fight: they left it, or stood at its
+            /// end. Empty, and left out, when none did.
+            public let halfFor: [Handle]?
             /// `story` when a scene's ending gave it (API-79); absent for a won fight's share.
             public let reason: XpReason?
+            /// The foes that paid the rest of their worth in this fight, having paid half in an
+            /// earlier one. Empty, and left out, when none did.
+            public let restFor: [Handle]?
             /// Experience Points now.
             public let total: Int
             /// Experience Points gained.
             public let xp: Int
 
-            public init(actor: Handle, canLevelUp: Bool, reason: XpReason? = nil, total: Int, xp: Int) {
+            public init(actor: Handle, canLevelUp: Bool, halfFor: [Handle]? = nil, reason: XpReason? = nil, restFor: [Handle]? = nil, total: Int, xp: Int) {
                 self.actor = actor
                 self.canLevelUp = canLevelUp
+                self.halfFor = halfFor
                 self.reason = reason
+                self.restFor = restFor
                 self.total = total
                 self.xp = xp
             }
@@ -2850,7 +3054,9 @@ public enum Wire {
             private enum CodingKeys: String, CodingKey {
                 case actor
                 case canLevelUp = "can_level_up"
+                case halfFor = "half_for"
                 case reason
+                case restFor = "rest_for"
                 case total
                 case xp
             }
@@ -3206,6 +3412,8 @@ public enum Wire {
             case "mark_laid": self = .markLaid(try MarkLaidBody(from: decoder))
             case "mark_noticed": self = .markNoticed(try MarkNoticedBody(from: decoder))
             case "mark_gone": self = .markGone(try MarkGoneBody(from: decoder))
+            case "searched": self = .searched(try SearchedBody(from: decoder))
+            case "left_behind": self = .leftBehind(try LeftBehindBody(from: decoder))
             case "item_picked_up": self = .itemPickedUp(try ItemPickedUpBody(from: decoder))
             case "item_equipped": self = .itemEquipped(try ItemEquippedBody(from: decoder))
             case "item_unequipped": self = .itemUnequipped(try ItemUnequippedBody(from: decoder))
@@ -3349,6 +3557,12 @@ public enum Wire {
                 try body.encode(to: encoder)
             case .markGone(let body):
                 try container.encode("mark_gone", forKey: .kind)
+                try body.encode(to: encoder)
+            case .searched(let body):
+                try container.encode("searched", forKey: .kind)
+                try body.encode(to: encoder)
+            case .leftBehind(let body):
+                try container.encode("left_behind", forKey: .kind)
                 try body.encode(to: encoder)
             case .itemPickedUp(let body):
                 try container.encode("item_picked_up", forKey: .kind)
@@ -3681,7 +3895,7 @@ public enum Wire {
         case unhurt
         /// Half Hit Points or fewer, above 0.
         case bloodied
-        /// At 0 Hit Points or dead.
+        /// At 0 Hit Points, dead or knocked out.
         case down
         /// A value this build does not know: kept as sent, never made here.
         case unknown(String)
@@ -4210,6 +4424,47 @@ public enum Wire {
         }
     }
 
+    /// How a captive was left behind.
+    public enum LeftHow: Hashable, Sendable, Codable {
+        /// Tied up where it was.
+        case bound
+        /// On its word alone: it surrendered and nobody tied it.
+        case unbound
+        /// Let go by the party (`load_scene.released`): untied if it was tied, and gone.
+        case released
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .bound: "bound"
+            case .unbound: "unbound"
+            case .released: "released"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "bound": self = .bound
+            case "unbound": self = .unbound
+            case "released": self = .released
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+
     /// One journey leg, in `travel`'s result and the `traveled` event.
     public struct LegView: Equatable, Sendable, Codable {
         /// Who called `travel`.
@@ -4241,12 +4496,16 @@ public enum Wire {
 
     /// Life state of a creature.
     public enum LifeState: Hashable, Sendable, Codable {
-        /// Above 0 Hit Points.
+        /// Above 0 Hit Points and not knocked out.
         case conscious
         /// At 0 Hit Points, making death saving throws.
         case unconscious
         /// At 0 Hit Points and stable.
         case stable
+        /// At 1 Hit Point and Unconscious, left alive by a melee attack that would have brought it to
+        /// 0 (API-119). It counts as down, and wakes when it regains Hit Points, when someone gives
+        /// it first aid, or after an hour.
+        case knockedOut
         /// Dead.
         case dead
         /// A value this build does not know: kept as sent, never made here.
@@ -4258,6 +4517,7 @@ public enum Wire {
             case .conscious: "conscious"
             case .unconscious: "unconscious"
             case .stable: "stable"
+            case .knockedOut: "knocked_out"
             case .dead: "dead"
             case .unknown(let raw): raw
             }
@@ -4269,6 +4529,7 @@ public enum Wire {
             case "conscious": self = .conscious
             case "unconscious": self = .unconscious
             case "stable": self = .stable
+            case "knocked_out": self = .knockedOut
             case "dead": self = .dead
             default: self = .unknown(rawValue)
             }
@@ -5337,8 +5598,9 @@ public enum Wire {
         }
     }
 
-    /// What one feature has shown a creature of another. A list left out is empty: the creature has
-    /// none of that kind, and its knower knows so.
+    /// What one feature has shown a creature of another. With no `creature_type` a list left out is
+    /// empty: the creature has none of that kind, and its knower knows so. With one, the feature shows
+    /// the type and the distance and nothing else, and the lists say nothing.
     public struct Revealed: Equatable, Sendable, Codable {
         /// The creature it is about.
         public let about: Handle
@@ -5346,6 +5608,11 @@ public enum Wire {
         public let by: String
         /// The conditions it can't have. Exhaustion, which the wire keeps as a level, is not listed.
         public let conditionImmunities: [Condition]?
+        /// What kind of creature it is, for a feature that shows that (Divine Sense, ENG-76).
+        public let creatureType: CreatureType?
+        /// How far it is from the knower now, in whole feet, for a feature that shows where it is
+        /// (Divine Sense). Its position is in the state.
+        public let distanceFt: Int?
         /// The damage that does nothing to it.
         public let immunities: [DamageType]?
         /// The damage it takes half of.
@@ -5353,10 +5620,12 @@ public enum Wire {
         /// The damage it takes double of.
         public let vulnerabilities: [DamageType]?
 
-        public init(about: Handle, by: String, conditionImmunities: [Condition]? = nil, immunities: [DamageType]? = nil, resistances: [DamageType]? = nil, vulnerabilities: [DamageType]? = nil) {
+        public init(about: Handle, by: String, conditionImmunities: [Condition]? = nil, creatureType: CreatureType? = nil, distanceFt: Int? = nil, immunities: [DamageType]? = nil, resistances: [DamageType]? = nil, vulnerabilities: [DamageType]? = nil) {
             self.about = about
             self.by = by
             self.conditionImmunities = conditionImmunities
+            self.creatureType = creatureType
+            self.distanceFt = distanceFt
             self.immunities = immunities
             self.resistances = resistances
             self.vulnerabilities = vulnerabilities
@@ -5366,6 +5635,8 @@ public enum Wire {
             case about
             case by
             case conditionImmunities = "condition_immunities"
+            case creatureType = "creature_type"
+            case distanceFt = "distance_ft"
             case immunities
             case resistances
             case vulnerabilities
@@ -6690,8 +6961,9 @@ public enum Wire {
         /// action, reaction) is not listed; `legal_actions` reports it.
         public let resources: [ResourcePool]
         /// What its features have shown it of other creatures, each entry for as long as the feature
-        /// holds (Hunter's Lore: while its Hunter's Mark is on the quarry). Stat-block data that no
-        /// other view carries (protocol §5). Left out when none.
+        /// holds (Hunter's Lore: while its Hunter's Mark is on the quarry; Divine Sense: while it lasts
+        /// and the creature is within 60 feet). Stat-block data that no other view carries (protocol
+        /// §5). Left out when none.
         public let revealed: [Revealed]?
         /// Which side it is on.
         public let side: Side
@@ -7251,6 +7523,44 @@ public enum Wire {
         }
     }
 
+    /// A story whose `end` line came before its end.
+    public enum StoryLeft: Hashable, Sendable, Codable {
+        /// The table stopped it early (the plan's limit, a lost line): it is kept, and goes on when its
+        /// player comes back.
+        case waits
+        /// This build can't open it any more: it is forgotten.
+        case lost
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .waits: "waits"
+            case .lost: "lost"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "waits": self = .waits
+            case "lost": self = .lost
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+
     /// Where the suggestions for the open ask are.
     public enum SuggestState: Hashable, Sendable, Codable {
         /// A call for suggestions started.
@@ -7564,10 +7874,14 @@ public enum Wire {
 
         /// The run ended or stopped.
         public struct EndBody: Equatable, Sendable, Codable {
+            /// What becomes of the story, when it did not come to its end (CON-151). Absent when it did,
+            /// and at a table that saves nothing.
+            public let story: StoryLeft?
             /// Why, in a line.
             public let text: String
 
-            public init(text: String) {
+            public init(story: StoryLeft? = nil, text: String) {
+                self.story = story
                 self.text = text
             }
         }

@@ -320,6 +320,11 @@ impl Suggester {
         offered.drain(..over);
     }
 
+    /// Takes the rows a save kept in place of its own.
+    pub fn take_back(&self, rows: Vec<String>) {
+        *self.offered.lock().unwrap_or_else(PoisonError::into_inner) = rows;
+    }
+
     /// Starts the call that writes the rows for `message`, at `moment`.
     pub fn write(&self, moment: String, message: String) -> Written {
         let c = &self.config;

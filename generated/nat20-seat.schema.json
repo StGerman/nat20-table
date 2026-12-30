@@ -676,6 +676,45 @@
         }
       ]
     },
+    "Binding": {
+      "description": "Who tied a creature up, and with what.",
+      "type": "object",
+      "properties": {
+        "by": {
+          "description": "Who tied it, while they are in the scene.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Handle"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "with": {
+          "description": "What with.",
+          "$ref": "#/$defs/Bond"
+        }
+      },
+      "required": [
+        "with"
+      ]
+    },
+    "Bond": {
+      "description": "What a creature is tied up with.",
+      "oneOf": [
+        {
+          "description": "A rope of any kind.",
+          "type": "string",
+          "const": "rope"
+        },
+        {
+          "description": "Manacles.",
+          "type": "string",
+          "const": "manacles"
+        }
+      ]
+    },
     "BookField": {
       "description": "One field of the arrivals book's form.",
       "type": "object",
@@ -915,6 +954,42 @@
           "required": [
             "line",
             "who"
+          ]
+        },
+        {
+          "description": "The Narrator: a fight it called waits for the party's last quick deeds.",
+          "type": "object",
+          "properties": {
+            "call": {
+              "description": "The call that starts it.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "fight_waits"
+            }
+          },
+          "required": [
+            "line",
+            "call"
+          ]
+        },
+        {
+          "description": "The Narrator: a spell was said aloud before a fight the foes don't expect.",
+          "type": "object",
+          "properties": {
+            "caster": {
+              "description": "Who said it.",
+              "type": "string"
+            },
+            "line": {
+              "type": "string",
+              "const": "spell_heard"
+            }
+          },
+          "required": [
+            "line",
+            "caster"
           ]
         },
         {
@@ -1235,6 +1310,27 @@
           ]
         },
         {
+          "description": "The Narrator opens a scene: whom the party left behind on the way, by the engine's record.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "left_earlier"
+            },
+            "who": {
+              "description": "Each with the scene and how: tied, by whom and with what, not tied, or let go.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "line",
+            "who"
+          ]
+        },
+        {
           "description": "The Narrator opens this scene.",
           "type": "object",
           "properties": {
@@ -1536,6 +1632,24 @@
           "required": [
             "line",
             "options"
+          ]
+        },
+        {
+          "description": "A player, on its first turn: what it declared before the fight and could not do.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "const": "undone"
+            },
+            "words": {
+              "description": "Its own words.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "line",
+            "words"
           ]
         },
         {
@@ -3031,6 +3145,26 @@
         }
       ]
     },
+    "CarriedItem": {
+      "description": "Some of one item a creature carries.",
+      "type": "object",
+      "properties": {
+        "item": {
+          "description": "The item's id, as on a sheet (`potion_of_healing`).",
+          "type": "string"
+        },
+        "quantity": {
+          "description": "How many.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "item",
+        "quantity"
+      ]
+    },
     "Choice": {
       "description": "One numbered line of the human's options.",
       "type": "object",
@@ -3804,6 +3938,81 @@
       "required": [
         "condition",
         "by"
+      ]
+    },
+    "CreatureType": {
+      "description": "The SRD's kinds of creature (SRD 5.2.1, Creature Type).",
+      "oneOf": [
+        {
+          "description": "An utterly alien being.",
+          "type": "string",
+          "const": "aberration"
+        },
+        {
+          "description": "An animal of the natural world.",
+          "type": "string",
+          "const": "beast"
+        },
+        {
+          "description": "A creature of the Upper Planes.",
+          "type": "string",
+          "const": "celestial"
+        },
+        {
+          "description": "A made thing.",
+          "type": "string",
+          "const": "construct"
+        },
+        {
+          "description": "A dragon, or its kin.",
+          "type": "string",
+          "const": "dragon"
+        },
+        {
+          "description": "A creature of the Elemental Planes.",
+          "type": "string",
+          "const": "elemental"
+        },
+        {
+          "description": "A creature of the Feywild.",
+          "type": "string",
+          "const": "fey"
+        },
+        {
+          "description": "A creature of the Lower Planes: a demon, a devil.",
+          "type": "string",
+          "const": "fiend"
+        },
+        {
+          "description": "A giant, or its kin.",
+          "type": "string",
+          "const": "giant"
+        },
+        {
+          "description": "A person of any people.",
+          "type": "string",
+          "const": "humanoid"
+        },
+        {
+          "description": "A monster in the strictest sense, not natural.",
+          "type": "string",
+          "const": "monstrosity"
+        },
+        {
+          "description": "A gelatinous creature.",
+          "type": "string",
+          "const": "ooze"
+        },
+        {
+          "description": "A walking plant or fungus.",
+          "type": "string",
+          "const": "plant"
+        },
+        {
+          "description": "A dead creature that walks.",
+          "type": "string",
+          "const": "undead"
+        }
       ]
     },
     "DamageType": {
@@ -5220,6 +5429,76 @@
           ]
         },
         {
+          "description": "A creature went through what a fallen or surrendered one carries (protocol §4.9). Public;\nnothing has moved yet.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who searched.",
+              "$ref": "#/$defs/Handle"
+            },
+            "coins": {
+              "description": "The coins found, all 0 when there are none.",
+              "$ref": "#/$defs/Coins"
+            },
+            "from": {
+              "description": "Whose things they are.",
+              "$ref": "#/$defs/Handle"
+            },
+            "items": {
+              "description": "The pack items found, empty when there are none. What it wears and wields is not\nlisted: `loot` never takes it.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/CarriedItem"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "searched"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "from",
+            "coins",
+            "items"
+          ]
+        },
+        {
+          "description": "A captive the party did not take along to the next scene: a living creature that had\nsurrendered or was tied up (protocol §2). Public. Logged right before `scene_loaded`:\nthe scene it stays in is the one before.",
+          "type": "object",
+          "properties": {
+            "bound": {
+              "description": "Who tied it and with what, when it is left `bound`.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Binding"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "handle": {
+              "description": "The captive.",
+              "$ref": "#/$defs/Handle"
+            },
+            "how": {
+              "description": "How it was left.",
+              "$ref": "#/$defs/LeftHow"
+            },
+            "kind": {
+              "type": "string",
+              "const": "left_behind"
+            }
+          },
+          "required": [
+            "kind",
+            "handle",
+            "how"
+          ]
+        },
+        {
           "description": "A creature picked up an item lying on the ground (protocol §4.19). Public.",
           "type": "object",
           "properties": {
@@ -5788,7 +6067,7 @@
           ]
         },
         {
-          "description": "A character gained Experience Points for a fight its side won (SRD 5.2.1: the XP of the\ndefeated foes, split evenly). Owner and DM only.",
+          "description": "A character gained Experience Points for a fight its side did not lose (SRD 5.2.1: the XP\nof the defeated foes, split evenly; a foe that got away pays half, protocol §4.14). Owner\nand DM only.",
           "type": "object",
           "properties": {
             "actor": {
@@ -5798,6 +6077,13 @@
             "can_level_up": {
               "description": "It has the points for its next level.",
               "type": "boolean"
+            },
+            "half_for": {
+              "description": "The foes that paid only half their worth in this fight: they left it, or stood at its\nend. Empty, and left out, when none did.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Handle"
+              }
             },
             "kind": {
               "type": "string",
@@ -5813,6 +6099,13 @@
                   "type": "null"
                 }
               ]
+            },
+            "rest_for": {
+              "description": "The foes that paid the rest of their worth in this fight, having paid half in an\nearlier one. Empty, and left out, when none did.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Handle"
+              }
             },
             "total": {
               "description": "Experience Points now.",
@@ -6540,7 +6833,7 @@
           "const": "bloodied"
         },
         {
-          "description": "At 0 Hit Points or dead.",
+          "description": "At 0 Hit Points, dead or knocked out.",
           "type": "string",
           "const": "down"
         }
@@ -7251,6 +7544,26 @@
         }
       ]
     },
+    "LeftHow": {
+      "description": "How a captive was left behind.",
+      "oneOf": [
+        {
+          "description": "Tied up where it was.",
+          "type": "string",
+          "const": "bound"
+        },
+        {
+          "description": "On its word alone: it surrendered and nobody tied it.",
+          "type": "string",
+          "const": "unbound"
+        },
+        {
+          "description": "Let go by the party (`load_scene.released`): untied if it was tied, and gone.",
+          "type": "string",
+          "const": "released"
+        }
+      ]
+    },
     "LegView": {
       "description": "One journey leg, in `travel`'s result and the `traveled` event.",
       "type": "object",
@@ -7302,7 +7615,7 @@
       "description": "Life state of a creature.",
       "oneOf": [
         {
-          "description": "Above 0 Hit Points.",
+          "description": "Above 0 Hit Points and not knocked out.",
           "type": "string",
           "const": "conscious"
         },
@@ -7315,6 +7628,11 @@
           "description": "At 0 Hit Points and stable.",
           "type": "string",
           "const": "stable"
+        },
+        {
+          "description": "At 1 Hit Point and Unconscious, left alive by a melee attack that would have brought it to\n0 (API-119). It counts as down, and wakes when it regains Hit Points, when someone gives\nit first aid, or after an hour.",
+          "type": "string",
+          "const": "knocked_out"
         },
         {
           "description": "Dead.",
@@ -8692,7 +9010,7 @@
       ]
     },
     "Revealed": {
-      "description": "What one feature has shown a creature of another. A list left out is empty: the creature has\nnone of that kind, and its knower knows so.",
+      "description": "What one feature has shown a creature of another. With no `creature_type` a list left out is\nempty: the creature has none of that kind, and its knower knows so. With one, the feature shows\nthe type and the distance and nothing else, and the lists say nothing.",
       "type": "object",
       "properties": {
         "about": {
@@ -8709,6 +9027,26 @@
           "items": {
             "$ref": "#/$defs/Condition"
           }
+        },
+        "creature_type": {
+          "description": "What kind of creature it is, for a feature that shows that (Divine Sense, ENG-76).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CreatureType"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "distance_ft": {
+          "description": "How far it is from the knower now, in whole feet, for a feature that shows where it is\n(Divine Sense). Its position is in the state.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
         },
         "immunities": {
           "description": "The damage that does nothing to it.",
@@ -10699,7 +11037,7 @@
           }
         },
         "revealed": {
-          "description": "What its features have shown it of other creatures, each entry for as long as the feature\nholds (Hunter's Lore: while its Hunter's Mark is on the quarry). Stat-block data that no\nother view carries (protocol §5). Left out when none.",
+          "description": "What its features have shown it of other creatures, each entry for as long as the feature\nholds (Hunter's Lore: while its Hunter's Mark is on the quarry; Divine Sense: while it lasts\nand the creature is within 60 feet). Stat-block data that no other view carries (protocol\n§5). Left out when none.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Revealed"
@@ -11366,6 +11704,21 @@
         "attack_bonus"
       ]
     },
+    "StoryLeft": {
+      "description": "A story whose `end` line came before its end.",
+      "oneOf": [
+        {
+          "description": "The table stopped it early (the plan's limit, a lost line): it is kept, and goes on when its\nplayer comes back.",
+          "type": "string",
+          "const": "waits"
+        },
+        {
+          "description": "This build can't open it any more: it is forgotten.",
+          "type": "string",
+          "const": "lost"
+        }
+      ]
+    },
     "SuggestState": {
       "description": "Where the suggestions for the open ask are.",
       "oneOf": [
@@ -11911,6 +12264,17 @@
             "kind": {
               "type": "string",
               "const": "end"
+            },
+            "story": {
+              "description": "What becomes of the story, when it did not come to its end (CON-151). Absent when it did,\nand at a table that saves nothing.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/StoryLeft"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "text": {
               "description": "Why, in a line.",

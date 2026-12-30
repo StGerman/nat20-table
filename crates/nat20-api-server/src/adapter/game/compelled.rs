@@ -511,7 +511,7 @@ mod tests {
                 }
                 Awaiting::Reaction { reactor, .. } => {
                     let who = game.handle_of(reactor);
-                    game.react(&who, None).unwrap();
+                    game.react(&who, None, None).unwrap();
                 }
                 other => panic!("the fight stops at {other:?} before {handle}'s turn"),
             }
@@ -571,7 +571,7 @@ mod tests {
                 }
                 Awaiting::Reaction { reactor, .. } => {
                     let who = game.handle_of(reactor);
-                    game.react(&who, None).unwrap();
+                    game.react(&who, None, None).unwrap();
                 }
                 other => panic!("the fight stops at {other:?} before {target} falls"),
             }
@@ -774,7 +774,7 @@ mod tests {
                 }
                 Awaiting::Reaction { reactor, .. } => {
                     let who = game.handle_of(reactor);
-                    game.react(&who, None).unwrap();
+                    game.react(&who, None, None).unwrap();
                 }
                 _ => panic!("nobody is asked to act"),
             }

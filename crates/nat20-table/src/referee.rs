@@ -176,6 +176,12 @@ impl Referee {
         self.desk(|d| d.epoch)
     }
 
+    /// Counts the wakes on from `base`: a device that kept a wake of this table before its server
+    /// started again never takes a new one for it.
+    pub fn number_from(&self, base: u64) {
+        self.desk(|d| d.next_wake = base);
+    }
+
     /// Opens a wake: its capability is kept here, and the message goes to the device.
     pub fn wake(&self, spec: WakeSpec) -> RefereeMessage {
         let revision = (self.revision)();

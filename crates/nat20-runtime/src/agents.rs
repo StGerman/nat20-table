@@ -21,6 +21,7 @@ use nat20_seat_contract::{
 };
 
 use crate::body::{FunctionTool, TurnError};
+use crate::cache::{PromptsRead, share_the_prompt};
 use crate::pack::{Pack, PackSource};
 use crate::session::{
     Checkpoint, Cut, NOT_RUN, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture,
@@ -76,6 +77,8 @@ struct Inner {
     shelf: Option<Shelf>,
     /// Whether no run's time counts now: the table is not on the line, or the calls are held.
     paused: watch::Sender<bool>,
+    /// Which agents' prompts are in the model's cache.
+    prompts: PromptsRead,
     state: Mutex<State>,
 }
 
@@ -101,6 +104,15 @@ struct Link {
 struct Agent {
     session: u64,
     wakes: mpsc::UnboundedSender<Job>,
+    /// Cuts the reading of its prompt, which comes before its first wake.
+    reading: Cut,
+}
+
+impl Drop for Agent {
+    fn drop(&mut self) {
+        self.reading
+            .with(TurnError::Cancelled("the session was closed".into()));
+    }
 }
 
 /// A wake on its way to its agent.
@@ -189,6 +201,7 @@ impl AgentRuntime {
                 traces,
                 shelf,
                 paused: watch::Sender::new(true),
+                prompts: PromptsRead::default(),
                 state: Mutex::new(state),
             }),
         }
@@ -512,9 +525,10 @@ impl Inner {
                     let mind = job.mind.clone();
                     let opened =
                         pack.and_then(|pack| self.open(&agent, (session, mind), pack, before));
-                    opened.inspect(|wakes| {
-                        let wakes = wakes.clone();
-                        state.agents.insert(agent.clone(), Agent { session, wakes });
+                    opened.map(|opened| {
+                        let wakes = opened.wakes.clone();
+                        state.agents.insert(agent.clone(), opened);
+                        wakes
                     })
                 }
             };
@@ -562,12 +576,13 @@ impl Inner {
         (session, mind): (u64, Option<AgentMind>),
         pack: Arc<Pack>,
         before: Option<Checkpoint>,
-    ) -> Option<mpsc::UnboundedSender<Job>> {
+    ) -> Option<Agent> {
         let mut setup = pack.setup(agent)?.clone();
         if let Some(mind) = mind.clone() {
             setup.config.model = mind.model;
             setup.config.effort = mind.effort;
         }
+        share_the_prompt(&mut setup.config);
         setup.config.held = Some(self.paused.subscribe());
         setup.config.tracer.clone_from(&self.traces);
         let inner = Arc::downgrade(self);
@@ -594,8 +609,15 @@ impl Inner {
                 tools.inner.keep(&agent, session, &wake, turn);
             }));
         }
+        let reading = Cut::default();
+        let cut = reading.clone();
         tokio::spawn(async move {
             let transport = inner.transport.clone();
+            if before.is_none() {
+                let (config, tools) = (&setup.config, tools.tools.clone());
+                let transport = transport.clone();
+                inner.prompts.read(config, tools, transport, cut).await;
+            }
             let session =
                 SessionHandle::open_after(setup.config, transport, tools.clone(), before.as_ref());
             while let Some(job) = jobs.recv().await {
@@ -617,7 +639,11 @@ impl Inner {
             }
             session.close().await;
         });
-        Some(wakes)
+        Some(Agent {
+            session,
+            wakes,
+            reading,
+        })
     }
 
     async fn ended(&self, wake: &str, ended: Result<TurnResult, TurnError>) {
@@ -634,14 +660,19 @@ impl Inner {
     /// The table stopped a wake: its run says `cancelled` once it has stopped, a run that is over
     /// or unknown here at once.
     async fn cancel(&self, wake: String) {
-        let running = match self.state().runs.get_mut(&wake) {
-            Some(run) if run.end.is_none() => {
+        let running = {
+            let state = self.state();
+            let run = state.runs.get(&wake).filter(|run| run.end.is_none());
+            if let Some(run) = run {
+                let why = TurnError::Cancelled("the table stopped the wake".into());
                 // Its calls stay: the table answers the one it was running.
-                run.cut
-                    .with(TurnError::Cancelled("the table stopped the wake".into()));
-                true
+                run.cut.with(why.clone());
+                // It may be waiting for its prompt to be read.
+                if let Some(agent) = state.agents.get(&run.agent) {
+                    agent.reading.with(why);
+                }
             }
-            _ => false,
+            run.is_some()
         };
         if !running {
             self.say(|epoch| Some(RuntimeMessage::Cancelled { epoch, wake }))

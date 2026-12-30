@@ -3143,12 +3143,15 @@ name = "nat20-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "futures-util",
+ "nat20-runtime",
  "nat20-seat-contract",
  "nat20-table",
  "reqwest",
  "serde",
  "serde_json",
  "tokio",
+ "tokio-tungstenite 0.30.0",
 ]
 
 [[package]]
@@ -3283,7 +3286,7 @@ dependencies = [
 [[package]]
 name = "nat20_core"
 version = "0.1.0"
-source = "git+https://github.com/StGerman/nat20?rev=1a2e542055f5128a564570e86376d253ea1ec9b0#1a2e542055f5128a564570e86376d253ea1ec9b0"
+source = "git+https://github.com/StGerman/nat20?rev=b2c60334d96b8ba42d53fb0f2c605f156c290d56#b2c60334d96b8ba42d53fb0f2c605f156c290d56"
 dependencies = [
  "enum-iterator",
  "enum_dispatch",

@@ -761,17 +761,7 @@ impl Campaign {
                 .filter_map(|id| self.offered_card(id))
                 .collect(),
             scout: state.scout.clone().map(Handle),
-            deeds: state
-                .deeds
-                .iter()
-                .map(|(id, d)| DeedDm {
-                    deed: id.clone(),
-                    by: d.by.iter().cloned().map(Handle).collect(),
-                    day: d.day,
-                    contract: d.contract,
-                    saw: d.saw.clone(),
-                })
-                .collect(),
+            deeds: deeds_dm(&state.deeds),
             escort: self.escort_view().map(|contract| EscortDm {
                 contract,
                 purse_cp: state.escort.as_ref().map_or(0, |e| e.purse_cp),
@@ -1346,6 +1336,20 @@ pub fn reads(
 /// The hour a site session's world stands at: a pack with no campaign names none.
 const SITE_HOUR: u32 = 8;
 
+/// The deeds a world remembers, by id, as the DM sees them (API-52, API-121).
+fn deeds_dm(deeds: &world::DeedBook) -> Vec<DeedDm> {
+    deeds
+        .iter()
+        .map(|(id, d)| DeedDm {
+            deed: id.clone(),
+            by: d.by.iter().cloned().map(Handle).collect(),
+            day: d.day,
+            contract: d.contract,
+            saw: d.saw.clone(),
+        })
+        .collect()
+}
+
 /// The world memory of a session played at a site, for a pack with no campaign (ENG-44,
 /// decision 0075): its scene deeds go here, and `save_roster` saves it with no contract part.
 /// Its clock does not move during the session.
@@ -1366,6 +1370,11 @@ pub struct SiteWorld {
 }
 
 impl SiteWorld {
+    /// The deeds the memory holds, as the DM sees them (API-121).
+    pub fn deeds(&self) -> Vec<DeedDm> {
+        deeds_dm(&self.memory.deeds)
+    }
+
     /// The margin notes as the DM sees them (decision 0104): the party knows what the map knows
     /// from the start, the site it stands at and what the memory discovered, and the world
     /// remembers the deeds the memory holds.
@@ -1383,11 +1392,14 @@ impl SiteWorld {
 impl SiteWorld {
     /// Opens `site` on its map. A roster whose world is on the same map with no contract under
     /// way is carried: the contract count goes up by one and the day moves on by one plus the
-    /// walk to the place. A contract under way is `bad_roster`; another map starts fresh.
+    /// walk to the place. A contract under way is `bad_roster`; another map starts fresh. With
+    /// `goes_on`, a memory saved at this very site is the same visit's: its day and its contract
+    /// count stay.
     pub fn open(
         data_dir: &Path,
         site: &nat20_api_contract::Site,
         roster: Option<&nat20_api_contract::Roster>,
+        goes_on: bool,
     ) -> Result<Self, nat20_api_contract::ApiError> {
         let refuse = |message: String| error(ErrorCode::BadRequest, message);
         if !scene::is_plain_name(&site.map) {
@@ -1410,7 +1422,7 @@ impl SiteWorld {
         let saved = roster
             .and_then(|r| r.world.as_ref())
             .filter(|w| w.map == site.map);
-        let (mut memory, dawns) = match saved {
+        let (memory, dawns) = match saved {
             None => (world::Memory::new(SITE_HOUR), 0),
             Some(saved) => {
                 let state: world::SavedWorld = serde_json::from_value(saved.state.clone())
@@ -1421,6 +1433,9 @@ impl SiteWorld {
                         )
                     })?;
                 let (from, memory) = match state.resume() {
+                    Err(memory) if goes_on && memory.left_at.as_ref() == Some(&site.place) => {
+                        return Self::here(data_dir, site, &map, *memory, 0);
+                    }
                     Ok(state) if !state.escort.as_ref().is_some_and(|e| e.done) => {
                         return Err(error(
                             ErrorCode::BadRoster,
@@ -1450,11 +1465,23 @@ impl SiteWorld {
                 (memory, trip.days + 1)
             }
         };
+        Self::here(data_dir, site, &map, memory, dawns)
+    }
+
+    /// The party at `site` with `memory`, `dawns` still to pass.
+    fn here(
+        data_dir: &Path,
+        site: &nat20_api_contract::Site,
+        map: &world::WorldMap,
+        mut memory: world::Memory,
+        dawns: u32,
+    ) -> Result<Self, nat20_api_contract::ApiError> {
+        memory.left_at = None;
         // The party has been here: a roster saved from this site carries the place, so its notes
         // still show from another site of the same map (decision 0104).
         memory.discovered.insert(site.place.clone());
-        let margin = read_margin(&world_dir(data_dir, &site.map), &map, &site.map)
-            .map_err(|e| refuse(e.message))?;
+        let margin = read_margin(&world_dir(data_dir, &site.map), map, &site.map)
+            .map_err(|e| error(ErrorCode::BadRequest, e.message))?;
         Ok(SiteWorld {
             map: site.map.clone(),
             place: site.place.clone(),

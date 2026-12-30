@@ -16,3 +16,5 @@ Done: lowest layer a test with no model (pack check, and a check that each mark 
 ## Status
 
 todo. Lane D, after MAP-58 and AGT-182 (the marks). Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`, so it reaches main only with that scope on his `/lgtm`.
+
+2026-12-30 (Yan): the line to MAP-93. That row is what the prologue's hour did, read at the Mill by deed or by who signed: Edna at the well, the unsigned hero, the lost yard. This row is what the arrivals book says of the hero: the marks, the hot origins and who objects. Both edit the Mill's Scene 1, so this one goes after MAP-93.

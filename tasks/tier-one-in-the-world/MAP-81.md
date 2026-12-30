@@ -19,3 +19,5 @@ Lowest layer (decision 0080): a test with no model (`pack load`, `pack deeds`, t
 todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 10 (table #906). Waits on: DAT-14, API-98, Wings (no rows yet). Waits on MAP-87 too: the quest opens at `high_pasture` (decision 0163). It plays in late autumn, at the count (decision 0164), so it waits on no season; design `nine-quests-arc-design.md` §4 lists what changes in Yetta's text.
 
 2026-12-26 (MAP-70): `sent_the_dog_home` has no reader yet; it is this quest's to pay.
+
+2026-12-30 (Stas's words, `milestone.md`): the evening is about Yetta and the borrowed voices, over open ground. The flock is why the party goes up, not what it does there.

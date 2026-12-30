@@ -3,6 +3,108 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Relay behaviour, one cache key for every session of a prompt (AGT-214, 2026-12-30; engine contract unchanged)
+- No wire type changes and no hash changes: a call's body stays opaque. `prompt_cache_key`, and with it the headers `session-id` and `session_id`, is now the same in every session of one agent's prompt (protocol §10).
+
+## 1.0.0-dev.125, a roster keeps its dead (API-122, 2026-12-30)
+- Additive (protocol §4.15): `dead` on a roster character, `true` for one who is dead and left out for the living, so a roster saved before this reads as all alive and needs no new format. Until now a roster did not say who died, and the next session's Long Rest stood them up.
+- `save_roster` keeps the dead with what they had: a party character dead in the scene, one a `load_scene` of the session left where they fell, and one the session's roster already held dead.
+- `load_scene` leaves out a pregen creature whose roster character is dead, in the scene file, a `cast` seat or a `join`, and the same within a session for one left dead in an earlier scene. A caravan whose escort contract is under way carries its dead instead: each is built in the first scene and is dead there, so its party stays the one `start_campaign` named.
+- `new_session{resume: {dead}}` (CON-149) now names the bodies that lie in the scene the session was left in: they are built there and are dead, whatever the roster says; the roster's other dead are left out.
+- A caravan's roster keeps its dead too: a Blade left dead in an earlier scene stays in the party's list, and one who died before this contract, whom `start_campaign` no longer names, comes after it. A `load_scene` whose viewer is a creature the scene leaves out as dead is `unknown_creature` before anything changes.
+- Fixture `roster_dead.jsonl`: a character dead in the scene is saved dead; left behind, she stays in the roster after the three in the scene; the next session's scene loads with three and saves four; a session that goes on has her body in its scene; a caravan on the road loads with its dead Blade in the scene, dead, and keeps her in its roster once she is left behind; a new contract's roster keeps the one who died before it; a dead character as the viewer of a load is refused and the scene stays.
+- Recorded again, for the new field only: one `save_roster` of `site_resume.jsonl`, taken with a dead character in the scene.
+
+## 1.0.0-dev.124, the DM sees what a site's world remembers (API-121, 2026-12-30)
+- Additive (protocol §4.15, §5): `site_deeds` in the DM's state, every deed the memory of a session at a site holds, with no campaign: `deed`, `by`, `day`, `contract`, `saw`, as `world.deeds` shows a campaign's. Left out when there is none or a campaign runs. Until now a deed a site session wrote reached the DM only as its `deed_remembered` event, and one a saved party brought from an earlier session not at all.
+- DM only: no player view type has the field (the visibility table's deeds row).
+- Fixture `site_deeds.jsonl`: a session at a site writes a deed and the DM's state lists it, a player's does not; the roster is saved; the next session at the site lists the deed from the first, with its day and contract, before anything is played.
+- Recorded again, for the new field only: four DM states of `site.jsonl` and three of `margin_notes.jsonl`, the ones read at a site after a deed.
+
+## 1.0.0-dev.123, a party creature joins at a later scene (API-120, 2026-12-30)
+- Additive (protocol §2, §4): `load_scene.join`, a list of `{handle, pregen}` (`CastSeat`, as `cast` uses). Each adds a party creature of that handle, decided by the client, built from the build and from the roster's entry of that handle if there is one, at the scene's `party_start` after those carried in. A handle that cannot be a creature's (`dm`, `world`, not a plain name), carried in, defined by the scene or its spawns, or listed twice is `bad_request`, and so is a scene with no `party_start`; an unknown build is `bad_scene`. A scene with no creature of its own loads with `join` alone.
+- The DM's to send: a creature's viewer gets `not_visible`. Only in a session with no campaign: while a campaign runs it is `bad_request`, since a caravan's party is the one `start_campaign` named. No view type changes: the creature is a party creature in every view.
+- Fixture `join.jsonl`: a hero joins an empty road alone; each refusal changes nothing; two companions join a carried hero at the next scene, the second on the last anchor; one of them reads her own state; all three are carried on. Fixture `join_caravan.jsonl`: a caravan's party takes nobody in.
+
+## 1.0.0-dev.122, the DM sees who would be surprised and who is a captive (AGT-210, 2026-12-30)
+- Additive (protocol §4.4): `EncounterView.surprises` in the DM's state, the side the scene would have surprised if that encounter started now. Left out when nobody would be.
+- Additive (protocol §2): `captives` in the DM's state, the living creatures that surrendered or are tied up. Left out when there is none.
+- Recorded again, only for the two new fields: `attunement`, `captive`, `encounter`, `fight_terms`, `m3_trail`, `scene_deeds`, `site` and `spare`.
+- The players' views do not change.
+- Agent wire, additive (protocol §10): four `BriefingLine`s for a wake's `context`, with their sentences in `prompts/briefing.md`: `fight_waits { call }`, `spell_heard { caster }` and `left_earlier { who }` for the Narrator, `undone { words }` for a player. `contract/seat/agent/turn.jsonl` carries all four. The agent wire's hash changes; the phone and the table are updated together.
+
+The table server's scene save keeps who was left behind, so its format is 2: a story saved under format 1 can't go on (saves design §5). No released build wrote one.
+
+## 1.0.0-dev.121, a melee attack can leave its target alive (API-119, 2026-12-30)
+- Additive (protocol §4.4, decision 0177): `submit` gains `spare`. A blow of that attack that would bring the target to 0 Hit Points leaves it at 1, Unconscious and `knocked_out`, a new value of `life_state`. On an option that deals damage and is no melee attack it is refused with the new reason `cannot_spare`, and nothing is spent.
+- Additive: `react` gains `spare`, the list of everybody the reactor means to leave alive, so an Opportunity Attack made before any blow at that foe can hold back. Absent, the last word on that creature stands.
+- `health` is `down` for a creature that is knocked out too: it counts as down for the end of a fight, its Experience Points, `search`, `loot` and tying up. Outside a fight an option that deals no damage reaches it, so it can be tied and woken without a new fight.
+- An `on_end` surrender rule (protocol §4.13) counts a creature of the surrender condition that ends the fight knocked out: it was taken alive, so the scene remembers a captive and not a yard of dead.
+- `spare.jsonl` is new: a Sacred Flame refused, one goblin knocked out by a sword and the other killed, the fight over with full pay, the first searched, still an enemy to a sword, tied and woken by first aid; then a scene's own fight whose last goblin is knocked out writes `goblin_taken_alive`, not `yard_to_the_end`; then an Opportunity Attack with `react.spare`, before any other blow, knocks out a goblin that walks away. No other fixture moves.
+- Seat wire: it carries the engine's events, so its hash changes with them; the app and the table are updated together.
+
+## Engine contract unchanged, a scripted foe out of reach comes for the party (MON-29, 2026-12-30)
+- No wire change: the monster policy behind `awaiting` changed (design `what-never-worked-design.md` rules W1 to W4 and F6, decision 0174). A foe with no attack in reach or range, and nobody it can reach this turn, walks toward its nearest target and Dashes when that brings it closer; it used to end its turn where it stood. One that `stays` holds its place, and a charmed one still walks to nobody who charmed it.
+- A burning foe drops and rolls as its action, which leaves it Prone with the fire out, before it thinks of anything else.
+- `far_foes.jsonl` is new: a rat 110 feet off reaches the party on its second turn, a wolf that `stays` never moves, and an oiled goblin set alight drops and rolls. `m5_fights.jsonl` is recorded again from its cellar fight on, where the rats that arrive in round 3 now come up instead of standing still.
+
+## 1.0.0-dev.120, everyone sees who burns and who is bound, and a captive left behind is on the record (API-118, 2026-12-30)
+- Additive (protocol §5, decision 0174): `in_plain_sight` on a creature in every view, a list of `{kind: "burning"}` and `{kind: "bound", by?, with}`, left out when empty.
+- `effect_started` and `effect_ended` for `burning` are logged, and to everyone; the log had neither.
+- Additive (protocol §2): the public event `left_behind { handle, how, bound? }`, right before `scene_loaded`, for each living creature that surrendered or is tied up and that the party does not take along; `load_scene.released` lists those it lets go.
+- Additive (protocol §4.4): `start_combat.alerted` starts a fight with the scene's surprise lost.
+- Additive: `spell.verbal` on an option whose spell has a Verbal component; `stays` on a scene creature and `place_creature`, for a creature that holds its place. The monster policy reads `stays` from MON-29 on; until then no scripted creature walks to a foe out of its reach anyway.
+- `captive.jsonl` is new: a goblin that surrendered is tied with no roll, seen as bound in all three views, fails to slip the rope, and is left bound, unbound and released; an oiled goblin burns in all three views; a surprise is lost to `alerted`. The other fixtures with a spell among their options are recorded again for `verbal`, and those that leave a captive for `left_behind`.
+- Seat wire: it carries the engine's events, so its hash changes with them; the app and the table are updated together.
+
+## Engine contract unchanged, fire, ropes and a held-back blow come from the engine (ENG-105 to ENG-109, 2026-12-30)
+- No wire change: the core pin moves to the head of core #298, on fork `master`, which adds core #293 to #296 and #298. A lit Torch strikes, oil that takes Fire damage sets its wearer burning, water or a blanket puts a fire out, Rope and Manacles tie a creature up, and a melee blow can knock out (nothing asks for that yet: API-119).
+- What is done to a creature with a thing from the pack is an option of its own, named after the deed: `item/strike_with_torch`, `item/put_out_fire`, `item/tie_up_with_rope`, `item/bind_with_rope` and the same two with manacles. `use/torch` and `use/rope` would not say which.
+- An unlit Torch is listed unavailable, "The torch is not lit.". Tying, untying, first aid and putting out a fire are offered only while they can be done, as the other situational actions are.
+- Every fixture with a Torch in a pack is recorded again for that one line, and one step of `equip.jsonl` offers the rope: no roll, event or refusal moves.
+
+## Seat wire, an `end` line says whether the story waits (CON-151, 2026-12-30)
+- Additive (protocol §10): `end` gains an optional `story`: `waits` for a game that stopped early and goes on when its player comes back, `lost` for one this build can't open any more. Absent for a story that came to its end.
+- Behaviour: a story opened again after the server went down in the middle of a beat says, in an `info` line with no title, that the last moment was lost; only when the player had read any of it.
+- New fixture `contract/seat/stories.jsonl` with its tape: that line, then an `end` of each kind.
+- The seat wire's hash changes; the app and the table are updated together. The engine contract, the relay and the agent wires are unchanged.
+
+## 1.0.0-dev.119, a session goes on with one left in the middle (CON-149, 2026-12-30)
+- Additive (protocol §4.15): `new_session` takes `resume {flags, dead}` beside a `roster`. The flags an earlier session set stand again, its dead are dead, and at a `site` the visit is the same one, so the day and the contract count stay. Without it nothing changes.
+- New fixture `site_resume.jsonl`: a visit to a site saved and gone on with, with its flag and its dead, and the same roster loaded as a new visit, a day later and one contract more.
+- The seat, relay and agent wires and their hashes are unchanged.
+
+## Table server, a story goes on from its scene's start (CON-149, 2026-12-30)
+- Behaviour (protocol §10): a story whose save this build answers otherwise than it says opens at the start of its scene, on a page of its own; one saved in another format gets a page with one `end` line and is forgotten. Anything else that goes wrong is still 503 and loses nothing.
+- No type changes. The tests are `crates/nat20-cli/tests/stories.rs`, on a server that is stopped and started again.
+
+## Table server, a story waits for its phone (CON-148, 2026-12-30)
+- Behaviour (protocol §10): a game a phone plays keeps its table's id and tokens when the server starts again, and opens from its save when the phone comes. The seat, relay and agents sockets answer 503 for a story that can't be opened now; 401 still means the server doesn't know the link. `DELETE /admin/tables/{id}` leaves the story, and `GET /admin/tables/{id}` answers for one no game plays.
+- No type changes; the engine contract, the seat, relay and agent wires and their hashes are unchanged. The test is `crates/nat20-cli/tests/stories.rs`: a recorded seat has no server that dies.
+
+## 1.0.0-dev.118, a foe pays Experience Points by how its fight ended (API-117, 2026-12-29)
+- Additive (protocol §4.14, decision 0174): `xp_awarded` gains `half_for`, the foes that paid only half their worth, and `rest_for`, those that paid the rest of it in a later fight. Both are left out when empty, so no other recorded award moves.
+- Behaviour: a fight that ends by `truce` or `scenario` now pays for the fallen; it paid nothing. A foe that flees, or stands at a truce, pays half its worth, rounded down; a fled foe paid in full. What a foe has paid is kept for the session, under its `npc` id when it has one, so no foe pays twice.
+- `fled.jsonl`: the rout with nobody fallen pays 50 instead of 100, and the one with a goblin dead 75. `truce.jsonl`: the truce pays half for both goblins, and a new session fights them again after it: a second truce pays nothing, and their death pays the rest.
+- Two scenes whose foes run so that a party can level up get Bandit Captains for Goblin Bosses, worth twice as much: `level_up_yard` and `g0_road`. The fixtures played in the first, and those where a fight ends short of victory, are recorded again (`feat_swap`, `fight_terms`, `gifts`, `invocation_swap`, `level_four`, `level_up`, `m3_trail`, `rest_hour`, `roster`, `scene_deeds`, `spell_swap`, `wilds`): every request is answered or refused as before, with other names and amounts.
+- Seat wire: it carries the engine's events, so its hash changes with them; the app and the table are updated together.
+
+## 1.0.0-dev.117, `search` names what the fallen carry and `loot` takes what is named (API-116, 2026-12-29)
+- Additive (protocol §4.9, decision 0174): `search { actor, from }`, the DM's, names the coins and the things a fallen or surrendered creature within reach carries, in the public event `searched`. It moves nothing and rolls nothing, and an empty body is an answer, not an error.
+- Additive: `loot` gains an optional `what`, coins or one item, as in `give` and `steal`. Without it `loot` takes everything, as before.
+- `goods.jsonl` is recorded again with the search refused on a goblin that still stands and from a player, a purse taken in part, a thing taken by name, more than there is, a thing that is not there, and a body with nothing left. Its earlier steps answer as before under new ids. `errors.jsonl` is recorded again for the list of commands in one message.
+- Seat wire: it carries the engine's events, so its hash changes with them; the app and the table are updated together.
+
+## 1.0.0-dev.116, Divine Sense says what it finds (ENG-76, 2026-12-30)
+- Additive (protocol §4.2, §5): `Revealed` gains an optional `creature_type`, with the new `CreatureType` (the SRD's fourteen kinds), and `distance_ft`. While a Paladin's Divine Sense lasts, `Sheet.revealed` has an entry for each living Celestial, Fiend and Undead within 60 feet; the DM and the Paladin's own player see it, nobody else. In an entry with a `creature_type` the lists say nothing.
+- The meaning of an entry with no `creature_type` (Hunter's Lore) doesn't change.
+- New fixture `divine_sense.jsonl` with the scene `sense_yard`: Kit at level 3 senses a skeleton and a quasit but not the goblin, walks and loses the skeleton for a zombie, makes his sword sacred, and a Short Rest ends both. Bren is told nothing.
+
+## Engine contract unchanged, the Paladin's levels 3 and 4 (API-86, 2026-12-30)
+- No wire change: the core pin moves to core #292 (ENG-76). A Paladin at level 3 has Channel Divinity (`paladin.channel_divinity`, 2 uses, one back on a Short Rest) with the options `paladin/divine_sense` and `paladin/devotion/sacred_weapon`, and the Oath of Devotion's spells always prepared; at level 4 a feat. Sacred Weapon is part of the Attack action: once it is submitted in a fight, the creature's Action is owed to an attack.
+- Divine Sense lasts and ends as the SRD says; what it finds is `1.0.0-dev.116`, above.
+- No fixture changes.
+
 ## Engine contract unchanged, a walk cut short no longer counts as reaching its target (ENG-104, 2026-12-29)
 - No wire change: the core pin moves to fork `master` 1a2e5420, which adds core #291. A walk towards a target that ends early, because another creature stands on the last spot, said the target was in reach when it was not: the creature took no second look, its attack was refused, and its turn was lost. Now the walk says how far it really got, so `legal_actions` offers no strike that can't land, and a scripted creature uses its turn.
 - `m3_trail.jsonl` is recorded again at its seed: only the options and targets of five `legal_actions` change.

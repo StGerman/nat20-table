@@ -11,10 +11,10 @@ use nat20_world as world;
 use nat20_ledger::{Asset, Entry, Holder, Holdings, Journal, Reason};
 
 use nat20_api_contract::{
-    ApiError, ArrivalPurse, Awaiting, CheckSpec, CombatOverReason, Command, CommandResult,
-    EndCombatReason, ErrorCode, Event, EventKind, Goods, Handle, HelpSpec, HitDiceSpend,
-    LedgerGoods, LedgerReason, Lodging, Mode, MoveTarget, NightView, OptionId, Pace, PromptId,
-    ROSTER_FORMAT, ReactionTrigger, RejectReason, RollId, RollView, Roster, RosterStart,
+    ApiError, ArrivalPurse, Awaiting, CastSeat, CheckSpec, CombatOverReason, Command,
+    CommandResult, EndCombatReason, ErrorCode, Event, EventKind, Goods, Handle, HelpSpec,
+    HitDiceSpend, LedgerGoods, LedgerReason, Lodging, Mode, MoveTarget, NightView, OptionId, Pace,
+    PromptId, ROSTER_FORMAT, ReactionTrigger, RejectReason, RollId, RollView, Roster, RosterStart,
     RosterWorld, SceneFile, State, TimeSpan, Visibility,
 };
 
@@ -94,9 +94,47 @@ pub struct Session {
     site: Option<SiteWorld>,
     /// The scene endings reached this session, as `scene/ending` (API-79).
     endings_reached: std::collections::HashSet<String>,
+    /// What the session this one goes on with left, until the first scene has it.
+    left: Option<nat20_api_contract::Resume>,
+    /// The party's dead who are in no scene, as the roster keeps them (API-122): the ones the
+    /// session's roster came with, and the ones a load of this session left where they fell.
+    /// No scene builds their seat again, and `save_roster` keeps them.
+    fallen: Vec<nat20_api_contract::RosterCharacter>,
+    /// The dead of a caravan whose escort contract is under way, until the first scene has
+    /// them (API-122): the journey is its Blades', so each is built there and is dead, as the
+    /// session that saw them fall left them.
+    rides: Vec<Handle>,
+}
+
+/// The dead of `roster`: those no scene builds again, and those a caravan on the road carries.
+fn dead_of(roster: Option<&Roster>) -> (Vec<nat20_api_contract::RosterCharacter>, Vec<Handle>) {
+    let Some(roster) = roster else {
+        return Default::default();
+    };
+    let dead: Vec<_> = roster
+        .characters
+        .iter()
+        .filter(|c| c.dead)
+        .cloned()
+        .collect();
+    let on_the_road = roster.world.as_ref().is_some_and(|saved| {
+        let state = serde_json::from_value::<world::SavedWorld>(saved.state.clone());
+        let state = state.ok().and_then(|state| state.resume().ok());
+        state.is_some_and(|state| !state.escort.as_ref().is_some_and(|e| e.done))
+    });
+    if on_the_road {
+        (Vec::new(), dead.into_iter().map(|c| c.handle).collect())
+    } else {
+        (dead, Vec::new())
+    }
 }
 
 impl Session {
+    /// This session goes on with another, left in the middle (CON-149).
+    pub fn goes_on(&mut self, resume: &nat20_api_contract::Resume) {
+        self.left = Some(resume.clone());
+    }
+
     pub fn new(
         data_dir: PathBuf,
         protocol_version: &str,
@@ -104,6 +142,7 @@ impl Session {
         roster: Option<Roster>,
         site: Option<SiteWorld>,
     ) -> Self {
+        let (fallen, rides) = dead_of(roster.as_ref());
         let mut session = Self {
             data_dir,
             game: None,
@@ -116,6 +155,8 @@ impl Session {
             ledger_mismatches: Vec::new(),
             campaign: None,
             contract_start: roster.as_ref().and_then(|r| r.contract_start.clone()),
+            fallen,
+            rides,
             roster,
             npcs_here: Vec::new(),
             card_cast: None,
@@ -128,6 +169,7 @@ impl Session {
             driven: Default::default(),
             site,
             endings_reached: std::collections::HashSet::new(),
+            left: None,
         };
         session.push(Pending {
             round: None,
@@ -170,7 +212,8 @@ impl Session {
         &mut self,
         scene_id: &str,
         party: &[Handle],
-        cast: &[nat20_api_contract::CastSeat],
+        (cast, join): (&[CastSeat], &[CastSeat]),
+        released: &[Handle],
         viewer: &Viewer,
     ) -> Result<CommandResult, ApiError> {
         if let Some(game) = &self.game
@@ -186,6 +229,16 @@ impl Session {
         }
         let mut scene = scene::read(&self.data_dir, scene_id)?;
         seat_cast(&mut scene, cast)?;
+        // A caravan's party is the one `start_campaign` named: its pay, its travel and its
+        // saved roster go by that list, so nobody joins it at a scene.
+        if !join.is_empty() && self.campaign.is_some() {
+            return Err(error(
+                ErrorCode::BadRequest,
+                "Nobody joins a caravan's party at a scene: start_campaign names it. join is \
+                 for a session with no campaign.",
+            ));
+        }
+        join_party(&mut scene, party, join)?;
         let mut seen = std::collections::HashSet::new();
         for handle in party {
             if !seen.insert(handle) {
@@ -208,8 +261,15 @@ impl Session {
                 ));
             }
         }
+        // The viewer is looked for in the scene as it will stand, without its dead (API-122):
+        // a load that would leave the viewer out is refused before anything changes.
+        let left_here = match &self.game {
+            Some(game) => game.fallen_left(party),
+            None => Vec::new(),
+        };
+        let standing = self.without_the_dead(&scene, &left_here);
         if let Viewer::Creature(handle) = viewer
-            && !scene.creatures.iter().any(|c| c.handle.0 == *handle)
+            && !standing.creatures.iter().any(|c| c.handle.0 == *handle)
             && !party.iter().any(|h| h.0 == *handle)
         {
             return Err(error(
@@ -217,7 +277,7 @@ impl Session {
                 format!("The viewer {handle} is not a creature in scene {scene_id}."),
             ));
         }
-        self.enter_scene(&scene, party)?;
+        self.leave_for(&scene, party, released)?;
         Ok(CommandResult::LoadScene {
             state: self.state_for(viewer)?,
         })
@@ -226,16 +286,27 @@ impl Session {
     /// Loads a scene file already read and checked, carrying `party` in, and logs
     /// `scene_loaded`. Nothing changes on a refusal.
     fn enter_scene(&mut self, scene: &SceneFile, party: &[Handle]) -> Result<(), ApiError> {
-        // A person of the story the world remembers dead (their `killed_<npc>` deed, or a
-        // roster person dead to the campaign's world) is not there: a later scene that places
-        // them again (the Silent Mill's reeve, on the green and at the wrap-up) leaves them out. A fight the scene is built around keeps its participants, as before.
+        self.leave_for(scene, party, &[])
+    }
+
+    /// `scene` without those who are not there. A person of the story the world remembers dead
+    /// (their `killed_<npc>` deed, or a roster person dead to the campaign's world) is left
+    /// out: a later scene that places them again (the Silent Mill's reeve, on the green and at
+    /// the wrap-up) has no them. A fight the scene is built around keeps its participants, as
+    /// before. So is a seat of the party's dead (API-122), the scene file's or a `join`'s:
+    /// those in `left_here`, whom this load leaves where they fell, and those no scene has
+    /// already. The body a session left in the middle lies in the scene it goes on with
+    /// (`resume.dead`), so the first scene builds it.
+    fn without_the_dead<'a>(
+        &self,
+        scene: &'a SceneFile,
+        left_here: &[nat20_api_contract::RosterCharacter],
+    ) -> std::borrow::Cow<'a, SceneFile> {
         let fights = |handle: &str| {
-            scene
-                .encounters
-                .iter()
-                .any(|e| e.participants.iter().any(|p| p.0 == handle))
+            let fighters = scene.encounters.iter().flat_map(|e| &e.participants);
+            fighters.into_iter().any(|p| p.0 == handle)
         };
-        let dead = |c: &nat20_api_contract::SceneCreature| {
+        let of_the_story = |c: &nat20_api_contract::SceneCreature| {
             !fights(&c.handle.0)
                 && c.npc.as_deref().is_some_and(|npc| {
                     self.remembers(&world::killed_deed(npc))
@@ -245,20 +316,63 @@ impl Session {
                             .is_some_and(|c| c.world.state.npcs.get(npc).is_some_and(|n| !n.alive))
                 })
         };
-        let living;
-        let scene = if scene.creatures.iter().any(dead)
-            || scene.spawns.iter().any(|s| s.creatures.iter().any(dead))
-        {
-            let mut kept = scene.clone();
-            kept.creatures.retain(|c| !dead(c));
-            for spawn in &mut kept.spawns {
-                spawn.creatures.retain(|c| !dead(c));
-            }
-            living = kept;
-            &living
-        } else {
-            scene
+        let lies_here = |handle: &Handle| {
+            let left = self.left.as_ref();
+            left.is_some_and(|left| left.dead.contains(handle))
         };
+        let fallen = |c: &nat20_api_contract::SceneCreature| {
+            let mut gone = self.fallen.iter().chain(left_here);
+            c.pregen.is_some() && gone.any(|f| f.handle == c.handle) && !lies_here(&c.handle)
+        };
+        let dead = |c: &nat20_api_contract::SceneCreature| of_the_story(c) || fallen(c);
+        let spawned = scene.spawns.iter().flat_map(|s| &s.creatures);
+        if !scene.creatures.iter().chain(spawned).any(dead) {
+            return std::borrow::Cow::Borrowed(scene);
+        }
+        let mut kept = scene.clone();
+        kept.creatures.retain(|c| !dead(c));
+        for spawn in &mut kept.spawns {
+            spawn.creatures.retain(|c| !dead(c));
+        }
+        std::borrow::Cow::Owned(kept)
+    }
+
+    /// The session keeps `left`, the party's dead a load left where they fell (API-122), for
+    /// its roster. In a caravan only its own Blades are the party: an ally who fought beside it
+    /// is not saved.
+    fn keep_fallen(&mut self, left: Vec<nat20_api_contract::RosterCharacter>) {
+        for gone in left {
+            let ours = self.campaign.as_ref().is_none_or(|c| {
+                let saved = self.roster.iter().flat_map(|r| &r.characters);
+                c.party.contains(&gone.handle) || saved.into_iter().any(|r| r.handle == gone.handle)
+            });
+            if ours {
+                self.fallen.retain(|f| f.handle != gone.handle);
+                self.fallen.push(gone);
+            }
+        }
+    }
+
+    /// `enter_scene`, with the captives in `released` let go first. Every captive the party
+    /// does not take along gets its `left_behind` (API-118).
+    fn leave_for(
+        &mut self,
+        scene: &SceneFile,
+        party: &[Handle],
+        released: &[Handle],
+    ) -> Result<(), ApiError> {
+        let left = match &self.game {
+            Some(game) => game.left_behind(party, released)?,
+            None => Vec::new(),
+        };
+        let from = self.game.as_ref().map(|g| g.scene_id().to_owned());
+        // The party's dead whom this load leaves where they fell (API-122).
+        let left_here = match &self.game {
+            Some(game) => game.fallen_left(party),
+            None => Vec::new(),
+        };
+        let scene = self.without_the_dead(scene, &left_here);
+        let scene = scene.as_ref();
         // The place NPCs stay as the party leaves them (API-48); a refused load puts the
         // campaign back as it was.
         let campaign_before = self.campaign.clone();
@@ -269,9 +383,13 @@ impl Session {
             party,
             self.roster.as_ref().map_or(&[][..], |r| &r.characters),
         ) {
-            Ok(game) => {
+            Ok(mut game) => {
+                if let Some(left) = &mut self.left {
+                    game.keep_flags(std::mem::take(&mut left.flags));
+                }
                 self.game = Some(game);
                 self.npcs_here.clear();
+                self.keep_fallen(left_here);
             }
             Err((previous, e)) => {
                 self.game = previous;
@@ -282,6 +400,9 @@ impl Session {
         // What ran out on the way (ten minutes pass between scenes) is logged right before
         // `scene_loaded`.
         self.push_entries();
+        for captive in left {
+            self.push_in(from.clone(), Pending::public(None, captive));
+        }
         // Roll keys are per scene; the old scene's rolls are never cited again.
         self.roll_keys.clear();
         // So are creature handles: a card fight's named NPC who lived through it stays behind,
@@ -324,6 +445,11 @@ impl Session {
             .as_mut()
             .map_or(0, |s| std::mem::take(&mut s.dawns));
         self.game_mut()?.dawn(dawns);
+        if let Some(left) = self.left.take() {
+            self.game_mut()?.keep_dead(&left.dead);
+        }
+        let rides = std::mem::take(&mut self.rides);
+        self.game_mut()?.keep_dead(&rides);
         self.push_entries();
         Ok(())
     }
@@ -1053,9 +1179,15 @@ impl Session {
     pub fn start_combat(
         &mut self,
         encounter_id: &str,
+        alerted: bool,
         viewer: &Viewer,
     ) -> Result<CommandResult, ApiError> {
-        let result = self.game_mut()?.start_combat(encounter_id);
+        let game = self.game_mut()?;
+        let result = if alerted {
+            game.start_combat_alerted(encounter_id)
+        } else {
+            game.start_combat(encounter_id)
+        };
         self.after_decision(result)?;
         Ok(CommandResult::StartCombat {
             state: self.state_for(viewer)?,
@@ -1318,9 +1450,10 @@ impl Session {
         actor: &str,
         prompt_id: &str,
         choice: Option<u32>,
+        spare: Option<&[Handle]>,
     ) -> Result<CommandResult, ApiError> {
         self.require_prompt(actor, Some(prompt_id), true)?;
-        let result = self.game_mut()?.react(actor, choice);
+        let result = self.game_mut()?.react(actor, choice, spare);
         self.after_decision(result)?;
         Ok(CommandResult::React {})
     }
@@ -1456,9 +1589,35 @@ impl Session {
         })
     }
 
-    /// `loot`: everything a fallen or surrendered creature carries; one `ledger` entry each.
-    pub fn loot(&mut self, actor: &str, from: &str) -> Result<CommandResult, ApiError> {
-        let result = self.game_mut()?.loot(actor, from);
+    /// `search`: what a fallen or surrendered creature carries, named to everyone. The caravan's
+    /// owner is not searched: what becomes of that purse is the road card's to ask (§4.17).
+    pub fn search(&mut self, actor: &str, from: &str) -> Result<CommandResult, ApiError> {
+        // A scene or the DM may place the owner under another handle: the person counts.
+        let person = self.card_npcs.get(from).map_or(from, String::as_str);
+        if self
+            .campaign
+            .as_ref()
+            .is_some_and(|campaign| campaign.npc_owner() == Some(person))
+        {
+            return Err(rejected(
+                RejectReason::InvalidTarget,
+                format!("{from} owns the caravan: that purse is the road card's to tell."),
+            ));
+        }
+        let result = self.game_mut()?.search(actor, from);
+        self.after_decision(result.clone())?;
+        Ok(CommandResult::Search {})
+    }
+
+    /// `loot`: what is named of a fallen or surrendered creature's things, or all of them; one
+    /// `ledger` entry each.
+    pub fn loot(
+        &mut self,
+        actor: &str,
+        from: &str,
+        what: Option<&Goods>,
+    ) -> Result<CommandResult, ApiError> {
+        let result = self.game_mut()?.loot(actor, from, what);
         self.after_decision(result.clone())?;
         Ok(CommandResult::Loot {})
     }
@@ -1583,6 +1742,7 @@ impl Session {
             name,
             carries,
             npc,
+            stays,
         } = command
         else {
             unreachable!("the server dispatches place_creature here");
@@ -1628,10 +1788,16 @@ impl Session {
         // Like a spawn, placing is not a decision: a pending prompt keeps its id.
         self.push_entries();
         result?;
+        if *stays {
+            self.game_mut()?.hold_place(&handle.0);
+        }
         // Its death writes `killed_<npc>`, as a scene creature's does (API-57). A creature
         // placed as nobody is not the person who once stood under its handle and fled.
         match npc {
-            Some(npc) => self.card_npcs.insert(handle.0.clone(), npc.clone()),
+            Some(npc) => {
+                self.game_mut()?.name_person(&handle.0, npc);
+                self.card_npcs.insert(handle.0.clone(), npc.clone())
+            }
             None => self.card_npcs.remove(&handle.0),
         };
         Ok(CommandResult::PlaceCreature {
@@ -1662,11 +1828,24 @@ impl Session {
             ));
         }
         let party = self.campaign.as_ref().map(|c| c.party.as_slice());
-        let characters = self
+        let mut characters = self
             .game
             .as_ref()
             .map(|g| g.roster_characters(party))
             .unwrap_or_default();
+        // The party's dead who are in no scene stay in the roster, dead (API-122): in their own
+        // place when the scene's list still has them, else after those in the scene. So does a
+        // dead Blade whom a new contract's party no longer names.
+        let in_scene = |handle: &Handle| {
+            let game = self.game.as_ref();
+            game.is_some_and(|g| g.has_creature(&handle.0))
+        };
+        for gone in self.fallen.iter().filter(|f| !in_scene(&f.handle)) {
+            match characters.iter_mut().find(|c| c.handle == gone.handle) {
+                Some(kept) => *kept = gone.clone(),
+                None => characters.push(gone.clone()),
+            }
+        }
         // The place NPCs in the scene now are saved as they are now (API-48).
         let mut saving = self.campaign.clone();
         if let (Some(campaign), Some(game)) = (saving.as_mut(), self.game.as_ref()) {
@@ -1940,12 +2119,17 @@ impl Session {
             checks: game.checks(),
             encounters: game.encounters(),
             spawns: game.spawns(),
+            captives: game.captives(),
             world: self.campaign.as_ref().map(|c| WorldFull {
                 view: c.dm_view(|h| game.is_up(h)),
                 drivers: c.drivers(),
                 reach: c.reach(),
                 trip: c.trip(),
             }),
+            site_deeds: match (&self.campaign, &self.site) {
+                (None, Some(site)) => site.deeds(),
+                _ => Vec::new(),
+            },
             notes: match (&self.campaign, &self.site) {
                 (Some(c), _) => c.notes(),
                 (None, Some(site)) => site.notes(),
@@ -1961,6 +2145,12 @@ impl Session {
     }
 
     fn push(&mut self, pending: Pending) {
+        let scene = self.game.as_ref().map(|g| g.scene_id().to_owned());
+        self.push_in(scene, pending);
+    }
+
+    /// `push` for what happened in `scene`, which may be the one just left.
+    fn push_in(&mut self, scene: Option<String>, pending: Pending) {
         let seq = self.log.len() as u64 + 1;
         let mut kind = pending.kind;
         match &mut kind {
@@ -2018,7 +2208,7 @@ impl Session {
         self.log.push(Event {
             seq,
             round: pending.round,
-            scene: self.game.as_ref().map(|g| g.scene_id().to_owned()),
+            scene,
             visibility: pending.visibility,
             text: render::text(&kind),
             kind,
@@ -2194,7 +2384,7 @@ fn describe(awaiting: &Awaiting) -> String {
 /// Builds each cast seat's party creature from its pregen instead of the scene file's
 /// (`load_scene.cast`, CON-92). A handle twice, or one that is not a party creature of the
 /// scene file with a pregen, is `bad_request` and changes nothing.
-fn seat_cast(scene: &mut SceneFile, cast: &[nat20_api_contract::CastSeat]) -> Result<(), ApiError> {
+fn seat_cast(scene: &mut SceneFile, cast: &[CastSeat]) -> Result<(), ApiError> {
     let mut seen = std::collections::HashSet::new();
     for seat in cast {
         if !seen.insert(&seat.handle) {
@@ -2219,5 +2409,76 @@ fn seat_cast(scene: &mut SceneFile, cast: &[nat20_api_contract::CastSeat]) -> Re
         };
         creature.pregen = Some(seat.pregen.clone());
     }
+    Ok(())
+}
+
+/// Adds each `join` entry to the scene as a party creature of its own, decided by the client,
+/// built from its pregen and standing at `party_start` after the creatures carried in `party`
+/// (`load_scene.join`, API-120). They come before the scene file's creatures, so the party
+/// keeps its order. A handle that is no creature's name (`dm`, `world`, not a plain name),
+/// carried in, defined by the scene or its spawns, or listed twice, or a scene with no
+/// `party_start`, is `bad_request` and changes nothing.
+fn join_party(scene: &mut SceneFile, party: &[Handle], join: &[CastSeat]) -> Result<(), ApiError> {
+    if join.is_empty() {
+        return Ok(());
+    }
+    let Some(last) = scene.party_start.len().checked_sub(1) else {
+        return Err(error(
+            ErrorCode::BadRequest,
+            format!(
+                "Scene {} takes no party (it has no party_start), so nobody can join it.",
+                scene.id
+            ),
+        ));
+    };
+    let mut joined = Vec::with_capacity(join.len());
+    for (i, seat) in join.iter().enumerate() {
+        let handle = &seat.handle;
+        let why = if !scene::is_creature_handle(&handle.0) {
+            return Err(error(
+                ErrorCode::BadRequest,
+                format!(
+                    "{:?} cannot be a creature handle, so nobody joins as it.",
+                    handle.0
+                ),
+            ));
+        } else if join[..i].iter().any(|s| s.handle == *handle) {
+            Some("is listed twice".to_owned())
+        } else if party.contains(handle) {
+            Some("is carried in with the party".to_owned())
+        } else if scene
+            .creatures
+            .iter()
+            .chain(scene.spawns.iter().flat_map(|s| &s.creatures))
+            .any(|c| c.handle == *handle)
+        {
+            Some(format!("is a creature of scene {}", scene.id))
+        } else {
+            None
+        };
+        if let Some(why) = why {
+            return Err(error(
+                ErrorCode::BadRequest,
+                format!(
+                    "{} {why}: join names a new party creature, each handle once.",
+                    handle.0
+                ),
+            ));
+        }
+        joined.push(nat20_api_contract::SceneCreature {
+            handle: handle.clone(),
+            pregen: Some(seat.pregen.clone()),
+            monster: None,
+            side: nat20_api_contract::Side::Party,
+            control: nat20_api_contract::Control::Client,
+            at: nat20_api_contract::Placement::Anchor {
+                anchor: scene.party_start[(party.len() + i).min(last)].clone(),
+            },
+            carries: None,
+            npc: None,
+            stays: false,
+        });
+    }
+    scene.creatures.splice(0..0, joined);
     Ok(())
 }

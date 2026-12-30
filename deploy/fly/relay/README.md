@@ -11,7 +11,7 @@
   hole punching, with n0's DNS for address lookup.
 - Only our endpoints relay through it: each presents the bearer token in the Fly secret
   `IROH_RELAY_ACCESS_TOKEN` (`access.shared_token`). The token keeps strangers' traffic off our
-  bill; it is not a secret against someone who unpacks the app. When the front exists (CON-73),
+  bill; it is not a secret against someone who unpacks the app. When the lobby exists (CON-73),
   `access.http` can ask it instead, by endpoint id.
 - `GET /healthz` is Fly's health check, and the reconciler's (CON-100).
 

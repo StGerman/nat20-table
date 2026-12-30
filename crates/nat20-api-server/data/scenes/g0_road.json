@@ -1,6 +1,6 @@
 {
     "id": "g0_road",
-    "description": "First cut of the Godmother's gate G0 (ENG-67): how its party reaches level 3 with no level 3 pregens. The four level 2 pregens meet twelve Goblin Bosses a long way down the road, who run (`road_rout` allows `fled`); the 2,400 XP take each of the four to the 900 XP of level 3.",
+    "description": "First cut of the Godmother's gate G0 (ENG-67): how its party reaches level 3 with no level 3 pregens. The four level 2 pregens meet twelve Bandit Captains a long way down the road, who run (`road_rout` allows `fled`); half of their 5,400 XP takes each of the four past the 900 XP of level 3.",
     "anchors": [
         {
             "id": "road",
@@ -80,7 +80,7 @@
         },
         {
             "handle": "boss_1",
-            "monster": "goblin_boss",
+            "monster": "bandit_captain",
             "side": "hostile",
             "control": "scripted",
             "at": {
@@ -94,7 +94,7 @@
         },
         {
             "handle": "boss_2",
-            "monster": "goblin_boss",
+            "monster": "bandit_captain",
             "side": "hostile",
             "control": "scripted",
             "at": {
@@ -108,7 +108,7 @@
         },
         {
             "handle": "boss_3",
-            "monster": "goblin_boss",
+            "monster": "bandit_captain",
             "side": "hostile",
             "control": "scripted",
             "at": {
@@ -122,7 +122,7 @@
         },
         {
             "handle": "boss_4",
-            "monster": "goblin_boss",
+            "monster": "bandit_captain",
             "side": "hostile",
             "control": "scripted",
             "at": {
@@ -136,7 +136,7 @@
         },
         {
             "handle": "boss_5",
-            "monster": "goblin_boss",
+            "monster": "bandit_captain",
             "side": "hostile",
             "control": "scripted",
             "at": {
@@ -150,7 +150,7 @@
         },
         {
             "handle": "boss_6",
-            "monster": "goblin_boss",
+            "monster": "bandit_captain",
             "side": "hostile",
             "control": "scripted",
             "at": {
@@ -164,7 +164,7 @@
         },
         {
             "handle": "boss_7",
-            "monster": "goblin_boss",
+            "monster": "bandit_captain",
             "side": "hostile",
             "control": "scripted",
             "at": {
@@ -178,7 +178,7 @@
         },
         {
             "handle": "boss_8",
-            "monster": "goblin_boss",
+            "monster": "bandit_captain",
             "side": "hostile",
             "control": "scripted",
             "at": {
@@ -192,7 +192,7 @@
         },
         {
             "handle": "boss_9",
-            "monster": "goblin_boss",
+            "monster": "bandit_captain",
             "side": "hostile",
             "control": "scripted",
             "at": {
@@ -206,7 +206,7 @@
         },
         {
             "handle": "boss_10",
-            "monster": "goblin_boss",
+            "monster": "bandit_captain",
             "side": "hostile",
             "control": "scripted",
             "at": {
@@ -220,7 +220,7 @@
         },
         {
             "handle": "boss_11",
-            "monster": "goblin_boss",
+            "monster": "bandit_captain",
             "side": "hostile",
             "control": "scripted",
             "at": {
@@ -234,7 +234,7 @@
         },
         {
             "handle": "boss_12",
-            "monster": "goblin_boss",
+            "monster": "bandit_captain",
             "side": "hostile",
             "control": "scripted",
             "at": {

@@ -11,6 +11,7 @@ use nat20_api_contract::{Command, CommandResult, Event, EventKind, Request, Resp
 use nat20_api_server::Engine;
 use serde_json::Value;
 
+use crate::save::{EngineMark, SceneSave};
 use crate::state::{EngineFuture, TableEngine};
 
 /// Called with each request and the engine's answer, in order: the run's `engine-log.jsonl`.
@@ -48,7 +49,7 @@ impl GameEngine {
         seed: Option<u32>,
         log: Option<EngineLog>,
     ) -> Result<GameEngine, String> {
-        Self::start_session(name, pack, seed, None, None, log).await
+        Self::start_session(name, pack, seed, None, None, None, log).await
     }
 
     /// As [`GameEngine::start_with_log`], with the session at the pack's `site`
@@ -61,7 +62,7 @@ impl GameEngine {
         site: Option<Value>,
         log: Option<EngineLog>,
     ) -> Result<GameEngine, String> {
-        Self::start_session(name, pack, seed, site, None, log).await
+        Self::start_session(name, pack, seed, site, None, None, log).await
     }
 
     /// As [`GameEngine::start_at_site`], with the party a saved roster carries
@@ -74,24 +75,28 @@ impl GameEngine {
         roster: Option<&nat20_api_contract::Roster>,
         log: Option<EngineLog>,
     ) -> Result<GameEngine, String> {
-        let roster = roster
-            .map(serde_json::to_value)
-            .transpose()
-            .map_err(|e| e.to_string())?;
-        Self::start_session(name, pack, seed, site, roster, log).await
+        Self::start_session(name, pack, seed, site, roster, None, log).await
     }
 
-    async fn start_session(
+    /// A new session that goes on with the one `save` was taken in (`new_session.resume`,
+    /// CON-149).
+    pub async fn start_again(
         name: &str,
         pack: &Path,
         seed: Option<u32>,
         site: Option<Value>,
-        roster: Option<Value>,
+        save: &SceneSave,
         log: Option<EngineLog>,
     ) -> Result<GameEngine, String> {
+        let resume = Some(serde_json::json!({"flags": save.flags, "dead": save.dead}));
+        Self::start_session(name, pack, seed, site, Some(&save.roster), resume, log).await
+    }
+
+    /// The engine thread, with no session yet.
+    fn spawn(name: &str, pack: &Path, log: Option<EngineLog>) -> Result<GameEngine, String> {
         let engine = Engine::spawn_with_data_dir(name, pack.to_path_buf())
             .map_err(|e| format!("the engine thread did not start: {e}"))?;
-        let mut game = GameEngine {
+        Ok(GameEngine {
             engine,
             log,
             cursors: Mutex::new(HashMap::new()),
@@ -101,13 +106,57 @@ impl GameEngine {
             calling: tokio::sync::Mutex::new(()),
             seed: 0,
             rolls: Mutex::new(HashSet::new()),
-        };
+        })
+    }
+
+    /// The engine as a save left it (saves design §4): every request of `logged`, the run's
+    /// `engine-log.jsonl` up to the save, that could change something is asked again, and each
+    /// answer's `ok`, log head and rolls must be the ones written then. The same seed and the same
+    /// requests leave the dice where they were. `log` gets nothing of it: the file has it already.
+    pub async fn reopen(
+        name: &str,
+        pack: &Path,
+        logged: String,
+        mark: EngineMark,
+        log: Option<EngineLog>,
+    ) -> Result<GameEngine, String> {
+        let mut game = GameEngine::spawn(name, pack, log)?;
+        let engine = game.engine.clone();
+        let again = tokio::task::spawn_blocking(move || play_again(&engine, &logged));
+        let (seed, all) = again.await.map_err(|e| e.to_string())??;
+        if all.log_head != mark.head {
+            return Err(format!(
+                "the engine's log ends at {}, the save's at {}",
+                all.log_head, mark.head
+            ));
+        }
+        game.note(&all);
+        game.seed = seed;
+        game.origin = AtomicU64::new(mark.origin);
+        game.next_id = AtomicU64::new(mark.next_id);
+        game.cursors = Mutex::new(mark.readers.into_iter().collect());
+        Ok(game)
+    }
+
+    async fn start_session(
+        name: &str,
+        pack: &Path,
+        seed: Option<u32>,
+        site: Option<Value>,
+        roster: Option<&nat20_api_contract::Roster>,
+        resume: Option<Value>,
+        log: Option<EngineLog>,
+    ) -> Result<GameEngine, String> {
+        let mut game = GameEngine::spawn(name, pack, log)?;
         let mut new_session = serde_json::json!({"cmd": "new_session", "seed": seed});
         if let Some(site) = site {
             new_session["site"] = site;
         }
         if let Some(roster) = roster {
-            new_session["roster"] = roster;
+            new_session["roster"] = serde_json::to_value(roster).map_err(|e| e.to_string())?;
+        }
+        if let Some(resume) = resume {
+            new_session["resume"] = resume;
         }
         let command = serde_json::from_value(new_session).map_err(|e| e.to_string())?;
         let session = game.call("dm", command).await?;
@@ -139,6 +188,12 @@ impl GameEngine {
         if let (Some(log), Some(request)) = (&self.log, &logged) {
             log(request, &response);
         }
+        self.note(&response);
+        Ok(response)
+    }
+
+    /// Keeps the log head and the rolls of an answer.
+    fn note(&self, response: &Response) {
         self.head.store(response.log_head, Ordering::SeqCst);
         let listed = match &response.result {
             Some(CommandResult::Events { events, .. }) => events.as_slice(),
@@ -150,8 +205,6 @@ impl GameEngine {
                 rolls.insert(crate::seat_lines::Roll::of(roll).id.to_string());
             }
         }
-        drop(rolls);
-        Ok(response)
     }
 
     /// Marks everything logged so far as given to `reader` (a seat that joins late).
@@ -171,6 +224,66 @@ impl GameEngine {
             .unwrap_or_else(PoisonError::into_inner)
             .clear();
     }
+}
+
+/// One line of `engine-log.jsonl`.
+#[derive(serde::Deserialize)]
+struct Logged {
+    request: Request,
+    response: Response,
+}
+
+/// Whether `command` only reads: a replay leaves it out, and most of a game's requests are such.
+fn reads(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::Hello
+            | Command::GetState
+            | Command::GetSheet { .. }
+            | Command::LegalActions { .. }
+            | Command::Events { .. }
+            | Command::SaveRoster
+    )
+}
+
+/// The rolls in an answer's events, as the viewer who asked saw them.
+fn rolls_in(response: &Response) -> Vec<&EventKind> {
+    let kinds = response.events.iter().map(|e| &e.kind);
+    kinds
+        .filter(|k| matches!(k, EventKind::Roll { .. }))
+        .collect()
+}
+
+/// Asks `engine` everything in `logged` that is not a read, and gives the session's seed and its
+/// whole log as the DM sees it; an error at the first answer that is not the one written.
+fn play_again(engine: &Engine, logged: &str) -> Result<(u32, Response), String> {
+    let mut opened = None;
+    for (i, line) in logged.lines().enumerate() {
+        let failed = |why: &str| format!("engine log line {}: {why}", i + 1);
+        let mut entry: Logged = serde_json::from_str(line).map_err(|e| failed(&e.to_string()))?;
+        if reads(&entry.request.command) {
+            continue;
+        }
+        if let (
+            Command::NewSession { seed, .. },
+            Some(CommandResult::NewSession { seed: ran, .. }),
+        ) = (&mut entry.request.command, &entry.response.result)
+        {
+            // One picked at random is asked for by name.
+            *seed = Some(*ran);
+            opened = Some(*ran);
+        }
+        let (then, now) = (&entry.response, engine.call(entry.request));
+        let now = now.map_err(|e| failed(&e.to_string()))?;
+        if now.ok != then.ok || now.log_head != then.log_head || rolls_in(&now) != rolls_in(then) {
+            return Err(failed("the engine answers otherwise now"));
+        }
+    }
+    let seed = opened.ok_or("the engine log opens no session")?;
+    // Its own id: the engine answers one it knows with what it said then.
+    let all = serde_json::json!({"v": V1::CURRENT, "id": "reopened", "viewer": "dm", "cmd": "events", "since": 0});
+    let all = serde_json::from_value(all).map_err(|e| e.to_string())?;
+    Ok((seed, engine.call(all).map_err(|e| e.to_string())?))
 }
 
 impl TableEngine for GameEngine {
@@ -217,6 +330,24 @@ impl TableEngine for GameEngine {
         let origin = self.origin.load(Ordering::SeqCst);
         let cursor = cursors.entry(reader.into()).or_insert(origin);
         *cursor = seq.max(*cursor);
+    }
+
+    fn still(&self) -> EngineFuture<'_, Option<tokio::sync::MutexGuard<'_, ()>>> {
+        Box::pin(async { Some(self.calling.lock().await) })
+    }
+
+    fn skip_all(&self) {
+        GameEngine::skip_all(self);
+    }
+
+    fn mark(&self) -> EngineMark {
+        let readers = self.cursors.lock().unwrap_or_else(PoisonError::into_inner);
+        EngineMark {
+            head: self.log_head(),
+            origin: self.origin.load(Ordering::SeqCst),
+            next_id: self.next_id.load(Ordering::SeqCst),
+            readers: readers.iter().map(|(r, at)| (r.clone(), *at)).collect(),
+        }
     }
 
     fn log_head(&self) -> u64 {

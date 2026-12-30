@@ -5,11 +5,12 @@
 //! per scene: the next one starts from the scene's state, its memory and its summaries, with the
 //! same system prompt, so the prompt stays cached.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use nat20_seat_contract::{Language, NarratorVoice, PackAgent};
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
@@ -17,7 +18,7 @@ use tokio_util::sync::CancellationToken;
 use super::dm_prompt::dm_prompt;
 use super::player::{
     SESSIONS_A_WAKE, close_session, decision, engine_failed, given, handle_prop, lock, refused,
-    reply, run_tool, story_so_far, str_arg, strings, wake_error,
+    reply, run_tool, story_so_far, str_arg, strings, this_scene, wake_error,
 };
 use super::prompt::{PromptPiece, pack_tools};
 use super::schema::{
@@ -56,18 +57,13 @@ const NARRATE: &str = "narrate";
 /// What a `drive` call that leaves nothing to decide settles as: any other one goes on.
 const DROVE: &str = "drove";
 
-/// The wakes whose settling call also ends the Responses loop with no further call (AGT-149,
-/// AGT-137).
-pub const DM_STOP_ON: [(&str, &str); 5] = [
-    ("drive", DROVE),
-    ("narrate", "narrate"),
-    ("combat_over", "narrate"),
-    ("card", "narrate"),
-    ("card_words", "own_move_or_answer"),
-];
+/// What a narration to the table settles as in a wake that may go on after one, unless it said
+/// `more` is coming.
+const TOLD: &str = "told";
 
-/// The wakes a successful `narrate` ends for the loop (M10 S2, decision 0053).
-pub const DM_SETTLE_ON: [(&str, &str); 7] = [
+/// The calls that end the Responses loop with no further one (AGT-149, AGT-137, AGT-213). One that
+/// is not in [`DM_SETTLE_ON`] lets the rest of its response run first.
+pub const DM_STOP_ON: [(&str, &str); 12] = [
     ("drive", DROVE),
     ("narrate", "narrate"),
     ("combat_over", "narrate"),
@@ -75,7 +71,37 @@ pub const DM_SETTLE_ON: [(&str, &str); 7] = [
     ("pick", "narrate"),
     ("card", "narrate"),
     ("card_words", "own_move_or_answer"),
+    ("table_turn", TOLD),
+    ("table_turn", "ask_human"),
+    ("table_turn", "load_scene"),
+    ("table_turn", "end_adventure"),
+    ("scene_open", TOLD),
 ];
+
+/// The wakes a successful `narrate` ends for the loop (M10 S2, decision 0053).
+pub const DM_SETTLE_ON: [(&str, &str); 9] = [
+    ("drive", DROVE),
+    ("narrate", "narrate"),
+    ("combat_over", "narrate"),
+    ("road", "narrate"),
+    ("pick", "narrate"),
+    ("card", "narrate"),
+    ("card_words", "own_move_or_answer"),
+    ("table_turn", TOLD),
+    ("scene_open", TOLD),
+];
+
+/// What a successful call counts as in `wake`: its own name, or [`TOLD`] for the narration that
+/// ends a wake where others may go on.
+fn counts_as<'a>(wake: DmWake, name: &'a str, args: &Value) -> &'a str {
+    let goes_on = matches!(wake, DmWake::TableTurn | DmWake::SceneOpen);
+    let last = text(args, "audience") == "table" && args["more"] != true;
+    if name == NARRATE && goes_on && last {
+        TOLD
+    } else {
+        name
+    }
+}
 
 /// Each skill's own ability (SRD 5.2.1, Skills), so the DM names only the skill.
 const SKILL_ABILITY: [(&str, &str); 18] = [
@@ -209,6 +235,9 @@ struct ToolsFor<'a> {
     endings: bool,
     goods: bool,
     living_world: bool,
+    /// Whether the pack is seated by role: its Narrator introduces each joiner (rule S6 of
+    /// `docs/design/prologue-party-and-handoff-design.md`).
+    company: bool,
 }
 
 /// The DM's tools of spec §3.2 (TS `defineTools`), in TS's order, with the ones this table has no
@@ -224,8 +253,9 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
     }
     list.extend(road_card_tools());
     list.extend(goods_tools());
+    list.extend(body_tools());
     if f.goods {
-        list.extend(theft_tools());
+        list.push(steal_tool());
     }
     list.extend(party_tools(f.human));
     list.extend(own_turn_tools(human));
@@ -236,6 +266,7 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
         "offer_surrender",
         "legal_actions",
         "submit",
+        "spare",
         "end_turn",
         "ask_human",
         "companion_leaves",
@@ -257,8 +288,11 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
             "own_move_or_answer",
         ]
     };
+    // A pack seated by role has its joiners introduced at every table, an all-AI one too.
+    let introduces = |name: &str| f.company && name == "companion_returns";
     list.retain(|t| {
-        (f.human.is_some() || !human_only.contains(&t.name)) && !scenes_only.contains(&t.name)
+        (f.human.is_some() || !human_only.contains(&t.name) || introduces(t.name))
+            && !scenes_only.contains(&t.name)
     });
     list
 }
@@ -285,6 +319,12 @@ fn scene_tools(seated: Option<&str>, human: &str) -> Vec<ToolDef> {
                     "party",
                     array(handle_prop()).describe(
                         "Who goes along: the party, plus any captive the exit carries.",
+                    ),
+                ),
+                (
+                    "released",
+                    array(handle_prop()).optional().describe(
+                        "Captives the party lets go: they leave. Any other captive stays behind, tied or not.",
                     ),
                 ),
             ]),
@@ -496,30 +536,58 @@ fn goods_tools() -> Vec<ToolDef> {
     ]
 }
 
-/// Taking what somebody else has.
-fn theft_tools() -> Vec<ToolDef> {
+/// Taking what somebody else has while they have it.
+fn steal_tool() -> ToolDef {
+    tool(
+        "steal",
+        "Out of combat, a character tries to take coin or an item from a creature within 5 feet unseen. The engine rolls Sleight of Hand against the target's passive Perception. A theft that goes unseen is told to the thief alone.",
+        Shape::new(vec![
+            ("actor", handle_prop().describe("The thief.")),
+            ("target", handle_prop().describe("Who is robbed.")),
+            ("coins", coins().optional()),
+            (
+                "item",
+                string().optional().describe("An item id as on the sheet."),
+            ),
+        ]),
+    )
+}
+
+/// What the party does with the fallen and with a captive.
+fn body_tools() -> Vec<ToolDef> {
     vec![
         tool(
-            "steal",
-            "Out of combat, a character tries to take coin or an item from a creature within 5 feet unseen. The engine rolls Sleight of Hand against the target's passive Perception. A theft that goes unseen is told to the thief alone.",
+            "search",
+            "Out of combat, a character searches a fallen, knocked out or surrendered creature within 5 feet (move there first). The engine names to the whole table every coin and thing in its pack, and moves nothing. What it doesn't name isn't there.",
             Shape::new(vec![
-                ("actor", handle_prop().describe("The thief.")),
-                ("target", handle_prop().describe("Who is robbed.")),
-                ("coins", coins().optional()),
-                (
-                    "item",
-                    string().optional().describe("An item id as on the sheet."),
-                ),
+                ("actor", handle_prop().describe("Who searches.")),
+                ("from", handle_prop().describe("Whom they search.")),
             ]),
         ),
         tool(
             "loot",
-            "Out of combat, a character takes everything a fallen or surrendered creature within 5 feet carries.",
+            "Out of combat, a character takes from a fallen, knocked out or surrendered creature within 5 feet: the coins or the one item you name, or everything in its pack when you name neither.",
             Shape::new(vec![
                 ("actor", handle_prop().describe("Who takes.")),
+                ("from", handle_prop().describe("Whom they take it from.")),
+                ("coins", coins().optional()),
                 (
-                    "from",
-                    handle_prop().describe("The fallen or surrendered creature."),
+                    "item",
+                    string()
+                        .optional()
+                        .describe("An item id, as search named it."),
+                ),
+            ]),
+        ),
+        tool(
+            "break_free",
+            "Out of combat, a captive who is tied up tries to get loose, when the story gives them a moment for it. The engine rolls and everyone sees how it went. No captive gets loose any other way unless someone unties them.",
+            Shape::new(vec![
+                ("actor", handle_prop().describe("The captive.")),
+                (
+                    "how",
+                    one_of(&["slip", "burst"])
+                        .describe("slip out of it by nimbleness, or burst it by strength."),
                 ),
             ]),
         ),
@@ -613,6 +681,15 @@ fn own_turn_tools(human: &str) -> Vec<ToolDef> {
                 ("variant", string().optional()),
                 ("aim_creature", handle_prop().optional()),
                 ("aim_place", string().optional()),
+                ("spare", boolean().optional().describe("true when their words mean to leave the target of this attack alive, as spare keeps it.")),
+            ]),
+        ),
+        tool(
+            "spare",
+            format!("{human}'s player said they mean to leave a foe alive (\"I stop her\", \"I don't want to kill him\", \"take him alive\"), with a strike or before it. The table keeps it until the fight is over: a melee blow of {human}'s that would kill knocks the foe out instead. Call it with alive false when they change their mind. Only from their words, never your idea."),
+            Shape::new(vec![
+                ("foe", handle_prop()),
+                ("alive", boolean().optional().describe("false when they no longer mean to spare it.")),
             ]),
         ),
         tool(
@@ -673,6 +750,7 @@ fn telling_tools(human: &str) -> Vec<ToolDef> {
                 ("audience", string().describe("\"table\" for everyone, or one character's handle for that character only.")),
                 ("text", string()),
                 ("to_remember", string().optional().describe("A fact this narration establishes in fiction, kept for the rest of the adventure, as remember keeps it. Leave it out when there is none.")),
+                ("more", boolean().optional().describe("true only when another call of yours must still follow this narration: the next scene's load, a fight's start, a question. Leave it out otherwise: a narration to the table without it can end your wake.")),
             ]),
         ),
         tool(
@@ -707,7 +785,7 @@ fn telling_tools(human: &str) -> Vec<ToolDef> {
         ),
         tool(
             "companion_returns",
-            "A character that went its own way is with the human's character again. Call it before you narrate the meeting. A scene that loads or a fight it stands in brings it back by itself.",
+            "A character that went its own way is with the company again, or one the table brought into the scene and nobody has met yet is introduced. Call it before you narrate the meeting. A scene that loads or a fight it stands in brings it in by itself.",
             Shape::new(vec![("actor", handle_prop())]),
         ),
     ]
@@ -807,6 +885,19 @@ async fn hand_over(t: &DmTools, name: &str, a: &Value) -> Outcome {
     } else {
         t.steal(text(a, "actor"), text(a, "target"), &what).await
     }
+}
+
+/// Takes from a body what is named, or everything when nothing is.
+async fn take_from(t: &DmTools, a: &Value) -> Outcome {
+    let named = a.get("coins").is_some_and(Value::is_object) || given(a, "item").is_some();
+    let what = goods(a);
+    if named && what.is_none() {
+        return Ok(refused(
+            "give either coins or an item, or neither to take it all",
+        ));
+    }
+    t.loot(text(a, "actor"), text(a, "from"), what.as_ref())
+        .await
 }
 
 /// A scene's check by its id, or a skill with a DC from the ladder.
@@ -939,7 +1030,7 @@ impl DmCalls {
             drove.map(|(outcome, over)| (outcome, if over { DROVE } else { name }))
         } else {
             let outcome = self.seat.call(&self.tools, name, &args).await;
-            outcome.map(|outcome| (outcome, name))
+            outcome.map(|outcome| (outcome, counts_as(self.wake, name, &args)))
         };
         match done {
             Ok((outcome, counts_as)) => {
@@ -974,8 +1065,9 @@ impl DmSeat {
             "get_state" => t.get_state().await,
             "get_sheet" => t.get_sheet(str_of("actor")).await,
             "load_scene" => {
-                let party = strings(&a["party"]);
-                t.load_scene(str_of("scene_id"), Some(&party)).await
+                let (party, released) = (strings(&a["party"]), strings(&a["released"]));
+                t.leave_for(str_of("scene_id"), Some(&party), &released)
+                    .await
             }
             "end_scene" => t.end_scene(str_of("ending")).await,
             "start_combat" => t.start_combat(str_of("encounter_id")).await,
@@ -1011,7 +1103,10 @@ impl DmSeat {
         let str_of = |key: &str| text(a, key);
         match name {
             "give" | "steal" => hand_over(t, name, a).await,
-            "loot" => t.loot(str_of("actor"), str_of("from")).await,
+            "search" => t.search(str_of("actor"), str_of("from")).await,
+            "loot" => take_from(t, a).await,
+            "break_free" => t.break_free(str_of("actor"), str_of("how")).await,
+            "spare" => t.spare(str_of("foe"), a["alive"] != false).await,
             "drop" => t.drop_item(str_of("actor"), str_of("item")).await,
             "equip" => t.equip(str_of("actor"), str_of("item")).await,
             "unequip" => t.unequip(str_of("actor"), str_of("item")).await,
@@ -1149,6 +1244,7 @@ impl ModelDm {
             endings: has_endings(pack),
             goods: pack.adventure.format_version >= GOODS_SINCE,
             living_world: config.living_world,
+            company: crate::pack::company::seated_by_role(&pack.text_scenes),
         });
         Ok(ModelDm {
             prompt,
@@ -1188,7 +1284,10 @@ impl ModelDm {
 
     /// What the prompt pack says of it: all its runtime needs to think as the Narrator.
     pub fn pack_agent(&self) -> PackAgent {
-        let ends = |(wake, tool): &(&str, &str)| (wake.to_string(), vec![tool.to_string()]);
+        let mut ends_on = BTreeMap::<String, Vec<String>>::new();
+        for (wake, tool) in DM_STOP_ON {
+            ends_on.entry(wake.into()).or_default().push(tool.into());
+        }
         PackAgent {
             agent: "dm".into(),
             role: "dm".into(),
@@ -1196,7 +1295,7 @@ impl ModelDm {
             effort: self.config.effort.clone(),
             prompt: self.prompt.clone(),
             tools: pack_tools(self.seat.tools(), &[NARRATE]),
-            ends_on: DM_STOP_ON.iter().map(ends).collect(),
+            ends_on,
         }
     }
 
@@ -1219,8 +1318,13 @@ impl ModelDm {
     }
 
     /// A new session's first lines: the scene as it stands, who its variant stands here (`who`),
-    /// the story so far, and its memory.
-    pub fn seed(&self, state: &ToolOutcome, who: Option<&str>) -> Vec<BriefingLine> {
+    /// the story so far, its memory, and what was `said` in this scene.
+    pub fn seed(
+        &self,
+        state: &ToolOutcome,
+        who: Option<&str>,
+        said: Vec<String>,
+    ) -> Vec<BriefingLine> {
         let mut lines = vec![if state.ok {
             BriefingLine::SceneNow {
                 state: state.text.clone(),
@@ -1237,6 +1341,7 @@ impl ModelDm {
             lines.extend([data(""), BriefingLine::Established]);
             lines.extend(memory.iter().map(|m| data(format!("- {m}"))));
         }
+        lines.extend(this_scene(BriefingLine::TableSaid, said));
         lines
     }
 
@@ -1331,7 +1436,8 @@ impl ModelDm {
             briefing.contains(&line)
         };
         let who = tools.who_here().filter(|who| !told(who));
-        let seed = self.seed(&tools.get_state().await?, who.as_deref());
+        let (state, said) = (tools.get_state().await?, tools.said_before(briefing));
+        let seed = self.seed(&state, who.as_deref(), said);
         let session = Arc::new(if own_model {
             wire.open_own("dm", self.rules())
         } else {
@@ -1396,6 +1502,24 @@ impl DmAgent for ModelDm {
         })
     }
 
+    fn kept(&self) -> Value {
+        let (memory, summaries) = (lock(&self.seat.memory), lock(&self.summaries));
+        json!({"memory": *memory, "summaries": *summaries})
+    }
+
+    fn take_back(&self, kept: Value) -> Result<(), String> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Carried {
+            memory: Vec<String>,
+            summaries: Vec<String>,
+        }
+        let carried: Carried = serde_json::from_value(kept).map_err(|e| format!("dm: {e}"))?;
+        *lock(&self.seat.memory) = carried.memory;
+        *lock(&self.summaries) = carried.summaries;
+        Ok(())
+    }
+
     fn new_scene<'a>(&'a self, summary: &'a str) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             let summary = str::trim(summary);
@@ -1430,6 +1554,45 @@ mod tests {
 
     fn prompts() -> Prompts {
         Prompts::from_files(&repo().join("prompts")).expect("the prompt files")
+    }
+
+    /// Rule S6: the Narrator of a pack seated by role introduces its joiners at every table, an
+    /// all-AI one too, where nobody goes their own way.
+    #[test]
+    fn a_pack_seated_by_role_has_its_joiners_introduced_at_every_table() {
+        for (human, company) in [(None, false), (None, true), (Some("bren"), false)] {
+            let defs = defs(&ToolsFor {
+                human,
+                creatures: true,
+                text_scenes: true,
+                endings: true,
+                goods: true,
+                living_world: false,
+                company,
+            });
+            let has = |name: &str| defs.iter().any(|d| d.name == name);
+            assert_eq!(has("companion_returns"), company || human.is_some());
+            assert_eq!(has("companion_leaves"), human.is_some());
+        }
+    }
+
+    /// E6: every pack's Narrator searches and takes from the fallen; `steal` comes with goods.
+    #[test]
+    fn a_format_one_pack_searches_and_loots_and_never_steals() {
+        for goods in [false, true] {
+            let defs = defs(&ToolsFor {
+                human: Some("bren"),
+                creatures: true,
+                text_scenes: false,
+                endings: false,
+                goods,
+                living_world: false,
+                company: false,
+            });
+            let has = |name: &str| defs.iter().any(|d| d.name == name);
+            assert!(has("search") && has("loot") && has("break_free"));
+            assert_eq!(has("steal"), goods);
+        }
     }
 
     /// The craft every DM reads holds the rules of decision 0144 and the review of table #823.
@@ -1925,6 +2088,100 @@ mod tests {
         }
     }
 
+    /// A Narrator on the green of a quiet scene, and what its model answers with.
+    async fn on_the_green(fake: &Arc<FakeTransport>, model: &str) -> (ModelDm, Arc<DmTools>) {
+        let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        let engine = GameEngine::start("agents", &content, Some(1))
+            .await
+            .expect("the engine");
+        let bren = Some(nat20_api_contract::Handle("bren".into()));
+        let (game, _emits) = GameState::new(TableOptions::new(Arc::new(engine), bren, Vec::new()));
+        let tools = Arc::new(DmTools::new(game, None));
+        tools.start_wake();
+        tools.load_scene("m3_s1_green", None).await.expect("loaded");
+        let pack =
+            read_pack(&crate::pack::studio().join("scenarios/the_silent_mill")).expect("the pack");
+        let mut config = ModelDmConfig::new(Some("bren"), &[], model, "medium");
+        let wire = AgentWire::here(fake.clone());
+        config.wire = Some(wire.clone());
+        let dm = ModelDm::new(config, &pack, &prompts()).expect("the DM");
+        wire.carry(&prompts().pack(vec![dm.pack_agent()]))
+            .expect("the prompt pack");
+        (dm, tools)
+    }
+
+    /// Nothing is asked of the Narrator once it has told the table's turn or opened a scene, asked
+    /// the human or loaded the next scene, unless its narration says `more` is coming or is for
+    /// one character alone (AGT-213).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn no_call_follows_the_narrators_last_word() {
+        let told = ("narrate", r#"{"audience": "table", "text": "Quiet."}"#);
+        let more = (
+            "narrate",
+            r#"{"audience": "table", "more": true, "text": "Quiet."}"#,
+        );
+        let alone = ("narrate", r#"{"audience": "bren", "text": "Quiet."}"#);
+        let asks = ("ask_human", r#"{"question": "Where to?"}"#);
+        for (wake, replies, calls) in [
+            (DmWake::TableTurn, vec![vec![told]], 1),
+            (DmWake::SceneOpen, vec![vec![told]], 1),
+            (DmWake::TableTurn, vec![vec![asks]], 1),
+            (DmWake::TableTurn, vec![vec![more, asks]], 1),
+            (DmWake::TableTurn, vec![vec![more], vec![asks]], 2),
+            (DmWake::TableTurn, vec![vec![alone], vec![told]], 2),
+            (DmWake::TableTurn, vec![vec![more]], 2),
+        ] {
+            let case = format!("{wake:?} {replies:?}");
+            let fake = Arc::new(FakeTransport::new(move |_, n| {
+                replies.get(n - 1).map_or_else(done, |calls| written(calls))
+            }));
+            let (dm, tools) = on_the_green(&fake, "m").await;
+            tools.start_wake();
+            dm.wake(wake, &[data("The table has spoken.")], &tools)
+                .await
+                .expect("a wake");
+            // A call that followed would come while the wake drains, so nothing cuts it short.
+            let session = lock(&dm.seat.session).clone().expect("its session");
+            session.drained().await;
+            assert_eq!(fake.bodies().len(), calls, "{case}");
+        }
+    }
+
+    /// The Narrator's prompt is read by itself once a game: every scene's session begins with the
+    /// same prompt, tools and first message, under one key, so the model finds them in its cache
+    /// (AGT-214).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn every_scene_opens_on_the_prompt_read_once() {
+        let told = r#"{"audience": "table", "text": "Quiet."}"#;
+        let fake = Arc::new(FakeTransport::new(move |_, n| match n {
+            1 => done(),
+            _ => call("narrate", told),
+        }));
+        let (dm, tools) = on_the_green(&fake, "gpt-6.2-sol").await;
+        for _ in 0..2 {
+            dm.new_scene("").await;
+            tools.start_wake();
+            dm.wake(DmWake::SceneOpen, &[data("Open it.")], &tools)
+                .await
+                .expect("a wake");
+        }
+        dm.close().await;
+        let bodies = fake.bodies();
+        let lengths: Vec<_> = bodies
+            .iter()
+            .map(|b| b["input"].as_array().map_or(0, Vec::len))
+            .collect();
+        assert_eq!(lengths, [2, 3, 3], "the prompt alone, then a wake a scene");
+        for body in &bodies[1..] {
+            for same in ["prompt_cache_key", "tools", "model"] {
+                assert_eq!(body[same], bodies[0][same], "{same}");
+            }
+            for at in 0..2 {
+                assert_eq!(body["input"][at], bodies[0]["input"][at], "{at}");
+            }
+        }
+    }
+
     /// A change is said once to a session, and again to the next one; a session that never left Plain
     /// hears nothing.
     #[tokio::test]
@@ -2161,7 +2418,7 @@ mod tests {
         let options = TableOptions::new(
             Arc::new(engine),
             Some(nat20_api_contract::Handle("bren".into())),
-            Vec::new(),
+            vec![nat20_api_contract::Handle("maren".into())],
         );
         let (game, _emits) = GameState::new(options);
         let dm = DmTools::new(game.clone(), None);
@@ -2204,6 +2461,25 @@ mod tests {
         assert!(
             !second.contains("Invalid arguments"),
             "extra keys are stripped: {second}"
+        );
+        // Its session is gone in the middle of the scene: the new one is told what was said, and
+        // what this wake tells it anyway comes once.
+        crate::agents::PlayerAgent::close(&player).await;
+        dm.narrate("The lane is empty.", None).await.expect("told");
+        let heard = tools.said_before(&[]);
+        assert_eq!(heard, ["maren says: Stay close."]);
+        let now = [BriefingLine::Heard, data("DM: The lane is empty.")];
+        let wake = crate::agents::PlayerWake::Declare;
+        crate::agents::PlayerAgent::wake(&player, wake, &now, &tools)
+            .await
+            .expect("the wake");
+        let bodies = fake.bodies();
+        let told = bodies.last().expect("a call")["input"].to_string();
+        assert!(
+            told.contains(
+                r"What you heard:\nmaren says: Stay close.\n\nWhat you heard:\nDM: The lane is empty."
+            ),
+            "{told}"
         );
         crate::agents::PlayerAgent::close(&player).await;
     }

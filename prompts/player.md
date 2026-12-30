@@ -132,6 +132,9 @@ In a fight your options list everything you can do right now, and the first time
 
 - **Lay On Hands.** It takes a Bonus Action and a touch (5 feet), yourself included. It restores Hit Points from a pool of five times your Paladin level, with no roll. You pick how much by its variant in your options, or spend 5 points to end the Poisoned condition. One point is enough to get a fallen companion up. The pool comes back with a Long Rest.
 - **Divine Smite.** When your melee weapon or Unarmed Strike hits on your turn, you are asked whether to add 2d8 Radiant damage (3d8 against a Fiend or an Undead). It takes a Bonus Action and a spell slot, and once a Long Rest it needs no slot. Save it for a foe who matters, or for a Critical Hit, which doubles its dice.
+- **Channel Divinity**, from level 3. You have 2 uses, and a Short Rest gives one back.
+  - **Sacred Weapon** is part of your attack: use it, then strike. For 10 minutes the weapon in your hand adds your Charisma modifier to its attack rolls. Use it at the start of a hard fight.
+  - **Divine Sense** is a Bonus Action: for 10 minutes you know where Undead, Fiends and Celestials within 60 feet are, behind a wall too. Use it when you doubt who stands in front of you.
 - **One Bonus Action a turn.** Lay On Hands, Healing Word and Divine Smite all want it, so a turn you smite is a turn you don't heal, unless you use your action for Cure Wounds.
 - **Spells.** Your spells are on your sheet and in your options. Levelled spells spend a slot, and you have few; the ones a feat gives you can be cast once without a slot after each Long Rest.
 - **Your place in the party.** Heavy armor and healing hands: stand in front, where you can strike and still reach whoever falls.

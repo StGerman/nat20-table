@@ -102,14 +102,15 @@ impl TableLoop {
         let tools = self.tools[handle].clone();
         self.table(|s| s.reset_retries(&handle.0));
         let options = tools.legal_actions(agent.described()).await?;
-        let briefing = self
-            .player_briefing(
-                handle,
-                [BriefingLine::CombatTurn {
-                    options: options.text,
-                }],
-            )
-            .await?;
+        let undone = self.table(|s| s.take_undone(handle));
+        let mut lines: Vec<BriefingLine> = undone
+            .map(|words| BriefingLine::Undone { words })
+            .into_iter()
+            .collect();
+        lines.push(BriefingLine::CombatTurn {
+            options: options.text,
+        });
+        let briefing = self.player_briefing(handle, lines).await?;
         let since = self.log_head();
         let started = Instant::now();
         let mut wakes = 1;

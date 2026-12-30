@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.115"
+    "version": "1.0.0-dev.125"
   },
   "$defs": {
     "Ability": {
@@ -756,6 +756,45 @@
         }
       ]
     },
+    "Binding": {
+      "description": "Who tied a creature up, and with what.",
+      "type": "object",
+      "properties": {
+        "by": {
+          "description": "Who tied it, while they are in the scene.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Handle"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "with": {
+          "description": "What with.",
+          "$ref": "#/$defs/Bond"
+        }
+      },
+      "required": [
+        "with"
+      ]
+    },
+    "Bond": {
+      "description": "What a creature is tied up with.",
+      "oneOf": [
+        {
+          "description": "A rope of any kind.",
+          "type": "string",
+          "const": "rope"
+        },
+        {
+          "description": "Manacles.",
+          "type": "string",
+          "const": "manacles"
+        }
+      ]
+    },
     "CaravanView": {
       "description": "The caravan. Every player sees it.",
       "type": "object",
@@ -1155,15 +1194,15 @@
       }
     },
     "CastSeat": {
-      "description": "One party seat of a scene and who sits in it (`load_scene.cast`, CON-92).",
+      "description": "One party seat of a scene and who sits in it (`load_scene.cast`, CON-92), or one party\ncreature that enters at a scene (`load_scene.join`, API-120).",
       "type": "object",
       "properties": {
         "handle": {
-          "description": "The party creature's handle in the scene file, e.g. `bren`.",
+          "description": "The party creature's handle: in `cast` the scene file's, e.g. `bren`; in `join` the\nhandle the new creature takes.",
           "$ref": "#/$defs/Handle"
         },
         "pregen": {
-          "description": "The pregen id the creature is built from instead, e.g. a made hero's.",
+          "description": "The pregen id the creature is built from, e.g. a made hero's: in `cast` instead of the\nscene file's.",
           "type": "string"
         }
       },
@@ -1892,6 +1931,19 @@
             "cmd",
             "roll_id",
             "success"
+          ]
+        },
+        {
+          "description": "What was found is in the `searched` event.",
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "search"
+            }
+          },
+          "required": [
+            "cmd"
           ]
         },
         {
@@ -2696,8 +2748,15 @@
           "format": "uint32",
           "minimum": 0
         },
+        "in_plain_sight": {
+          "description": "What anyone sees on it: that it burns, or is tied up; left out when neither (API-118).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InPlainSight"
+          }
+        },
         "life_state": {
-          "description": "Conscious, unconscious, stable or dead.",
+          "description": "Conscious, unconscious, stable, knocked out or dead.",
           "$ref": "#/$defs/LifeState"
         },
         "name": {
@@ -2791,6 +2850,13 @@
           "description": "Unhurt, bloodied or down.",
           "$ref": "#/$defs/HealthBand"
         },
+        "in_plain_sight": {
+          "description": "What anyone sees on it: that it burns, or is tied up; left out when neither (API-118).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InPlainSight"
+          }
+        },
         "name": {
           "description": "Display name.",
           "type": "string"
@@ -2812,6 +2878,81 @@
         "distance_ft",
         "health",
         "conditions"
+      ]
+    },
+    "CreatureType": {
+      "description": "The SRD's kinds of creature (SRD 5.2.1, Creature Type).",
+      "oneOf": [
+        {
+          "description": "An utterly alien being.",
+          "type": "string",
+          "const": "aberration"
+        },
+        {
+          "description": "An animal of the natural world.",
+          "type": "string",
+          "const": "beast"
+        },
+        {
+          "description": "A creature of the Upper Planes.",
+          "type": "string",
+          "const": "celestial"
+        },
+        {
+          "description": "A made thing.",
+          "type": "string",
+          "const": "construct"
+        },
+        {
+          "description": "A dragon, or its kin.",
+          "type": "string",
+          "const": "dragon"
+        },
+        {
+          "description": "A creature of the Elemental Planes.",
+          "type": "string",
+          "const": "elemental"
+        },
+        {
+          "description": "A creature of the Feywild.",
+          "type": "string",
+          "const": "fey"
+        },
+        {
+          "description": "A creature of the Lower Planes: a demon, a devil.",
+          "type": "string",
+          "const": "fiend"
+        },
+        {
+          "description": "A giant, or its kin.",
+          "type": "string",
+          "const": "giant"
+        },
+        {
+          "description": "A person of any people.",
+          "type": "string",
+          "const": "humanoid"
+        },
+        {
+          "description": "A monster in the strictest sense, not natural.",
+          "type": "string",
+          "const": "monstrosity"
+        },
+        {
+          "description": "A gelatinous creature.",
+          "type": "string",
+          "const": "ooze"
+        },
+        {
+          "description": "A walking plant or fungus.",
+          "type": "string",
+          "const": "plant"
+        },
+        {
+          "description": "A dead creature that walks.",
+          "type": "string",
+          "const": "undead"
+        }
       ]
     },
     "DamageType": {
@@ -3105,6 +3246,17 @@
           "description": "Whether this encounter is the fight running now.",
           "type": "boolean"
         },
+        "surprises": {
+          "description": "The side the scene would have surprised if this encounter started now (decision D4). Left\nout when it would surprise nobody.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Side"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "surrender_available": {
           "description": "Whether `end_combat{surrender}` would be accepted now: the encounter is running and its\nsurrender condition holds (decision D5). The engine works this out; the DM decides\nwhether to call it.",
           "type": "boolean"
@@ -3175,7 +3327,7 @@
       "description": "When an `on_end` rule holds. Every rule needs the party to have won.",
       "oneOf": [
         {
-          "description": "The fight ended by `end_combat{reason:\"surrender\"}` and at least one of `yielded` is in\nthe `surrendered` event. The encounter must declare a surrender condition, and each\nhandle must be one of its `creatures`.",
+          "description": "At least one of `yielded` is in the party's hands alive: the fight ended by\n`end_combat{reason:\"surrender\"}` and the `surrendered` event names it, or the party won\nand it lies knocked out. The encounter must declare a surrender condition, and each\nhandle must be one of its `creatures`.",
           "type": "object",
           "properties": {
             "kind": {
@@ -4501,6 +4653,76 @@
           ]
         },
         {
+          "description": "A creature went through what a fallen or surrendered one carries (protocol §4.9). Public;\nnothing has moved yet.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who searched.",
+              "$ref": "#/$defs/Handle"
+            },
+            "coins": {
+              "description": "The coins found, all 0 when there are none.",
+              "$ref": "#/$defs/Coins"
+            },
+            "from": {
+              "description": "Whose things they are.",
+              "$ref": "#/$defs/Handle"
+            },
+            "items": {
+              "description": "The pack items found, empty when there are none. What it wears and wields is not\nlisted: `loot` never takes it.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/CarriedItem"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "searched"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "from",
+            "coins",
+            "items"
+          ]
+        },
+        {
+          "description": "A captive the party did not take along to the next scene: a living creature that had\nsurrendered or was tied up (protocol §2). Public. Logged right before `scene_loaded`:\nthe scene it stays in is the one before.",
+          "type": "object",
+          "properties": {
+            "bound": {
+              "description": "Who tied it and with what, when it is left `bound`.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Binding"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "handle": {
+              "description": "The captive.",
+              "$ref": "#/$defs/Handle"
+            },
+            "how": {
+              "description": "How it was left.",
+              "$ref": "#/$defs/LeftHow"
+            },
+            "kind": {
+              "type": "string",
+              "const": "left_behind"
+            }
+          },
+          "required": [
+            "kind",
+            "handle",
+            "how"
+          ]
+        },
+        {
           "description": "A creature picked up an item lying on the ground (protocol §4.19). Public.",
           "type": "object",
           "properties": {
@@ -5069,7 +5291,7 @@
           ]
         },
         {
-          "description": "A character gained Experience Points for a fight its side won (SRD 5.2.1: the XP of the\ndefeated foes, split evenly). Owner and DM only.",
+          "description": "A character gained Experience Points for a fight its side did not lose (SRD 5.2.1: the XP\nof the defeated foes, split evenly; a foe that got away pays half, protocol §4.14). Owner\nand DM only.",
           "type": "object",
           "properties": {
             "actor": {
@@ -5079,6 +5301,13 @@
             "can_level_up": {
               "description": "It has the points for its next level.",
               "type": "boolean"
+            },
+            "half_for": {
+              "description": "The foes that paid only half their worth in this fight: they left it, or stood at its\nend. Empty, and left out, when none did.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Handle"
+              }
             },
             "kind": {
               "type": "string",
@@ -5094,6 +5323,13 @@
                   "type": "null"
                 }
               ]
+            },
+            "rest_for": {
+              "description": "The foes that paid the rest of their worth in this fight, having paid half in an\nearlier one. Empty, and left out, when none did.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Handle"
+              }
             },
             "total": {
               "description": "Experience Points now.",
@@ -5749,7 +5985,7 @@
       ]
     },
     "Goods": {
-      "description": "What `give` and `steal` move.",
+      "description": "What `give`, `steal` and `loot` move.",
       "oneOf": [
         {
           "description": "Coins.",
@@ -5869,7 +6105,7 @@
           "const": "bloodied"
         },
         {
-          "description": "At 0 Hit Points or dead.",
+          "description": "At 0 Hit Points, dead or knocked out.",
           "type": "string",
           "const": "down"
         }
@@ -5989,6 +6225,53 @@
       "required": [
         "handle",
         "amount"
+      ]
+    },
+    "InPlainSight": {
+      "description": "What anyone who looks at a creature sees on it (protocol §5): a fire and a knot are never\nhidden from anyone at the table (API-118).",
+      "oneOf": [
+        {
+          "description": "It is on fire: Fire damage at the start of each of its turns until someone puts it out.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "burning"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "It is tied up.",
+          "type": "object",
+          "properties": {
+            "by": {
+              "description": "Who tied it, while they are in the scene.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Handle"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "const": "bound"
+            },
+            "with": {
+              "description": "What with.",
+              "$ref": "#/$defs/Bond"
+            }
+          },
+          "required": [
+            "kind",
+            "with"
+          ]
+        }
       ]
     },
     "ItemCandidate": {
@@ -6200,6 +6483,26 @@
         }
       ]
     },
+    "LeftHow": {
+      "description": "How a captive was left behind.",
+      "oneOf": [
+        {
+          "description": "Tied up where it was.",
+          "type": "string",
+          "const": "bound"
+        },
+        {
+          "description": "On its word alone: it surrendered and nobody tied it.",
+          "type": "string",
+          "const": "unbound"
+        },
+        {
+          "description": "Let go by the party (`load_scene.released`): untied if it was tied, and gone.",
+          "type": "string",
+          "const": "released"
+        }
+      ]
+    },
     "LegView": {
       "description": "One journey leg, in `travel`'s result and the `traveled` event.",
       "type": "object",
@@ -6335,7 +6638,7 @@
       "description": "Life state of a creature.",
       "oneOf": [
         {
-          "description": "Above 0 Hit Points.",
+          "description": "Above 0 Hit Points and not knocked out.",
           "type": "string",
           "const": "conscious"
         },
@@ -6348,6 +6651,11 @@
           "description": "At 0 Hit Points and stable.",
           "type": "string",
           "const": "stable"
+        },
+        {
+          "description": "At 1 Hit Point and Unconscious, left alive by a melee attack that would have brought it to\n0 (API-119). It counts as down, and wakes when it regains Hit Points, when someone gives\nit first aid, or after an hour.",
+          "type": "string",
+          "const": "knocked_out"
         },
         {
           "description": "Dead.",
@@ -7247,6 +7555,10 @@
         "ritual": {
           "description": "Cast as a Ritual: ten minutes longer, with no slot and no use spent. Offered only out of a\nfight; absent when it is not one.",
           "type": "boolean"
+        },
+        "verbal": {
+          "description": "Whether it has a Verbal component, so its casting can be heard; absent when it has none\n(API-118).",
+          "type": "boolean"
         }
       },
       "required": [
@@ -7896,6 +8208,11 @@
           "const": "not_fallen"
         },
         {
+          "description": "The option is no melee attack, so it can't knock its target out instead of killing it\n(`submit.spare`, API-119).",
+          "type": "string",
+          "const": "cannot_spare"
+        },
+        {
           "description": "`loot` of a creature that carries nothing.",
           "type": "string",
           "const": "nothing_carried"
@@ -8071,6 +8388,17 @@
               "type": "string",
               "const": "new_session"
             },
+            "resume": {
+              "description": "This session goes on with one that was left in the middle, whose `roster` this is\n(CON-149, protocol §4.15): its flags stand, and at a `site` the visit is the same one.\nDM-side setup; no view carries it.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Resume"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "roster": {
               "description": "The party saved by an earlier session's `save_roster` (protocol §4.15). Each scene\npregen creature whose handle is in it is rebuilt as saved, after a Long Rest; a\ncampaign on the same map takes up its world.",
               "anyOf": [
@@ -8122,8 +8450,22 @@
               "type": "string",
               "const": "load_scene"
             },
+            "join": {
+              "description": "Party creatures that enter at this scene from a build the scene file does not name\n(API-120, prologue party design §5): each entry adds the party creature `handle`,\ndecided by the client, built from `pregen` and from the session roster's entry of\nthat handle if there is one. They stand at the scene's `party_start` anchors after\nthose carried in `party`, in order, the last anchor taking any extra. For `dm` only,\nand only in a session with no campaign: a caravan's party is the one\n`start_campaign` named. A handle that cannot be a creature's, carried in, defined by\nthe scene or its spawns, or listed twice is `bad_request`, and so is a scene with no\n`party_start`; an unknown build is `bad_scene`. A scene that places no creature of\nits own loads with `join` alone.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/CastSeat"
+              }
+            },
             "party": {
               "description": "Creatures carried in from the previous scene, with their HP, resources and conditions,\nplaced at the scene's `party_start` anchors in order (the last anchor takes any extra).\nEmpty for a scene that places its own creatures; required by a scene that places none.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Handle"
+              }
+            },
+            "released": {
+              "description": "Captives the party lets go before it leaves, for `dm` only: each a living creature of\nthe current scene that surrendered or is tied up, and is not in `party`; else\n`bad_request`. Every other such creature stays behind as it is. Each gets its\n`left_behind` event (API-118).",
               "type": "array",
               "items": {
                 "$ref": "#/$defs/Handle"
@@ -8237,6 +8579,10 @@
                 }
               ]
             },
+            "spare": {
+              "description": "The attack means to leave its target alive (API-119, SRD 5.2.1, Knocking Out a\nCreature): a blow that would bring it to 0 Hit Points leaves it at 1 and\n`knocked_out` instead. Only a melee attack can: any other damage is `rejected` with\n`cannot_spare` and spends nothing.",
+              "type": "boolean"
+            },
             "targets": {
               "description": "Targets, for options whose `targeting` is `single` or `multiple`.",
               "type": "array",
@@ -8289,6 +8635,16 @@
             "prompt_id": {
               "description": "The pending prompt's id.",
               "$ref": "#/$defs/PromptId"
+            },
+            "spare": {
+              "description": "Everybody the actor means to leave alive (see `submit.spare`): the reaction holds back\nwhen the creature it strikes is among them, and means to kill when it is not. A\nreaction that harms one of them and is no melee attack is `rejected` with\n`cannot_spare` and spends nothing. Absent, the actor's last word on that creature\nstands.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "$ref": "#/$defs/Handle"
+              }
             }
           },
           "required": [
@@ -8436,6 +8792,10 @@
           "description": "Starts one of the scene's encounters: rolls initiative for its participants and enters\ncombat mode. Participants, surprise, surrender and end reasons come from the scene file,\nnever from the caller (decision D4). When the encounter's surprise flag is set, the\nsurprised side rolls initiative with Disadvantage.",
           "type": "object",
           "properties": {
+            "alerted": {
+              "description": "The foes were alerted, for `dm` only: the encounter's own `surprise` is not applied\nand nobody rolls Initiative with Disadvantage for it (API-118).",
+              "type": "boolean"
+            },
             "cmd": {
               "type": "string",
               "const": "start_combat"
@@ -8586,7 +8946,30 @@
           ]
         },
         {
-          "description": "Takes everything a fallen or surrendered creature within 5 feet carries, in explore mode\n(protocol §4.9): its coins and items, one public `ledger` entry each, reason `loot`.",
+          "description": "Goes through what a fallen or surrendered creature within 5 feet carries, in explore mode\n(protocol §4.9). Nothing moves: the public `searched` names its coins and pack items, and\nnothing found is an answer too. The DM's command. A caravan's owner is refused\n(`invalid_target`): what becomes of that purse is a road card's to ask.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who searches.",
+              "$ref": "#/$defs/Handle"
+            },
+            "cmd": {
+              "type": "string",
+              "const": "search"
+            },
+            "from": {
+              "description": "The fallen or surrendered creature.",
+              "$ref": "#/$defs/Handle"
+            }
+          },
+          "required": [
+            "cmd",
+            "actor",
+            "from"
+          ]
+        },
+        {
+          "description": "Takes what a fallen or surrendered creature within 5 feet carries, in explore mode\n(protocol §4.9): its coins and items, one public `ledger` entry each, reason `loot`.",
           "type": "object",
           "properties": {
             "actor": {
@@ -8600,6 +8983,17 @@
             "from": {
               "description": "The fallen or surrendered creature.",
               "$ref": "#/$defs/Handle"
+            },
+            "what": {
+              "description": "The coins or the one item taken; everything it carries when left out.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Goods"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -8887,6 +9281,10 @@
             "side": {
               "description": "Which side of a fight it is on.",
               "$ref": "#/$defs/Side"
+            },
+            "stays": {
+              "description": "It holds its place, as a scene creature's `stays` (API-118). DM-only: no view\ncarries it.",
+              "type": "boolean"
             }
           },
           "required": [
@@ -9433,8 +9831,30 @@
         }
       ]
     },
+    "Resume": {
+      "description": "What a session left in the middle hands to the one that goes on with it, beside its roster\n(CON-149).",
+      "type": "object",
+      "properties": {
+        "dead": {
+          "description": "The party's dead who lie in the scene the session was left in, as the DM's state listed\nthem: each is built in the first scene loaded and is dead there. A roster's own `dead`\n(API-122) leaves a character out of every scene; this list says whose body is in this\none. A roster saved before API-122 does not say who died, and without this they stand\nup again.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Handle"
+          }
+        },
+        "flags": {
+          "description": "The scene flags set in it, as the DM's state listed them.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "Revealed": {
-      "description": "What one feature has shown a creature of another. A list left out is empty: the creature has\nnone of that kind, and its knower knows so.",
+      "description": "What one feature has shown a creature of another. With no `creature_type` a list left out is\nempty: the creature has none of that kind, and its knower knows so. With one, the feature shows\nthe type and the distance and nothing else, and the lists say nothing.",
       "type": "object",
       "properties": {
         "about": {
@@ -9451,6 +9871,26 @@
           "items": {
             "$ref": "#/$defs/Condition"
           }
+        },
+        "creature_type": {
+          "description": "What kind of creature it is, for a feature that shows that (Divine Sense, ENG-76).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CreatureType"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "distance_ft": {
+          "description": "How far it is from the knower now, in whole feet, for a feature that shows where it is\n(Divine Sense). Its position is in the state.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
         },
         "immunities": {
           "description": "The damage that does nothing to it.",
@@ -9970,7 +10410,7 @@
       ]
     },
     "RosterCharacter": {
-      "description": "One character as it left a game session: a pregen with a history. Hit Points are not kept;\nthe next session starts after a Long Rest.",
+      "description": "One character as it left a game session: a pregen with a history. Hit Points are not kept;\nthe next session starts after a Long Rest, for the living.",
       "type": "object",
       "properties": {
         "attuned": {
@@ -10007,6 +10447,10 @@
           "format": "uint32",
           "default": 0,
           "minimum": 0
+        },
+        "dead": {
+          "description": "Whether it is dead (API-122, protocol §4.15). The roster keeps a dead character with what\nit had, and no scene of a later session builds it: its seat is left out. Left out when it\nis alive, so a roster saved before this reads as all alive.",
+          "type": "boolean"
         },
         "equipment": {
           "description": "What it carries, equipped items with their slot.",
@@ -10313,7 +10757,7 @@
           }
         },
         "revealed": {
-          "description": "What its features have shown it of other creatures, each entry for as long as the feature\nholds (Hunter's Lore: while its Hunter's Mark is on the quarry). Stat-block data that no\nother view carries (protocol §5). Left out when none.",
+          "description": "What its features have shown it of other creatures, each entry for as long as the feature\nholds (Hunter's Lore: while its Hunter's Mark is on the quarry; Divine Sense: while it lasts\nand the creature is within 60 feet). Stat-block data that no other view carries (protocol\n§5). Left out when none.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Revealed"
@@ -10844,6 +11288,13 @@
                 "$ref": "#/$defs/AnchorView"
               }
             },
+            "captives": {
+              "description": "The living creatures of the scene that surrendered or are tied up, in scene order:\nwhom a `load_scene` that does not take them along leaves behind (protocol §2). Empty,\nand left out, when there is none.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Handle"
+              }
+            },
             "checks": {
               "description": "The loaded scene's checks, in scene file order.",
               "type": "array",
@@ -10930,6 +11381,13 @@
                 "string",
                 "null"
               ]
+            },
+            "site_deeds": {
+              "description": "Every deed the world remembers in a session played at a site with no campaign\n(API-121, protocol §4.15), by id: this session's and those of the sessions before\nthat the roster's world carried in. `world.deeds` holds a campaign's. DM only: no\nplayer view has the field. Empty, and left out, when there is none or a campaign runs.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/DeedDm"
+              }
             },
             "spawns": {
               "description": "The loaded scene's spawns, in scene file order.",

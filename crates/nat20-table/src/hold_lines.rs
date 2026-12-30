@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 
 use nat20_api_contract::{CompelledKind, CompulsionEndReason, Event, EventKind, Handle, RollKind};
 use nat20_seat_contract::Language;
+use serde::{Deserialize, Serialize};
 
 use crate::arrivals::Pronoun;
 use crate::seat_lines::{Roll, SeatNames};
@@ -62,7 +63,7 @@ pub struct HoldSeat<'a> {
 }
 
 /// The holds on the party's heroes, as the seat was told of them.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Holds {
     /// By hero, whether each hold on them takes one turn only.
     held: HashMap<Handle, bool>,

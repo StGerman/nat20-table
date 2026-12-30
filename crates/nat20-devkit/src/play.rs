@@ -319,6 +319,7 @@ async fn play_on(
         token_file: options.token_file.clone(),
         traces: options.traces.clone(),
         remote: None,
+        stories: None,
     })
     .await
     .map_err(|e| format!("cannot listen: {e}"))?;

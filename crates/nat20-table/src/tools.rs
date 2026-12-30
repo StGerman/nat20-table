@@ -18,17 +18,27 @@ use nat20_api_contract::{
     Awaiting, Command, CommandResult, EventKind, Handle, Response, Sheet, State,
 };
 use nat20_seat_contract::BriefingLine;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio_util::sync::CancellationToken;
 
 use crate::choices::takes_move;
 use crate::pack::adventure::StatBlock;
+use crate::pack::company::Seating;
+use crate::save::Kept;
 use crate::seat_lines::{SeatNames, told_line};
 use crate::state::{About, GameState, RoadStep, Surrender, ToolOutcome, spent};
 use crate::things::{goes_in_hand, things_of};
 use crate::transcript::{DmWake, RecordKind};
 use crate::view::{format_dm_state, format_options, format_state};
+
+mod reminders;
+#[cfg(test)]
+mod reminders_tests;
+mod sparing;
+
+pub use reminders::ONE_QUICK_DEED;
+pub use sparing::Spares;
 
 type Outcome = Result<ToolOutcome, String>;
 /// A check run in the seat's turn just before its command: an outcome it gives is answered instead.
@@ -269,6 +279,7 @@ pub async fn send(
         {
             return Ok(outcome);
         }
+        let command = game.with(|s| s.spares.on(command, s.human.as_ref()));
         send_now(game, viewer, command, ok_text, asked).await
     })
     .await
@@ -365,8 +376,21 @@ async fn send_now(
         text: refused.clone(),
         data,
     };
-    // The answer the tool asked for is no slip of the seat's: no retry is counted.
     let reason = error.and_then(|e| e.reason.as_ref()).map(value);
+    // A blow that can't be held back is refused once for each foe; asked again, it goes (K5).
+    let humans = game.with(|s| {
+        s.human
+            .as_ref()
+            .is_some_and(|h| command["actor"] == h.0.as_str())
+    });
+    if humans && reason.as_ref().is_some_and(|r| r == "cannot_spare") {
+        if game.with(|s| s.spares.cannot(&command)) {
+            return Ok(answer(data));
+        }
+        let anyway = sparing::without(command);
+        return Box::pin(send_now(game, viewer, anyway, ok_text, asked)).await;
+    }
+    // The answer the tool asked for is no slip of the seat's: no retry is counted.
     if asked.is_some() && reason.as_ref().and_then(Value::as_str) == asked {
         return Ok(answer(data));
     }
@@ -417,15 +441,17 @@ fn walks_told(walks: &[(&str, ToolOutcome)]) -> String {
     told
 }
 
-/// What an agent may give `submit`: an option, and its targets, variant or aim, field by field.
+/// What an agent may give `submit`: an option, and its targets, variant or aim, and whether the
+/// blow is to leave its target alive, field by field.
 fn decision(input: &Value) -> Map<String, Value> {
     let mut out = Map::new();
     out.insert("option_id".into(), input["option_id"].clone());
-    for key in ["targets", "variant", "aim"] {
+    for key in ["targets", "variant", "aim", "spare"] {
         let v = &input[key];
         let given = match v {
             Value::Null => false,
             Value::String(s) => !s.is_empty(),
+            Value::Bool(yes) => *yes,
             _ => true,
         };
         if given {
@@ -756,6 +782,11 @@ impl PlayerTools {
     pub async fn sheet(&self) -> Outcome {
         self.send(json!({"cmd": "get_sheet", "actor": self.me}), sheet_text)
             .await
+    }
+
+    /// What it heard and said in this scene before `briefing`.
+    pub fn said_before(&self, briefing: &[BriefingLine]) -> Vec<String> {
+        self.game.with(|s| s.said_before(&self.me.0, briefing))
     }
 
     /// What it sees now.
@@ -1324,6 +1355,29 @@ pub struct TextSceneTerms {
     pub stands: HashMap<String, String>,
 }
 
+impl TextSceneTerms {
+    /// Each text scene's terms by its id, its people called by their English names.
+    pub(crate) fn of_pack(
+        scenes: &indexmap::IndexMap<String, crate::pack::text_scene::TextScene>,
+        npcs: &[crate::pack::adventure::Npc],
+    ) -> HashMap<String, Self> {
+        let terms = crate::pack::text_scene::terms(scenes, npcs, false);
+        let of = |t: crate::pack::text_scene::SceneTerms| Self {
+            here: t.here,
+            later: t.later,
+            on_end: t
+                .on_end
+                .iter()
+                .map(|r| serde_json::to_value(r).unwrap_or(Value::Null))
+                .collect(),
+            names: t.names.into_iter().collect(),
+            blocks: t.blocks.into_iter().collect(),
+            stands: t.stands.into_iter().collect(),
+        };
+        terms.into_iter().map(|(id, t)| (id, of(t))).collect()
+    }
+}
+
 /// Checks the DM's terms of an improvised fight and gives the surrender's triggers. `Err` says why
 /// there is no fight. `remembered`: the world keeps how this scene's fight ends.
 fn fight_terms(
@@ -1461,7 +1515,7 @@ pub struct ScenePasses {
 // DEPRECATED(AGT-164): drop with `OwnMoveSpec`: the `card_words` wake's own-move words; own move on
 // a card goes (Stas's card 2026-12-11 15:14Z; decision 0124).
 /// A player's words on the road card a `card_words` wake answers (AGT-99).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CardWords {
     /// Who said them.
     pub actor: Handle,
@@ -1487,7 +1541,7 @@ pub struct OwnMoveSpec {
 }
 
 /// A fight's terms as the DM names them (MAP-45).
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FightTerms {
     /// `party` or `foes`.
     pub surprised: Option<String>,
@@ -1498,7 +1552,7 @@ pub struct FightTerms {
 }
 
 /// A fight's surrender terms.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SurrenderTerms {
     /// Who may give up.
     pub creatures: Vec<String>,
@@ -1533,10 +1587,46 @@ struct DmInner {
     driving: Option<Driving>,
     /// Who is here in the variant the engine rolled, and the scene it is of (API-98).
     who_here: Option<(String, String)>,
+    /// The engine's log head as the running wake began.
+    woke_at: u64,
+    /// The fight held for the party's last quick deeds, if one is (rule P1).
+    before_fight: Option<reminders::BeforeFight>,
+    /// The deed of the human's the engine refused in the running wake (rule F7).
+    refused_deed: Option<String>,
+    /// The human's turn whose end was held back over such a deed.
+    told_lost: Option<Value>,
+    /// The scenes left over a captive nobody had been asked about, once told (rule C5).
+    captives_asked: HashSet<String>,
 }
 
+crate::save::keeps!(DmInner {
+    story: [played, person_of, dead],
+    scene: [
+        loaded,
+        rested_in,
+        reminded,
+        loaded_this_wake,
+        picked,
+        last_line,
+        card_words,
+        dropped_for,
+        own_move_made,
+        card_answer,
+        opened,
+        own_load,
+        driving,
+        who_here,
+        woke_at,
+        before_fight,
+        refused_deed,
+        told_lost,
+        captives_asked,
+    ],
+    not_saved: [],
+});
+
 /// A body the Narrator plays on a turn that is not its owner's (protocol §4.22, decision 0157).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct Driving {
     /// Whose body it is.
     actor: Handle,
@@ -1547,7 +1637,7 @@ struct Driving {
 }
 
 /// What a `drive` wake came to.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
 pub struct Drove {
     /// The body did something.
     pub acted: bool,
@@ -1582,6 +1672,24 @@ pub struct DmTools {
     inner: Mutex<DmInner>,
     /// Seats a made hero takes (CON-92): each scene load builds them from the hero's pregen.
     cast: Vec<nat20_api_contract::CastSeat>,
+    /// How a pack seated by role seats its company (rule S3 of
+    /// `docs/design/prologue-party-and-handoff-design.md`): the table then makes every load's
+    /// `party` and `join` itself.
+    seating: Option<Seating>,
+}
+
+/// One load of a pack seated by role, as the table makes it (rules S3 and S6).
+struct CompanyLoad {
+    /// Who of the company is in the engine already: the load's `party`.
+    present: Vec<String>,
+    /// Who the scene's header adds: the load's `join`.
+    join: Vec<nat20_api_contract::CastSeat>,
+    /// The joiners the Narrator has yet to introduce.
+    held: Vec<Handle>,
+    /// The companions who come at a later scene.
+    ahead: Vec<Handle>,
+    /// The engine's log head before the load: whoever comes in with it reads from there.
+    before: u64,
 }
 
 impl DmTools {
@@ -1591,6 +1699,29 @@ impl DmTools {
             .with(|s| s.log(RecordKind::System, line, "table", About::default()));
     }
 
+    /// What a save keeps of them.
+    pub(crate) fn kept(&self) -> Result<Kept, String> {
+        self.with(|d| d.kept())
+    }
+
+    /// Puts back what a save kept of them.
+    pub(crate) fn take_back(&self, kept: Kept) -> Result<(), String> {
+        self.with(|d| d.take_back(kept))
+    }
+
+    /// Puts back what outlives a scene.
+    pub(crate) fn take_back_story(
+        &self,
+        story: serde_json::Map<String, Value>,
+    ) -> Result<(), String> {
+        self.with(|d| d.take_back_story(story))
+    }
+
+    /// No scene counts as played.
+    pub(crate) fn forget_played(&self) {
+        self.with(|d| d.played.clear());
+    }
+
     /// The DM's tools on `game`, with the run's scene passes.
     pub fn new(game: Arc<GameState>, passes: Option<ScenePasses>) -> Self {
         DmTools {
@@ -1598,7 +1729,95 @@ impl DmTools {
             passes,
             inner: Mutex::new(DmInner::default()),
             cast: Vec::new(),
+            seating: None,
         }
+    }
+
+    /// These tools on a pack seated by role (rule S3): every scene load carries whoever of the
+    /// company is in the engine and joins whoever the scene's header adds, whatever the Narrator
+    /// listed.
+    pub fn with_seating(mut self, seating: Option<Seating>) -> Self {
+        self.seating = seating;
+        self
+    }
+
+    /// Who of the company is in the engine, the hero first.
+    async fn company_here(&self, seating: &Seating) -> Result<Vec<String>, String> {
+        let here = self.scene_handles().await?;
+        let company = std::iter::once(seating.route.left).chain(seating.companions());
+        Ok(company
+            .filter(|who| here.iter().any(|h| h == who))
+            .map(str::to_string)
+            .collect())
+    }
+
+    /// The load of `scene` as a pack seated by role makes it; none for any other pack.
+    async fn company_load(&self, scene: &str) -> Result<Option<CompanyLoad>, String> {
+        let Some(seating) = &self.seating else {
+            return Ok(None);
+        };
+        let present = self.company_here(seating).await?;
+        let join = seating.join(scene, &present);
+        // A story that starts again in a later scene joins whoever stood before it too: those
+        // were met in the scenes it does not play again, so only this scene's own wait.
+        let held: Vec<Handle> = join
+            .iter()
+            .map(|seat| seat.handle.clone())
+            .filter(|h| h.0 != seating.route.left && seating.first_scene(&h.0) == Some(scene))
+            .collect();
+        let ahead = seating
+            .companions()
+            .into_iter()
+            .filter(|who| !present.iter().any(|p| p == who))
+            .map(|who| Handle(who.to_string()))
+            .filter(|h| !join.iter().any(|seat| seat.handle == *h))
+            .collect();
+        Ok(Some(CompanyLoad {
+            present,
+            join,
+            held,
+            ahead,
+            before: self.game.engine.log_head(),
+        }))
+    }
+
+    /// A load of a pack seated by role went through: whoever was not introduced in the scene
+    /// before comes in with it, and this scene's joiners wait for the Narrator (rule S6). The
+    /// words the Narrator reads of it.
+    fn company_loaded(&self, load: &CompanyLoad) -> String {
+        let came = self.game.meet_held(load.before);
+        self.game.with(|s| s.seat_company(&load.held, &load.ahead));
+        let names = |handles: &[Handle]| -> String {
+            let names: Vec<&str> = handles.iter().map(|h| h.0.as_str()).collect();
+            names.join(", ")
+        };
+        let mut told = String::new();
+        if !came.is_empty() {
+            told.push_str(&format!(
+                "\nNobody introduced {} in the scene before, so they are with the company from here: say how.",
+                names(&came)
+            ));
+        }
+        if !load.held.is_empty() {
+            told.push_str(&format!(
+                "\nThe table brought {} into this scene. Nobody has met them: call companion_returns for each one as the scene introduces them, before you narrate the meeting.",
+                names(&load.held)
+            ));
+        }
+        told
+    }
+
+    /// The refusal of a load whose company changed while it waited for the Narrator's turn.
+    async fn company_moved(
+        &self,
+        load: Option<&CompanyLoad>,
+    ) -> Result<Option<ToolOutcome>, String> {
+        let (Some(load), Some(seating)) = (load, &self.seating) else {
+            return Ok(None);
+        };
+        let now = self.company_here(seating).await?;
+        Ok((now != load.present)
+            .then(|| not_now("the company changed while this load waited; call load_scene again")))
     }
 
     /// These tools with `cast` (CON-92): a made hero sits in a companion's seat, so every scene
@@ -1690,10 +1909,21 @@ impl DmTools {
 
     /// A DM wake begins: what the wake before it loaded no longer holds its narration back.
     pub fn start_wake(&self) {
+        let head = self.game.engine.log_head();
         self.with(|d| {
             d.loaded_this_wake = false;
             d.picked = false;
+            d.woke_at = head;
+            d.refused_deed = None;
+            if let Some(held) = &mut d.before_fight {
+                held.called = false;
+            }
         });
+    }
+
+    /// Whether this wake loaded another scene, which opens in the wake after it.
+    pub(crate) fn walked_on(&self) -> bool {
+        self.with(|d| d.loaded_this_wake)
     }
 
     /// The scene being played, as `load_scene` or the loop last loaded it.
@@ -1728,6 +1958,11 @@ impl DmTools {
     /// `scene` opens, and `who` is here this time, if anyone is to be placed (API-98).
     pub(crate) fn opens_with(&self, scene: &str, who: Option<&str>) {
         self.with(|d| d.who_here = who.map(|w| (scene.into(), w.into())));
+    }
+
+    /// What the Narrator heard and told in this scene before `briefing`.
+    pub(crate) fn said_before(&self, briefing: &[BriefingLine]) -> Vec<String> {
+        self.game.with(|s| s.said_before("dm", briefing))
     }
 
     /// Who is here in the scene being played, once it has opened: a new session's to know, since
@@ -1847,11 +2082,22 @@ impl DmTools {
             .await
     }
 
+    /// Loads a scene, the party carried along, with nobody let go.
+    pub async fn load_scene(&self, scene_id: &str, party: Option<&[String]>) -> Outcome {
+        self.leave_for(scene_id, party, &[]).await
+    }
+
     /// Loads a scene, the party carried along. A scene the run passes over never loads: the next
     /// one the run plays loads in its place with the same party, and the DM is told so. A scene
     /// loads once a run (MAP-64): the engine would set a played one up afresh, its foes alive and
     /// its people where they started, so loading it again is refused.
-    pub async fn load_scene(&self, scene_id: &str, party: Option<&[String]>) -> Outcome {
+    /// `released` are the captives the party lets go (rule C6).
+    pub async fn leave_for(
+        &self,
+        scene_id: &str,
+        party: Option<&[String]>,
+        released: &[String],
+    ) -> Outcome {
         let instead = self
             .passes
             .as_ref()
@@ -1867,9 +2113,25 @@ impl DmTools {
             let missed = away.into_iter().map(|h| h.0).filter(|h| !p.contains(h));
             p.iter().cloned().chain(missed).collect()
         });
+        // In a pack seated by role the table carries the company and joins whoever the scene
+        // adds, whatever the Narrator listed (rule S3); a captive he names still goes along.
+        let seated = self.company_load(&target).await?;
+        let party = match (&seated, &self.seating) {
+            (Some(load), Some(seating)) => {
+                let listed = party.as_deref().unwrap_or_default();
+                Some(carried(seating, &load.present, listed))
+            }
+            _ => party,
+        };
         let party = party.as_deref();
         if let Some(party) = party {
             cmd["party"] = json!(party);
+        }
+        if !released.is_empty() {
+            cmd["released"] = json!(released);
+        }
+        if let Some(load) = seated.as_ref().filter(|l| !l.join.is_empty()) {
+            cmd["join"] = json!(load.join);
         }
         // A seat carried in is the hero already; one not carried is built from the hero's pregen.
         let cast: Vec<_> = self
@@ -1895,15 +2157,24 @@ impl DmTools {
                     scene_begins(d, party.unwrap_or_default());
                     d.own_load = true;
                 });
-                match &r.result {
+                let company = seated.as_ref().map(|load| self.company_loaded(load));
+                let state = match &r.result {
                     Some(CommandResult::LoadScene { state }) => format_dm_state(state),
                     _ => "loaded".into(),
-                }
+                };
+                state + company.as_deref().unwrap_or_default()
             },
             // Checked inside the DM's permit: two loads queued in one wake see each other.
             Some(Box::pin(async {
                 if let Some(refused) = self.played_refusal(&target) {
                     return Ok(Some(refused));
+                }
+                if let Some(moved) = self.company_moved(seated.as_ref()).await? {
+                    return Ok(Some(moved));
+                }
+                let along = party.unwrap_or_default();
+                if let Some(asked) = self.unasked_captives(along, released).await? {
+                    return Ok(Some(asked));
                 }
                 self.rest_reminder().await
             })),
@@ -1990,7 +2261,7 @@ impl DmTools {
     /// Starts one of the scene's encounters.
     pub async fn start_combat(&self, encounter_id: &str) -> Outcome {
         let cmd = json!({"cmd": "start_combat", "encounter_id": encounter_id});
-        self.send(cmd, |_| "the fight is on; initiative rolled".into())
+        self.starts(reminders::Start::Encounter(encounter_id.into()), cmd, None)
             .await
     }
 
@@ -1999,8 +2270,19 @@ impl DmTools {
     pub async fn end_scene(&self, ending: &str) -> Outcome {
         let cmd = json!({"cmd": "end_scene", "ending": ending});
         self.send(cmd, |_| {
+            // Whoever nobody introduced is with the company at the scene's ending (rule S6).
+            let came = self.game.meet_held(self.game.engine.log_head());
+            let came: Vec<&str> = came.iter().map(|h| h.0.as_str()).collect();
+            let met = if came.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    " Nobody introduced {}, so they are with the company from here: say how as you close.",
+                    came.join(", ")
+                )
+            };
             format!(
-                "the scene ended ({ending}); the engine has written what the world remembers of it. Nothing in it is left to settle: narrate its close, then load the scene its text goes on to as soon as nobody waits for an answer"
+                "the scene ended ({ending}); the engine has written what the world remembers of it. Nothing in it is left to settle: narrate its close, then load the scene its text goes on to as soon as nobody waits for an answer.{met}"
             )
         })
         .await
@@ -2217,22 +2499,7 @@ impl DmTools {
                     .map(str::to_string)
                     .filter(|n| !n.is_empty())
             });
-        let mut cmd = json!({
-            "cmd": "place_creature",
-            "handle": handle,
-            "monster": block["monster"],
-            "side": block["side"],
-            "at": at,
-        });
-        if let Some(called) = &called {
-            cmd["name"] = json!(called);
-        }
-        if !block["carries"].is_null() {
-            cmd["carries"] = block["carries"].clone();
-        }
-        if let Some(person) = person {
-            cmd["npc"] = json!(person);
-        }
+        let cmd = self.place_command(&handle, &block, value(&at), called.as_deref(), person);
         let in_combat = self.game.with(|s| s.in_combat());
         let moved = match person {
             Some(person) if given_handle != person => format!(
@@ -2631,14 +2898,78 @@ impl DmTools {
         .await
     }
 
-    /// Out of combat: takes everything a fallen or surrendered creature within 5 feet carries.
-    pub async fn loot(&self, actor: &str, from: &str) -> Outcome {
+    /// Out of combat: what a fallen or surrendered creature within 5 feet carries, named to the
+    /// whole table (rule T2).
+    pub async fn search(&self, actor: &str, from: &str) -> Outcome {
         if let Some(missing) = self.in_scene(actor).await? {
             return Ok(missing);
         }
-        let cmd = json!({"cmd": "loot", "actor": actor, "from": from});
+        let cmd = json!({"cmd": "search", "actor": actor, "from": from});
+        self.send(cmd, |r| {
+            let found: Vec<String> = r.events.iter().map(told_line).collect();
+            format!(
+                "{}. There is nothing else on them",
+                found.join("\n").trim_end_matches('.')
+            )
+        })
+        .await
+    }
+
+    /// Out of combat: takes what is named, or everything, from a fallen or surrendered creature
+    /// within 5 feet.
+    pub async fn loot(&self, actor: &str, from: &str, what: Option<&Value>) -> Outcome {
+        if let Some(missing) = self.in_scene(actor).await? {
+            return Ok(missing);
+        }
+        let mut cmd = json!({"cmd": "loot", "actor": actor, "from": from});
+        if let Some(what) = what {
+            cmd["what"] = what.clone();
+        }
         self.send(cmd, |_| "taken; what moved is in the events".into())
             .await
+    }
+
+    /// Out of combat: a captive tries to get out of what ties it; the engine rolls (rule C3).
+    pub async fn break_free(&self, actor: &str, how: &str) -> Outcome {
+        if let Some(missing) = self.in_scene(actor).await? {
+            return Ok(missing);
+        }
+        let state = self.dm_state_value().await?.unwrap_or_default();
+        let with = creatures(&state)
+            .filter(|c| c["handle"] == actor)
+            .flat_map(|c| items(&c["in_plain_sight"]))
+            .find(|s| s["kind"] == "bound")
+            .map(|s| str_of(&s["with"]).to_string());
+        let Some(with) = with else {
+            return Ok(not_now(&format!("nothing ties {actor} up")));
+        };
+        let option = format!("{}_{with}", if how == "burst" { "burst" } else { "slip" });
+        let cmd = json!({"cmd": "submit", "actor": actor, "option_id": option});
+        self.send(cmd, |r| {
+            let told: Vec<String> = r.events.iter().map(told_line).collect();
+            told.join("\n")
+        })
+        .await
+    }
+
+    /// The human means to leave `foe` alive, or no longer does (rule K4).
+    pub async fn spare(&self, foe: &str, alive: bool) -> Outcome {
+        let Some(human) = self.human() else {
+            return Ok(no_human());
+        };
+        if let Some(missing) = self.in_scene(foe).await? {
+            return Ok(missing);
+        }
+        self.game
+            .with(|s| s.spares.wish(&Handle(foe.into()), alive));
+        Ok(ToolOutcome::ok(&if alive {
+            format!(
+                "kept until the fight is over: a melee blow of {0}'s that would kill {foe} knocks it out instead",
+                human.0
+            )
+        } else {
+            format!("{} no longer holds back against {foe}", human.0)
+        }))
     }
 
     /// A fight among creatures present that no scene encounter fits (API-34).
@@ -2647,6 +2978,9 @@ impl DmTools {
             return Ok(not_now(
                 "this adventure holds no fights beyond its scenes' encounters",
             ));
+        }
+        if let Some(refused) = self.fights_the_one_who_left(participants) {
+            return Ok(refused);
         }
         let on_end = self.text_scene().map(|t| t.on_end).unwrap_or_default();
         let triggers = match fight_terms(participants, terms, !on_end.is_empty()) {
@@ -2676,32 +3010,83 @@ impl DmTools {
         }
         // A neutral named in the fight turns hostile (API-60). The engine's other refusals of a
         // fight's sides are answered here, as a retry, before the engine sees them.
-        let guard: SendGuard<'_> = Box::pin(async move {
-            let Some(state) = self.dm_state_value().await? else {
-                return Ok(None);
-            };
-            let why = sides_refused(&state, participants);
-            let Some(why) = why else {
-                return Ok(None);
-            };
-            self.game
-                .with(|s| s.retry("dm", &format!("dm: start_fight refused: {why}")));
-            Ok(Some(ToolOutcome::refused(
-                true,
-                &format!(
-                    "No fight: {why}. Name everyone in it again, or answer in the story without a fight, then narrate."
-                ),
-            )))
+        let start = reminders::Start::Fight(participants.to_vec(), terms.clone());
+        self.starts(start, cmd, Some(participants)).await
+    }
+
+    /// The engine's `place_creature` for `block` under `handle`. The one who left the company
+    /// stands only as neutral, whatever their entry says (rule O3).
+    fn place_command(
+        &self,
+        handle: &str,
+        block: &Value,
+        at: Value,
+        called: Option<&str>,
+        person: Option<&str>,
+    ) -> Value {
+        let side = if self.the_one_who_left() == Some(handle) {
+            json!("neutral")
+        } else {
+            block["side"].clone()
+        };
+        let mut cmd = json!({
+            "cmd": "place_creature",
+            "handle": handle,
+            "monster": block["monster"],
+            "side": side,
+            "at": at,
         });
-        send(
-            &self.game,
-            "dm",
-            cmd,
-            |_| "the fight is on; initiative rolled".into(),
-            Some(guard),
-            None,
-        )
-        .await
+        if let Some(called) = called {
+            cmd["name"] = json!(called);
+        }
+        if !block["carries"].is_null() {
+            cmd["carries"] = block["carries"].clone();
+        }
+        if let Some(person) = person {
+            cmd["npc"] = json!(person);
+        }
+        cmd
+    }
+
+    /// The pack's person with `role: left`, in a pack seated by role.
+    fn the_one_who_left(&self) -> Option<&str> {
+        self.seating.as_ref()?.owner.as_deref()
+    }
+
+    /// The refusal of a fight that names the one who left the company (rule O3), counted as a
+    /// retry: the engine would turn a neutral named in a fight hostile (API-60), which is right
+    /// for everyone else, and only the table knows who this one is.
+    fn fights_the_one_who_left(&self, participants: &[String]) -> Option<ToolOutcome> {
+        let left = self.the_one_who_left()?;
+        if !participants.iter().any(|p| p == left) {
+            return None;
+        }
+        let why = format!("dm: start_fight refused: {left} is the one who left the company");
+        self.game.with(|s| s.retry("dm", &why));
+        Some(ToolOutcome::refused(
+            true,
+            &format!(
+                "No fight: {left} left the company and is nobody's foe, so no fight names them. Name the others without {left}, or answer in the story without a fight, then narrate."
+            ),
+        ))
+    }
+
+    /// Why a `start_fight` among `participants` names no two sides, counted as a retry.
+    async fn no_sides(&self, participants: &[String]) -> Result<Option<ToolOutcome>, String> {
+        let Some(state) = self.dm_state_value().await? else {
+            return Ok(None);
+        };
+        let Some(why) = sides_refused(&state, participants) else {
+            return Ok(None);
+        };
+        self.game
+            .with(|s| s.retry("dm", &format!("dm: start_fight refused: {why}")));
+        Ok(Some(ToolOutcome::refused(
+            true,
+            &format!(
+                "No fight: {why}. Name everyone in it again, or answer in the story without a fight, then narrate."
+            ),
+        )))
     }
 
     /// A creature comes to be one of the scene's `later` people (MAP-45): from then on the seat
@@ -2890,7 +3275,8 @@ impl DmTools {
             return Ok(missing);
         }
         let cmd = json!({"cmd": "move", "actor": actor, "to": move_target(to)});
-        self.send(cmd, |_| "moved".into()).await
+        let guard: SendGuard<'_> = Box::pin(self.one_quick_deed(actor, Some(to)));
+        send(&self.game, "dm", cmd, |_| "moved".into(), Some(guard), None).await
     }
 
     /// The human's character's options (any time out of combat; on its turn in a fight).
@@ -2933,10 +3319,14 @@ impl DmTools {
                 json!({"cmd": "submit", "actor": human, "prompt_id": prompt}),
                 input,
             );
-            return self.send(cmd, accepted).await;
+            let done = self.send(cmd, accepted).await?;
+            let refused = (!done.ok).then(|| done.text.clone());
+            self.with(|d| d.refused_deed = refused);
+            return Ok(done);
         }
         let cmd = with_decision(json!({"cmd": "submit", "actor": human}), input);
-        let done = self.send(cmd, accepted).await?;
+        let guard: SendGuard<'_> = Box::pin(self.one_quick_deed(&human.0, None));
+        let done = send(&self.game, "dm", cmd, accepted, Some(guard), None).await?;
         self.reminded_to_lay(&human, done).await
     }
 
@@ -2971,6 +3361,9 @@ impl DmTools {
         let Some(prompt) = self.humans_prompt(&human) else {
             return Ok(not_now(&format!("it is not {}'s turn", human.0)));
         };
+        if let Some(held) = self.lost_deed(&prompt) {
+            return Ok(held);
+        }
         let cmd = json!({"cmd": "end_turn", "actor": human, "prompt_id": prompt});
         self.send(cmd, |_| "turn ended".into()).await
     }
@@ -3181,6 +3574,9 @@ impl DmTools {
     pub async fn grant_action(&self, actor: &str) -> Outcome {
         if let Some(refused) = self.no_grant(actor) {
             return Ok(refused);
+        }
+        if let Some(late) = self.one_quick_deed(actor, None).await? {
+            return Ok(late);
         }
         let others: Vec<String> = self
             .scene_handles()
@@ -3403,11 +3799,21 @@ impl DmTools {
         })
     }
 
-    /// A character that went its own way is with the company again (AGT-195).
+    /// A character that went its own way is with the company again (AGT-195), or one the table
+    /// brought into the scene is introduced (rule S6).
     pub fn companion_returns(&self, actor: &str) -> ToolOutcome {
         let head = self.game.engine.log_head();
-        if self.game.bring_back(&Handle(actor.into()), head) {
+        let handle = Handle(actor.into());
+        if self.game.bring_back(&handle, head) {
             ToolOutcome::ok(&format!("{actor} is with the company again"))
+        } else if self.game.meet(&handle, head) {
+            ToolOutcome::ok(&format!(
+                "{actor} is met and with the company from here on: narrate the meeting"
+            ))
+        } else if self.game.with(|s| s.unmet.contains_key(&handle)) {
+            not_now(&format!(
+                "{actor} is not in this scene; the table brings them in at the scene that has them"
+            ))
         } else {
             not_now(&format!("{actor} never left the company"))
         }
@@ -3462,11 +3868,22 @@ impl DmTools {
     }
 }
 
-/// A scene has just loaded: its opening is not told, and nobody is anyone but those carried in.
+/// A load's `party` in a pack seated by role: the company in the engine, then whoever else the
+/// Narrator carries (a captive). One of the company he lists and the engine does not have is
+/// the table's to join, never his to carry.
+fn carried(seating: &Seating, present: &[String], listed: &[String]) -> Vec<String> {
+    let company = |h: &str| h == seating.route.left || seating.companions().contains(&h);
+    let others = listed.iter().filter(|h| !company(h));
+    present.iter().chain(others).cloned().collect()
+}
+
+/// A scene has just loaded: its opening is not told, nobody is anyone but those carried in, and a
+/// fight held in the scene before it is not for this one.
 fn scene_begins(d: &mut DmInner, carried: &[String]) {
     d.person_of.retain(|(h, _)| carried.contains(h));
     d.dead.clear();
     d.opened = false;
+    d.before_fight = None;
 }
 
 /// A refusal with no word on retrying, as TS writes `{ ok: false, text }`.

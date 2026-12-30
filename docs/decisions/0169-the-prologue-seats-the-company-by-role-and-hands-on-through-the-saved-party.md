@@ -1,8 +1,8 @@
 # 0169. The prologue seats the company by role, scene by scene, and hands the table to the Mill through the saved party
 
-- **Status:** Proposed
-- **Date:** 2026-12-27
-- **Decided by:** Stas, on this PR. Drafted by Lev; read by Zoya on 2026-12-27 (page linked in the PR), her must-fixes folded in; Vera reads the lines when they exist (decision 0069).
+- **Status:** Accepted
+- **Date:** 2026-12-28 (drafted 2026-12-27)
+- **Decided by:** Stas: the five questions of design §10 put to him as cards, answered on 2026-12-28; both parts of this record on his `/lgtm` of the PR that records those answers. Drafted by Lev; read by Zoya on 2026-12-27 (page linked in the PR), her must-fixes folded in; Vera reads the lines when they exist (decision 0069).
 
 ## Context
 
@@ -24,7 +24,7 @@ Design §6.1 and §6.2 (Accepted) say what the prologue does: the hero starts al
 
 ### Part 1. Who stands in a scene
 
-#### A. The scene header says who of the company stands; the engine takes a join (recommended)
+#### A. The scene header says who of the company stands; the engine takes a join (chosen)
 The header's `company` lists the roles `saltmouth` and `halfway`; the table works out the people from `made_hero::party_by_role` and sends `load_scene.join` with each one's own build. A joiner is held as a companion who is away (decision 0159) until the Narrator introduces them. The one who left is one `npcs[]` entry with `role: left`, stood under its own id as a neutral, and the table's `start_fight` refuses a list that names them.
 - Pro: the engine's record says what happened: one creature on the quay, two at the gate, four in the yard. The fact sits in the scene it is about. `pack load` walks all four routes with no model. A pack without `company` reads as today.
 - Con: one additive field on the engine wire and four small additions to the pack format.
@@ -48,7 +48,7 @@ The same mechanism, with the scenes listed in `adventure.json` instead of each h
 - Pro: Hit Points, the Narrator's notes and the players' notes go on.
 - Con: the Mill's text is in the Narrator's prompt through the whole prologue, against §6.1's "no mill, no Hollow King". The engine would have to read two pack folders, and the Mill's Scene 1 defines seats that would arrive carried. What it saves is notes, which are no record (decision 0034).
 
-#### 2. Two runs on one table, chained by the saved party, started by the table server (recommended)
+#### 2. Two runs on one table, chained by the saved party, started by the table server (chosen)
 The skeleton's `then` names the Mill. The server saves the party under the hero's id and starts the Mill on the same table, link and seat, only when the run ended in play, was not refused, the hero is alive, and it ended after its last scene or on a lost yard's written ending.
 - Pro: the saving and loading commands exist. The Long Rest and the day's jump match the two days on the road. Each run has its own transcript and audit. What crosses is only what the world wrote down.
 - Con: the deeds cross but have no reader yet: the DM's state of a site session must carry them (one additive field), the prologue needs a `site`, and Edna and her lines must be written into the Mill's Scene 1. Nothing said and not written as a deed crosses. The companions' players remember the evening only through their cards. One optional field on the seat wire.
@@ -59,7 +59,7 @@ The skeleton's `then` names the Mill. The server saves the party under the hero'
 
 ## Decision
 
-Proposed: A and 2. The record stays true at every scene, the story's facts stay in the scene files, and the only thing that crosses to the Mill is what the engine wrote. Detail, rules and tests: `docs/design/prologue-party-and-handoff-design.md`.
+A and 2. The record stays true at every scene, the story's facts stay in the scene files, and the only thing that crosses to the Mill is what the engine wrote. Detail, rules and tests: `docs/design/prologue-party-and-handoff-design.md`.
 
 ## Consequences
 
@@ -69,7 +69,8 @@ Proposed: A and 2. The record stays true at every scene, the story's facts stay 
 - The table refuses a fight that lists the one who left; the engine's rule for neutrals is unchanged.
 - The book saves the hero at level 1; level 2 is the engine's level-up. This changes what CON-92 built on 2026-12-17.
 - The table, never the Narrator, decides who joins and who is carried in such a pack.
-- Open with Stas (design §10): what the phone shows between the two, the lost yard's XP, the unsigned hero on the green, a dead companion (the Mill with three, or a bible amendment), p7's three endings, and a run the server ends mid-prologue (resume, or a named exception to Guardrail 7).
+- Answered by Stas on cards, 2026-12-28 (design §10): between the two the phone shows the Mill's title page, which waits for a tap; a lost yard still pays up to level 2 through its `closes` endings; the unsigned hero is written beside the company's paper, with the same pay, and is never asked again; a companion who died in the prologue stays dead and the Mill opens with three, which narrows design §6.2's "One balanced party of four for the Mill, every time" in the PR that builds it; and a run the server ends mid-prologue starts the prologue again, clean, a named exception to Guardrail 7 for the first build.
+- p7 has three endings of the same XP (`promised_edna_home`, `settled_ednas_rye`, `reached_the_green`), so a promise or a paid debt on the road is a record.
 
 ## Revisit when
 
@@ -77,6 +78,6 @@ A prologue run shows the Narrator acting on the hero's seat when he means the kn
 
 ## Sources
 
-- `docs/design/prologue-party-and-handoff-design.md` (Proposed); `docs/design/creation-and-prologue-design.md` §6, §7.
+- `docs/design/prologue-party-and-handoff-design.md` (Accepted); `docs/design/creation-and-prologue-design.md` §6, §7.
 - nat20-studio `references/prologue/` at 5b55fcd.
 - Decisions 0034, 0144, 0149, 0156, 0159; protocol §4.14, §4.15, §10.

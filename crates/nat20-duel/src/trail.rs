@@ -51,6 +51,7 @@ fn play(client: &mut Client, seed: Option<u32>) -> (String, Vec<Event>) {
             seed,
             roster: None,
             site: None,
+            resume: None,
         },
     );
     scenes(client, &mut t);
@@ -148,6 +149,8 @@ fn load(client: &mut Client, t: &mut String, scene_id: &str, party: &[&str]) {
             scene_id: scene_id.into(),
             party: party.iter().map(|h| Handle((*h).into())).collect(),
             cast: Vec::new(),
+            join: Vec::new(),
+            released: vec![],
         },
     );
     assert!(response.ok, "load_scene {scene_id}: {:?}", response.error);
@@ -232,6 +235,7 @@ fn fight(
         t,
         Command::StartCombat {
             encounter_id: encounter_id.into(),
+            alerted: false,
         },
     );
     assert!(
@@ -254,6 +258,7 @@ fn fight(
                         actor,
                         prompt_id,
                         choice: Some(0),
+                        spare: None,
                     },
                 );
             }
@@ -346,6 +351,7 @@ fn brens_command(
         aim: None,
         variant: None,
         words: None,
+        spare: false,
     };
     let standing = |side: Side| {
         creatures

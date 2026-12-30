@@ -163,6 +163,9 @@ pub enum RejectReason {
     InsufficientFunds,
     /// `loot` of a creature that is neither down nor surrendered.
     NotFallen,
+    /// The option is no melee attack, so it can't knock its target out instead of killing it
+    /// (`submit.spare`, API-119).
+    CannotSpare,
     /// `loot` of a creature that carries nothing.
     NothingCarried,
     /// `place_creature` finds no free spot within 10 feet of where it was asked to place.

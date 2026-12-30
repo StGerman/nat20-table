@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use indexmap::IndexMap;
-use nat20_api_contract::Handle;
+use nat20_api_contract::{Command, CommandResult, Handle, State};
 use nat20_runtime::UsageLog;
 use nat20_seat_contract::admin::TableSeats;
 use nat20_seat_contract::{Language, NarratorVoice};
@@ -33,13 +33,14 @@ use crate::pack::campaign::{CampaignPack, read_campaign};
 use crate::pack::characters;
 use crate::pack::read::{PackText, read_pack_seated, skeleton_file};
 use crate::pack::read_json;
-use crate::pack::text_scene;
 use crate::prompts::{PromptName, Prompts};
 use crate::roster::{Party, RosterRecord};
 use crate::run_record::{
     self, CampaignRecord, EngineLogFile, RUN_FORMAT, RunRecord, SceneRecord, Seats,
 };
-use crate::seat::{Minds, SeatHandle};
+use crate::save::{ENGINE_LOG, Save, SceneSave};
+use crate::scripted::{RoadDm, ScriptedPlayer, ScriptedPlayerPolicy};
+use crate::seat::{Minds, Past, SeatHandle};
 use crate::seat_lines::{PackPerson, PartyPerson, PeopleBook, SeatNames};
 use crate::state::{About, GameState, StopKind, TableEngine, TableOptions, write_out};
 use crate::suggest::{Suggester, SuggesterConfig};
@@ -80,6 +81,45 @@ pub struct LiveOptions {
     pub party: Option<Party>,
     /// The run's language (CON-82): the agents' prompts name it, and the seat's words follow it.
     pub language: Language,
+    /// The story in the run's folder goes on from this save of it (CON-146); a new one when
+    /// absent. The seat, when there is one, was made with [`SeatHandle::reopen`].
+    pub reopen: Option<Box<Save>>,
+    /// The story goes on in a new run from this save of a scene's start (CON-149).
+    pub again: Option<Box<SceneSave>>,
+}
+
+/// Why a game failed.
+#[derive(Debug)]
+pub struct Failed {
+    /// In a line.
+    pub why: String,
+    /// The save it was opened from no longer leads to where it was taken: the rules, the scenes
+    /// or the heroes have changed, or a file is damaged. Its story goes on from the scene's start.
+    pub outdated: bool,
+}
+
+impl Failed {
+    fn outdated(why: String) -> Self {
+        Failed {
+            why,
+            outdated: true,
+        }
+    }
+}
+
+impl From<String> for Failed {
+    fn from(why: String) -> Self {
+        Failed {
+            why,
+            outdated: false,
+        }
+    }
+}
+
+impl std::fmt::Display for Failed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.why)
+    }
 }
 
 impl Default for LiveOptions {
@@ -94,6 +134,8 @@ impl Default for LiveOptions {
             seed: None,
             party: None,
             language: Language::En,
+            reopen: None,
+            again: None,
         }
     }
 }
@@ -170,8 +212,17 @@ pub struct Cast {
     /// Each scene's place pictures, the world's party map and its chapter drawings, for the
     /// human's seat; empty at an all-AI table, as nobody looks.
     pub art: CastArt,
-    /// The seat a made hero takes (CON-92), sent with the scene loads; empty without one.
+    /// The seat a made hero takes (CON-92), sent with the scene loads; empty without one, and
+    /// in a pack seated by role, where the hero joins by [`Cast::seating`].
     pub seats: Vec<nat20_api_contract::CastSeat>,
+    /// How a pack seated by role seats its company for this hero (rule S3 of
+    /// `docs/design/prologue-party-and-handoff-design.md`); none for any other pack.
+    pub seating: Option<crate::pack::company::Seating>,
+    /// The Narrator's line of the route in such a pack (rule S9): who left, who the hero is and
+    /// of what trade, who the headers' roles are.
+    pub route_line: Option<String>,
+    /// The Narrator's line of the saved party's dead, whose seats are empty (API-122).
+    pub fallen_line: Option<String>,
 }
 
 /// What the human's seat draws of the pack's world (TS `driver.ts` with a web seat).
@@ -224,6 +275,14 @@ impl Cast {
             .iter()
             .map(|(h, names)| (h.0.clone(), names.get(1).unwrap_or(&h.0).clone()))
             .collect()
+    }
+
+    /// The AI players' seats that `seated` does not have: a story's save names every seat that
+    /// plays in it, so these were empty when it began, their characters dead in its saved
+    /// party (API-122).
+    pub fn empty_in(&self, seated: &BTreeMap<String, Value>) -> Vec<String> {
+        let ai = self.ai.iter().map(|(handle, _, _)| &handle.0);
+        ai.filter(|h| !seated.contains_key(*h)).cloned().collect()
     }
 
     /// How the seat names each party member in `language`: a Russian run's is the member's
@@ -311,7 +370,14 @@ pub fn cast_hero(repo: &Path, adventure: &str, hero: &str) -> Result<Cast, Strin
         )
     })?;
     let seat = seats[0].handle.0.clone();
-    let mut cast = cast_with(repo, adventure, true, None, Some((&seat, hero)))?;
+    let mut cast = cast_with(
+        repo,
+        adventure,
+        true,
+        None,
+        Some((&seat, hero)),
+        NOBODY_DEAD,
+    )?;
     let mut names = vec![seat.clone(), character.header.name.clone()];
     for n in &character.header.names {
         if !names.contains(n) {
@@ -319,7 +385,18 @@ pub fn cast_hero(repo: &Path, adventure: &str, hero: &str) -> Result<Cast, Strin
         }
     }
     cast.names.insert(Handle(seat), names);
-    cast.seats = seats;
+    // In a pack seated by role no scene file places the hero's seat: the table joins the hero
+    // and each companion as the scenes' headers say (rules S3 and S4).
+    let characters = characters::characters_dir();
+    let (adventure, scenes) = (&cast.pack.adventure, &cast.pack.text_scenes);
+    cast.seating = crate::pack::company::Seating::of(adventure, scenes, trade, hero, &characters)?;
+    match &cast.seating {
+        None => cast.seats = seats,
+        Some(seating) => {
+            let hero = &character.header.name;
+            cast.route_line = Some(seating.route_line_in(hero, &characters));
+        }
+    }
     Ok(cast)
 }
 
@@ -333,20 +410,95 @@ pub fn cast_seated(
     seated: bool,
     table: Option<&TableSeats>,
 ) -> Result<Cast, String> {
-    cast_with(repo, adventure, seated, table, None)
+    cast_with(repo, adventure, seated, table, None, NOBODY_DEAD)
 }
 
-/// The cast, with `hero` = (the seat, the made hero who takes it, the human's) when given.
+/// Nobody of the table is dead: the cast is whole, and nothing is refused in any language.
+const NOBODY_DEAD: (&[String], Language) = (&[], Language::En);
+
+/// [`cast_seated`] for a saved party that holds `dead` of the table's seats dead (API-122): the
+/// engine builds none of them again, so the table seats nobody there, neither a player nor a
+/// name. Refused, in the run's `language`, when the human's own seat is among them.
+pub fn cast_without(
+    repo: &Path,
+    adventure: &str,
+    seated: bool,
+    table: Option<&TableSeats>,
+    dead: (&[String], Language),
+) -> Result<Cast, String> {
+    cast_with(repo, adventure, seated, table, None, dead)
+}
+
+/// `table` with the seats of `dead` empty; the world's table when none was named.
+fn without_the_dead(
+    dir: &Path,
+    adventure: &str,
+    seated: bool,
+    table: Option<characters::Table>,
+    (dead, language): (&[String], Language),
+) -> Result<Option<characters::Table>, String> {
+    if dead.is_empty() {
+        return Ok(table);
+    }
+    let table = match table {
+        Some(table) => Some(table),
+        None => characters::world_table(dir)?,
+    };
+    let Some(mut table) = table else {
+        return Err(format!(
+            "{adventure} has no world table, so a party with its dead has no seats in it."
+        ));
+    };
+    if let Some(human) = table.human.as_ref().filter(|h| seated && dead.contains(h)) {
+        let read = characters::read_character(human);
+        let name = read.map_or_else(|_| human.clone(), |c| c.header.name);
+        return Err(crate::words::Seat(language).your_character_is_dead(&name));
+    }
+    table.party.retain(|seat| !dead.contains(seat));
+    Ok(Some(table))
+}
+
+/// What the Narrator is told of the saved party's `dead`: the world's lore names the whole
+/// company, and nobody sits in their seats.
+fn fallen_line(dead: &[String]) -> Option<String> {
+    let name = |seat: &String| {
+        let read = characters::read_character(seat);
+        read.map_or_else(|_| seat.clone(), |c| c.header.name)
+    };
+    let names: Vec<String> = dead.iter().map(name).collect();
+    let (last, rest) = names.split_last()?;
+    let (who, are) = match rest {
+        [] => (last.clone(), "is"),
+        rest => (format!("{} and {last}", rest.join(", ")), "are"),
+    };
+    Some(format!(
+        "{who} died before this story began and {are} not in the party. Nobody plays the dead: \
+         they neither speak nor act, and the living may speak of them."
+    ))
+}
+
+/// The cast, with `hero` = (the seat, the made hero who takes it, the human's) when given, and
+/// the seats of `dead` empty.
 fn cast_with(
     repo: &Path,
     adventure: &str,
     seated: bool,
     table: Option<&TableSeats>,
     hero: Option<(&str, &str)>,
+    dead: (&[String], Language),
 ) -> Result<Cast, String> {
     let dir = adventure_dir(adventure)?;
     let table = table_of(&dir, adventure, table, hero)?;
+    let table = without_the_dead(&dir, adventure, seated, table, dead)?;
+    let fallen_line = fallen_line(dead.0);
     let pack = read_pack_seated(&dir, table.as_ref())?;
+    // Who stands in a pack seated by role turns on the hero's trade (rule S3 of
+    // `docs/design/prologue-party-and-handoff-design.md`).
+    if hero.is_none() && crate::pack::company::seated_by_role(&pack.text_scenes) {
+        return Err(format!(
+            "{adventure} seats its company by the hero's trade, so it starts only with a made hero."
+        ));
+    }
     let campaign = read_campaign(&dir)?;
     let adv = &pack.adventure;
     let human = if seated {
@@ -359,7 +511,11 @@ fn cast_with(
     } else {
         None
     };
-    let (names, ai, human_card) = party_of(&dir, adventure, adv, human.as_ref())?;
+    // A table with a made hero holds each companion's notes for the route the hero's seat
+    // makes: both in a pack seated by role, the prologue, and only *after* anywhere else (S7).
+    let seated_by_role = crate::pack::company::seated_by_role(&pack.text_scenes);
+    let route = hero.map(|(seat, _)| (seat, seated_by_role));
+    let (names, ai, human_card) = party_of(&dir, adventure, &pack, human.as_ref(), route)?;
     let prompts = Prompts::from_files(&repo.join("prompts"))?;
     let art = if seated {
         CastArt {
@@ -382,6 +538,9 @@ fn cast_with(
         campaign,
         art,
         seats: Vec::new(),
+        seating: None,
+        route_line: None,
+        fallen_line,
     })
 }
 
@@ -449,21 +608,28 @@ type PartyNames = HashMap<Handle, Vec<String>>;
 type AiPlayers = Vec<(Handle, String, String)>;
 
 /// What the table calls each of the party, the AI players among them with card and class, and the
-/// human's character's card.
+/// human's character's card. `route`: who left for the made hero, and whether this is the
+/// prologue (rule S7).
 fn party_of(
     dir: &Path,
     adventure: &str,
-    adv: &Adventure,
+    pack: &PackText,
     human: Option<&Handle>,
+    route: Option<(&str, bool)>,
 ) -> Result<(PartyNames, AiPlayers, String), String> {
+    let adv = &pack.adventure;
     let card_of = |card: &Option<String>| -> Result<String, String> {
-        card.as_ref().map_or(Ok(String::new()), |c| {
-            std::fs::read_to_string(dir.join(c))
-                .map(|text| crate::pack::characters::card_of(&text))
-                .map_err(|e| format!("{c}: {e}"))
-        })
+        let Some(c) = card else {
+            return Ok(String::new());
+        };
+        let text = std::fs::read_to_string(dir.join(c)).map_err(|e| format!("{c}: {e}"))?;
+        let Some((left, prologue)) = route else {
+            return Ok(characters::card_of(&text));
+        };
+        let whole = characters::card_of_whole(&text);
+        crate::pack::company::card_on_route(&whole, left, prologue).map_err(|e| format!("{c}: {e}"))
     };
-    let classes = classes(dir, adv)?;
+    let classes = classes(dir, pack)?;
     let mut ai = Vec::new();
     let mut names = HashMap::new();
     let mut human_card = String::new();
@@ -575,8 +741,11 @@ fn stands_the_table(dir: &Path, table: &characters::Table) -> Result<(), String>
 }
 
 /// Each party member's class from its pregen in the pack's first scene (`nat20_core::class.fighter`
-/// is `fighter`).
-fn classes(dir: &Path, adv: &Adventure) -> Result<HashMap<String, String>, String> {
+/// is `fighter`); in a pack seated by role, whose scene files place no party, from the
+/// companion's own build.
+fn classes(dir: &Path, pack: &PackText) -> Result<HashMap<String, String>, String> {
+    let adv = &pack.adventure;
+    let seated_by_role = crate::pack::company::seated_by_role(&pack.text_scenes);
     let Some(first) = adv.scenes.first() else {
         return Err("the adventure has no scene".into());
     };
@@ -590,7 +759,19 @@ fn classes(dir: &Path, adv: &Adventure) -> Result<HashMap<String, String>, Strin
             .flatten()
             .find(|c| c["handle"] == json!(p.handle))
             .and_then(|c| c["pregen"].as_str());
-        let Some(pregen) = pregen else { continue };
+        let Some(pregen) = pregen else {
+            // A pack seated by role places no party in a file (rule S4 of
+            // `docs/design/prologue-party-and-handoff-design.md`): a companion's class is their
+            // own build's (rule S5).
+            let characters = crate::pack::characters::characters_dir();
+            if seated_by_role
+                && let Ok((_, class)) =
+                    crate::pack::company::companion_build(&characters, &p.handle)
+            {
+                out.insert(p.handle.clone(), class);
+            }
+            continue;
+        };
         // Where the engine reads it, so the cast and the sheets agree.
         let sheet: Value = read_json(&nat20_api_server::paths::find_build(pregen)?)?;
         if let Some(class) = sheet["class"].as_str() {
@@ -605,23 +786,62 @@ fn classes(dir: &Path, adv: &Adventure) -> Result<HashMap<String, String>, Strin
 
 /// Checks that the engine starts a session from `party`'s saved roster on `cast`'s pack, as the
 /// game's own start will (`bad_roster` for a pregen this build lacks, a handle twice, a contract
-/// under way at a site): a refusal before the table opens, not a dead table after.
-pub async fn check_party(cast: &Cast, party: &Party) -> Result<(), String> {
+/// under way at a site): a refusal before the table opens, not a dead table after. Gives the
+/// seats the engine leaves empty: the party's dead, whom no scene builds again (API-122). A
+/// caravan on the road carries its dead, so their seats are not empty; only the engine knows
+/// which it is, so the first scene is loaded to see.
+pub async fn check_party(cast: &Cast, party: &Party) -> Result<Vec<String>, String> {
     let Some(loaded) = &party.loaded else {
-        return Ok(());
+        return Ok(Vec::new());
+    };
+    let named = |why: String| format!("{}: {why}", party.name);
+    let site = site_of(&cast.pack.adventure)?;
+    let (dir, roster) = (&cast.dir, Some(&loaded.roster));
+    let engine = GameEngine::start_with_roster("party-check", dir, Some(1), site, roster, None);
+    let engine = engine.await.map_err(named)?;
+    let dead = party.dead();
+    if dead.is_empty() {
+        return Ok(dead);
+    }
+    let load = Command::LoadScene {
+        scene_id: first_scene(cast)?.to_string(),
+        party: Vec::new(),
+        cast: cast.seats.clone(),
+        join: Vec::new(),
+        released: Vec::new(),
+    };
+    let loaded = engine.request("dm", load).await.map_err(named)?;
+    let Some(CommandResult::LoadScene {
+        state: State::Dm { creatures, .. },
+    }) = loaded.result
+    else {
+        let why = loaded.error.map_or_else(String::new, |e| e.message);
+        return Err(named(format!("its first scene does not load: {why}")));
+    };
+    let here = |seat: &String| creatures.iter().any(|c| c.handle.0 == *seat);
+    Ok(dead.into_iter().filter(|seat| !here(seat)).collect())
+}
+
+/// Checks that this build stands `cast`'s table at the start of the scene `save` is of, as the
+/// game's own start will: a refusal before the table opens, and the story is safe.
+pub async fn check_again(cast: &Cast, save: &SceneSave) -> Result<(), String> {
+    let options = LiveOptions {
+        again: Some(Box::new(save.clone())),
+        ..LiveOptions::for_seat(true)
     };
     let site = site_of(&cast.pack.adventure)?;
-    GameEngine::start_with_roster(
-        "party-check",
-        &cast.dir,
-        Some(1),
-        site,
-        Some(&loaded.roster),
-        None,
-    )
-    .await
-    .map(drop)
-    .map_err(|why| format!("{}: {why}", party.name))
+    let engine = GameEngine::start_again("check", &cast.dir, Some(1), site, save, None).await?;
+    let engine = Arc::new(engine);
+    let (game, _emits) = GameState::new(table_options(cast, &engine, false, options.language)?);
+    // Nobody is woken: the scripted agents only fill the seats.
+    let player = |(h, _, _): &(Handle, _, _)| {
+        Arc::new(ScriptedPlayer::new(&h.0, ScriptedPlayerPolicy::default())) as _
+    };
+    let players = cast.ai.iter().map(player).collect();
+    let lo = LoopOptions::new(game, Arc::new(RoadDm), players, None);
+    let table = TableLoop::new(loop_options(cast, &options, lo)?);
+    let begun = table.begin(first_scene(cast)?, None).await;
+    begun.map_err(|e| e.message().to_owned())
 }
 
 /// Aborts a task when dropped: on every way out of `play`, a panic's too.
@@ -665,7 +885,7 @@ fn people_book(adventure: &Adventure) -> PeopleBook {
 }
 
 /// The pack's site as `new_session.site` takes it (ENG-44).
-fn site_of(adventure: &Adventure) -> Result<Option<Value>, String> {
+pub(crate) fn site_of(adventure: &Adventure) -> Result<Option<Value>, String> {
     adventure
         .site
         .as_ref()
@@ -684,7 +904,7 @@ pub async fn play(
     agents: AgentWire,
     seat: Option<SeatHandle>,
     stop: CancellationToken,
-) -> Result<RunReport, String> {
+) -> Result<RunReport, Failed> {
     std::fs::create_dir_all(run_dir).map_err(|e| format!("{}: {e}", run_dir.display()))?;
     // The run's language reaches the agents through their prompts (CON-82); the seat's words
     // and names follow it.
@@ -692,20 +912,14 @@ pub async fn play(
     let adventure = &cast.pack.adventure;
     // The pack's site keeps its deeds (ENG-44): a person killed in one scene stays dead later.
     let site = site_of(adventure)?;
-    let started_at = nat20_runtime::now_iso();
-    let engine_log = EngineLogFile::create(run_dir)?;
-    create_tapes(run_dir)?;
     let party = options.party.as_ref();
-    let roster = party.and_then(|p| p.loaded.as_ref()).map(|l| &l.roster);
-    let (dir, log) = (&cast.dir, Some(engine_log.log()));
-    let engine =
-        GameEngine::start_with_roster("table", dir, options.seed, site, roster, log).await?;
-    let engine = Arc::new(engine);
-    let mut record = run_record(&cast, &options, run_dir, engine.seed, started_at);
+    let (engine, engine_log) = start_engine(&cast, &options, run_dir, site).await?;
+    create_tapes(run_dir)?;
+    let mut record = run_record(&cast, &options, run_dir, engine.seed)?;
     record.roster = party.map(Party::record);
     let (game, emits) = GameState::new(table_options(&cast, &engine, seat.is_some(), language)?);
     let night_save = NightSave::default();
-    if let Some(party) = party {
+    if let Some(party) = party.filter(|_| options.reopen.is_none() && options.again.is_none()) {
         game.with(|s| s.log(RecordKind::System, &party.line(), "table", About::default()));
     }
     let asking = seat.clone();
@@ -733,6 +947,8 @@ pub async fn play(
         LoopOptions::new(game.clone(), Arc::new(at.dm), at.players, seat),
     )?;
     lo.run_dir = Some(run_dir.to_path_buf());
+    // Nobody leaves an all-AI game to come back to it.
+    lo.saves = asking.is_some();
     lo.suggester = at.suggester;
     if let Some(campaign) = &mut lo.campaign {
         // The party is saved after every night too, so a crash loses at most one day (API-45).
@@ -741,6 +957,9 @@ pub async fn play(
             .map(|party| save_each_night(party, &engine, &game, &record.run_id, &night_save));
     }
     let table = TableLoop::new(lo);
+    if let Some(save) = &options.reopen {
+        reopen(&table, save, run_dir).map_err(Failed::outdated)?;
+    }
     // The writer ends once the last handle on the game's state goes, when the table is dropped.
     drop(game);
     let first = first_scene(&cast)?;
@@ -793,16 +1012,72 @@ pub async fn play(
     let report = report?;
     written?;
     if let Some(failed) = failed {
-        return Err(failed);
+        return Err(failed.into());
     }
     reported?;
     recorded?;
     Ok(report)
 }
 
+/// The run's engine and its log: a new session, one that goes on with a scene's save, or the one a
+/// save stands on, asked again.
+pub(crate) async fn start_engine(
+    cast: &Cast,
+    options: &LiveOptions,
+    run_dir: &Path,
+    site: Option<Value>,
+) -> Result<(Arc<GameEngine>, EngineLogFile), Failed> {
+    let dir = &cast.dir;
+    if let Some(save) = &options.again {
+        let file = EngineLogFile::create(run_dir)?;
+        let (seed, log) = (options.seed, Some(file.log()));
+        let engine = GameEngine::start_again("table", dir, seed, site, save, log).await?;
+        return Ok((Arc::new(engine), file));
+    }
+    let Some(save) = &options.reopen else {
+        let file = EngineLogFile::create(run_dir)?;
+        let loaded = options.party.as_ref().and_then(|p| p.loaded.as_ref());
+        let (roster, log) = (loaded.map(|l| &l.roster), Some(file.log()));
+        let engine =
+            GameEngine::start_with_roster("table", dir, options.seed, site, roster, log).await?;
+        return Ok((Arc::new(engine), file));
+    };
+    let logged = save.halves(run_dir, ENGINE_LOG);
+    let (logged, _) = logged.map_err(Failed::outdated)?;
+    let file = EngineLogFile::go_on(run_dir)?;
+    let (mark, log) = (save.engine.clone(), Some(file.log()));
+    let engine = GameEngine::reopen("table", dir, logged, mark, log).await;
+    let engine = engine.map_err(Failed::outdated)?;
+    Ok((Arc::new(engine), file))
+}
+
+/// Puts the table where `save` left it, and then the record: a save this build can't take leaves
+/// the folder as it was.
+pub(crate) fn reopen(table: &TableLoop, save: &Save, run_dir: &Path) -> Result<(), String> {
+    let (told, _) = save.halves(run_dir, "transcript.jsonl")?;
+    let read = |line| serde_json::from_str(line).map_err(|e| format!("transcript.jsonl: {e}"));
+    let lines = told.lines().map(read).collect::<Result<_, _>>()?;
+    table.take_back(save.clone(), lines)?;
+    // The struck beat's answers go into the save before the files they were in are cut: a process
+    // that dies before its first beat loses none.
+    let past = Past::read(run_dir, save)?;
+    let lost = past.lost();
+    let unplayed = past.unplayed();
+    let save = Save {
+        unplayed,
+        ..save.clone()
+    };
+    save.write(run_dir)?;
+    save.strike(run_dir)?;
+    if lost {
+        table.say_lost();
+    }
+    Ok(())
+}
+
 /// Both tapes exist from the start, empty until their first line: a folder without one is
 /// incomplete, and the audit refuses it rather than read nothing as nothing said.
-fn create_tapes(run_dir: &Path) -> Result<(), String> {
+pub(crate) fn create_tapes(run_dir: &Path) -> Result<(), String> {
     for tape in ["transcript.jsonl", "inputs.jsonl"] {
         std::fs::OpenOptions::new()
             .create(true)
@@ -838,7 +1113,7 @@ fn follow_the_run(
 
 /// The table's state as the run starts it: who sits, what they are called and the guards on what
 /// is said.
-fn table_options(
+pub(crate) fn table_options(
     cast: &Cast,
     engine: &Arc<GameEngine>,
     seated: bool,
@@ -905,7 +1180,7 @@ fn minds_line(minds: &Minds) -> String {
 
 /// The scene the game starts in: a campaign's start place, with the party fresh in it, or the
 /// adventure's first scene.
-fn first_scene(cast: &Cast) -> Result<&str, String> {
+pub(crate) fn first_scene(cast: &Cast) -> Result<&str, String> {
     match (&cast.campaign, cast.pack.adventure.scenes.first()) {
         (Some(campaign), _) => Ok(&campaign.start_scene),
         (None, Some(scene)) => Ok(&scene.id),
@@ -1028,7 +1303,7 @@ fn narrator(
 }
 
 /// The loop's options from the pack and the run's own settings, on top of the table's agents.
-fn loop_options(
+pub(crate) fn loop_options(
     cast: &Cast,
     options: &LiveOptions,
     mut lo: LoopOptions,
@@ -1046,27 +1321,14 @@ fn loop_options(
         .map(|s| s.id.clone())
         .collect::<HashSet<_>>();
     lo.stat_blocks = adventure.stat_blocks.clone();
-    lo.text_scenes = text_scene::terms(&cast.pack.text_scenes, &adventure.npcs, false)
-        .into_iter()
-        .map(|(id, t)| {
-            let terms = TextSceneTerms {
-                here: t.here,
-                later: t.later,
-                on_end: t
-                    .on_end
-                    .iter()
-                    .map(|r| serde_json::to_value(r).unwrap_or(Value::Null))
-                    .collect(),
-                names: t.names.into_iter().collect(),
-                blocks: t.blocks.into_iter().collect(),
-                stands: t.stands.into_iter().collect(),
-            };
-            (id, terms)
-        })
-        .collect();
+    lo.text_scenes = TextSceneTerms::of_pack(&cast.pack.text_scenes, &adventure.npcs);
+    lo.again = options.again.clone();
     lo.situation = lo.seat.is_some();
     lo.names = cast.names.clone();
     lo.cast = cast.seats.clone();
+    lo.seating = cast.seating.clone();
+    lo.route_line = cast.route_line.clone();
+    lo.fallen_line = cast.fallen_line.clone();
     lo.max_steps = options.max_steps;
     lo.stall_rounds = options.stall_rounds;
     lo.campaign = cast.campaign.as_ref().map(|c| CampaignLoop {
@@ -1274,8 +1536,19 @@ fn run_record(
     options: &LiveOptions,
     run_dir: &Path,
     seed: u32,
-    started_at: String,
-) -> RunRecord {
+) -> Result<RunRecord, String> {
+    let build = run_record::build(
+        &cast.repo,
+        // The content root the pack is in: `<root>/scenarios/<adventure>`.
+        cast.dir
+            .parent()
+            .and_then(Path::parent)
+            .unwrap_or(&cast.dir),
+    );
+    let (started_at, openings) = match &options.reopen {
+        None => (nat20_runtime::now_iso(), Vec::new()),
+        Some(save) => run_record::opened_again(run_dir, save.beat)?,
+    };
     let adventure: Vec<String> = cast
         .pack
         .adventure
@@ -1283,13 +1556,7 @@ fn run_record(
         .iter()
         .map(|s| s.id.clone())
         .collect();
-    // The content root the pack is in: `<root>/scenarios/<adventure>`.
-    let content = cast
-        .dir
-        .parent()
-        .and_then(Path::parent)
-        .unwrap_or(&cast.dir);
-    RunRecord {
+    Ok(RunRecord {
         run_format: RUN_FORMAT,
         run_id: run_dir
             .file_name()
@@ -1298,7 +1565,7 @@ fn run_record(
         command: "nat20 new".into(),
         profile: None,
         settings: settings(cast, options),
-        build: run_record::build(&cast.repo, content),
+        build,
         seed,
         seats: Seats {
             human: cast.human.as_ref().map(|h| h.0.clone()),
@@ -1310,6 +1577,7 @@ fn run_record(
         time_limit_min: options.time_limit.as_secs().div_ceil(60),
         scenes: Vec::new(),
         started_at,
+        openings,
         ended_at: None,
         ended: None,
         stop: None,
@@ -1318,7 +1586,7 @@ fn run_record(
             day_limit: c.day_limit,
         }),
         roster: None,
-    }
+    })
 }
 
 /// The settings as TS's run record names them: the pack's absolute folder (TS readers resolve it
@@ -1800,7 +2068,10 @@ mod tests {
         .await
         .expect("the run ends");
         let failed = played.expect_err("the run fails");
-        assert!(failed.contains("could not write the report"), "{failed}");
+        assert!(
+            failed.why.contains("could not write the report"),
+            "{failed}"
+        );
         let record: Value =
             serde_json::from_str(&std::fs::read_to_string(dir.join("run.json")).expect("run.json"))
                 .expect("run.json is JSON");

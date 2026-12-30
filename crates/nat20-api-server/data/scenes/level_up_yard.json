@@ -1,6 +1,6 @@
 {
     "id": "level_up_yard",
-    "description": "Milestone 9 test scene for XP and level-up (API-44, fixture level_up.jsonl): Maren and Torva face six Goblin Bosses, who can run (yard_rout allows fled). The win earns each of the two half of 1,200 XP, which takes both to the 900 XP of level 3.",
+    "description": "Milestone 9 test scene for XP and level-up (API-44, fixture level_up.jsonl): Maren and Torva face six Bandit Captains, who can run (yard_rout allows fled). A foe that runs pays half its 450 XP, so each of the two gets half of 1,350, which takes both past the 900 XP of level 3.",
     "anchors": [
         {
             "id": "yard",
@@ -43,7 +43,7 @@
         },
         {
             "handle": "boss_1",
-            "monster": "goblin_boss",
+            "monster": "bandit_captain",
             "side": "hostile",
             "control": "scripted",
             "at": {
@@ -57,7 +57,7 @@
         },
         {
             "handle": "boss_2",
-            "monster": "goblin_boss",
+            "monster": "bandit_captain",
             "side": "hostile",
             "control": "scripted",
             "at": {
@@ -71,7 +71,7 @@
         },
         {
             "handle": "boss_3",
-            "monster": "goblin_boss",
+            "monster": "bandit_captain",
             "side": "hostile",
             "control": "scripted",
             "at": {
@@ -85,7 +85,7 @@
         },
         {
             "handle": "boss_4",
-            "monster": "goblin_boss",
+            "monster": "bandit_captain",
             "side": "hostile",
             "control": "scripted",
             "at": {
@@ -99,7 +99,7 @@
         },
         {
             "handle": "boss_5",
-            "monster": "goblin_boss",
+            "monster": "bandit_captain",
             "side": "hostile",
             "control": "scripted",
             "at": {
@@ -113,7 +113,7 @@
         },
         {
             "handle": "boss_6",
-            "monster": "goblin_boss",
+            "monster": "bandit_captain",
             "side": "hostile",
             "control": "scripted",
             "at": {

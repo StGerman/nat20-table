@@ -1,0 +1,12 @@
+{
+    "id": "sense_yard",
+    "description": "Divine Sense (ENG-76): Kit, grown to level 3, learns that the skeleton is an Undead and the quasit a Fiend. The goblin is neither, and the zombie is too far until he walks towards it.",
+    "creatures": [
+        { "handle": "kit", "pregen": "paladin_l2", "side": "party", "control": "client", "at": { "kind": "point", "point": { "x_ft": 0.0, "y_ft": 0.0, "z_ft": 0.0 } } },
+        { "handle": "bren", "pregen": "fighter_l2", "side": "party", "control": "client", "at": { "kind": "point", "point": { "x_ft": 0.0, "y_ft": 5.0, "z_ft": 0.0 } } },
+        { "handle": "goblin", "monster": "goblin_warrior", "side": "hostile", "control": "client", "at": { "kind": "point", "point": { "x_ft": 30.0, "y_ft": 0.0, "z_ft": 0.0 } } },
+        { "handle": "quasit", "monster": "quasit", "side": "hostile", "control": "client", "at": { "kind": "point", "point": { "x_ft": 30.0, "y_ft": 20.0, "z_ft": 0.0 } } },
+        { "handle": "skeleton", "monster": "skeleton", "side": "hostile", "control": "client", "at": { "kind": "point", "point": { "x_ft": -40.0, "y_ft": 0.0, "z_ft": 0.0 } } },
+        { "handle": "zombie", "monster": "zombie", "side": "hostile", "control": "client", "at": { "kind": "point", "point": { "x_ft": 75.0, "y_ft": 0.0, "z_ft": 0.0 } } }
+    ]
+}

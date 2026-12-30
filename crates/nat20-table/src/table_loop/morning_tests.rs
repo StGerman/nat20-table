@@ -16,7 +16,7 @@ use crate::state::TableOptions;
 /// A player who asks for the options, opens the change of spells, trades the first spell offered
 /// for the first one listed, and keeps the rest.
 #[derive(Default)]
-struct Sleeper {
+pub(super) struct Sleeper {
     titles: Mutex<Vec<String>>,
     labels: Mutex<Vec<String>>,
     choices: Mutex<Vec<Choice>>,
@@ -57,7 +57,7 @@ impl Seat for Sleeper {
 }
 
 /// The table of Bren the Wizard and Maren the Cleric the morning after a night in camp.
-async fn at_dawn(language: Language) -> (Arc<TableLoop>, Arc<Sleeper>) {
+pub(super) async fn at_dawn(language: Language) -> (Arc<TableLoop>, Arc<Sleeper>) {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
     let engine = GameEngine::start("table", &dir, Some(5))
         .await

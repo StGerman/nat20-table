@@ -85,7 +85,7 @@ pub enum HealthBand {
     Unhurt,
     /// Half Hit Points or fewer, above 0.
     Bloodied,
-    /// At 0 Hit Points or dead.
+    /// At 0 Hit Points, dead or knocked out.
     Down,
 }
 
@@ -93,12 +93,16 @@ pub enum HealthBand {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum LifeState {
-    /// Above 0 Hit Points.
+    /// Above 0 Hit Points and not knocked out.
     Conscious,
     /// At 0 Hit Points, making death saving throws.
     Unconscious,
     /// At 0 Hit Points and stable.
     Stable,
+    /// At 1 Hit Point and Unconscious, left alive by a melee attack that would have brought it to
+    /// 0 (API-119). It counts as down, and wakes when it regains Hit Points, when someone gives
+    /// it first aid, or after an hour.
+    KnockedOut,
     /// Dead.
     Dead,
 }

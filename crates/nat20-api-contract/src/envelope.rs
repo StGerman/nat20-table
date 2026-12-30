@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Ability, ApiError, Awaiting, Carries, Coins, EndRule, Event, Handle, LegView, LevelUpChoice,
-    Lodging, MarkKind, NightView, OptionId, Pace, Placement, PointFt, PromptId, RollId, Roster,
-    Sheet, Side, Site, Skill, State, SurrenderCondition, TimeSpan, V1, Viewer,
+    Lodging, MarkKind, NightView, OptionId, Pace, Placement, PointFt, PromptId, Resume, RollId,
+    Roster, Sheet, Side, Site, Skill, State, SurrenderCondition, TimeSpan, V1, Viewer,
     state::{ActionOption, Driven, TurnBudget, UnavailableOption},
 };
 
@@ -53,6 +53,11 @@ pub enum Command {
         /// view carries it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         site: Option<Site>,
+        /// This session goes on with one that was left in the middle, whose `roster` this is
+        /// (CON-149, protocol §4.15): its flags stand, and at a `site` the visit is the same one.
+        /// DM-side setup; no view carries it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        resume: Option<Resume>,
     },
     /// Loads a scene from the scenario and enters explore mode, in the session's one engine.
     /// Creatures in `party` carry over; every other creature of the previous scene leaves.
@@ -72,6 +77,24 @@ pub enum Command {
         /// pregen; else `bad_request`.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         cast: Vec<CastSeat>,
+        /// Party creatures that enter at this scene from a build the scene file does not name
+        /// (API-120, prologue party design §5): each entry adds the party creature `handle`,
+        /// decided by the client, built from `pregen` and from the session roster's entry of
+        /// that handle if there is one. They stand at the scene's `party_start` anchors after
+        /// those carried in `party`, in order, the last anchor taking any extra. For `dm` only,
+        /// and only in a session with no campaign: a caravan's party is the one
+        /// `start_campaign` named. A handle that cannot be a creature's, carried in, defined by
+        /// the scene or its spawns, or listed twice is `bad_request`, and so is a scene with no
+        /// `party_start`; an unknown build is `bad_scene`. A scene that places no creature of
+        /// its own loads with `join` alone.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        join: Vec<CastSeat>,
+        /// Captives the party lets go before it leaves, for `dm` only: each a living creature of
+        /// the current scene that surrendered or is tied up, and is not in `party`; else
+        /// `bad_request`. Every other such creature stays behind as it is. Each gets its
+        /// `left_behind` event (API-118).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        released: Vec<Handle>,
     },
     /// The current state, projected for the request's `viewer`.
     GetState,
@@ -120,6 +143,12 @@ pub enum Command {
         /// everyone in the effect's `compelled.words`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         words: Option<String>,
+        /// The attack means to leave its target alive (API-119, SRD 5.2.1, Knocking Out a
+        /// Creature): a blow that would bring it to 0 Hit Points leaves it at 1 and
+        /// `knocked_out` instead. Only a melee attack can: any other damage is `rejected` with
+        /// `cannot_spare` and spends nothing.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        spare: bool,
     },
     /// Answers the pending reaction prompt.
     React {
@@ -130,6 +159,13 @@ pub enum Command {
         /// The `choice` of one of the prompt's options, or absent to decline.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         choice: Option<u32>,
+        /// Everybody the actor means to leave alive (see `submit.spare`): the reaction holds back
+        /// when the creature it strikes is among them, and means to kill when it is not. A
+        /// reaction that harms one of them and is no melee attack is `rejected` with
+        /// `cannot_spare` and spends nothing. Absent, the actor's last word on that creature
+        /// stands.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        spare: Option<Vec<Handle>>,
     },
     /// Ends the actor's turn.
     EndTurn {
@@ -201,6 +237,10 @@ pub enum Command {
     StartCombat {
         /// Encounter id from the scene file.
         encounter_id: String,
+        /// The foes were alerted, for `dm` only: the encounter's own `surprise` is not applied
+        /// and nobody rolls Initiative with Disadvantage for it (API-118).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        alerted: bool,
     },
     /// Ends the running fight early, only for a reason its encounter allows: `surrender` while
     /// its surrender condition holds, `scenario` or `fled` when it lists that end reason, `truce`
@@ -259,13 +299,26 @@ pub enum Command {
         /// What it tries to take.
         what: Goods,
     },
-    /// Takes everything a fallen or surrendered creature within 5 feet carries, in explore mode
+    /// Goes through what a fallen or surrendered creature within 5 feet carries, in explore mode
+    /// (protocol §4.9). Nothing moves: the public `searched` names its coins and pack items, and
+    /// nothing found is an answer too. The DM's command. A caravan's owner is refused
+    /// (`invalid_target`): what becomes of that purse is a road card's to ask.
+    Search {
+        /// Who searches.
+        actor: Handle,
+        /// The fallen or surrendered creature.
+        from: Handle,
+    },
+    /// Takes what a fallen or surrendered creature within 5 feet carries, in explore mode
     /// (protocol §4.9): its coins and items, one public `ledger` entry each, reason `loot`.
     Loot {
         /// Who takes.
         actor: Handle,
         /// The fallen or surrendered creature.
         from: Handle,
+        /// The coins or the one item taken; everything it carries when left out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        what: Option<Goods>,
     },
     /// Puts one item a creature carries or wields down at its feet, where it lies as an item on
     /// the ground with a new handle (protocol §4.19). Dropping takes no action, in a fight or out
@@ -395,6 +448,10 @@ pub enum Command {
         /// remembers dead is not placed (`rejected`, `person_dead`). DM-only: no view carries it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         npc: Option<String>,
+        /// It holds its place, as a scene creature's `stays` (API-118). DM-only: no view
+        /// carries it.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        stays: bool,
     },
     /// Starts a fight no authored encounter fits, among creatures present (API-34, decision
     /// 0035; protocol §4.4). The DM's command, and the one exception to "participants come from
@@ -586,7 +643,7 @@ pub enum Command {
     },
 }
 
-/// What `give` and `steal` move.
+/// What `give`, `steal` and `loot` move.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Goods {
@@ -906,6 +963,8 @@ pub enum CommandResult {
         /// Whether the goods were taken unseen. The engine decides, never the caller.
         success: bool,
     },
+    /// What was found is in the `searched` event.
+    Search {},
     /// What was taken is in `events`: one `ledger` entry for the coins and one per item.
     Loot {},
     /// The item lies on the ground under this handle.
@@ -1053,12 +1112,15 @@ pub struct HitPointsRegained {
     pub amount: u32,
 }
 
-/// One party seat of a scene and who sits in it (`load_scene.cast`, CON-92).
+/// One party seat of a scene and who sits in it (`load_scene.cast`, CON-92), or one party
+/// creature that enters at a scene (`load_scene.join`, API-120).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CastSeat {
-    /// The party creature's handle in the scene file, e.g. `bren`.
+    /// The party creature's handle: in `cast` the scene file's, e.g. `bren`; in `join` the
+    /// handle the new creature takes.
     pub handle: Handle,
-    /// The pregen id the creature is built from instead, e.g. a made hero's.
+    /// The pregen id the creature is built from, e.g. a made hero's: in `cast` instead of the
+    /// scene file's.
     pub pregen: String,
 }

@@ -6,6 +6,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use nat20_api_contract::{CommandResult, EventKind, Handle, State, WorldPosition};
 use nat20_seat_contract::{SeatMap, SeatPlace};
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::{TableLoop, WakeError};
@@ -15,7 +16,7 @@ use crate::seat_map::{MapInput, same_map, seat_map_of};
 use crate::transcript::RecordKind;
 
 /// What the loop keeps of the place and the map it showed the seat.
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 pub(super) struct PlaceBook {
     /// Each opened scene's place with its record and the picture picked, by scene id.
     shown: HashMap<String, SeatPlace>,
@@ -33,6 +34,7 @@ pub(super) struct PlaceBook {
     fighting: bool,
 }
 
+#[derive(Serialize, Deserialize)]
 struct MapSent {
     map: SeatMap,
     key: String,
@@ -66,14 +68,24 @@ impl TableLoop {
                 });
             }
         }
-        let deeds = self.places(|p| p.deeds_written.clone());
+        let mut deeds = self.places(|p| p.deeds_written.clone());
         let (creatures, flags, world) = match &state {
             Some(State::Dm {
                 creatures,
                 flags,
                 world,
+                site_deeds,
                 ..
-            }) => (creatures.as_slice(), flags.as_slice(), world.as_ref()),
+            }) => {
+                // What a site's world remembers from the sessions before counts as this
+                // run's own deeds do (API-121).
+                for d in site_deeds {
+                    if !deeds.contains(&d.deed) {
+                        deeds.push(d.deed.clone());
+                    }
+                }
+                (creatures.as_slice(), flags.as_slice(), world.as_ref())
+            }
             _ => (&[][..], &[][..], None),
         };
         let facts = facts_of(creatures, flags, world, &deeds, scene.inside.as_deref());
@@ -315,6 +327,17 @@ mod tests {
     struct Heard {
         dm: TrailDm,
         openings: Mutex<Vec<String>>,
+        first: First,
+    }
+
+    /// What the Narrator does with its first opening.
+    #[derive(Clone, Copy, Default, PartialEq)]
+    enum First {
+        #[default]
+        Tells,
+        LetsItGoBy,
+        /// Goes on to the yard without a word.
+        WalksOn,
     }
 
     impl DmAgent for Heard {
@@ -325,10 +348,20 @@ mod tests {
             tools: &'a Arc<DmTools>,
         ) -> BoxFuture<'a, WakeResult> {
             if wake == DmWake::SceneOpen {
-                self.openings
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .push(render(briefing));
+                let mut openings = self.openings.lock().unwrap_or_else(PoisonError::into_inner);
+                openings.push(render(briefing));
+                if self.first != First::Tells && openings.len() == 1 {
+                    let on = self.first == First::WalksOn;
+                    return Box::pin(async move {
+                        if on {
+                            let went = tools
+                                .load_scene("m3_s3_yard", Some(&["bren".to_string()]))
+                                .await?;
+                            assert!(went.ok, "{}", went.text);
+                        }
+                        Ok(None)
+                    });
+                }
             }
             self.dm.wake(wake, briefing, tools)
         }
@@ -412,7 +445,7 @@ mod tests {
             ),
             ("m3_s3_yard".to_string(), yard),
         ]);
-        let (places, openings, opened_at) = play(pictures).await;
+        let (places, openings, opened_at) = play(pictures, First::Tells).await;
         // Each place is named before its opening is told, so the page turns under the last words
         // told on the way and not above them (Stas's phone run of 2026-12-23).
         assert_eq!(
@@ -471,11 +504,27 @@ mod tests {
             told, 1,
             "the yard's opening, and no other, is told what the picture shows"
         );
-        let (plain, ..) = play(IndexMap::new()).await;
+        let (plain, ..) = play(IndexMap::new(), First::Tells).await;
         assert!(
             plain.iter().all(Option::is_none),
             "a table with no places tells none"
         );
+    }
+
+    /// AGT-212: an opening the Narrator let go by without a word is asked for once more, so the
+    /// player sees where they are.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_opening_with_no_word_is_asked_for_again() {
+        let (_, plain, told) = play(IndexMap::new(), First::Tells).await;
+        let (_, asked, told_again) = play(IndexMap::new(), First::LetsItGoBy).await;
+        assert_eq!(asked.len(), plain.len() + 1);
+        assert!(asked[1].contains("Open it for the table"), "{}", asked[1]);
+        assert_eq!(told_again.len(), told.len(), "an opening was never told");
+
+        // One that went on to another scene has left the first, and opens the next once.
+        let (_, asked, _) = play(IndexMap::new(), First::WalksOn).await;
+        let of = |scene: &str| asked.iter().filter(|b| b.contains(scene)).count();
+        assert_eq!([of("Scene m3_s1_green"), of("Scene m3_s3_yard")], [1, 1]);
     }
 
     /// The Silent Mill at its site, with a phone's art: the green opens on Wendford's chapter
@@ -609,6 +658,7 @@ mod tests {
     /// seat had last heard of as each opening was told.
     async fn play(
         pictures: IndexMap<String, ScenePictures>,
+        first: First,
     ) -> (Vec<Option<SeatPlace>>, Vec<String>, Vec<Option<String>>) {
         let data = crate::pack::repo().join("crates/nat20-api-server/data");
         let engine = Arc::new(
@@ -626,7 +676,10 @@ mod tests {
             None,
             Some(seat.clone() as Arc<dyn Seat>),
         ));
-        let dm = Arc::new(Heard::default());
+        let dm = Arc::new(Heard {
+            first,
+            ..Heard::default()
+        });
         let mut lo = LoopOptions::new(
             game,
             dm.clone(),

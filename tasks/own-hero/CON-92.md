@@ -26,7 +26,9 @@ Done 2026-12-17, the save after the book (`crates/nat20-table/tests/made_hero_sa
 Done 2026-12-18, the saved hero plays (`crates/nat20-table/tests/hero_at_the_mill.rs`, no model): `nat20 new <adventure> --hero <id>` (admin `TableSource::Adventure.hero`, protocol §10) seats the hero at the phone's seat in the seat of the companion who shares the hero's trade in the world's default table; the Narrator's party text and the seat's names read the hero's header (name, look); the DM's tools send `load_scene.cast` with every load that does not carry that seat, so the engine builds it from the hero's build. A hero is found in the player's characters folder as well as the companions'. The arrivals table prints the command when it saves the hero.
 
 Left:
-- The stops themselves (MAP-58) and the companions met at Saltmouth and the Halfway: today the hero sits at the Mill's Scene 1 with the three other companions.
-- The hero's card for an AI player (a made hero at an all-AI table) and the hero in a saved party (roster).
+- The hero's card for an AI player, so that a made hero can sit at an all-AI table (the server refuses one today). MAP-58's live run and the all-AI half of exit row 8 need it, and no PR of `docs/design/prologue-party-and-handoff-design.md` builds it (its §7).
+- In a pack seated by role the hero's handle is the name of the one who left (`bren` on the fighter's route), and an AI player is named in the table's talk by its handle too, whatever the case (`floor::named_in`): at an all-AI table a line about the one who left would call on the hero's player. The made hero's AI seat is named by the hero's own name alone (found in CON-154).
+
+Moved to their own rows on 2026-12-30: the companions met at Saltmouth and the Halfway (CON-154), the hero in a saved party (CON-155), the scenes themselves (MAP-58).
 
 Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`.
