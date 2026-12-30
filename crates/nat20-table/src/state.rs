@@ -405,6 +405,11 @@ pub struct TableState {
     pub grants: HashSet<Handle>,
     /// The AI players' characters away from the company, in the order they left (AGT-195).
     pub away: IndexMap<Handle, Away>,
+    /// The companions the hero has not met, in a pack seated by role (rule S6 of
+    /// `docs/design/prologue-party-and-handoff-design.md`), each with whether they stand in the
+    /// scene yet. Until the Narrator introduces one, its player hears nothing and has no floor,
+    /// as one who is away.
+    pub unmet: IndexMap<Handle, bool>,
     inboxes: HashMap<Handle, Vec<String>>,
     dm_inbox: Vec<String>,
     /// What was said in this scene as each agent heard it, its own words among it; the Narrator's
@@ -534,6 +539,7 @@ crate::save::keeps!(TableState {
         awaiting_head,
         grants,
         away,
+        unmet,
         inboxes,
         dm_inbox,
         said_here,
@@ -662,6 +668,7 @@ impl GameState {
             awaiting_head: 0,
             grants: HashSet::new(),
             away: IndexMap::new(),
+            unmet: IndexMap::new(),
             dm_inbox: Vec::new(),
             said_here: HashMap::new(),
             human_lines: HashSet::new(),
@@ -767,6 +774,26 @@ impl GameState {
             }
         }
         back
+    }
+
+    /// The Narrator introduced `handle`, or the scene did without him (rule S6): they are with
+    /// the company, their player hears so, and never reads what the engine logged up to `seq`.
+    /// False for one who is met already or does not stand in the scene yet.
+    pub fn meet(&self, handle: &Handle, seq: u64) -> bool {
+        let met = self.with(|s| s.meet(handle));
+        if met {
+            for reader in [handle.0.clone(), format!("bark:{}", handle.0)] {
+                self.engine.pass_over(&reader, seq);
+            }
+        }
+        met
+    }
+
+    /// Everyone who stands in the scene and is not met comes in without the Narrator (rule S6:
+    /// a fight, the scene's ending, the next load); who they were.
+    pub fn meet_held(&self, seq: u64) -> Vec<Handle> {
+        let held = self.with(|s| s.held());
+        held.into_iter().filter(|h| self.meet(h, seq)).collect()
     }
 
     /// Runs `change` once every earlier change `seat` started has been answered, so each one sees
@@ -1155,9 +1182,70 @@ impl TableState {
         self.human.iter().chain(&self.players).cloned().collect()
     }
 
-    /// Whether `handle` went its own way and is out of sight and hearing (AGT-195).
+    /// Whether `handle` is out of sight and hearing: it went its own way (AGT-195), or the hero
+    /// has not met it yet (rule S6).
     pub fn is_away(&self, handle: &Handle) -> bool {
-        self.away.contains_key(handle)
+        self.away.contains_key(handle) || self.unmet.contains_key(handle)
+    }
+
+    /// A scene of a pack seated by role has loaded (rule S6): `held` joined at this load and wait
+    /// for the Narrator to introduce them, `ahead` have not come yet. Whoever was held before is
+    /// met first ([`GameState::meet_held`]).
+    pub fn seat_company(&mut self, held: &[Handle], ahead: &[Handle]) {
+        let held = held.iter().map(|h| (h.clone(), true));
+        let ahead = ahead.iter().map(|h| (h.clone(), false));
+        self.unmet = held.chain(ahead).collect();
+        for handle in self.unmet.keys() {
+            self.grants.remove(handle);
+        }
+    }
+
+    /// The companions who stand in the scene and are not met.
+    pub fn held(&self) -> Vec<Handle> {
+        let held = self.unmet.iter().filter(|(_, here)| **here);
+        held.map(|(h, _)| h.clone()).collect()
+    }
+
+    /// A companion who stands in the scene and is not met is with the company from here on, and
+    /// its player hears so; false for anyone else. [`GameState::meet`] is the way in: it passes
+    /// over what the engine logged before they came.
+    fn meet(&mut self, handle: &Handle) -> bool {
+        if self.unmet.get(handle) != Some(&true) {
+            return false;
+        }
+        self.unmet.shift_remove(handle);
+        self.log(
+            RecordKind::System,
+            &format!("{} is met and with the company", handle.0),
+            "table",
+            About::default(),
+        );
+        let told = "You have just come into the story: the Narrator is bringing your character in now. You saw and heard nothing of it before this.";
+        self.hears(&handle.0, told.into());
+        true
+    }
+
+    /// Who is not met, for the DM's brief (rule S6); none when everybody is.
+    pub fn unmet_line(&self) -> Option<String> {
+        let names = |here: bool| -> Vec<&str> {
+            let of = self.unmet.iter().filter(|(_, h)| **h == here);
+            of.map(|(h, _)| h.0.as_str()).collect()
+        };
+        let (held, ahead) = (names(true), names(false));
+        let mut line = Vec::new();
+        if !held.is_empty() {
+            line.push(format!(
+                "In this scene and not met yet: {}. Nobody has seen or heard them, and their players do nothing. Call companion_returns for each one as the scene introduces them, before you narrate the meeting; a fight, the scene's ending or the next scene brings in whoever is left.",
+                held.join(", ")
+            ));
+        }
+        if !ahead.is_empty() {
+            line.push(format!(
+                "Not with the company yet: {}. The table brings each one in at the scene that has them; never place or play them yourself.",
+                ahead.join(", ")
+            ));
+        }
+        (!line.is_empty()).then(|| line.join(" "))
     }
 
     /// An AI player's character leaves the company: from here on its player hears nothing and
@@ -1173,6 +1261,12 @@ impl TableState {
                     "{actor} is not an AI player; AI players: {}",
                     players.join(", ")
                 ),
+            );
+        }
+        if self.unmet.contains_key(&handle) {
+            return ToolOutcome::refused(
+                false,
+                &format!("not now: {actor} has not been met yet, so they can't leave the company"),
             );
         }
         if let Some(refused) = [place, doing]
@@ -1763,7 +1857,7 @@ impl TableState {
         }
         let heard = format!("DM{}: {text}", if to.is_some() { " (to you)" } else { "" });
         for player in self.players.clone() {
-            if !self.away.contains_key(&player) && (to.is_none() || to == Some(player.0.as_str())) {
+            if !self.is_away(&player) && (to.is_none() || to == Some(player.0.as_str())) {
                 self.hears(&player.0, heard.clone());
             }
         }
@@ -1822,7 +1916,7 @@ impl TableState {
                 self.keep_said(from, line.clone());
                 continue;
             }
-            if self.away.contains_key(&player) {
+            if self.is_away(&player) {
                 continue;
             }
             let said = if Some(player.0.as_str()) == to {

@@ -24,6 +24,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::choices::takes_move;
 use crate::pack::adventure::StatBlock;
+use crate::pack::company::Seating;
 use crate::save::Kept;
 use crate::seat_lines::{SeatNames, told_line};
 use crate::state::{About, GameState, RoadStep, Surrender, ToolOutcome, spent};
@@ -1648,6 +1649,24 @@ pub struct DmTools {
     inner: Mutex<DmInner>,
     /// Seats a made hero takes (CON-92): each scene load builds them from the hero's pregen.
     cast: Vec<nat20_api_contract::CastSeat>,
+    /// How a pack seated by role seats its company (rule S3 of
+    /// `docs/design/prologue-party-and-handoff-design.md`): the table then makes every load's
+    /// `party` and `join` itself.
+    seating: Option<Seating>,
+}
+
+/// One load of a pack seated by role, as the table makes it (rules S3 and S6).
+struct CompanyLoad {
+    /// Who of the company is in the engine already: the load's `party`.
+    present: Vec<String>,
+    /// Who the scene's header adds: the load's `join`.
+    join: Vec<nat20_api_contract::CastSeat>,
+    /// The joiners the Narrator has yet to introduce.
+    held: Vec<Handle>,
+    /// The companions who come at a later scene.
+    ahead: Vec<Handle>,
+    /// The engine's log head before the load: whoever comes in with it reads from there.
+    before: u64,
 }
 
 impl DmTools {
@@ -1687,7 +1706,95 @@ impl DmTools {
             passes,
             inner: Mutex::new(DmInner::default()),
             cast: Vec::new(),
+            seating: None,
         }
+    }
+
+    /// These tools on a pack seated by role (rule S3): every scene load carries whoever of the
+    /// company is in the engine and joins whoever the scene's header adds, whatever the Narrator
+    /// listed.
+    pub fn with_seating(mut self, seating: Option<Seating>) -> Self {
+        self.seating = seating;
+        self
+    }
+
+    /// Who of the company is in the engine, the hero first.
+    async fn company_here(&self, seating: &Seating) -> Result<Vec<String>, String> {
+        let here = self.scene_handles().await?;
+        let company = std::iter::once(seating.route.left).chain(seating.companions());
+        Ok(company
+            .filter(|who| here.iter().any(|h| h == who))
+            .map(str::to_string)
+            .collect())
+    }
+
+    /// The load of `scene` as a pack seated by role makes it; none for any other pack.
+    async fn company_load(&self, scene: &str) -> Result<Option<CompanyLoad>, String> {
+        let Some(seating) = &self.seating else {
+            return Ok(None);
+        };
+        let present = self.company_here(seating).await?;
+        let join = seating.join(scene, &present);
+        // A story that starts again in a later scene joins whoever stood before it too: those
+        // were met in the scenes it does not play again, so only this scene's own wait.
+        let held: Vec<Handle> = join
+            .iter()
+            .map(|seat| seat.handle.clone())
+            .filter(|h| h.0 != seating.route.left && seating.first_scene(&h.0) == Some(scene))
+            .collect();
+        let ahead = seating
+            .companions()
+            .into_iter()
+            .filter(|who| !present.iter().any(|p| p == who))
+            .map(|who| Handle(who.to_string()))
+            .filter(|h| !join.iter().any(|seat| seat.handle == *h))
+            .collect();
+        Ok(Some(CompanyLoad {
+            present,
+            join,
+            held,
+            ahead,
+            before: self.game.engine.log_head(),
+        }))
+    }
+
+    /// A load of a pack seated by role went through: whoever was not introduced in the scene
+    /// before comes in with it, and this scene's joiners wait for the Narrator (rule S6). The
+    /// words the Narrator reads of it.
+    fn company_loaded(&self, load: &CompanyLoad) -> String {
+        let came = self.game.meet_held(load.before);
+        self.game.with(|s| s.seat_company(&load.held, &load.ahead));
+        let names = |handles: &[Handle]| -> String {
+            let names: Vec<&str> = handles.iter().map(|h| h.0.as_str()).collect();
+            names.join(", ")
+        };
+        let mut told = String::new();
+        if !came.is_empty() {
+            told.push_str(&format!(
+                "\nNobody introduced {} in the scene before, so they are with the company from here: say how.",
+                names(&came)
+            ));
+        }
+        if !load.held.is_empty() {
+            told.push_str(&format!(
+                "\nThe table brought {} into this scene. Nobody has met them: call companion_returns for each one as the scene introduces them, before you narrate the meeting.",
+                names(&load.held)
+            ));
+        }
+        told
+    }
+
+    /// The refusal of a load whose company changed while it waited for the Narrator's turn.
+    async fn company_moved(
+        &self,
+        load: Option<&CompanyLoad>,
+    ) -> Result<Option<ToolOutcome>, String> {
+        let (Some(load), Some(seating)) = (load, &self.seating) else {
+            return Ok(None);
+        };
+        let now = self.company_here(seating).await?;
+        Ok((now != load.present)
+            .then(|| not_now("the company changed while this load waited; call load_scene again")))
     }
 
     /// These tools with `cast` (CON-92): a made hero sits in a companion's seat, so every scene
@@ -1983,12 +2090,25 @@ impl DmTools {
             let missed = away.into_iter().map(|h| h.0).filter(|h| !p.contains(h));
             p.iter().cloned().chain(missed).collect()
         });
+        // In a pack seated by role the table carries the company and joins whoever the scene
+        // adds, whatever the Narrator listed (rule S3); a captive he names still goes along.
+        let seated = self.company_load(&target).await?;
+        let party = match (&seated, &self.seating) {
+            (Some(load), Some(seating)) => {
+                let listed = party.as_deref().unwrap_or_default();
+                Some(carried(seating, &load.present, listed))
+            }
+            _ => party,
+        };
         let party = party.as_deref();
         if let Some(party) = party {
             cmd["party"] = json!(party);
         }
         if !released.is_empty() {
             cmd["released"] = json!(released);
+        }
+        if let Some(load) = seated.as_ref().filter(|l| !l.join.is_empty()) {
+            cmd["join"] = json!(load.join);
         }
         // A seat carried in is the hero already; one not carried is built from the hero's pregen.
         let cast: Vec<_> = self
@@ -2014,15 +2134,20 @@ impl DmTools {
                     scene_begins(d, party.unwrap_or_default());
                     d.own_load = true;
                 });
-                match &r.result {
+                let company = seated.as_ref().map(|load| self.company_loaded(load));
+                let state = match &r.result {
                     Some(CommandResult::LoadScene { state }) => format_dm_state(state),
                     _ => "loaded".into(),
-                }
+                };
+                state + company.as_deref().unwrap_or_default()
             },
             // Checked inside the DM's permit: two loads queued in one wake see each other.
             Some(Box::pin(async {
                 if let Some(refused) = self.played_refusal(&target) {
                     return Ok(Some(refused));
+                }
+                if let Some(moved) = self.company_moved(seated.as_ref()).await? {
+                    return Ok(Some(moved));
                 }
                 let along = party.unwrap_or_default();
                 if let Some(asked) = self.unasked_captives(along, released).await? {
@@ -2122,8 +2247,19 @@ impl DmTools {
     pub async fn end_scene(&self, ending: &str) -> Outcome {
         let cmd = json!({"cmd": "end_scene", "ending": ending});
         self.send(cmd, |_| {
+            // Whoever nobody introduced is with the company at the scene's ending (rule S6).
+            let came = self.game.meet_held(self.game.engine.log_head());
+            let came: Vec<&str> = came.iter().map(|h| h.0.as_str()).collect();
+            let met = if came.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    " Nobody introduced {}, so they are with the company from here: say how as you close.",
+                    came.join(", ")
+                )
+            };
             format!(
-                "the scene ended ({ending}); the engine has written what the world remembers of it. Nothing in it is left to settle: narrate its close, then load the scene its text goes on to as soon as nobody waits for an answer"
+                "the scene ended ({ending}); the engine has written what the world remembers of it. Nothing in it is left to settle: narrate its close, then load the scene its text goes on to as soon as nobody waits for an answer.{met}"
             )
         })
         .await
@@ -3595,11 +3731,21 @@ impl DmTools {
         })
     }
 
-    /// A character that went its own way is with the company again (AGT-195).
+    /// A character that went its own way is with the company again (AGT-195), or one the table
+    /// brought into the scene is introduced (rule S6).
     pub fn companion_returns(&self, actor: &str) -> ToolOutcome {
         let head = self.game.engine.log_head();
-        if self.game.bring_back(&Handle(actor.into()), head) {
+        let handle = Handle(actor.into());
+        if self.game.bring_back(&handle, head) {
             ToolOutcome::ok(&format!("{actor} is with the company again"))
+        } else if self.game.meet(&handle, head) {
+            ToolOutcome::ok(&format!(
+                "{actor} is met and with the company from here on: narrate the meeting"
+            ))
+        } else if self.game.with(|s| s.unmet.contains_key(&handle)) {
+            not_now(&format!(
+                "{actor} is not in this scene; the table brings them in at the scene that has them"
+            ))
         } else {
             not_now(&format!("{actor} never left the company"))
         }
@@ -3652,6 +3798,15 @@ impl DmTools {
         }
         Ok(said)
     }
+}
+
+/// A load's `party` in a pack seated by role: the company in the engine, then whoever else the
+/// Narrator carries (a captive). One of the company he lists and the engine does not have is
+/// the table's to join, never his to carry.
+fn carried(seating: &Seating, present: &[String], listed: &[String]) -> Vec<String> {
+    let company = |h: &str| h == seating.route.left || seating.companions().contains(&h);
+    let others = listed.iter().filter(|h| !company(h));
+    present.iter().chain(others).cloned().collect()
 }
 
 /// A scene has just loaded: its opening is not told, nobody is anyone but those carried in, and a

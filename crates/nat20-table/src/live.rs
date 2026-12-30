@@ -213,8 +213,12 @@ pub struct Cast {
     /// Each scene's place pictures, the world's party map and its chapter drawings, for the
     /// human's seat; empty at an all-AI table, as nobody looks.
     pub art: CastArt,
-    /// The seat a made hero takes (CON-92), sent with the scene loads; empty without one.
+    /// The seat a made hero takes (CON-92), sent with the scene loads; empty without one, and
+    /// in a pack seated by role, where the hero joins by [`Cast::seating`].
     pub seats: Vec<nat20_api_contract::CastSeat>,
+    /// How a pack seated by role seats its company for this hero (rule S3 of
+    /// `docs/design/prologue-party-and-handoff-design.md`); none for any other pack.
+    pub seating: Option<crate::pack::company::Seating>,
 }
 
 /// What the human's seat draws of the pack's world (TS `driver.ts` with a web seat).
@@ -362,7 +366,14 @@ pub fn cast_hero(repo: &Path, adventure: &str, hero: &str) -> Result<Cast, Strin
         }
     }
     cast.names.insert(Handle(seat), names);
-    cast.seats = seats;
+    // In a pack seated by role no scene file places the hero's seat: the table joins the hero
+    // and each companion as the scenes' headers say (rules S3 and S4).
+    let characters = crate::pack::characters::characters_dir();
+    cast.seating =
+        crate::pack::company::Seating::of(&cast.pack.text_scenes, trade, hero, &characters)?;
+    if cast.seating.is_none() {
+        cast.seats = seats;
+    }
     Ok(cast)
 }
 
@@ -390,6 +401,13 @@ fn cast_with(
     let dir = adventure_dir(adventure)?;
     let table = table_of(&dir, adventure, table, hero)?;
     let pack = read_pack_seated(&dir, table.as_ref())?;
+    // Who stands in a pack seated by role turns on the hero's trade (rule S3 of
+    // `docs/design/prologue-party-and-handoff-design.md`).
+    if hero.is_none() && crate::pack::company::seated_by_role(&pack.text_scenes) {
+        return Err(format!(
+            "{adventure} seats its company by the hero's trade, so it starts only with a made hero."
+        ));
+    }
     let campaign = read_campaign(&dir)?;
     let adv = &pack.adventure;
     let human = if seated {
@@ -425,6 +443,7 @@ fn cast_with(
         campaign,
         art,
         seats: Vec::new(),
+        seating: None,
     })
 }
 
@@ -1204,6 +1223,7 @@ pub(crate) fn loop_options(
     lo.situation = lo.seat.is_some();
     lo.names = cast.names.clone();
     lo.cast = cast.seats.clone();
+    lo.seating = cast.seating.clone();
     lo.max_steps = options.max_steps;
     lo.stall_rounds = options.stall_rounds;
     lo.campaign = cast.campaign.as_ref().map(|c| CampaignLoop {

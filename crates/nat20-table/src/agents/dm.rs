@@ -210,6 +210,9 @@ struct ToolsFor<'a> {
     endings: bool,
     goods: bool,
     living_world: bool,
+    /// Whether the pack is seated by role: its Narrator introduces each joiner (rule S6 of
+    /// `docs/design/prologue-party-and-handoff-design.md`).
+    company: bool,
 }
 
 /// The DM's tools of spec §3.2 (TS `defineTools`), in TS's order, with the ones this table has no
@@ -260,8 +263,11 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
             "own_move_or_answer",
         ]
     };
+    // A pack seated by role has its joiners introduced at every table, an all-AI one too.
+    let introduces = |name: &str| f.company && name == "companion_returns";
     list.retain(|t| {
-        (f.human.is_some() || !human_only.contains(&t.name)) && !scenes_only.contains(&t.name)
+        (f.human.is_some() || !human_only.contains(&t.name) || introduces(t.name))
+            && !scenes_only.contains(&t.name)
     });
     list
 }
@@ -753,7 +759,7 @@ fn telling_tools(human: &str) -> Vec<ToolDef> {
         ),
         tool(
             "companion_returns",
-            "A character that went its own way is with the human's character again. Call it before you narrate the meeting. A scene that loads or a fight it stands in brings it back by itself.",
+            "A character that went its own way is with the company again, or one the table brought into the scene and nobody has met yet is introduced. Call it before you narrate the meeting. A scene that loads or a fight it stands in brings it in by itself.",
             Shape::new(vec![("actor", handle_prop())]),
         ),
     ]
@@ -1212,6 +1218,7 @@ impl ModelDm {
             endings: has_endings(pack),
             goods: pack.adventure.format_version >= GOODS_SINCE,
             living_world: config.living_world,
+            company: crate::pack::company::seated_by_role(&pack.text_scenes),
         });
         Ok(ModelDm {
             prompt,
@@ -1520,6 +1527,26 @@ mod tests {
         Prompts::from_files(&repo().join("prompts")).expect("the prompt files")
     }
 
+    /// Rule S6: the Narrator of a pack seated by role introduces its joiners at every table, an
+    /// all-AI one too, where nobody goes their own way.
+    #[test]
+    fn a_pack_seated_by_role_has_its_joiners_introduced_at_every_table() {
+        for (human, company) in [(None, false), (None, true), (Some("bren"), false)] {
+            let defs = defs(&ToolsFor {
+                human,
+                creatures: true,
+                text_scenes: true,
+                endings: true,
+                goods: true,
+                living_world: false,
+                company,
+            });
+            let has = |name: &str| defs.iter().any(|d| d.name == name);
+            assert_eq!(has("companion_returns"), company || human.is_some());
+            assert_eq!(has("companion_leaves"), human.is_some());
+        }
+    }
+
     /// E6: every pack's Narrator searches and takes from the fallen; `steal` comes with goods.
     #[test]
     fn a_format_one_pack_searches_and_loots_and_never_steals() {
@@ -1531,6 +1558,7 @@ mod tests {
                 endings: false,
                 goods,
                 living_world: false,
+                company: false,
             });
             let has = |name: &str| defs.iter().any(|d| d.name == name);
             assert!(has("search") && has("loot") && has("break_free"));
