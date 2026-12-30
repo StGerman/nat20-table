@@ -155,10 +155,11 @@ fn state(lines: &mut Lines, sheet: &Sheet) {
         only(dying, &saves),
     ));
     let laid = |condition| {
-        let mut by = condition_sources
+        let by = condition_sources
             .iter()
             .filter(|s| s.condition == condition);
-        with(" from ", by.next().map(|s| &s.by.0))
+        let by: Vec<&str> = by.map(|s| s.by.0.as_str()).collect();
+        with(" from ", (!by.is_empty()).then(|| by.join(" and ")))
     };
     lines.list(
         "Conditions",
@@ -333,6 +334,7 @@ fn feature(feature: &FeatureLine) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nat20_api_contract::Condition;
     use serde_json::Value;
     use std::collections::BTreeSet;
 
@@ -424,6 +426,23 @@ mod tests {
             json += serde_json::to_string(&sheet).expect("JSON").len();
         }
         assert!(lines * 3 < json * 2, "{lines} against {json}");
+    }
+
+    /// A character two creatures hold reads who both are: it has to break free of each.
+    #[test]
+    fn everyone_who_laid_a_condition_is_named() {
+        let mut sheet = sheets().remove(0);
+        let held = |by: &str| serde_json::json!({"condition": "grappled", "by": by});
+        sheet.conditions = vec![Condition::Grappled, Condition::Prone];
+        sheet.condition_sources = [held("goblin_1"), held("wolf_1")]
+            .map(|held| serde_json::from_value(held).expect("a hold"))
+            .into();
+        let text = sheet_lines(&sheet);
+        let line = text.lines().find(|l| l.starts_with("Conditions"));
+        assert_eq!(
+            line,
+            Some("Conditions: grappled from goblin_1 and wolf_1; prone")
+        );
     }
 
     #[test]
