@@ -349,6 +349,15 @@ async fn a_story_that_does_not_open_is_kept() {
     phone.refused(&door).await;
     std::fs::rename(&aside, &run).unwrap();
 
+    // A disk that does not take the story's file: it stays as it was written before.
+    let name = run.file_name().unwrap().to_str().unwrap();
+    let blocked = mac.dir.join(format!("home/stories/{name}.json.new"));
+    let written = mac.stories();
+    std::fs::create_dir(&blocked).unwrap();
+    phone.refused(&door).await;
+    assert_eq!(mac.stories(), written);
+    std::fs::remove_dir(&blocked).unwrap();
+
     // Nor does it open without a file its save stands on.
     let log = run.join("engine-log.jsonl");
     std::fs::rename(&log, &aside).unwrap();
@@ -433,8 +442,13 @@ async fn a_story_of_another_format_is_told_and_forgotten() {
         save["build"]["number"] = json!("216");
         save["party"] = json!("what a build of long ago wrote here");
     });
+    // A phone that is gone before its page came has read nothing.
+    let mut gone = phone.knock(&phone.seat()).await.unwrap();
+    next(&mut gone, &["hello"]).await;
+    drop(gone);
     let mut seat = phone.knock(&phone.seat()).await.unwrap();
     next(&mut seat, &["hello"]).await;
+    assert!(scene.exists() && mac.stories().len() == 1);
     say(&mut seat, json!({"type": "resume", "seq": 0})).await;
     let told = next(&mut seat, &["event"]).await;
     assert_eq!(told["event"]["kind"], "end");

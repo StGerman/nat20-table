@@ -105,6 +105,7 @@ enum SeatMsg {
     Status(oneshot::Sender<SeatStatus>),
     Settled(oneshot::Sender<Vec<Unplayed>>),
     WhenSeated(oneshot::Sender<()>),
+    WhenPageSent(oneshot::Sender<()>),
     StopAsking(Option<String>),
 }
 
@@ -338,6 +339,14 @@ impl SeatHandle {
         let _ = answer.await;
     }
 
+    /// Returns once a window was sent its page, and not only the `hello`; false when the seat is
+    /// gone before that.
+    pub async fn page_sent(&self) -> bool {
+        let (reply, answer) = oneshot::channel();
+        self.send(SeatMsg::WhenPageSent(reply)).await;
+        answer.await.is_ok()
+    }
+
     /// A window's socket arrived: `out` is where the actor writes to it. Called by the server.
     pub async fn connect(&self, conn: u64, out: Outbox) {
         self.send(SeatMsg::Connect { conn, out }).await;
@@ -540,6 +549,8 @@ struct Seat {
     resumed: bool,
     ever_seated: bool,
     waiting_for_seat: Vec<oneshot::Sender<()>>,
+    /// Told at the first `resume`.
+    waiting_for_page: Vec<oneshot::Sender<()>>,
     open: Option<OpenAsk>,
     quitting: bool,
     /// Cancelled when the window quits.
@@ -573,6 +584,7 @@ impl Seat {
             resumed: false,
             ever_seated: false,
             waiting_for_seat: Vec::new(),
+            waiting_for_page: Vec::new(),
             open: None,
             quitting: false,
             quit,
@@ -682,6 +694,13 @@ impl Seat {
                     self.waiting_for_seat.push(reply);
                 }
             }
+            SeatMsg::WhenPageSent(reply) => {
+                if self.resumed {
+                    let _ = reply.send(());
+                } else {
+                    self.waiting_for_page.push(reply);
+                }
+            }
         }
     }
 
@@ -731,6 +750,9 @@ impl Seat {
                 });
                 let texts = self.log.resume(seq).iter().map(to_text).collect();
                 self.put(Outgoing::Batch(texts));
+                for waiting in self.waiting_for_page.drain(..) {
+                    let _ = waiting.send(());
+                }
             }
             PageMessage::Intent {
                 id,
