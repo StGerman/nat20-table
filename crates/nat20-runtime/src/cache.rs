@@ -13,7 +13,7 @@ use serde_json::Value;
 use sha2::{Digest as _, Sha256};
 
 use crate::body::FunctionTool;
-use crate::session::{SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture};
+use crate::session::{Cut, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture};
 use crate::transport::SharedTransport;
 use crate::wire::prompt_in_input;
 
@@ -63,12 +63,13 @@ impl PromptsRead {
 
     /// Has the model read the prompt of `config` by itself, unless it did a while ago, so the
     /// session opened next finds it in the cache. A reading that fails or takes too long costs that
-    /// session nothing but the cache.
+    /// session nothing but the cache, and `cut` ends it at once.
     pub(crate) async fn read(
         &self,
         config: &SessionConfig,
         tools: Vec<FunctionTool>,
         transport: SharedTransport,
+        cut: Cut,
     ) {
         let (Some(key), Some(opening)) = (&config.cache_key, &config.opening) else {
             return;
@@ -81,9 +82,11 @@ impl PromptsRead {
         alone.keeper = None;
         alone.retry_delays_ms = [0; 3];
         alone.turn_timeouts_ms.clear();
-        alone.turn_timeout_ms = u64::try_from(READING.as_millis()).ok();
         let session = SessionHandle::open(alone, transport, Arc::new(Untouched(tools)));
-        if session.turn(opening, PURPOSE).await.is_err() {
+        let read = session
+            .turn_to_end(opening, PURPOSE, Some(READING), cut)
+            .await;
+        if read.is_err() {
             self.forget(key);
         }
         session.close().await;
@@ -145,11 +148,15 @@ mod tests {
         let prompts = PromptsRead::default();
         let sol = config("gpt-6.2-sol");
         for calls in [1, 2, 2] {
-            prompts.read(&sol, Vec::new(), fake.clone()).await;
+            prompts
+                .read(&sol, Vec::new(), fake.clone(), Cut::default())
+                .await;
             assert_eq!(fake.bodies().len(), calls);
         }
         let terra = config("gpt-6.1-terra");
-        prompts.read(&terra, Vec::new(), fake.clone()).await;
+        prompts
+            .read(&terra, Vec::new(), fake.clone(), Cut::default())
+            .await;
         assert_eq!(fake.bodies().len(), 2);
         assert_eq!(terra.cache_key, config("gpt-6.1-terra").cache_key);
         assert_ne!(terra.cache_key, sol.cache_key);
