@@ -21,6 +21,7 @@ use nat20_seat_contract::{
 };
 
 use crate::body::{FunctionTool, TurnError};
+use crate::cache::{PromptsRead, share_the_prompt};
 use crate::pack::{Pack, PackSource};
 use crate::session::{
     Checkpoint, Cut, NOT_RUN, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture,
@@ -76,6 +77,8 @@ struct Inner {
     shelf: Option<Shelf>,
     /// Whether no run's time counts now: the table is not on the line, or the calls are held.
     paused: watch::Sender<bool>,
+    /// Which agents' prompts are in the model's cache.
+    prompts: PromptsRead,
     state: Mutex<State>,
 }
 
@@ -189,6 +192,7 @@ impl AgentRuntime {
                 traces,
                 shelf,
                 paused: watch::Sender::new(true),
+                prompts: PromptsRead::default(),
                 state: Mutex::new(state),
             }),
         }
@@ -568,6 +572,7 @@ impl Inner {
             setup.config.model = mind.model;
             setup.config.effort = mind.effort;
         }
+        share_the_prompt(&mut setup.config);
         setup.config.held = Some(self.paused.subscribe());
         setup.config.tracer.clone_from(&self.traces);
         let inner = Arc::downgrade(self);
@@ -596,6 +601,10 @@ impl Inner {
         }
         tokio::spawn(async move {
             let transport = inner.transport.clone();
+            if before.is_none() {
+                let (config, tools) = (&setup.config, tools.tools.clone());
+                inner.prompts.read(config, tools, transport.clone()).await;
+            }
             let session =
                 SessionHandle::open_after(setup.config, transport, tools.clone(), before.as_ref());
             while let Some(job) = jobs.recv().await {
