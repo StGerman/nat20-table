@@ -597,7 +597,8 @@ impl TableLoop {
             }
             acted |= self.table(|s| s.acted) > before;
         }
-        if acted {
+        // A fight the Narrator called waited for these deeds: it is asked again, whatever they did.
+        if acted || self.dm_tools.holds_a_fight() {
             self.wake_dm(DmWake::Narrate, None, vec![BriefingLine::NarrateActions])
                 .await?;
         }

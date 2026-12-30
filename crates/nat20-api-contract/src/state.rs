@@ -56,6 +56,11 @@ pub enum State {
         encounters: Vec<EncounterView>,
         /// The loaded scene's spawns, in scene file order.
         spawns: Vec<SpawnView>,
+        /// The living creatures of the scene that surrendered or are tied up, in scene order:
+        /// whom a `load_scene` that does not take them along leaves behind (protocol §2). Empty,
+        /// and left out, when there is none.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        captives: Vec<Handle>,
         /// The living world, once `start_campaign` ran.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         world: Option<WorldDm>,
@@ -131,6 +136,10 @@ pub struct EncounterView {
     /// whether the two sides have made peace. Left out while false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub truce_available: bool,
+    /// The side the scene would have surprised if this encounter started now (decision D4). Left
+    /// out when it would surprise nobody.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub surprises: Option<Side>,
 }
 
 /// A scene spawn as the DM sees it.

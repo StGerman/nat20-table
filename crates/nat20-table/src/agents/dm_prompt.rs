@@ -129,6 +129,10 @@ fn running_the_adventure(pack: &PackText, config: &ModelDmConfig) -> Vec<PromptP
         .collect();
     let mut running = vec![
         paragraph(RULES, "running", &[("ladder", &ladder())]),
+        seated(human, "before_fight"),
+        seated(human, "sparing"),
+        seated(human, "fire"),
+        seated(human, "captives"),
         seated(human, "surrender"),
         // On the road the journey loads the scenes, and the DM has no scene or ending tool (AGT-80).
         if config.living_world {
@@ -138,15 +142,14 @@ fn running_the_adventure(pack: &PackText, config: &ModelDmConfig) -> Vec<PromptP
         },
         line(RULES, "memory", &[]),
         unplanned(&pack.adventure.stat_blocks),
-        if pack.adventure.format_version < GOODS_SINCE {
-            line(RULES, "coin", &[])
-        } else {
-            line(RULES, "goods", &[])
-        },
+        line(RULES, "goods", &[]),
         // How a character's words about a thing of theirs become the engine's deed (CON-117): the
         // rows' buttons send such words, and nobody has to remember what is on the sheet.
         seated(human, "things"),
     ];
+    if pack.adventure.format_version >= GOODS_SINCE {
+        running.push(line(RULES, "theft", &[]));
+    }
     if !pack.text_scenes.is_empty() {
         let ids: Vec<&str> = pack.text_scenes.keys().map(String::as_str).collect();
         running.push(line(RULES, "text_scenes", &[("scenes", &ids.join(", "))]));

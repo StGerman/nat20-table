@@ -2919,6 +2919,7 @@ impl Game {
                 EncounterView {
                     id: e.id.clone(),
                     truce_available: running == Some(e.id.as_str()) && self.truce_holds(),
+                    surprises: self.scene_surprise(&e.id).filter(|_| running.is_none()),
                     running: running == Some(e.id.as_str()),
                     surrender_available: holding.is_some(),
                     surrendering: holding

@@ -62,6 +62,8 @@ pub struct FullState {
     pub encounters: Vec<EncounterView>,
     /// The scene's spawns with whether each was placed.
     pub spawns: Vec<SpawnView>,
+    /// The living creatures that surrendered or are tied up.
+    pub captives: Vec<Handle>,
     /// The living world, once a campaign runs.
     pub world: Option<WorldFull>,
     /// The party map's margin notes, every one with whether it shows (decision 0104).
@@ -135,6 +137,7 @@ pub fn state(viewer: &Viewer, full: FullState) -> Option<State> {
         checks,
         encounters,
         spawns,
+        captives,
         world,
         notes,
     } = full;
@@ -162,6 +165,7 @@ pub fn state(viewer: &Viewer, full: FullState) -> Option<State> {
                 checks,
                 encounters,
                 spawns,
+                captives,
                 world: world.map(|w| w.view),
                 notes,
             });

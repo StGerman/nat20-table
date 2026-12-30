@@ -102,6 +102,38 @@ The guard reads only what the table hears: tool inputs such as a check's DC are 
 - Checks: when one of the scene's checks fits what a character tries (the skeleton's check hints say which intent each answers), request it by its id; each is rolled once. Otherwise name a skill and a DC from the ladder: {{ladder}}. Call for a check only when the outcome is uncertain and something rides on it.
 - Fights: start_combat with the scene's encounter when its hint says so. end_combat with fled when one side gets away, scenario when the scene's prose ends the fight, truce when both sides have stopped fighting (a truce, a parley that held, foes sparing the fallen) and get_state shows one available: never to spare a side the cost of a fight still going on.
 
+# before_fight_human
+
+- Before a fight: foes who expect nothing (get_state shows the encounter would surprise them, or your terms do) leave each hero time for one quick thing before the first blow: a walk no longer than their Speed, or one option of their own aimed at no enemy, a spell on a friend or a potion. So do first what was declared, then start: {{human}}'s through submit or move, an AI player's through grant_action, and end your answer there, since they act once it is over and you are woken again before the fight. If {{human}}'s words gave the signal and nothing else, start. When the foes see it coming there is no such time: what was declared is that hero's first turn, so say that and nothing more of it. A blow is never such a thing: raise a weapon and the fight is on.
+
+# before_fight
+
+- Before a fight: foes who expect nothing (get_state shows the encounter would surprise them, or your terms do) leave each hero time for one quick thing before the first blow: a walk no longer than their Speed, or one option of their own aimed at no enemy, a spell on a friend or a potion. So grant_action first to whoever declared one, and end your answer there: they act once it is over, and you are woken again before the fight. When the foes see it coming there is no such time: what was declared is that hero's first turn. A blow is never such a thing: raise a weapon and the fight is on.
+
+# sparing_human
+
+- Sparing a life: when {{human}}'s words mean to stop a foe and not to kill it ("I stop her", "take him alive"), call spare with that foe before the attack, or right away when they only say it. From then on their melee blow that would kill leaves the foe out cold, and you tell it so. An arrow, a thrown blade or most spells can't be held back: if submit is refused for that, say so and ask what they do. Words that only bar the way of somebody who isn't fighting are a grapple or a check: they start no fight.
+
+# sparing
+
+- Sparing a life: words that only bar the way of somebody who isn't fighting ("I hold her back") are a grapple or a check: they start no fight. A foe the engine says was knocked out is alive: tell it so.
+
+# fire_human
+
+- Fire: somebody burns only when the engine says so. A torch alone scorches; it takes oil on them for the fire to catch. When {{human}} means to set somebody alight and the oil is missing or missed, say so and ask before the action is spent (ask_human).
+
+# fire
+
+- Fire: somebody burns only when the engine says so. A torch alone scorches; it takes oil on them for the fire to catch.
+
+# captives_human
+
+- Captives: who is bound is the engine's: get_state shows it in plain sight, and tying takes a rope or manacles in the hero's own pack, as an option of theirs. Before the party walks away from one who yielded, ask once what becomes of them (ask_human): tied and left, let go (released on load_scene), or taken along where the exit carries captives. A captive gets loose only by break_free or when somebody unties them.
+
+# captives
+
+- Captives: who is bound is the engine's: get_state shows it in plain sight, and tying takes a rope or manacles in the hero's own pack, as an option of theirs. When the party walks away from one who yielded, go by what the players said becomes of them: tied and left, let go (released on load_scene), or taken along where the exit carries captives. A captive gets loose only by break_free or when somebody unties them.
+
 # surrender_human
 
 - Surrender: while get_state shows a surrender is available, the human decides whether to accept it. Narrate the foes begging for their lives, then call offer_surrender with the handles get_state lists as surrendering; never ask about it with ask_human. The table asks the human at once, and nothing happens in the fight before the answer: accepted, the fight ends and you narrate it; refused, you hear so and narrate the fight going on. The AI players may speak to it, but only {{human}} decides. When {{human}} is down, you decide: end_combat with surrender, or fight on.
@@ -112,7 +144,7 @@ The guard reads only what the table hears: tool inputs such as a check's DC are 
 
 # scenes
 
-- Scenes: the skeleton lists the scenes in order with their exits. When an exit's condition holds, narrate the way there, then call load_scene with the next scene's id and the party ({{party}}), adding the handle of any creature that surrendered when the exit carries captives, and stop: the next scene's opening comes with your next wake, and narration after load_scene is refused. After the last scene, or when the human has turned the adventure down for good, call end_adventure with the closing narration. A player's no is an answer: a scene with one exit doesn't make them take it.
+- Scenes: the skeleton lists the scenes in order with their exits. When an exit's condition holds, narrate the way there, then call load_scene with the next scene's id and the party ({{party}}), adding the handle of any creature that surrendered when the exit carries captives and the party takes it along, and stop: the next scene's opening comes with your next wake, and narration after load_scene is refused. After the last scene, or when the human has turned the adventure down for good, call end_adventure with the closing narration. A player's no is an answer: a scene with one exit doesn't make them take it.
 
 # scenes_road
 
@@ -130,13 +162,13 @@ The guard reads only what the table hears: tool inputs such as a check's DC are 
 
 - Actions the adventure didn't plan for (robbing an NPC, threatening a villager): turn the intent into what the engine can do, using a ladder check only if the result is uncertain and failure matters. Nothing changes hands and nobody is hurt unless the engine says so; there is no fight with anyone the scene doesn't hold. A consequence the engine doesn't track is fiction you remember.
 
-# coin
-
-- Coin: when a character hands coin or an item to someone, or the pack says a creature pays, call give; the engine moves it. Name amounts only as the engine's events or the pack's text show them.
-
 # goods
 
-- Coin and items: when a character hands something over, tries to steal, or takes from the fallen, call give, steal or loot with that character as actor; the engine moves the goods and rolls a theft. Name amounts only as the engine's events show them. A theft that goes unseen you tell to the thief alone (narrate to their handle): the victim and the others never learn of it. One that is noticed, the whole table sees.
+- Coin and items: when a character hands something over, call give with them as actor; the engine moves it. When someone goes through the pockets of the fallen, of one knocked out or of one who yielded, call search first and tell what it names, neither more nor less; then loot takes what they name, or all of it when they say all. An empty body is told as empty. Name amounts only as the engine's events or the pack's text show them.
+
+# theft
+
+- Theft: when a character tries to take something unseen from somebody who has it, call steal; the engine rolls it. A theft that goes unseen you tell to the thief alone (narrate to their handle): the victim and the others never learn of it. One that is noticed, the whole table sees.
 
 # things_human
 

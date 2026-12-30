@@ -1996,6 +1996,7 @@ impl Session {
             checks: game.checks(),
             encounters: game.encounters(),
             spawns: game.spawns(),
+            captives: game.captives(),
             world: self.campaign.as_ref().map(|c| WorldFull {
                 view: c.dm_view(|h| game.is_up(h)),
                 drivers: c.drivers(),

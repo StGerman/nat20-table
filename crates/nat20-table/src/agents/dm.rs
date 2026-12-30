@@ -224,8 +224,9 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
     }
     list.extend(road_card_tools());
     list.extend(goods_tools());
+    list.extend(body_tools());
     if f.goods {
-        list.extend(theft_tools());
+        list.push(steal_tool());
     }
     list.extend(party_tools(f.human));
     list.extend(own_turn_tools(human));
@@ -236,6 +237,7 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
         "offer_surrender",
         "legal_actions",
         "submit",
+        "spare",
         "end_turn",
         "ask_human",
         "companion_leaves",
@@ -285,6 +287,12 @@ fn scene_tools(seated: Option<&str>, human: &str) -> Vec<ToolDef> {
                     "party",
                     array(handle_prop()).describe(
                         "Who goes along: the party, plus any captive the exit carries.",
+                    ),
+                ),
+                (
+                    "released",
+                    array(handle_prop()).optional().describe(
+                        "Captives the party lets go: they leave. Any other captive stays behind, tied or not.",
                     ),
                 ),
             ]),
@@ -496,30 +504,58 @@ fn goods_tools() -> Vec<ToolDef> {
     ]
 }
 
-/// Taking what somebody else has.
-fn theft_tools() -> Vec<ToolDef> {
+/// Taking what somebody else has while they have it.
+fn steal_tool() -> ToolDef {
+    tool(
+        "steal",
+        "Out of combat, a character tries to take coin or an item from a creature within 5 feet unseen. The engine rolls Sleight of Hand against the target's passive Perception. A theft that goes unseen is told to the thief alone.",
+        Shape::new(vec![
+            ("actor", handle_prop().describe("The thief.")),
+            ("target", handle_prop().describe("Who is robbed.")),
+            ("coins", coins().optional()),
+            (
+                "item",
+                string().optional().describe("An item id as on the sheet."),
+            ),
+        ]),
+    )
+}
+
+/// What the party does with the fallen and with a captive.
+fn body_tools() -> Vec<ToolDef> {
     vec![
         tool(
-            "steal",
-            "Out of combat, a character tries to take coin or an item from a creature within 5 feet unseen. The engine rolls Sleight of Hand against the target's passive Perception. A theft that goes unseen is told to the thief alone.",
+            "search",
+            "Out of combat, a character searches a fallen, knocked out or surrendered creature within 5 feet (move there first). The engine names to the whole table every coin and thing in its pack, and moves nothing. What it doesn't name isn't there.",
             Shape::new(vec![
-                ("actor", handle_prop().describe("The thief.")),
-                ("target", handle_prop().describe("Who is robbed.")),
-                ("coins", coins().optional()),
-                (
-                    "item",
-                    string().optional().describe("An item id as on the sheet."),
-                ),
+                ("actor", handle_prop().describe("Who searches.")),
+                ("from", handle_prop().describe("Whom they search.")),
             ]),
         ),
         tool(
             "loot",
-            "Out of combat, a character takes everything a fallen or surrendered creature within 5 feet carries.",
+            "Out of combat, a character takes from a fallen, knocked out or surrendered creature within 5 feet: the coins or the one item you name, or everything in its pack when you name neither.",
             Shape::new(vec![
                 ("actor", handle_prop().describe("Who takes.")),
+                ("from", handle_prop().describe("Whom they take it from.")),
+                ("coins", coins().optional()),
                 (
-                    "from",
-                    handle_prop().describe("The fallen or surrendered creature."),
+                    "item",
+                    string()
+                        .optional()
+                        .describe("An item id, as search named it."),
+                ),
+            ]),
+        ),
+        tool(
+            "break_free",
+            "Out of combat, a captive who is tied up tries to get loose, when the story gives them a moment for it. The engine rolls and everyone sees how it went. No captive gets loose any other way unless someone unties them.",
+            Shape::new(vec![
+                ("actor", handle_prop().describe("The captive.")),
+                (
+                    "how",
+                    one_of(&["slip", "burst"])
+                        .describe("slip out of it by nimbleness, or burst it by strength."),
                 ),
             ]),
         ),
@@ -613,6 +649,15 @@ fn own_turn_tools(human: &str) -> Vec<ToolDef> {
                 ("variant", string().optional()),
                 ("aim_creature", handle_prop().optional()),
                 ("aim_place", string().optional()),
+                ("spare", boolean().optional().describe("true when their words mean to leave the target of this attack alive, as spare keeps it.")),
+            ]),
+        ),
+        tool(
+            "spare",
+            format!("{human}'s player said they mean to leave a foe alive (\"I stop her\", \"I don't want to kill him\", \"take him alive\"), with a strike or before it. The table keeps it until the fight is over: a melee blow of {human}'s that would kill knocks the foe out instead. Call it with alive false when they change their mind. Only from their words, never your idea."),
+            Shape::new(vec![
+                ("foe", handle_prop()),
+                ("alive", boolean().optional().describe("false when they no longer mean to spare it.")),
             ]),
         ),
         tool(
@@ -809,6 +854,19 @@ async fn hand_over(t: &DmTools, name: &str, a: &Value) -> Outcome {
     }
 }
 
+/// Takes from a body what is named, or everything when nothing is.
+async fn take_from(t: &DmTools, a: &Value) -> Outcome {
+    let named = a.get("coins").is_some_and(Value::is_object) || given(a, "item").is_some();
+    let what = goods(a);
+    if named && what.is_none() {
+        return Ok(refused(
+            "give either coins or an item, or neither to take it all",
+        ));
+    }
+    t.loot(text(a, "actor"), text(a, "from"), what.as_ref())
+        .await
+}
+
 /// A scene's check by its id, or a skill with a DC from the ladder.
 async fn request_check(t: &DmTools, a: &Value) -> Outcome {
     let tool = given(a, "tool");
@@ -974,8 +1032,9 @@ impl DmSeat {
             "get_state" => t.get_state().await,
             "get_sheet" => t.get_sheet(str_of("actor")).await,
             "load_scene" => {
-                let party = strings(&a["party"]);
-                t.load_scene(str_of("scene_id"), Some(&party)).await
+                let (party, released) = (strings(&a["party"]), strings(&a["released"]));
+                t.leave_for(str_of("scene_id"), Some(&party), &released)
+                    .await
             }
             "end_scene" => t.end_scene(str_of("ending")).await,
             "start_combat" => t.start_combat(str_of("encounter_id")).await,
@@ -1011,7 +1070,10 @@ impl DmSeat {
         let str_of = |key: &str| text(a, key);
         match name {
             "give" | "steal" => hand_over(t, name, a).await,
-            "loot" => t.loot(str_of("actor"), str_of("from")).await,
+            "search" => t.search(str_of("actor"), str_of("from")).await,
+            "loot" => take_from(t, a).await,
+            "break_free" => t.break_free(str_of("actor"), str_of("how")).await,
+            "spare" => t.spare(str_of("foe"), a["alive"] != false).await,
             "drop" => t.drop_item(str_of("actor"), str_of("item")).await,
             "equip" => t.equip(str_of("actor"), str_of("item")).await,
             "unequip" => t.unequip(str_of("actor"), str_of("item")).await,
@@ -1430,6 +1492,24 @@ mod tests {
 
     fn prompts() -> Prompts {
         Prompts::from_files(&repo().join("prompts")).expect("the prompt files")
+    }
+
+    /// E6: every pack's Narrator searches and takes from the fallen; `steal` comes with goods.
+    #[test]
+    fn a_format_one_pack_searches_and_loots_and_never_steals() {
+        for goods in [false, true] {
+            let defs = defs(&ToolsFor {
+                human: Some("bren"),
+                creatures: true,
+                text_scenes: false,
+                endings: false,
+                goods,
+                living_world: false,
+            });
+            let has = |name: &str| defs.iter().any(|d| d.name == name);
+            assert!(has("search") && has("loot") && has("break_free"));
+            assert_eq!(has("steal"), goods);
+        }
     }
 
     /// The craft every DM reads holds the rules of decision 0144 and the review of table #823.

@@ -41,6 +41,16 @@ pub enum BriefingLine {
         /// Each with where they stand.
         who: String,
     },
+    /// The Narrator: a fight it called waits for the party's last quick deeds.
+    FightWaits {
+        /// The call that starts it.
+        call: String,
+    },
+    /// The Narrator: a spell was said aloud before a fight the foes don't expect.
+    SpellHeard {
+        /// Who said it.
+        caster: String,
+    },
     /// Heads the facts the Narrator established, for a new session.
     Established,
     /// The Narrator: the player chose one of the voices.
@@ -116,6 +126,11 @@ pub enum BriefingLine {
         /// Their ids.
         scenes: Vec<String>,
     },
+    /// The Narrator opens a scene: whom the party left behind on the way, by the engine's record.
+    LeftEarlier {
+        /// Each with the scene and how: tied, by whom and with what, not tied, or let go.
+        who: Vec<String>,
+    },
     /// The Narrator opens this scene.
     OpenScene {
         /// Its id.
@@ -188,6 +203,11 @@ pub enum BriefingLine {
     CombatTurn {
         /// Its options.
         options: String,
+    },
+    /// A player, on its first turn: what it declared before the fight and could not do.
+    Undone {
+        /// Its own words.
+        words: String,
     },
     /// A player: it is still its turn.
     StillYourTurn,

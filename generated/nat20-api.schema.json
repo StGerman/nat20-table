@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.120"
+    "version": "1.0.0-dev.121"
   },
   "$defs": {
     "Ability": {
@@ -3170,6 +3170,17 @@
         "running": {
           "description": "Whether this encounter is the fight running now.",
           "type": "boolean"
+        },
+        "surprises": {
+          "description": "The side the scene would have surprised if this encounter started now (decision D4). Left\nout when it would surprise nobody.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Side"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "surrender_available": {
           "description": "Whether `end_combat{surrender}` would be accepted now: the encounter is running and its\nsurrender condition holds (decision D5). The engine works this out; the DM decides\nwhether to call it.",
@@ -8476,7 +8487,7 @@
               ]
             },
             "spare": {
-              "description": "The attack means to leave its target alive (API-119, SRD 5.2.1, Knocking Out a\nCreature): a blow that would bring it to 0 Hit Points leaves it at 1 and\n`knocked_out` instead. Only a melee attack can: any other option is `rejected` with\n`cannot_spare` and spends nothing.",
+              "description": "The attack means to leave its target alive (API-119, SRD 5.2.1, Knocking Out a\nCreature): a blow that would bring it to 0 Hit Points leaves it at 1 and\n`knocked_out` instead. Only a melee attack can: any other damage is `rejected` with\n`cannot_spare` and spends nothing.",
               "type": "boolean"
             },
             "targets": {
@@ -11126,6 +11137,13 @@
               "type": "array",
               "items": {
                 "$ref": "#/$defs/AnchorView"
+              }
+            },
+            "captives": {
+              "description": "The living creatures of the scene that surrendered or are tied up, in scene order:\nwhom a `load_scene` that does not take them along leaves behind (protocol §2). Empty,\nand left out, when there is none.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Handle"
               }
             },
             "checks": {
