@@ -6,6 +6,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use nat20_api_contract::{CommandResult, EventKind, Handle, State, WorldPosition};
 use nat20_seat_contract::{SeatMap, SeatPlace};
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::{TableLoop, WakeError};
@@ -15,7 +16,7 @@ use crate::seat_map::{MapInput, same_map, seat_map_of};
 use crate::transcript::RecordKind;
 
 /// What the loop keeps of the place and the map it showed the seat.
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 pub(super) struct PlaceBook {
     /// Each opened scene's place with its record and the picture picked, by scene id.
     shown: HashMap<String, SeatPlace>,
@@ -33,6 +34,7 @@ pub(super) struct PlaceBook {
     fighting: bool,
 }
 
+#[derive(Serialize, Deserialize)]
 struct MapSent {
     map: SeatMap,
     key: String,

@@ -10,7 +10,7 @@ use std::process::Command;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use nat20_api_contract::{Request, Response};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::engine::EngineLog;
@@ -50,6 +50,9 @@ pub struct RunRecord {
     pub scenes: Vec<SceneRecord>,
     /// When the run started.
     pub started_at: String,
+    /// Each time the story was opened again from its save (CON-146), in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub openings: Vec<Opening>,
     /// When it ended; null while it plays.
     pub ended_at: Option<String>,
     /// Why it ended, as the table said it.
@@ -62,6 +65,42 @@ pub struct RunRecord {
     /// The saved party the run played and saved (API-45).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub roster: Option<crate::roster::RosterRecord>,
+}
+
+/// A story opened again from its save.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Opening {
+    /// When.
+    pub at: String,
+    /// The beat it went on from.
+    pub beat: u64,
+    /// The table commit that had played it until then; `build` is the one that plays it now.
+    pub from_commit: String,
+}
+
+/// What the `run.json` in `run_dir` says of a story now opened again from `beat`: when it first
+/// started, and its openings with this one.
+pub fn opened_again(run_dir: &Path, beat: u64) -> Result<(String, Vec<Opening>), String> {
+    #[derive(Deserialize)]
+    struct Before {
+        started_at: String,
+        build: Commit,
+        #[serde(default)]
+        openings: Vec<Opening>,
+    }
+    #[derive(Deserialize)]
+    struct Commit {
+        table_commit: String,
+    }
+    let text = std::fs::read(run_dir.join("run.json")).map_err(|e| format!("run.json: {e}"))?;
+    let before: Before = serde_json::from_slice(&text).map_err(|e| format!("run.json: {e}"))?;
+    let mut openings = before.openings;
+    openings.push(Opening {
+        at: nat20_runtime::now_iso(),
+        beat,
+        from_commit: before.build.table_commit,
+    });
+    Ok((before.started_at, openings))
 }
 
 /// What ran.
@@ -226,8 +265,22 @@ pub struct EngineLogFile {
 impl EngineLogFile {
     /// Creates `<run_dir>/engine-log.jsonl`.
     pub fn create(run_dir: &Path) -> Result<Self, String> {
+        Self::at(
+            run_dir,
+            File::options().write(true).create(true).truncate(true),
+        )
+    }
+
+    /// Goes on with the one there, for a story opened again.
+    pub fn go_on(run_dir: &Path) -> Result<Self, String> {
+        Self::at(run_dir, File::options().append(true))
+    }
+
+    fn at(run_dir: &Path, how: &std::fs::OpenOptions) -> Result<Self, String> {
         let path = run_dir.join("engine-log.jsonl");
-        let file = File::create(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let file = how
+            .open(&path)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
         Ok(EngineLogFile {
             file: Arc::new(Mutex::new(file)),
             failed: Arc::new(Mutex::new(None)),
@@ -352,6 +405,7 @@ mod tests {
             time_limit_min: 0,
             scenes: Vec::new(),
             started_at: String::new(),
+            openings: Vec::new(),
             ended_at: None,
             ended: None,
             stop: None,

@@ -32,7 +32,7 @@ regex = "1.13.2"
 # system's roots (design rust-table-design.md §7.3), installed by `http::builder`, which every client starts from.
 reqwest = { workspace = true, features = ["rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
-serde = { workspace = true }
+serde = { workspace = true, features = ["rc"] }
 serde_json = { workspace = true, features = ["raw_value"] }
 serde_path_to_error = "0.1.20"
 sha2 = "0.10"

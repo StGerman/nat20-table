@@ -11,6 +11,7 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use nat20_api_contract::Handle;
 use nat20_seat_contract::{Language, PackAgent};
 use regex::Regex;
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::prompt::{PromptPiece, pack_tools, paragraph};
@@ -989,6 +990,25 @@ impl PlayerAgent for ModelPlayer {
         if let Some(session) = lock(&self.seat.session).clone() {
             session.cancel();
         }
+    }
+
+    fn kept(&self) -> Value {
+        let (notes, summaries) = (lock(&self.seat.notes), lock(&self.summaries));
+        json!({"notes": *notes, "summaries": *summaries})
+    }
+
+    fn take_back(&self, kept: Value) -> Result<(), String> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Carried {
+            notes: Vec<(String, String)>,
+            summaries: Vec<String>,
+        }
+        let carried = serde_json::from_value(kept);
+        let carried: Carried = carried.map_err(|e| format!("{}: {e}", self.handle.0))?;
+        *lock(&self.seat.notes) = carried.notes;
+        *lock(&self.summaries) = carried.summaries;
+        Ok(())
     }
 
     fn new_scene<'a>(&'a self, summary: &'a str) -> BoxFuture<'a, ()> {
