@@ -242,6 +242,7 @@ impl Session {
             Some(game) => game.left_behind(party, released)?,
             None => Vec::new(),
         };
+        let from = self.game.as_ref().map(|g| g.scene_id().to_owned());
         // A person of the story the world remembers dead (their `killed_<npc>` deed, or a
         // roster person dead to the campaign's world) is not there: a later scene that places
         // them again (the Silent Mill's reeve, on the green and at the wrap-up) leaves them out. A fight the scene is built around keeps its participants, as before.
@@ -299,7 +300,7 @@ impl Session {
         // `scene_loaded`.
         self.push_entries();
         for captive in left {
-            self.push(Pending::public(None, captive));
+            self.push_in(from.clone(), Pending::public(None, captive));
         }
         // Roll keys are per scene; the old scene's rolls are never cited again.
         self.roll_keys.clear();
@@ -2020,6 +2021,12 @@ impl Session {
     }
 
     fn push(&mut self, pending: Pending) {
+        let scene = self.game.as_ref().map(|g| g.scene_id().to_owned());
+        self.push_in(scene, pending);
+    }
+
+    /// `push` for what happened in `scene`, which may be the one just left.
+    fn push_in(&mut self, scene: Option<String>, pending: Pending) {
         let seq = self.log.len() as u64 + 1;
         let mut kind = pending.kind;
         match &mut kind {
@@ -2077,7 +2084,7 @@ impl Session {
         self.log.push(Event {
             seq,
             round: pending.round,
-            scene: self.game.as_ref().map(|g| g.scene_id().to_owned()),
+            scene,
             visibility: pending.visibility,
             text: render::text(&kind),
             kind,
