@@ -262,6 +262,12 @@ fn number(id: &str) -> Option<u64> {
 
 /// Starts the server.
 pub async fn start(config: ServerConfig) -> io::Result<Running> {
+    let shelf = config.stories.clone().map(Shelf::new);
+    // Before the port is taken: a server that is leaving still writes its games' ends.
+    let kept = match &shelf {
+        Some(shelf) => Some(shelf.keep(GAMES_GRACE).await.map_err(io::Error::other)?),
+        None => None,
+    };
     let listener = TcpListener::bind((config.bind, config.port)).await?;
     let addr = listener.local_addr()?;
     let stop = CancellationToken::new();
@@ -278,7 +284,6 @@ pub async fn start(config: ServerConfig) -> io::Result<Running> {
         Some(remote) => Some(remote::bind(remote, addr).await?),
         None => None,
     };
-    let shelf = config.stories.clone().map(Shelf::new);
     let stories = shelf.as_ref().map(Shelf::stories).unwrap_or_default();
     let shared = Arc::new(Shared {
         shelf,
@@ -313,6 +318,7 @@ pub async fn start(config: ServerConfig) -> io::Result<Running> {
         for game in games {
             let _ = tokio::time::timeout(GAMES_GRACE, game).await;
         }
+        drop(kept);
         Ok(())
     });
     Ok(Running { addr, stop, done })
