@@ -5,7 +5,7 @@ title: "The Mill reads the hour: Edna at the well, the unsigned hero, the lost y
 pri: P1
 dest: Ours
 size: M
-state: todo
+state: partial
 area: "7. Maps and scenario (E7)"
 ---
 
@@ -23,4 +23,6 @@ Done: every deed has its line, and `pack load` fails without one. Lowest layer: 
 
 ## Status
 
-todo. Lane D, after API-121 and MAP-58: a `remembers` line for a deed no pack writes fails the deed check. Edna's own entry in the world's people, with name forms, look and notes, is in studio #58, open since 2026-12-27. Written 2026-12-30 (Yan) from the accepted design, PR 7 of its §8 (decision 0169; Stas's cards of 2026-12-28, recorded in table #1117).
+partial. 2026-12-30: the lines are written and wait in nat20-studio (studio #69, on top of the pack's studio #67; Zoya's read and Vera's two reads are quoted there): the last scene's three endings, Edna at the well by deed and where she said she would wait, the sentence after a lost yard, the hero who did not mark, what Edna `remembers`, and the eldest carter as a person of the world. `pack load` has the check with no model (`pack/company/reads.rs`): where the pack that follows names a person of the world, it has a line that names each deed of this pack that person remembers. "For the Mill" is told that way, since a pack marks no deed: Hannah, whom the Mill never names, is *The Way Back*'s to read. `walked_with_the_tail` is read only by the Mill's prose (Edna was not at the quay gate), so no check holds its line and the generated index still lists it as owed. Left: the `content.lock` move once studio #69 is merged; one sentence on the check in the studio's `scenarios/README.md`, after studio #66; the Mill's half of design exit row g, the live run of Scene 1 from a saved party. Not built, for Stas: Zoya's line for the scribe's card about the name beside the marks, and Vera's read that a name written without asking made her a passenger.
+
+Was: todo. Lane D, after API-121 and MAP-58: a `remembers` line for a deed no pack writes fails the deed check. Edna's own entry in the world's people, with name forms, look and notes, is in studio #58, open since 2026-12-27. Written 2026-12-30 (Yan) from the accepted design, PR 7 of its §8 (decision 0169; Stas's cards of 2026-12-28, recorded in table #1117).
