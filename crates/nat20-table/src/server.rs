@@ -273,10 +273,11 @@ impl Registry {
         }
     }
 
-    /// The story of table `id` that no game plays now.
+    /// The story of table `id` that no game plays now. A stopped table plays none, though its game
+    /// may still write its end: its phone waits for that ([`look_back`]) and is not let go again.
     fn asleep(&self, id: &str) -> Option<&Story> {
         let story = self.stories.get(&number(id)?)?;
-        let played = |t: &Table| !t.game.is_finished();
+        let played = |t: &Table| !t.game.is_finished() && !t.stop.is_cancelled();
         (!self.get(id).is_some_and(played)).then_some(story)
     }
 
@@ -573,6 +574,10 @@ async fn wake(
         return Ok(());
     }
     let _one = shared.waking.lock().await;
+    // The server's own stop ends every table: its stories wait for the next server.
+    if shared.stop.is_cancelled() {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
     // The phone's other socket may have opened it meanwhile.
     if let Some(story) = asleep()
         && let Err(why) = open_story(shared, story).await
@@ -1268,9 +1273,17 @@ enum Back {
 
 /// Looks at what `story` left, once no table writes there any more; `None` when it stopped before
 /// its first save, and starts anew. An error deletes nothing: the phone may come again.
-async fn look_back(shelf: &Shelf, story: &Story) -> Result<(Hold, Option<Back>), String> {
+async fn look_back(
+    shelf: &Shelf,
+    story: &Story,
+    stop: &CancellationToken,
+) -> Result<(Hold, Option<Back>), String> {
     let run_dir = &story.run_dir;
     let hold = shelf.hold(run_dir, GAMES_GRACE).await?;
+    // The wait for the folder can be long, and the server may have stopped meanwhile.
+    if stop.is_cancelled() {
+        return Err("the server is stopping".into());
+    }
     if !run_dir.is_dir() {
         return Err(format!("its folder {} is not there", run_dir.display()));
     }
@@ -1580,7 +1593,7 @@ async fn start_live(
     let shelf = shared.shelf.as_ref().filter(|_| phone);
     let (hold, back) = match (shelf, story) {
         (Some(shelf), Some(story)) => {
-            let (hold, back) = look_back(shelf, story).await?;
+            let (hold, back) = look_back(shelf, story, stop).await?;
             (Some(hold), back.map(|back| (back, story)))
         }
         _ => (None, None),
@@ -2162,6 +2175,94 @@ mod tests {
         assert_eq!(record.unfinished.as_deref(), Some("the_first_hour"));
         Party::take(&dir, hero_party::PARTY).expect("free once the record is written");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn story() -> Story {
+        serde_json::from_value(serde_json::json!({
+            "table": 1, "seat_token": "seat", "relay_token": "relay",
+            "run_dir": "runs/the_silent_mill-1", "openings": 0, "title": "The Silent Mill",
+            "source": {"kind": "adventure", "adventure": "the_silent_mill"},
+        }))
+        .expect("a story")
+    }
+
+    /// A stopped table's game still has its end to write and its traces to send. A phone that comes
+    /// back meanwhile opens the story, and does not sit down at the table that is closing.
+    #[tokio::test]
+    async fn a_stopped_tables_story_is_asleep_before_its_game_has_ended() {
+        let stop = CancellationToken::new();
+        let config = SeatConfig {
+            run: "the_silent_mill-1".into(),
+            language: Language::En,
+            handle: "bren".into(),
+            title: "The Silent Mill".into(),
+            names: None,
+            tape: None,
+        };
+        let game = tokio::spawn(std::future::pending::<()>());
+        let table = Table {
+            id: "t1".into(),
+            title: config.title.clone(),
+            kind: TableKind::Adventure,
+            seat: SeatHandle::spawn(config, stop.clone()),
+            relay: RelayHandle::spawn(stop.clone()),
+            agents: None,
+            seat_token: "seat".into(),
+            relay_token: "relay".into(),
+            phone: true,
+            calls: true,
+            stop: stop.clone(),
+            game: game.abort_handle(),
+            saved: Saved::default(),
+        };
+        let mut registry = Registry::with(vec![story()]);
+        registry.tables.insert(1, table);
+        assert!(registry.asleep("t1").is_none(), "it is being played");
+        stop.cancel();
+        assert!(registry.asleep("t1").is_some(), "its phone may open it");
+        game.abort();
+    }
+
+    /// The phone's second socket waits for the first to open the story, and the server stops
+    /// meanwhile: the story is not opened again on the way out.
+    #[tokio::test]
+    async fn a_server_that_stops_opens_no_story() {
+        let dir = std::env::temp_dir().join(format!("nat20-stopping-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (stop, nowhere) = (CancellationToken::new(), dir.join("nowhere"));
+        let shared = Arc::new(Shared {
+            config: ServerConfig {
+                bind: IpAddr::from([127, 0, 0, 1]),
+                port: 0,
+                link_host: "127.0.0.1".into(),
+                admin_token: "admin".into(),
+                art: ArtRoots::of_studio(&nowhere),
+                repo: nowhere.clone(),
+                runs: nowhere,
+                token_file: None,
+                traces: None,
+                remote: None,
+                stories: Some(dir.clone()),
+            },
+            port: 0,
+            stop: stop.clone(),
+            tables: Mutex::new(Registry::with(vec![story()])),
+            connections: AtomicU64::new(0),
+            etags: Etags::default(),
+            direct: None,
+            langfuse: None,
+            games: Mutex::new(Vec::new()),
+            shelf: Some(Shelf::new(dir.clone())),
+            waking: tokio::sync::Mutex::new(()),
+        });
+        let first = shared.waking.lock().await;
+        let headers = HeaderMap::new();
+        let mut second = std::pin::pin!(wake(&shared, "t1", &headers, |_| true));
+        assert!(futures_util::poll!(&mut second).is_pending(), "it waits");
+        stop.cancel();
+        drop(first);
+        assert_eq!(second.await, Err(StatusCode::SERVICE_UNAVAILABLE));
+        assert!(!dir.exists(), "no opening is written down");
     }
 
     #[test]
