@@ -109,16 +109,42 @@ impl Party {
     /// can start as `asked` (`continue` unless said otherwise). A `continue` with no saved file
     /// starts a new party. Refused while another game, in any process, plays it.
     pub fn open(dir: &Path, name: &str, asked: PartyChoice) -> Result<Party, String> {
+        Party::take(dir, name)?.read(asked)
+    }
+
+    /// Takes the party called `name` in `dir` for this game and reads nothing yet: whatever
+    /// decides how it starts is read while no other game can change it. Refused while another
+    /// game, in any process, plays it.
+    pub fn take(dir: &Path, name: &str) -> Result<Taken, String> {
         if !is_roster_name(name) {
             return Err(format!(
                 "{name}: a roster's name is lowercase letters, digits and dashes, not starting with a dash"
             ));
         }
-        let lock = lock(dir, name)?;
+        Ok(Taken {
+            dir: dir.to_path_buf(),
+            name: name.to_owned(),
+            lock: lock(dir, name)?,
+        })
+    }
+}
+
+/// A party taken for a game and not read yet ([`Party::take`]).
+#[derive(Debug)]
+pub struct Taken {
+    dir: PathBuf,
+    name: String,
+    lock: Lock,
+}
+
+impl Taken {
+    /// Reads the roster and checks it can start as `asked`, as [`Party::open`] says.
+    pub fn read(self, asked: PartyChoice) -> Result<Party, String> {
+        let Taken { dir, name, lock } = self;
         let saved = if asked == PartyChoice::New {
             None
         } else {
-            read_roster(dir, name).map_err(|why| format!("{name}: {why}"))?
+            read_roster(&dir, &name).map_err(|why| format!("{name}: {why}"))?
         };
         let (choice, loaded) = match (asked, saved) {
             (PartyChoice::New, _) | (PartyChoice::Continue, None) => (PartyChoice::New, None),
@@ -141,14 +167,16 @@ impl Party {
             }
         };
         Ok(Party {
-            dir: dir.to_path_buf(),
-            name: name.to_owned(),
+            dir,
+            name,
             choice,
             loaded,
             _lock: Arc::new(lock),
         })
     }
+}
 
+impl Party {
     /// The run's record of it, before anything was saved.
     pub fn record(&self) -> RosterRecord {
         RosterRecord {

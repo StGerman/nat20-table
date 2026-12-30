@@ -1,10 +1,15 @@
 //! A made hero's saved party (CON-155, prologue party design H2): the roster the engine saves, in
 //! the hero's own folder as `party.json`, and beside it the table's own record of it,
-//! `party.table.json`: which pack the party last ran, whether that run ended, and whether the hero
-//! died in it. The roster alone says none of the three.
+//! `party.table.json`: which pack the party last ran, whether that run ended, whether the hero
+//! died in it, and the adventure that started the party while no run of it has ended. The roster
+//! says the death too, at the hero's seat, and nothing of the rest.
 //!
 //! A pack seated by role (the prologue) starts the hero's party new; any other pack plays the
 //! party the hero has, and saves nothing for a hero who has none. A dead hero's party is closed.
+//!
+//! Every read and write here is made by the game that holds the party
+//! ([`crate::roster::Party::take`]), from the choice of how it starts to the record of how its
+//! run ended: no other game, in any process, reads a record half made.
 
 use std::path::{Path, PathBuf};
 
@@ -31,6 +36,14 @@ pub struct Record {
     /// Whether the hero died in it. The party keeps its world and is closed.
     #[serde(default)]
     pub dead: bool,
+    /// The hero's seat in the party: the roster's entry there says the death too, so a hero
+    /// stays dead whatever became of this file's last write.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub seat: String,
+    /// The adventure seated by role that started the party, while no run of it has ended in
+    /// play: it may be begun anew, whatever the party has run since.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unfinished: Option<String>,
 }
 
 /// The folder of the made hero `hero`, where their party is kept.
@@ -57,9 +70,22 @@ pub fn write(dir: &Path, record: &Record) -> Result<(), String> {
     std::fs::rename(&new, &file).map_err(|e| format!("{}: {e}", file.display()))
 }
 
-/// Whether the hero whose party is kept in `dir` is written down dead.
+/// Whether the hero whose party is kept in `dir` is dead: written down so by the table, or dead
+/// at their seat in the roster the engine saved.
 pub fn is_dead(dir: &Path) -> bool {
-    matches!(read(dir), Ok(Some(Record { dead: true, .. })))
+    let Ok(Some(record)) = read(dir) else {
+        return false;
+    };
+    record.dead || fell(dir, &record.seat)
+}
+
+/// Whether the roster kept in `dir` holds the character at `seat` dead.
+fn fell(dir: &Path, seat: &str) -> bool {
+    let Ok(Some(saved)) = read_roster(dir, PARTY) else {
+        return false;
+    };
+    let mut party = saved.roster.characters.into_iter();
+    party.any(|c| c.handle.0 == seat && c.dead)
 }
 
 /// How a new table of `pack` starts the party of the hero called `name`, kept in `dir`; none
@@ -67,10 +93,11 @@ pub fn is_dead(dir: &Path) -> bool {
 /// the adventure that comes after it; `by_role` says it seats its company by role.
 /// - A dead hero is refused.
 /// - A pack seated by role starts the party new, from the hero as the book made them. It is
-///   offered to a hero with no party, or with one whose run of this pack was cut.
+///   offered to a hero with no party, or with one no run of this pack has ended for: a cut
+///   run's party is replaced, whatever it has run since.
 /// - Any other pack plays on with the party the hero has.
 ///
-/// A refusal is worded in the run's `language`.
+/// A refusal is worded in the run's `language`. Asked by the game that holds the party.
 pub fn start(
     dir: &Path,
     name: &str,
@@ -80,45 +107,50 @@ pub fn start(
 ) -> Result<Option<PartyChoice>, String> {
     let words = crate::words::Seat(language);
     let record = read(dir)?;
-    if record.as_ref().is_some_and(|r| r.dead) {
+    if is_dead(dir) {
         return Err(words.hero_is_dead(name));
     }
     let saved = read_roster(dir, PARTY).map_err(|why| format!("{name}'s party: {why}"))?;
     if !by_role {
         return Ok(saved.map(|_| PartyChoice::Continue));
     }
-    let cut = |r: &Record| r.pack == pack && !r.ended;
     match record {
-        Some(played) if !cut(&played) => Err(words.played_once(name, title, next)),
+        Some(played) if played.unfinished.as_deref() != Some(pack) => {
+            Err(words.played_once(name, title, next))
+        }
         _ => Ok(Some(PartyChoice::New)),
     }
 }
 
-/// A table of `pack` begins with the party kept in `dir`.
-pub fn began(dir: &Path, pack: &str) -> Result<(), String> {
+/// A table of `pack` begins with the party kept in `dir`, the hero at `seat`. A pack seated
+/// `by_role` starts the party and stays unfinished until a run of it ends in play; any other
+/// leaves that as it was.
+pub fn began(dir: &Path, pack: &str, by_role: bool, seat: &str) -> Result<(), String> {
+    let unfinished = if by_role {
+        Some(pack.to_owned())
+    } else {
+        read(dir)?.and_then(|before| before.unfinished)
+    };
     let record = Record {
         pack: pack.to_owned(),
+        seat: seat.to_owned(),
+        unfinished,
         ..Record::default()
     };
     write(dir, &record)
 }
 
 /// The run of `pack` is over for the party kept in `dir`: `ended` in play or cut, and the hero at
-/// the seat `seat` dead or not by the roster it saved. A death written before stays written.
+/// the seat `seat` dead or not by the roster it saved. A death written before stays written, and
+/// the adventure that started the party is finished once a run of it ended in play.
 pub fn over(dir: &Path, pack: &str, ended: bool, seat: &str) -> Result<(), String> {
-    let saved = read_roster(dir, PARTY)?;
-    let fell = saved.is_some_and(|saved| {
-        let hero = saved
-            .roster
-            .characters
-            .into_iter()
-            .find(|c| c.handle.0 == seat);
-        hero.is_some_and(|hero| hero.dead)
-    });
+    let before = read(dir)?.unwrap_or_default();
     let record = Record {
         pack: pack.to_owned(),
         ended,
-        dead: fell || is_dead(dir),
+        dead: before.dead || fell(dir, seat),
+        seat: seat.to_owned(),
+        unfinished: before.unfinished.filter(|began| !(ended && began == pack)),
     };
     write(dir, &record)
 }
@@ -186,12 +218,20 @@ mod tests {
         assert_eq!(start(&dir, "Ann", mill, false, EN), Ok(None));
 
         // A prologue that was cut is begun anew, and replaces what it saved.
-        began(&dir, HOUR.0).expect("begun");
+        began(&dir, HOUR.0, true, "ilsa").expect("begun");
         saved(&dir, 1, false);
         assert_eq!(
             start(&dir, "Ann", HOUR, true, EN),
             Ok(Some(PartyChoice::New))
         );
+        // So after its party has run the Mill: no run of the prologue has ended.
+        began(&dir, mill.0, false, "ilsa").expect("begun");
+        over(&dir, mill.0, true, "ilsa").expect("over");
+        assert_eq!(
+            start(&dir, "Ann", HOUR, true, EN),
+            Ok(Some(PartyChoice::New))
+        );
+        began(&dir, HOUR.0, true, "ilsa").expect("begun");
 
         // One that ended is played once; the party goes on elsewhere.
         over(&dir, HOUR.0, true, "ilsa").expect("over");
@@ -199,6 +239,8 @@ mod tests {
             pack: HOUR.0.into(),
             ended: true,
             dead: false,
+            seat: "ilsa".into(),
+            unfinished: None,
         };
         assert_eq!(read(&dir), Ok(Some(played)));
         let refused = start(&dir, "Ann", HOUR, true, EN).expect_err("refused");
@@ -212,7 +254,7 @@ mod tests {
             Ok(Some(PartyChoice::Continue))
         );
         // So after the Mill, whose run was cut or not.
-        began(&dir, mill.0).expect("begun");
+        began(&dir, mill.0, false, "ilsa").expect("begun");
         assert!(start(&dir, "Ann", HOUR, true, EN).is_err());
         assert_eq!(
             start(&dir, "Ann", mill, false, EN),
@@ -224,11 +266,18 @@ mod tests {
     #[test]
     fn a_dead_hero_is_refused_at_every_table() {
         let dir = folder("dead");
-        began(&dir, HOUR.0).expect("begun");
         saved(&dir, 2, true);
-        assert!(!is_dead(&dir), "the roster alone closes nothing");
+        assert!(
+            !is_dead(&dir),
+            "a roster no table has a record of closes nothing"
+        );
+        // The roster holds the hero dead at their seat: closed, whatever comes of the record's
+        // last write.
+        began(&dir, HOUR.0, true, "ilsa").expect("begun");
+        assert!(is_dead(&dir));
         over(&dir, HOUR.0, true, "ilsa").expect("over");
         assert!(is_dead(&dir));
+        assert_eq!(read(&dir).expect("read").map(|r| r.dead), Some(true));
         for by_role in [true, false] {
             let refused = start(&dir, "Ann", HOUR, by_role, EN).expect_err("refused");
             assert!(refused.starts_with("Ann is dead"), "{refused}");

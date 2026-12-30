@@ -232,6 +232,7 @@ mod tests {
             pack: "the_first_hour".into(),
             ended: true,
             dead: true,
+            ..Default::default()
         };
         crate::hero_party::write(&made.join("korney"), &dead).unwrap();
         let list = heroes_in(&made, &roots(&dir));

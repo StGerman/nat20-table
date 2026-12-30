@@ -82,6 +82,32 @@ fn party_of(cast: &live::Cast) -> nat20_api_contract::Roster {
     serde_json::from_value(saved["result"]["roster"].clone()).unwrap()
 }
 
+/// A dead hero's story is closed: no table opens.
+async fn a_dead_hero_is_refused(port: u16, own: &Path, mill: &Value) {
+    let dead = Record {
+        pack: MILL.into(),
+        ended: true,
+        dead: true,
+        ..Record::default()
+    };
+    tokio::time::timeout(Duration::from_secs(60), async {
+        loop {
+            hero_party::write(own, &dead).unwrap();
+            let (status, body) = post(port, mill).await;
+            if status == 422 && body["message"].as_str().unwrap().starts_with("Ann is dead") {
+                return;
+            }
+            // The table closed above may still write its own record over this one.
+            if status == 201 {
+                close(port, &body).await;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .expect("a dead hero is refused");
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_made_hero_plays_their_own_saved_party() {
     let made = std::env::temp_dir().join(format!("hero-party-made-{}", std::process::id()));
@@ -140,7 +166,7 @@ async fn a_made_hero_plays_their_own_saved_party() {
     let earlier = Record {
         pack: "the_first_hour".into(),
         ended: true,
-        dead: false,
+        ..Record::default()
     };
     hero_party::write(&own, &earlier).unwrap();
     let (status, table) = post(port, &mill).await;
@@ -150,6 +176,8 @@ async fn a_made_hero_plays_their_own_saved_party() {
         (begun.pack.as_str(), begun.ended, begun.dead),
         (MILL, false, false)
     );
+    // The hero's seat is written with it: the roster's entry there says a death too.
+    assert_eq!(Some(&begun.seat), cast.human.as_ref().map(|h| &h.0));
     let (status, body) = post(port, &mill).await;
     assert_eq!(status, 422, "{body}");
     let why = body["message"].as_str().unwrap();
@@ -168,28 +196,7 @@ async fn a_made_hero_plays_their_own_saved_party() {
     .expect("the party is free once its table's game ends");
     close(port, &again).await;
 
-    // A dead hero's story is closed: no table opens.
-    let dead = Record {
-        pack: MILL.into(),
-        ended: true,
-        dead: true,
-    };
-    tokio::time::timeout(Duration::from_secs(60), async {
-        loop {
-            hero_party::write(&own, &dead).unwrap();
-            let (status, body) = post(port, &mill).await;
-            if status == 422 && body["message"].as_str().unwrap().starts_with("Ann is dead") {
-                return;
-            }
-            // The table closed above may still write its own record over this one.
-            if status == 201 {
-                close(port, &body).await;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-    })
-    .await
-    .expect("a dead hero is refused");
+    a_dead_hero_is_refused(port, &own, &mill).await;
 
     running.stop.cancel();
     running.done.await.unwrap().unwrap();
