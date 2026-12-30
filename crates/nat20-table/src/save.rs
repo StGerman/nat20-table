@@ -29,7 +29,7 @@ pub const SCENE_SAVE_JSON: &str = "scene-save.json";
 
 /// The scene save's format. Raise it by hand when a change makes the old ones unreadable: every
 /// story saved under another number is then deleted (saves design §5), and the PR says so.
-pub const SCENE_FORMAT: u32 = 1;
+pub const SCENE_FORMAT: u32 = 2;
 
 /// The run folder's log of the engine's requests and answers.
 pub const ENGINE_LOG: &str = "engine-log.jsonl";

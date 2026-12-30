@@ -10,6 +10,8 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - The players' views do not change.
 - Agent wire, additive (protocol §10): four `BriefingLine`s for a wake's `context`, with their sentences in `prompts/briefing.md`: `fight_waits { call }`, `spell_heard { caster }` and `left_earlier { who }` for the Narrator, `undone { words }` for a player. `contract/seat/agent/turn.jsonl` carries all four. The agent wire's hash changes; the phone and the table are updated together.
 
+The table server's scene save keeps who was left behind, so its format is 2: a story saved under format 1 can't go on (saves design §5). No released build wrote one.
+
 ## 1.0.0-dev.121, a melee attack can leave its target alive (API-119, 2026-12-30)
 - Additive (protocol §4.4, decision 0177): `submit` gains `spare`. A blow of that attack that would bring the target to 0 Hit Points leaves it at 1, Unconscious and `knocked_out`, a new value of `life_state`. On an option that deals damage and is no melee attack it is refused with the new reason `cannot_spare`, and nothing is spent.
 - `health` is `down` for a creature that is knocked out too: it counts as down for the end of a fight, its Experience Points, `search`, `loot` and tying up. Outside a fight an option that deals no damage reaches it, so it can be tied and woken without a new fight.
