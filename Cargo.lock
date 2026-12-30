@@ -3143,12 +3143,15 @@ name = "nat20-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "futures-util",
+ "nat20-runtime",
  "nat20-seat-contract",
  "nat20-table",
  "reqwest",
  "serde",
  "serde_json",
  "tokio",
+ "tokio-tungstenite 0.30.0",
 ]
 
 [[package]]
