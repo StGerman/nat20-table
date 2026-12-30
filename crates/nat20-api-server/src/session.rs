@@ -261,8 +261,15 @@ impl Session {
                 ));
             }
         }
+        // The viewer is looked for in the scene as it will stand, without its dead (API-122):
+        // a load that would leave the viewer out is refused before anything changes.
+        let left_here = match &self.game {
+            Some(game) => game.fallen_left(party),
+            None => Vec::new(),
+        };
+        let standing = self.without_the_dead(&scene, &left_here);
         if let Viewer::Creature(handle) = viewer
-            && !scene.creatures.iter().any(|c| c.handle.0 == *handle)
+            && !standing.creatures.iter().any(|c| c.handle.0 == *handle)
             && !party.iter().any(|h| h.0 == *handle)
         {
             return Err(error(
@@ -330,6 +337,22 @@ impl Session {
         std::borrow::Cow::Owned(kept)
     }
 
+    /// The session keeps `left`, the party's dead a load left where they fell (API-122), for
+    /// its roster. In a caravan only its own Blades are the party: an ally who fought beside it
+    /// is not saved.
+    fn keep_fallen(&mut self, left: Vec<nat20_api_contract::RosterCharacter>) {
+        for gone in left {
+            let ours = self.campaign.as_ref().is_none_or(|c| {
+                let saved = self.roster.iter().flat_map(|r| &r.characters);
+                c.party.contains(&gone.handle) || saved.into_iter().any(|r| r.handle == gone.handle)
+            });
+            if ours {
+                self.fallen.retain(|f| f.handle != gone.handle);
+                self.fallen.push(gone);
+            }
+        }
+    }
+
     /// `enter_scene`, with the captives in `released` let go first. Every captive the party
     /// does not take along gets its `left_behind` (API-118).
     fn leave_for(
@@ -366,10 +389,7 @@ impl Session {
                 }
                 self.game = Some(game);
                 self.npcs_here.clear();
-                for gone in left_here {
-                    self.fallen.retain(|f| f.handle != gone.handle);
-                    self.fallen.push(gone);
-                }
+                self.keep_fallen(left_here);
             }
             Err((previous, e)) => {
                 self.game = previous;
@@ -1813,8 +1833,9 @@ impl Session {
             .as_ref()
             .map(|g| g.roster_characters(party))
             .unwrap_or_default();
-        // The party's dead who are in no scene stay in the roster, dead (API-122): in a
-        // caravan's party in their own place, else after those in the scene.
+        // The party's dead who are in no scene stay in the roster, dead (API-122): in their own
+        // place when the scene's list still has them, else after those in the scene. So does a
+        // dead Blade whom a new contract's party no longer names.
         let in_scene = |handle: &Handle| {
             let game = self.game.as_ref();
             game.is_some_and(|g| g.has_creature(&handle.0))
@@ -1822,8 +1843,7 @@ impl Session {
         for gone in self.fallen.iter().filter(|f| !in_scene(&f.handle)) {
             match characters.iter_mut().find(|c| c.handle == gone.handle) {
                 Some(kept) => *kept = gone.clone(),
-                None if party.is_none() => characters.push(gone.clone()),
-                None => {}
+                None => characters.push(gone.clone()),
             }
         }
         // The place NPCs in the scene now are saved as they are now (API-48).

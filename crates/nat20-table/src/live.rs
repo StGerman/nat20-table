@@ -370,7 +370,14 @@ pub fn cast_hero(repo: &Path, adventure: &str, hero: &str) -> Result<Cast, Strin
         )
     })?;
     let seat = seats[0].handle.0.clone();
-    let mut cast = cast_with(repo, adventure, true, None, Some((&seat, hero)), &[])?;
+    let mut cast = cast_with(
+        repo,
+        adventure,
+        true,
+        None,
+        Some((&seat, hero)),
+        NOBODY_DEAD,
+    )?;
     let mut names = vec![seat.clone(), character.header.name.clone()];
     for n in &character.header.names {
         if !names.contains(n) {
@@ -403,18 +410,21 @@ pub fn cast_seated(
     seated: bool,
     table: Option<&TableSeats>,
 ) -> Result<Cast, String> {
-    cast_with(repo, adventure, seated, table, None, &[])
+    cast_with(repo, adventure, seated, table, None, NOBODY_DEAD)
 }
+
+/// Nobody of the table is dead: the cast is whole, and nothing is refused in any language.
+const NOBODY_DEAD: (&[String], Language) = (&[], Language::En);
 
 /// [`cast_seated`] for a saved party that holds `dead` of the table's seats dead (API-122): the
 /// engine builds none of them again, so the table seats nobody there, neither a player nor a
-/// name. Refused when the human's own seat is among them.
+/// name. Refused, in the run's `language`, when the human's own seat is among them.
 pub fn cast_without(
     repo: &Path,
     adventure: &str,
     seated: bool,
     table: Option<&TableSeats>,
-    dead: &[String],
+    dead: (&[String], Language),
 ) -> Result<Cast, String> {
     cast_with(repo, adventure, seated, table, None, dead)
 }
@@ -425,7 +435,7 @@ fn without_the_dead(
     adventure: &str,
     seated: bool,
     table: Option<characters::Table>,
-    dead: &[String],
+    (dead, language): (&[String], Language),
 ) -> Result<Option<characters::Table>, String> {
     if dead.is_empty() {
         return Ok(table);
@@ -442,10 +452,7 @@ fn without_the_dead(
     if let Some(human) = table.human.as_ref().filter(|h| seated && dead.contains(h)) {
         let read = characters::read_character(human);
         let name = read.map_or_else(|_| human.clone(), |c| c.header.name);
-        return Err(format!(
-            "{name} is dead, and {name} was your character in this party; the game plays the \
-             others. The party stays saved as it is. To play, start a new party."
-        ));
+        return Err(crate::words::Seat(language).your_character_is_dead(&name));
     }
     table.party.retain(|seat| !dead.contains(seat));
     Ok(Some(table))
@@ -478,12 +485,12 @@ fn cast_with(
     seated: bool,
     table: Option<&TableSeats>,
     hero: Option<(&str, &str)>,
-    dead: &[String],
+    dead: (&[String], Language),
 ) -> Result<Cast, String> {
     let dir = adventure_dir(adventure)?;
     let table = table_of(&dir, adventure, table, hero)?;
     let table = without_the_dead(&dir, adventure, seated, table, dead)?;
-    let fallen_line = fallen_line(dead);
+    let fallen_line = fallen_line(dead.0);
     let pack = read_pack_seated(&dir, table.as_ref())?;
     // Who stands in a pack seated by role turns on the hero's trade (rule S3 of
     // `docs/design/prologue-party-and-handoff-design.md`).

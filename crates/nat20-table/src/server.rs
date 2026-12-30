@@ -1333,14 +1333,17 @@ fn cast_of(shared: &Shared, source: &TableSource, dead: &[String]) -> Result<liv
         party,
         table,
         hero,
-        ..
+        language,
     } = source
     else {
         return Err("Only an adventure is a live game.".into());
     };
     let (repo, phone) = (&shared.config.repo, at_a_phone(*seat));
     match hero {
-        None => live::cast_without(repo, adventure, phone, table.as_ref(), dead),
+        None => {
+            let dead = (dead, language.unwrap_or(Language::En));
+            live::cast_without(repo, adventure, phone, table.as_ref(), dead)
+        }
         // A made hero is the human's, in the world's table, with no saved party (CON-92).
         Some(_) if table.is_some() || party.is_some() || !phone => Err(
             "A made hero sits at a phone's seat in the world's table: not with a table, a saved party or an all-AI seat.".to_string(),

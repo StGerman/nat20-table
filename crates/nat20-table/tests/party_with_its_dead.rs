@@ -6,6 +6,7 @@
 use std::path::Path;
 
 use nat20_api_server::Server;
+use nat20_seat_contract::Language;
 use nat20_table::live;
 use nat20_table::roster::{Party, PartyChoice};
 use serde_json::{Value, json};
@@ -33,6 +34,11 @@ fn saved_with_its_dead(cast: &live::Cast, fell: &str) -> Value {
     call(json!({ "cmd": "new_session", "roster": alive, "resume": resume }));
     call(json!({ "cmd": "load_scene", "scene_id": first }));
     call(json!({ "cmd": "save_roster" }))["result"]["roster"].clone()
+}
+
+/// The dead of a table that plays in English.
+fn en(dead: &[String]) -> (&[String], Language) {
+    (dead, Language::En)
 }
 
 fn rosters(name: &str) -> std::path::PathBuf {
@@ -75,7 +81,8 @@ async fn the_mill_opens_with_the_three_who_arrive() {
     assert_eq!(empty, std::slice::from_ref(&fell));
 
     // Nobody sits there: neither a player nor a name, and the Narrator's party is three.
-    let three = live::cast_without(&repo, "the_silent_mill", true, None, &empty).expect("three");
+    let three = live::cast_without(&repo, "the_silent_mill", true, None, en(&empty));
+    let three = three.expect("three");
     assert_eq!(three.ai.len(), whole.ai.len() - 1);
     assert!(three.ai.iter().all(|(h, _, _)| h.0 != fell));
     assert!(!three.seat_names().contains_key(&fell));
@@ -111,15 +118,26 @@ async fn the_mill_opens_with_the_three_who_arrive() {
 
     // The human's own character dead: one plain line, and no table.
     let own_seat = std::slice::from_ref(&human);
-    let refused = live::cast_without(&repo, "the_silent_mill", true, None, own_seat);
-    let why = refused.err().expect("refused");
+    let refused = |language| {
+        let dead = (own_seat, language);
+        let refused = live::cast_without(&repo, "the_silent_mill", true, None, dead);
+        refused.err().expect("refused")
+    };
     let own = &whole.seat_names()[&human];
+    let why = refused(Language::En);
     assert!(
         why.starts_with(&format!("{own} is dead, and {own} was your character")),
         "{why}"
     );
+    // In the run's language, and on «ты».
+    let why = refused(Language::Ru);
+    assert!(
+        why.starts_with(&format!("{own}: этого персонажа больше нет в живых")),
+        "{why}"
+    );
+    assert!(why.contains("он был твоим"), "{why}");
     // With nobody at that seat it is one more empty seat.
-    let ai = live::cast_without(&repo, "the_silent_mill", false, None, own_seat);
+    let ai = live::cast_without(&repo, "the_silent_mill", false, None, en(own_seat));
     let ai = ai.expect("an all-AI table");
     assert!(ai.ai.iter().all(|(h, _, _)| h.0 != human));
 

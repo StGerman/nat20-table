@@ -859,6 +859,20 @@ impl Seat {
         )
     }
 
+    /// A saved party whose dead include the human's own character, `name`, is not played
+    /// (API-122): the others are the game's to play, and the party stays as it was saved.
+    pub fn your_character_is_dead(self, name: &str) -> String {
+        if self.ru() {
+            format!(
+                "{name}: этого персонажа больше нет в живых. В этом отряде он был твоим; за остальных играет игра. Отряд остаётся сохранённым как есть. Чтобы играть, начни новый отряд."
+            )
+        } else {
+            format!(
+                "{name} is dead, and {name} was your character in this party; the game plays the others. The party stays saved as it is. To play, start a new party."
+            )
+        }
+    }
+
     /// A story this build can't open, saved by version `then` (saves design §8).
     pub fn cannot_go_on(self, title: &str, then: &str, now: &str) -> String {
         if self.ru() {
