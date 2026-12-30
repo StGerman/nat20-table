@@ -11,10 +11,10 @@ use nat20_world as world;
 use nat20_ledger::{Asset, Entry, Holder, Holdings, Journal, Reason};
 
 use nat20_api_contract::{
-    ApiError, ArrivalPurse, Awaiting, CheckSpec, CombatOverReason, Command, CommandResult,
-    EndCombatReason, ErrorCode, Event, EventKind, Goods, Handle, HelpSpec, HitDiceSpend,
-    LedgerGoods, LedgerReason, Lodging, Mode, MoveTarget, NightView, OptionId, Pace, PromptId,
-    ROSTER_FORMAT, ReactionTrigger, RejectReason, RollId, RollView, Roster, RosterStart,
+    ApiError, ArrivalPurse, Awaiting, CastSeat, CheckSpec, CombatOverReason, Command,
+    CommandResult, EndCombatReason, ErrorCode, Event, EventKind, Goods, Handle, HelpSpec,
+    HitDiceSpend, LedgerGoods, LedgerReason, Lodging, Mode, MoveTarget, NightView, OptionId, Pace,
+    PromptId, ROSTER_FORMAT, ReactionTrigger, RejectReason, RollId, RollView, Roster, RosterStart,
     RosterWorld, SceneFile, State, TimeSpan, Visibility,
 };
 
@@ -178,7 +178,7 @@ impl Session {
         &mut self,
         scene_id: &str,
         party: &[Handle],
-        cast: &[nat20_api_contract::CastSeat],
+        (cast, join): (&[CastSeat], &[CastSeat]),
         released: &[Handle],
         viewer: &Viewer,
     ) -> Result<CommandResult, ApiError> {
@@ -195,6 +195,16 @@ impl Session {
         }
         let mut scene = scene::read(&self.data_dir, scene_id)?;
         seat_cast(&mut scene, cast)?;
+        // A caravan's party is the one `start_campaign` named: its pay, its travel and its
+        // saved roster go by that list, so nobody joins it at a scene.
+        if !join.is_empty() && self.campaign.is_some() {
+            return Err(error(
+                ErrorCode::BadRequest,
+                "Nobody joins a caravan's party at a scene: start_campaign names it. join is \
+                 for a session with no campaign.",
+            ));
+        }
+        join_party(&mut scene, party, join)?;
         let mut seen = std::collections::HashSet::new();
         for handle in party {
             if !seen.insert(handle) {
@@ -2275,7 +2285,7 @@ fn describe(awaiting: &Awaiting) -> String {
 /// Builds each cast seat's party creature from its pregen instead of the scene file's
 /// (`load_scene.cast`, CON-92). A handle twice, or one that is not a party creature of the
 /// scene file with a pregen, is `bad_request` and changes nothing.
-fn seat_cast(scene: &mut SceneFile, cast: &[nat20_api_contract::CastSeat]) -> Result<(), ApiError> {
+fn seat_cast(scene: &mut SceneFile, cast: &[CastSeat]) -> Result<(), ApiError> {
     let mut seen = std::collections::HashSet::new();
     for seat in cast {
         if !seen.insert(&seat.handle) {
@@ -2300,5 +2310,76 @@ fn seat_cast(scene: &mut SceneFile, cast: &[nat20_api_contract::CastSeat]) -> Re
         };
         creature.pregen = Some(seat.pregen.clone());
     }
+    Ok(())
+}
+
+/// Adds each `join` entry to the scene as a party creature of its own, decided by the client,
+/// built from its pregen and standing at `party_start` after the creatures carried in `party`
+/// (`load_scene.join`, API-120). They come before the scene file's creatures, so the party
+/// keeps its order. A handle that is no creature's name (`dm`, `world`, not a plain name),
+/// carried in, defined by the scene or its spawns, or listed twice, or a scene with no
+/// `party_start`, is `bad_request` and changes nothing.
+fn join_party(scene: &mut SceneFile, party: &[Handle], join: &[CastSeat]) -> Result<(), ApiError> {
+    if join.is_empty() {
+        return Ok(());
+    }
+    let Some(last) = scene.party_start.len().checked_sub(1) else {
+        return Err(error(
+            ErrorCode::BadRequest,
+            format!(
+                "Scene {} takes no party (it has no party_start), so nobody can join it.",
+                scene.id
+            ),
+        ));
+    };
+    let mut joined = Vec::with_capacity(join.len());
+    for (i, seat) in join.iter().enumerate() {
+        let handle = &seat.handle;
+        let why = if !scene::is_creature_handle(&handle.0) {
+            return Err(error(
+                ErrorCode::BadRequest,
+                format!(
+                    "{:?} cannot be a creature handle, so nobody joins as it.",
+                    handle.0
+                ),
+            ));
+        } else if join[..i].iter().any(|s| s.handle == *handle) {
+            Some("is listed twice".to_owned())
+        } else if party.contains(handle) {
+            Some("is carried in with the party".to_owned())
+        } else if scene
+            .creatures
+            .iter()
+            .chain(scene.spawns.iter().flat_map(|s| &s.creatures))
+            .any(|c| c.handle == *handle)
+        {
+            Some(format!("is a creature of scene {}", scene.id))
+        } else {
+            None
+        };
+        if let Some(why) = why {
+            return Err(error(
+                ErrorCode::BadRequest,
+                format!(
+                    "{} {why}: join names a new party creature, each handle once.",
+                    handle.0
+                ),
+            ));
+        }
+        joined.push(nat20_api_contract::SceneCreature {
+            handle: handle.clone(),
+            pregen: Some(seat.pregen.clone()),
+            monster: None,
+            side: nat20_api_contract::Side::Party,
+            control: nat20_api_contract::Control::Client,
+            at: nat20_api_contract::Placement::Anchor {
+                anchor: scene.party_start[(party.len() + i).min(last)].clone(),
+            },
+            carries: None,
+            npc: None,
+            stays: false,
+        });
+    }
+    scene.creatures.splice(0..0, joined);
     Ok(())
 }

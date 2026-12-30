@@ -323,6 +323,10 @@ fn dm_only(command: &Command, viewer: &Viewer, in_combat: bool) -> Result<(), Ap
         Command::LoadScene { released, .. } if !released.is_empty() && *viewer != Viewer::Dm => {
             "load_scene's released is the DM's to send; send it as dm."
         }
+        // Who walks with the party is the story's to say (§2).
+        Command::LoadScene { join, .. } if !join.is_empty() && *viewer != Viewer::Dm => {
+            "load_scene's join is the DM's to send; send it as dm."
+        }
         Command::StartCombat { alerted: true, .. } if *viewer != Viewer::Dm => {
             "start_combat's alerted is the DM's to send; send it as dm."
         }
@@ -405,8 +409,9 @@ fn play(
             scene_id,
             party,
             cast,
+            join,
             released,
-        } => session.load_scene(scene_id, party, cast, released, viewer),
+        } => session.load_scene(scene_id, party, (cast, join), released, viewer),
         Command::StartCombat {
             encounter_id,
             alerted,

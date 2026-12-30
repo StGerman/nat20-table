@@ -121,6 +121,7 @@ fn goblin_warrior_matches_the_srd_stat_block() {
             scene_id: "duel".into(),
             party: Vec::new(),
             cast: Vec::new(),
+            join: Vec::new(),
             released: vec![],
         },
     );

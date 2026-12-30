@@ -149,6 +149,7 @@ fn load(client: &mut Client, t: &mut String, scene_id: &str, party: &[&str]) {
             scene_id: scene_id.into(),
             party: party.iter().map(|h| Handle((*h).into())).collect(),
             cast: Vec::new(),
+            join: Vec::new(),
             released: vec![],
         },
     );

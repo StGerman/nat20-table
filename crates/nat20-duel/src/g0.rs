@@ -179,6 +179,7 @@ impl Table {
         let response = self.dm(Command::LoadScene {
             scene_id: scene.into(),
             cast: Vec::new(),
+            join: Vec::new(),
             party: party.iter().map(|h| Handle((*h).into())).collect(),
             released: vec![],
         });
