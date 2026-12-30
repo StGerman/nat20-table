@@ -39,7 +39,7 @@ C, for the models that read their prompt from the input. The key is a hash of th
 
 ## Consequences
 
-About 14% of a game's cost, by the two games' records. The first word of each agent in a game comes later by one short call; every later scene opens faster, since its prompt is not read again. The sessions of one agent carry the same `session-id` to OpenAI.
+About 14% of a game's cost, by the two games' records. The first word of each agent in a game comes later by one short call; every later scene opens faster, since its prompt is not read again. The sessions of one agent carry the same `session-id` to OpenAI. In a live all-AI game of five scenes all 24 openings after the first reading came from the cache (2026-12-30).
 
 ## Revisit when
 
