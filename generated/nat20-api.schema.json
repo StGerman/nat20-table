@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.125"
+    "version": "1.0.0-dev.126"
   },
   "$defs": {
     "Ability": {
@@ -8451,14 +8451,14 @@
               "const": "load_scene"
             },
             "join": {
-              "description": "Party creatures that enter at this scene from a build the scene file does not name\n(API-120, prologue party design §5): each entry adds the party creature `handle`,\ndecided by the client, built from `pregen` and from the session roster's entry of\nthat handle if there is one. They stand at the scene's `party_start` anchors after\nthose carried in `party`, in order, the last anchor taking any extra. For `dm` only,\nand only in a session with no campaign: a caravan's party is the one\n`start_campaign` named. A handle that cannot be a creature's, carried in, defined by\nthe scene or its spawns, or listed twice is `bad_request`, and so is a scene with no\n`party_start`; an unknown build is `bad_scene`. A scene that places no creature of\nits own loads with `join` alone.",
+              "description": "Party creatures that enter at this scene from a build the scene file does not name\n(API-120, prologue party design §5): each entry adds the party creature `handle`,\ndecided by the client, built from `pregen` and from the session roster's entry of\nthat handle if there is one. They stand at the scene's `party_start` anchors after\nthose carried in `party`, in order, the last anchor taking any extra and one whose\nanchor is taken standing in the first free space beside it. For `dm` only,\nand only in a session with no campaign: a caravan's party is the one\n`start_campaign` named. A handle that cannot be a creature's, carried in, defined by\nthe scene or its spawns, or listed twice is `bad_request`, and so is a scene with no\n`party_start`; an unknown build is `bad_scene`. A scene that places no creature of\nits own loads with `join` alone.",
               "type": "array",
               "items": {
                 "$ref": "#/$defs/CastSeat"
               }
             },
             "party": {
-              "description": "Creatures carried in from the previous scene, with their HP, resources and conditions,\nplaced at the scene's `party_start` anchors in order (the last anchor takes any extra).\nEmpty for a scene that places its own creatures; required by a scene that places none.",
+              "description": "Creatures carried in from the previous scene, with their HP, resources and conditions,\nplaced at the scene's `party_start` anchors in order. The last anchor takes any extra,\nand no two creatures stand in one space: one whose anchor is taken stands in the first\nfree space beside it, two abreast and 5 feet apart.\nEmpty for a scene that places its own creatures; required by a scene that places none.",
               "type": "array",
               "items": {
                 "$ref": "#/$defs/Handle"

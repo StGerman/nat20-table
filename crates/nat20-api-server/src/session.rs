@@ -2413,8 +2413,8 @@ fn seat_cast(scene: &mut SceneFile, cast: &[CastSeat]) -> Result<(), ApiError> {
 }
 
 /// Adds each `join` entry to the scene as a party creature of its own, decided by the client,
-/// built from its pregen and standing at `party_start` after the creatures carried in `party`
-/// (`load_scene.join`, API-120). They come before the scene file's creatures, so the party
+/// built from its pregen and standing at `party_start` after the creatures carried in `party`,
+/// no two on one point ([`scene::party_spots`]; `load_scene.join`, API-120). They come before the scene file's creatures, so the party
 /// keeps its order. A handle that is no creature's name (`dm`, `world`, not a plain name),
 /// carried in, defined by the scene or its spawns, or listed twice, or a scene with no
 /// `party_start`, is `bad_request` and changes nothing.
@@ -2422,7 +2422,7 @@ fn join_party(scene: &mut SceneFile, party: &[Handle], join: &[CastSeat]) -> Res
     if join.is_empty() {
         return Ok(());
     }
-    let Some(last) = scene.party_start.len().checked_sub(1) else {
+    if scene.party_start.is_empty() {
         return Err(error(
             ErrorCode::BadRequest,
             format!(
@@ -2430,7 +2430,8 @@ fn join_party(scene: &mut SceneFile, party: &[Handle], join: &[CastSeat]) -> Res
                 scene.id
             ),
         ));
-    };
+    }
+    let spots = scene::party_spots(scene, party.len() + join.len());
     let mut joined = Vec::with_capacity(join.len());
     for (i, seat) in join.iter().enumerate() {
         let handle = &seat.handle;
@@ -2465,15 +2466,14 @@ fn join_party(scene: &mut SceneFile, party: &[Handle], join: &[CastSeat]) -> Res
                 ),
             ));
         }
+        let spot = spots[party.len() + i];
         joined.push(nat20_api_contract::SceneCreature {
             handle: handle.clone(),
             pregen: Some(seat.pregen.clone()),
             monster: None,
             side: nat20_api_contract::Side::Party,
             control: nat20_api_contract::Control::Client,
-            at: nat20_api_contract::Placement::Anchor {
-                anchor: scene.party_start[(party.len() + i).min(last)].clone(),
-            },
+            at: nat20_api_contract::Placement::Point { point: spot },
             carries: None,
             npc: None,
             stays: false,

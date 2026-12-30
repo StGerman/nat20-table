@@ -89,7 +89,8 @@ impl Game {
     /// Loads `scene` in explore mode. The first scene gets a new engine; every later scene
     /// reuses the previous one, so the creatures in `party` keep everything the engine tracks
     /// (Hit Points, resources, spell slots, life state). They are placed at the scene's
-    /// `party_start` anchors in party order, the last anchor taking any extra creatures. Every
+    /// `party_start` anchors in party order, the last anchor taking any extra creatures and no two
+    /// standing in one space. Every
     /// other creature of the previous scene is removed, and a running fight is abandoned.
     ///
     /// The scene has been read and checked by [`crate::scene::read`], and the session has
@@ -357,14 +358,13 @@ impl Game {
         };
     }
 
-    /// Stands the first `carried` creatures at the scene's `party_start` and each new one where
-    /// the scene puts it.
+    /// Stands the first `carried` creatures at the scene's `party_start`, no two on one point
+    /// ([`scene::party_spots`]), and each new one where the scene puts it.
     fn place_creatures(&mut self, scene: &SceneFile, carried: usize, creatures: &[SceneCreature]) {
+        let spots = scene::party_spots(scene, carried);
         for (i, c) in creatures.iter().enumerate() {
-            let at = if i < carried {
-                Placement::Anchor {
-                    anchor: scene.party_start[i.min(scene.party_start.len() - 1)].clone(),
-                }
+            let at = if let Some(point) = spots.get(i) {
+                Placement::Point { point: *point }
             } else {
                 scene
                     .creatures

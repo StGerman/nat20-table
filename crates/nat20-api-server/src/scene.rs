@@ -358,6 +358,51 @@ pub fn position(scene: &SceneFile, at: &Placement) -> PointFt {
     }
 }
 
+/// Two creatures nearer than this, middle to middle on the ground, stand in one space, in feet.
+const ONE_SPACE_FT: f32 = 2.5;
+/// How many spaces beside an anchor are tried for one creature before it stands on the anchor.
+const SPACES_TRIED: usize = 64;
+
+/// Where the first `count` creatures of a party coming into `scene` stand, in party order
+/// (API-123): each at its `party_start` anchor, the last one for every creature past the list.
+/// Two bodies on one point hide each other from every line of sight, so a creature stands on
+/// its anchor only when that space is free, of the party before it and of every creature the
+/// scene places; otherwise in the first free space beside it, two abreast and 5 feet apart:
+/// east, south, both, and on south. Empty in a scene that takes no party.
+pub fn party_spots(scene: &SceneFile, count: usize) -> Vec<PointFt> {
+    let Some(last) = scene.party_start.len().checked_sub(1) else {
+        return Vec::new();
+    };
+    let mut taken: Vec<PointFt> = scene
+        .creatures
+        .iter()
+        .map(|c| position(scene, &c.at))
+        .collect();
+    let free = |taken: &[PointFt], p: PointFt| {
+        taken
+            .iter()
+            .all(|t| (t.x_ft - p.x_ft).hypot(t.y_ft - p.y_ft) >= ONE_SPACE_FT)
+    };
+    let mut spots = Vec::with_capacity(count);
+    for index in 0..count {
+        let anchor = Placement::Anchor {
+            anchor: scene.party_start[index.min(last)].clone(),
+        };
+        let at = position(scene, &anchor);
+        let spot = (0..SPACES_TRIED)
+            .map(|space| PointFt {
+                x_ft: at.x_ft + 5.0 * (space % 2) as f32,
+                y_ft: at.y_ft - 5.0 * (space / 2) as f32,
+                z_ft: at.z_ft,
+            })
+            .find(|p| free(&taken, *p))
+            .unwrap_or(at);
+        taken.push(spot);
+        spots.push(spot);
+    }
+    spots
+}
+
 /// The terrain file for a scene's `map`.
 /// Maps live in `maps/` at the repository root, shared with the rest of our content, unless
 /// `NAT20_MAPS_DIR` names another directory ([`crate::paths`]).
@@ -890,6 +935,24 @@ mod tests {
                 "A hazard cannot write a deed",
             ),
         ]);
+    }
+
+    /// A party of four coming to one anchor stands in four spaces, and in none a creature of the
+    /// scene holds: here the goblin's, 5 feet east of the gate (API-123).
+    #[test]
+    fn a_party_at_one_anchor_stands_apart() {
+        let mut scene = base();
+        scene["creatures"].as_array_mut().unwrap().remove(0);
+        scene["encounters"][0]["participants"] = serde_json::json!(["goblin"]);
+        let none: SceneFile = serde_json::from_value(scene.clone()).unwrap();
+        assert!(party_spots(&none, 4).is_empty());
+        scene["party_start"] = serde_json::json!(["gate"]);
+        let scene: SceneFile = serde_json::from_value(scene).unwrap();
+        let spots: Vec<(f32, f32)> = party_spots(&scene, 4)
+            .iter()
+            .map(|p| (p.x_ft, p.y_ft))
+            .collect();
+        assert_eq!(spots, [(0.0, 0.0), (0.0, -5.0), (5.0, -5.0), (0.0, -10.0)]);
     }
 
     /// A participant the scene doesn't define is fine once a party can be carried in.
