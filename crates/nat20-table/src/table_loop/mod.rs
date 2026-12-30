@@ -136,6 +136,9 @@ pub struct LoopOptions {
     /// How a pack seated by role seats its company (rule S3 of
     /// `docs/design/prologue-party-and-handoff-design.md`); none for any other pack.
     pub seating: Option<crate::pack::company::Seating>,
+    /// The Narrator's line of the route in such a pack (rule S9), told with every scene's
+    /// opening.
+    pub route_line: Option<String>,
     /// Who suggests three moves to the human at an open question (AGT-181); nobody by default.
     pub suggester: Option<Suggester>,
     /// Whether the table is saved into the run's folder after every beat (CON-146).
@@ -194,6 +197,7 @@ impl LoopOptions {
             chapter: None,
             cast: Vec::new(),
             seating: None,
+            route_line: None,
             suggester: None,
             saves: false,
             again: None,
@@ -541,6 +545,8 @@ pub struct TableLoop {
     pictures: indexmap::IndexMap<String, crate::pack::pick::ScenePictures>,
     map: Option<crate::seat_map::MapSource>,
     chapter: Option<crate::pack::chapter::ChapterBook>,
+    /// The Narrator's line of the route in a pack seated by role (rule S9).
+    route_line: Option<String>,
     suggester: Option<Suggester>,
     saves: bool,
     /// Taken when the run begins.
@@ -824,6 +830,7 @@ impl TableLoop {
             pictures: options.pictures,
             map: options.map,
             chapter: options.chapter,
+            route_line: options.route_line,
             suggester: options.suggester,
             saves: options.saves,
             again: Mutex::new(options.again),
@@ -1457,6 +1464,9 @@ impl TableLoop {
         if first && let Some(State::Dm { site_deeds, .. }) = self.dm_state().await? {
             lines.extend(crate::view::deeds_line(&site_deeds).map(data));
         }
+        // Who left, who the hero is and who the headers' roles are, in a pack seated by role
+        // (rule S9): each scene's Narrator starts from his notes, so each opening says it.
+        lines.extend(self.route_line.clone().map(data));
         if pay_later {
             lines.push(BriefingLine::PayComesNext);
         }

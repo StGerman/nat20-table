@@ -146,7 +146,52 @@ fn parse_skeleton(
         return Err(expanded.problems.join("\n"));
     }
     let adventure = adventure::parse(&expanded.raw).map_err(|faults| faults.join("\n"))?;
-    Ok((with_people(dir, adventure)?, expanded.scenes))
+    let mut adventure = with_people(dir, adventure)?;
+    if let Some(left) = who_left(table, &adventure)? {
+        name_the_one_who_left(&mut adventure, &left.header);
+    }
+    Ok((adventure, expanded.scenes))
+}
+
+/// The character whose seat a made hero took at this table, read, where the pack has a person
+/// with `role: left` to be them; none at any other table or in any other pack.
+fn who_left(
+    table: Option<&super::characters::Table>,
+    adventure: &Adventure,
+) -> Result<Option<super::characters::Character>, String> {
+    if !adventure.npcs.iter().any(|npc| npc.role.is_some()) {
+        return Ok(None);
+    }
+    let left = table.and_then(super::characters::Table::left);
+    left.map(super::characters::read_character).transpose()
+}
+
+/// The pack's person with `role: left` is the companion who left (rule O1 of
+/// `docs/design/prologue-party-and-handoff-design.md`): the entry has no name of its own, and
+/// takes that character's name, Russian name and name forms.
+pub(crate) fn name_the_one_who_left(adventure: &mut Adventure, left: &super::characters::Header) {
+    let role = Some(super::company::NpcRole::Left);
+    for npc in adventure.npcs.iter_mut().filter(|n| n.role == role) {
+        npc.name = Some(left.name.clone());
+        npc.name_ru = left.name_ru.clone();
+        npc.names = (!left.names.is_empty()).then(|| left.names.clone());
+    }
+}
+
+/// What the Narrator reads of the one who left above their prose: how the table refers to them
+/// and what anyone sees.
+fn left_lines(left: &super::characters::Header) -> Vec<String> {
+    let pronouns = left.pronouns.as_deref().map(|p| format!(" ({p})"));
+    let look = left.look.as_deref().map(|l| format!(" {l}"));
+    vec![
+        format!(
+            "{}{}, who left the company this autumn.{}",
+            left.name,
+            pronouns.unwrap_or_default(),
+            look.unwrap_or_default()
+        ),
+        String::new(),
+    ]
 }
 
 /// The pack's skeleton, parsed, its text scenes and its people filled in.
@@ -262,6 +307,7 @@ pub fn read_pack_seated(
         ]);
     }
     lines.extend([String::new(), "## NPCs".into()]);
+    let left = who_left(table, &adventure)?;
     for npc in &adventure.npcs {
         lines.extend([
             String::new(),
@@ -271,8 +317,11 @@ pub fn read_pack_seated(
                 npc.id
             ),
             String::new(),
-            file(&npc.prose)?,
         ]);
+        if let Some(left) = left.as_ref().filter(|_| npc.role.is_some()) {
+            lines.extend(left_lines(&left.header));
+        }
+        lines.push(file(&npc.prose)?);
     }
     Ok(PackText {
         dir: dir.to_path_buf(),

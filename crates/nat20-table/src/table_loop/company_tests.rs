@@ -4,22 +4,24 @@
 //! introduces them. The small pack of the reader's tests, a real engine, no model.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, PoisonError};
 
 use nat20_api_contract::Side;
 use nat20_api_server::template::TRADES;
 
 use super::*;
-use crate::agents::{BoxFuture, PlayerAgent, PlayerWake, Seat, WakeResult};
+use crate::agents::{BoxFuture, DmAgent, PlayerAgent, PlayerWake, Seat, WakeResult};
 use crate::briefing::render;
 use crate::engine::GameEngine;
 use crate::made_hero::{PartyByRole, party_by_role};
+use crate::pack::characters::read_character_in;
 use crate::pack::company::Seating;
 use crate::pack::company::tests::Small;
 use crate::pack::load::TrialHeroes;
-use crate::pack::read::read_text_scenes;
-use crate::scripted::{ScriptedSeat, SeatPolicy, TrailDm};
+use crate::pack::read::{name_the_one_who_left, read_skeleton, read_text_scenes};
+use crate::scripted::{ScriptedSeat, SeatPolicy};
 use crate::state::{GameState, TableOptions};
-use crate::tools::PlayerTools;
+use crate::tools::{FightTerms, PlayerTools, TextSceneTerms};
 use crate::transcript::DmWake;
 
 /// An AI player who counts its wakes and says nothing, and would react in a fight.
@@ -45,10 +47,40 @@ impl PlayerAgent for Counted {
     }
 }
 
-/// The small pack with its scene files written, and a level 1 hero of every trade.
+/// A Narrator who keeps each scene opening's brief and does nothing.
+#[derive(Default)]
+struct Heard(Mutex<Vec<String>>);
+
+impl Heard {
+    fn openings(&self) -> Vec<String> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+impl DmAgent for Heard {
+    fn wake<'a>(
+        &'a self,
+        wake: DmWake,
+        briefing: &'a [BriefingLine],
+        _tools: &'a Arc<DmTools>,
+    ) -> BoxFuture<'a, WakeResult> {
+        if wake == DmWake::SceneOpen {
+            let mut openings = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            openings.push(render(briefing));
+        }
+        Box::pin(async { Ok(None) })
+    }
+}
+
+/// The small pack with its scene files written, a level 1 hero of every trade, and the
+/// Narrator of the tables it makes.
 struct Studio {
     small: Small,
     heroes: TrialHeroes,
+    heard: Arc<Heard>,
 }
 
 impl Studio {
@@ -61,16 +93,23 @@ impl Studio {
             .map(|trade| (*trade, party_by_role(trade).expect("a seat for the trade")))
             .collect();
         let heroes = TrialHeroes::stand(&trades).expect("the heroes");
-        Self { small, heroes }
+        let heard = Arc::new(Heard::default());
+        Self {
+            small,
+            heroes,
+            heard,
+        }
     }
 
     /// A table of the small pack for a hero of `trade`, the human's: the hero in the seat of
-    /// the one who left, the three companions AI players who count their wakes.
+    /// the one who left, the three companions AI players who count their wakes. The pack reads
+    /// as it does at a live table: its `role: left` person has the name of the one who left.
     async fn table(&self, trade: &str) -> (Arc<TableLoop>, Seating, Vec<Arc<Counted>>) {
         let dir = self.small.pack();
         let scenes = read_text_scenes(&dir).expect("the scenes");
+        let mut adventure = read_skeleton(&dir).expect("the skeleton");
         let hero = self.heroes.of(trade).expect("the trade's hero");
-        let seating = Seating::of(&scenes, trade, hero, &self.small.characters())
+        let seating = Seating::of(&adventure, &scenes, trade, hero, &self.small.characters())
             .expect("the companions' builds")
             .expect("a pack seated by role");
         let engine = GameEngine::start("company", &dir, Some(1))
@@ -93,10 +132,16 @@ impl Studio {
         let seat = ScriptedSeat::new(left, vec![], SeatPolicy::Pass, &[]);
         let mut lo = LoopOptions::new(
             game,
-            Arc::new(TrailDm::default()),
+            self.heard.clone(),
             players,
             Some(Arc::new(seat) as Arc<dyn Seat>),
         );
+        let characters = self.small.characters();
+        let gone = read_character_in(&characters, left).expect("the card of the one who left");
+        name_the_one_who_left(&mut adventure, &gone.header);
+        lo.stat_blocks = adventure.stat_blocks.clone();
+        lo.text_scenes = TextSceneTerms::of_pack(&scenes, &adventure.npcs);
+        lo.route_line = Some(seating.route_line_in("Hero", &characters));
         lo.seating = Some(seating.clone());
         (TableLoop::new(lo), seating, counted)
     }
@@ -119,6 +164,16 @@ impl TableLoop {
         };
         let party = creatures.into_iter().filter(|c| c.side == Side::Party);
         party.map(|c| c.handle.0).collect()
+    }
+
+    /// What the Narrator sees of `handle`: its name and side.
+    async fn seen_as(&self, handle: &str) -> (String, Side) {
+        let Some(State::Dm { creatures, .. }) = self.dm_state().await.expect("the state") else {
+            panic!("no scene is loaded");
+        };
+        let found = creatures.into_iter().find(|c| c.handle.0 == handle);
+        let found = found.unwrap_or_else(|| panic!("{handle} is not in the scene"));
+        (found.name, found.side)
     }
 
     /// The name on `handle`'s sheet.
@@ -293,4 +348,80 @@ async fn a_story_that_starts_again_knows_who_was_met_before() {
         !told.contains(&format!("brought {}", route.saltmouth)),
         "{told}"
     );
+}
+
+/// Exit row d: the owner of the show stands under the entry's id with the name of the one who
+/// left, neutral whatever the entry says; a fight that names them is refused with a retry, and
+/// they are neutral still. The fighter's route, where the hero's handle is the owner's name,
+/// and the cleric's.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_one_who_left_stands_neutral_and_is_nobodys_foe() {
+    let studio = Studio::new("left");
+    studio
+        .small
+        .skeleton(|s| s["stat_blocks"][0]["side"] = json!("hostile"));
+    for (trade, name) in [("fighter", "Bren"), ("cleric", "Kit")] {
+        let (table, seating, _) = studio.table(trade).await;
+        let left = seating.route.left;
+        assert_eq!(name.to_lowercase(), left, "{trade}");
+        for scene in ["p1_quay", "p2_gate", "p3_yard"] {
+            table.loads(scene, None).await;
+        }
+
+        // The Narrator stands the person the header names, beside the hero.
+        let tools = &table.dm_tools;
+        let placed = tools
+            .place_creature(
+                "knight_of_the_show",
+                "knight",
+                None,
+                Some(left),
+                None,
+                Some("show_owner"),
+            )
+            .await
+            .expect("answered");
+        assert!(placed.ok, "{trade}: {}", placed.text);
+        let owner = (name.to_string(), Side::Neutral);
+        assert_eq!(table.seen_as("show_owner").await, owner, "{trade}");
+        // The hero in the seat keeps their own name, and the two are two creatures.
+        assert_eq!(table.name_of(left).await, "Hero", "{trade}");
+        assert_eq!(table.company().await.len(), 4, "{trade}");
+
+        let before = table.table(|s| s.retries("dm"));
+        let named = [left.to_string(), "show_owner".to_string()];
+        let fight = tools.start_fight(&named, &FightTerms::default()).await;
+        let fight = fight.expect("answered");
+        assert!(!fight.ok, "{trade}: {}", fight.text);
+        let why = "show_owner left the company and is nobody's foe";
+        assert!(fight.text.contains(why), "{trade}: {}", fight.text);
+        assert_eq!(table.table(|s| s.retries("dm")), before + 1, "{trade}");
+        assert!(!table.in_combat(), "{trade}");
+        assert_eq!(table.seen_as("show_owner").await, owner, "{trade}");
+    }
+}
+
+/// Rule S9: every scene's opening tells the Narrator the route, since each scene's Narrator
+/// starts from his notes alone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn every_opening_tells_the_narrator_the_route() {
+    let studio = Studio::new("route");
+    let (table, seating, _) = studio.table("cleric").await;
+    assert_eq!(seating.route.left, "kit");
+    table.loads("p1_quay", None).await;
+    let opened = table.open_scene("p1_quay", false, &[], true).await;
+    opened.expect("the first opening");
+    table.loads("p2_gate", None).await;
+    let opened = table.open_scene("p2_gate", false, &[], false).await;
+    opened.expect("the second opening");
+    let openings = studio.heard.openings();
+    // A Narrator who says nothing is asked again, so a scene may open more than once.
+    for scene in ["p1_quay", "p2_gate"] {
+        let opens = format!("Scene {scene} is loaded.");
+        assert!(openings.iter().any(|o| o.contains(&opens)), "{openings:#?}");
+    }
+    for told in openings {
+        let route = "Kit is the one who left, and the hero Hero is a cleric in that seat. The headers' `saltmouth` is Bren;";
+        assert!(told.contains(route), "{told}");
+    }
 }

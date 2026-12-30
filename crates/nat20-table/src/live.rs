@@ -33,7 +33,6 @@ use crate::pack::campaign::{CampaignPack, read_campaign};
 use crate::pack::characters;
 use crate::pack::read::{PackText, read_pack_seated, skeleton_file};
 use crate::pack::read_json;
-use crate::pack::text_scene;
 use crate::prompts::{PromptName, Prompts};
 use crate::roster::{Party, RosterRecord};
 use crate::run_record::{
@@ -219,6 +218,9 @@ pub struct Cast {
     /// How a pack seated by role seats its company for this hero (rule S3 of
     /// `docs/design/prologue-party-and-handoff-design.md`); none for any other pack.
     pub seating: Option<crate::pack::company::Seating>,
+    /// The Narrator's line of the route in such a pack (rule S9): who left, who the hero is and
+    /// of what trade, who the headers' roles are.
+    pub route_line: Option<String>,
 }
 
 /// What the human's seat draws of the pack's world (TS `driver.ts` with a web seat).
@@ -368,11 +370,15 @@ pub fn cast_hero(repo: &Path, adventure: &str, hero: &str) -> Result<Cast, Strin
     cast.names.insert(Handle(seat), names);
     // In a pack seated by role no scene file places the hero's seat: the table joins the hero
     // and each companion as the scenes' headers say (rules S3 and S4).
-    let characters = crate::pack::characters::characters_dir();
-    cast.seating =
-        crate::pack::company::Seating::of(&cast.pack.text_scenes, trade, hero, &characters)?;
-    if cast.seating.is_none() {
-        cast.seats = seats;
+    let characters = characters::characters_dir();
+    let (adventure, scenes) = (&cast.pack.adventure, &cast.pack.text_scenes);
+    cast.seating = crate::pack::company::Seating::of(adventure, scenes, trade, hero, &characters)?;
+    match &cast.seating {
+        None => cast.seats = seats,
+        Some(seating) => {
+            let hero = &character.header.name;
+            cast.route_line = Some(seating.route_line_in(hero, &characters));
+        }
     }
     Ok(cast)
 }
@@ -420,7 +426,11 @@ fn cast_with(
     } else {
         None
     };
-    let (names, ai, human_card) = party_of(&dir, adventure, &pack, human.as_ref())?;
+    // A table with a made hero holds each companion's notes for the route the hero's seat
+    // makes: both in a pack seated by role, the prologue, and only *after* anywhere else (S7).
+    let seated_by_role = crate::pack::company::seated_by_role(&pack.text_scenes);
+    let route = hero.map(|(seat, _)| (seat, seated_by_role));
+    let (names, ai, human_card) = party_of(&dir, adventure, &pack, human.as_ref(), route)?;
     let prompts = Prompts::from_files(&repo.join("prompts"))?;
     let art = if seated {
         CastArt {
@@ -444,6 +454,7 @@ fn cast_with(
         art,
         seats: Vec::new(),
         seating: None,
+        route_line: None,
     })
 }
 
@@ -511,20 +522,26 @@ type PartyNames = HashMap<Handle, Vec<String>>;
 type AiPlayers = Vec<(Handle, String, String)>;
 
 /// What the table calls each of the party, the AI players among them with card and class, and the
-/// human's character's card.
+/// human's character's card. `route`: who left for the made hero, and whether this is the
+/// prologue (rule S7).
 fn party_of(
     dir: &Path,
     adventure: &str,
     pack: &PackText,
     human: Option<&Handle>,
+    route: Option<(&str, bool)>,
 ) -> Result<(PartyNames, AiPlayers, String), String> {
     let adv = &pack.adventure;
     let card_of = |card: &Option<String>| -> Result<String, String> {
-        card.as_ref().map_or(Ok(String::new()), |c| {
-            std::fs::read_to_string(dir.join(c))
-                .map(|text| crate::pack::characters::card_of(&text))
-                .map_err(|e| format!("{c}: {e}"))
-        })
+        let Some(c) = card else {
+            return Ok(String::new());
+        };
+        let text = std::fs::read_to_string(dir.join(c)).map_err(|e| format!("{c}: {e}"))?;
+        let Some((left, prologue)) = route else {
+            return Ok(characters::card_of(&text));
+        };
+        let whole = characters::card_of_whole(&text);
+        crate::pack::company::card_on_route(&whole, left, prologue).map_err(|e| format!("{c}: {e}"))
     };
     let classes = classes(dir, pack)?;
     let mut ai = Vec::new();
@@ -1201,29 +1218,13 @@ pub(crate) fn loop_options(
         .map(|s| s.id.clone())
         .collect::<HashSet<_>>();
     lo.stat_blocks = adventure.stat_blocks.clone();
-    lo.text_scenes = text_scene::terms(&cast.pack.text_scenes, &adventure.npcs, false)
-        .into_iter()
-        .map(|(id, t)| {
-            let terms = TextSceneTerms {
-                here: t.here,
-                later: t.later,
-                on_end: t
-                    .on_end
-                    .iter()
-                    .map(|r| serde_json::to_value(r).unwrap_or(Value::Null))
-                    .collect(),
-                names: t.names.into_iter().collect(),
-                blocks: t.blocks.into_iter().collect(),
-                stands: t.stands.into_iter().collect(),
-            };
-            (id, terms)
-        })
-        .collect();
+    lo.text_scenes = TextSceneTerms::of_pack(&cast.pack.text_scenes, &adventure.npcs);
     lo.again = options.again.clone();
     lo.situation = lo.seat.is_some();
     lo.names = cast.names.clone();
     lo.cast = cast.seats.clone();
     lo.seating = cast.seating.clone();
+    lo.route_line = cast.route_line.clone();
     lo.max_steps = options.max_steps;
     lo.stall_rounds = options.stall_rounds;
     lo.campaign = cast.campaign.as_ref().map(|c| CampaignLoop {
