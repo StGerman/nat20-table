@@ -13,6 +13,7 @@ use indexmap::IndexMap;
 use serde_json::Value;
 
 use super::super::campaign::world_dir;
+use super::super::read::read_pack;
 use super::super::read_json;
 use super::super::text_scene::TextScene;
 
@@ -22,34 +23,15 @@ pub(super) fn ending_deeds(text: &IndexMap<String, TextScene>) -> BTreeSet<Strin
     endings.filter_map(|e| e.remember.clone()).collect()
 }
 
-/// A pack's text as its Narrator is given it: every `.md` under `prose/` and `scenes/`, in one
-/// string. A folder that is not there adds nothing.
-fn pack_text(pack: &Path) -> String {
-    let mut out = String::new();
-    let mut folders = vec![pack.join("prose"), pack.join("scenes")];
-    while let Some(folder) = folders.pop() {
-        let Ok(entries) = std::fs::read_dir(&folder) else {
-            continue;
-        };
-        for path in entries.filter_map(|e| e.ok().map(|e| e.path())) {
-            if path.is_dir() {
-                folders.push(path);
-            } else if path.extension().is_some_and(|x| x == "md") {
-                out.push_str(&std::fs::read_to_string(&path).unwrap_or_default());
-                out.push('\n');
-            }
-        }
-    }
-    out
-}
-
 /// Whether the text names `id` the way a scene does: between backticks.
 fn names(text: &str, id: &str) -> bool {
     text.contains(&format!("`{id}`"))
 }
 
 /// What is missing in `then`, the pack beside `dir` that follows it on `map`: for each person
-/// of the world its text names, a line that names each of `deeds` the person remembers.
+/// of the world its text names, a line that names each of `deeds` the person remembers. Its text
+/// is what its Narrator is given ([`read_pack`]), so a file the skeleton points to nowhere, a
+/// draft or a scene taken out of play, answers for nothing.
 pub(super) fn problems(dir: &Path, then: &str, map: &str, deeds: &BTreeSet<String>) -> Vec<String> {
     let next = dir.parent().unwrap_or(dir).join(then);
     let people = world_dir(dir, map).join("npcs.json");
@@ -60,16 +42,19 @@ pub(super) fn problems(dir: &Path, then: &str, map: &str, deeds: &BTreeSet<Strin
         Ok(people) => people,
         Err(e) => return vec![e],
     };
-    let text = pack_text(&next);
+    // A pack that does not read fails its own load, which says why.
+    let Ok(next) = read_pack(&next) else {
+        return Vec::new();
+    };
     let mut out = Vec::new();
     for person in people["npcs"].as_array().into_iter().flatten() {
         let id = person["id"].as_str().unwrap_or_default();
-        if !names(&text, id) {
+        if !names(&next.text, id) {
             continue;
         }
         let lines = person["remembers"].as_array().into_iter().flatten();
         for deed in lines.filter_map(|line| line["deed"].as_str()) {
-            if deeds.contains(deed) && !names(&text, deed) {
+            if deeds.contains(deed) && !names(&next.text, deed) {
                 out.push(format!(
                     "then: {then} names `{id}`, who remembers `{deed}` of this pack, and has no line that names `{deed}`: what the party did comes back as nothing"
                 ));
@@ -96,10 +81,18 @@ mod tests {
             {"id": "smith", "remembers": [{"deed": "left_the_gate_open"}]},
         ]});
         std::fs::write(world.join("npcs.json"), people.to_string()).unwrap();
-        let prose = root.join("scenarios/second/prose/npcs");
-        std::fs::create_dir_all(&prose).unwrap();
-        std::fs::write(prose.join("../s1.md"), next_prose).unwrap();
-        std::fs::write(prose.join("shepherd.md"), "# The shepherd\n").unwrap();
+        let second = root.join("scenarios/second");
+        std::fs::create_dir_all(second.join("prose")).unwrap();
+        let skeleton = serde_json::json!({
+            "format_version": 2, "id": "second", "title": "The second",
+            "licence": "CC-BY-NC-4.0", "credit": "nat20-table contributors",
+            "prose": [], "party": [{"handle": "bren", "seat": "human"}],
+            "scenes": [{"id": "s1", "title": "S", "beat": "social", "prose": "prose/s1.md", "exits": []}],
+        });
+        assert!(read_pack(&second).is_err(), "no prose yet");
+        std::fs::write(second.join("adventure.json"), skeleton.to_string()).unwrap();
+        std::fs::write(second.join("prose/s1.md"), next_prose).unwrap();
+        read_pack(&second).expect("the second pack reads");
         root
     }
 
@@ -120,6 +113,14 @@ mod tests {
         assert!(out[0].contains("`shepherd`") && out[0].contains("`left_the_gate_open`"));
         // The smith remembers the gate too, and this pack never names him: not its to read.
         assert!(!out[0].contains("smith"));
+        // A file the skeleton points to nowhere is not the Narrator's text: a draft that names
+        // the deed answers for nothing.
+        std::fs::write(
+            root.join("scenarios/second/prose/draft.md"),
+            "On `left_the_gate_open` she counts her sheep.\n",
+        )
+        .unwrap();
+        assert_eq!(missing(&root), out);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
