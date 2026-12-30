@@ -1,0 +1,357 @@
+//! A story is saved after every beat and opens where it stopped (CON-146), in scripted games of
+//! the Mill and of the road to Wend.
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicI64, Ordering};
+
+use nat20_seat_contract::{HumanPrompt, PlayerIntent};
+use tokio::sync::{Notify, mpsc};
+use tokio::task::JoinHandle;
+use tokio_util::sync::CancellationToken;
+
+use super::*;
+use crate::agents::{BoxFuture, WakeResult};
+use crate::live::{self, Cast, LiveOptions};
+use crate::save::{SAVE_JSON, Save};
+use crate::scripted::{
+    ChainDm, RoadDm, ScriptedPlayer, ScriptedPlayerPolicy, ScriptedSeat, SeatPolicy, chain_scenes,
+};
+use crate::seat::{Past, SEAT_WIRE_JSONL, SeatConfig, SeatHandle, Unplayed};
+use crate::state::write_out;
+
+/// The human at a real seat, tape and all, who answers as the scripted one does.
+struct AtTheSeat {
+    seat: SeatHandle,
+    person: Arc<ScriptedSeat>,
+}
+
+impl Seat for AtTheSeat {
+    fn show(&self, event: TableEvent) -> BoxFuture<'_, ()> {
+        Box::pin(async move {
+            self.person.show(event.clone()).await;
+            self.seat.show(event).await;
+        })
+    }
+
+    fn ask(&self, prompt: HumanPrompt) -> BoxFuture<'_, PlayerIntent> {
+        Box::pin(async move {
+            let asked = self.seat.ask_open(prompt.clone()).await;
+            let id = asked.id().to_owned();
+            self.seat.status().await;
+            let mut answer = std::pin::pin!(asked.wait());
+            // The struck beat's own answer comes at once, and nobody is asked again.
+            if let Some(given) = futures_util::FutureExt::now_or_never(&mut answer) {
+                return given;
+            }
+            let intent = self.person.ask(prompt).await;
+            let frame = json!({"type": "intent", "id": id, "intent": intent});
+            self.seat.frame(1, frame.to_string()).await;
+            answer.await
+        })
+    }
+
+    fn settled(&self) -> BoxFuture<'_, Vec<Unplayed>> {
+        Seat::settled(&self.seat)
+    }
+}
+
+/// A Narrator whose process dies in its `left`-th wake from now: that wake never ends.
+struct Dies {
+    dm: Arc<dyn DmAgent>,
+    left: AtomicI64,
+    dead: Notify,
+}
+
+impl DmAgent for Dies {
+    fn wake<'a>(
+        &'a self,
+        wake: DmWake,
+        briefing: &'a [BriefingLine],
+        tools: &'a Arc<DmTools>,
+    ) -> BoxFuture<'a, WakeResult> {
+        Box::pin(async move {
+            let said = self.dm.wake(wake, briefing, tools).await;
+            if self.left.fetch_sub(1, Ordering::SeqCst) == 1 {
+                self.dead.notify_one();
+                std::future::pending::<()>().await;
+            }
+            said
+        })
+    }
+}
+
+/// A story, and those who play it: they outlive the process.
+struct Story {
+    cast: Cast,
+    dir: PathBuf,
+    dm: Arc<Dies>,
+    players: Vec<Arc<dyn PlayerAgent>>,
+    person: Arc<ScriptedSeat>,
+}
+
+/// One process of it.
+struct Table {
+    table: Arc<TableLoop>,
+    engine: Arc<crate::engine::GameEngine>,
+    writer: JoinHandle<Result<(), String>>,
+    _window: mpsc::Receiver<nat20_runtime::Outgoing>,
+}
+
+impl Story {
+    fn new(adventure: &str, name: &str) -> Story {
+        let cast = live::cast(&crate::pack::repo(), adventure, true).expect("the cast");
+        let dir = std::env::temp_dir().join(format!(
+            "nat20-keep-{adventure}-{name}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("the folder");
+        let ais: Vec<String> = cast.ai.iter().map(|(h, _, _)| h.0.clone()).collect();
+        let human = cast.human.clone().expect("a human").0;
+        let mut party = ais.clone();
+        party.push(human.clone());
+        let road = cast.campaign.is_some();
+        let dm: Arc<dyn DmAgent> = if road {
+            Arc::new(RoadDm)
+        } else {
+            let scenes = chain_scenes(&cast.pack.adventure.scenes);
+            Arc::new(ChainDm::new(scenes, party, &human))
+        };
+        let policy = if road {
+            SeatPolicy::Caravan
+        } else {
+            SeatPolicy::Fight
+        };
+        let player = |h: &String| {
+            let policy = ScriptedPlayerPolicy::default();
+            Arc::new(ScriptedPlayer::new(h, policy)) as Arc<dyn PlayerAgent>
+        };
+        Story {
+            dm: Arc::new(Dies {
+                dm,
+                left: AtomicI64::new(0),
+                dead: Notify::new(),
+            }),
+            players: ais.iter().map(player).collect(),
+            person: Arc::new(ScriptedSeat::new(&human, vec![], policy, &[])),
+            cast,
+            dir,
+        }
+    }
+
+    /// Sets the table: a new one, or the one its save stands for. It stops after `max_steps`.
+    async fn sit(&self, max_steps: u64) -> Table {
+        let (dir, cast) = (&self.dir, &self.cast);
+        let save = dir.join(SAVE_JSON).exists().then(|| Save::read(dir));
+        let save = save.map(|read| Box::new(read.expect("the save")));
+        let past = save.as_ref().map(|save| Past::read(dir, save));
+        let past = past.map(|p| p.expect("the seat")).unwrap_or_default();
+        let config = SeatConfig {
+            run: "r".into(),
+            language: Language::En,
+            handle: self.person.handle.0.clone(),
+            title: String::new(),
+            names: None,
+            tape: Some(dir.join(SEAT_WIRE_JSONL)),
+        };
+        let seat = SeatHandle::reopen(config, past, CancellationToken::new());
+        let (out, window) = mpsc::channel(100_000);
+        seat.connect(1, out).await;
+        let options = LiveOptions {
+            seed: Some(3),
+            reopen: save,
+            ..LiveOptions::for_seat(true)
+        };
+        let site = live::site_of(&cast.pack.adventure).expect("the site");
+        let (engine, _) = live::start_engine(cast, &options, dir, site)
+            .await
+            .expect("the engine");
+        live::create_tapes(dir).expect("the tapes");
+        let mut at = live::table_options(cast, &engine, true, Language::En).expect("the table");
+        at.clock = Some(Box::new(|| "now".into()));
+        let (game, emits) = GameState::new(at);
+        let seat: Arc<dyn Seat> = Arc::new(AtTheSeat {
+            seat,
+            person: self.person.clone(),
+        });
+        let lo = LoopOptions::new(
+            game,
+            self.dm.clone(),
+            self.players.clone(),
+            Some(seat.clone()),
+        );
+        let mut lo = live::loop_options(cast, &options, lo).expect("the loop");
+        lo.run_dir = Some(dir.clone());
+        lo.max_steps = max_steps;
+        lo.saves = true;
+        let table = TableLoop::new(lo);
+        if let Some(save) = &options.reopen {
+            live::reopen(&table, save, dir).expect("the story opens");
+        }
+        let writer = tokio::spawn(write_out(
+            emits,
+            Some(dir.join("transcript.jsonl")),
+            Some(dir.join("inputs.jsonl")),
+            Some(seat),
+        ));
+        Table {
+            table,
+            engine,
+            writer,
+            _window: window,
+        }
+    }
+
+    /// Plays until the story ends or `max_steps` are taken.
+    async fn play(&self, max_steps: u64) -> Option<StopKind> {
+        let at = self.sit(max_steps).await;
+        let first = live::first_scene(&self.cast).expect("a scene");
+        let report = at.table.run(first, None).await.expect("the run");
+        drop(at.table);
+        at.writer.await.expect("the writer").expect("the record");
+        report.stop
+    }
+
+    /// Plays until the process dies in the Narrator's `wakes`-th wake; false when the story ended
+    /// before that.
+    async fn dies(&self, wakes: i64) -> bool {
+        self.dm.left.store(wakes, Ordering::SeqCst);
+        let at = self.sit(50_000).await;
+        let first = live::first_scene(&self.cast).expect("a scene");
+        tokio::select! {
+            ended = at.table.run(first, None) => {
+                assert_eq!(ended.expect("the run").stop, None);
+                drop(at.table);
+                at.writer.await.expect("the writer").expect("the record");
+                false
+            }
+            () = self.dm.dead.notified() => {
+                at.writer.abort();
+                let _ = at.writer.await;
+                true
+            }
+        }
+    }
+
+    /// Opens the story and dies before its first beat; gives how many answers wait for it. They
+    /// wait for the next opening just the same.
+    async fn dies_opening(&self) -> usize {
+        let waiting = || {
+            let save = Save::read(&self.dir).expect("the save");
+            Past::read(&self.dir, &save).expect("the seat").unplayed()
+        };
+        if !self.dir.join(SAVE_JSON).exists() {
+            return 0;
+        }
+        let before = waiting();
+        let at = self.sit(50_000).await;
+        at.writer.abort();
+        drop(at.table);
+        assert_eq!(waiting(), before);
+        before.len()
+    }
+
+    /// The record's lines a reader compares: the engine's log, the page and the transcript.
+    fn record(&self) -> [Vec<String>; 3] {
+        ["session-log.jsonl", SEAT_WIRE_JSONL, "transcript.jsonl"].map(|name| {
+            let text = std::fs::read_to_string(self.dir.join(name)).expect("the record");
+            text.lines().map(str::to_owned).collect()
+        })
+    }
+}
+
+impl Drop for Story {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// `value` with every list in order: a set comes back in another.
+fn sorted(value: &Value) -> Value {
+    match value {
+        Value::Array(all) => {
+            let mut all: Vec<Value> = all.iter().map(sorted).collect();
+            all.sort_by_cached_key(Value::to_string);
+            Value::Array(all)
+        }
+        Value::Object(all) => all.iter().map(|(k, v)| (k.clone(), sorted(v))).collect(),
+        other => other.clone(),
+    }
+}
+
+/// Plays `adventure` for `beats` at most, and at each writes the table down, puts another table
+/// where it stands and writes that one down.
+async fn kept_at_every_beat(adventure: &str, beats: u64) -> u64 {
+    let story = Story::new(adventure, "beats");
+    let at = story.sit(50_000).await;
+    let first = live::first_scene(&story.cast).expect("a scene");
+    at.table.begin(first, None).await.expect("it begins");
+    let mut beat = 0;
+    while beat < beats && !at.table.ended() {
+        beat += 1;
+        at.table.steps.store(beat, Ordering::SeqCst);
+        at.table.step().await.expect("a beat");
+        let save = at.table.kept().expect("a save");
+        let written = serde_json::to_string(&save).expect("JSON");
+        let read: Save = serde_json::from_str(&written).expect("it reads back");
+        let empty = live::table_options(&story.cast, &at.engine, true, Language::En);
+        let (game, _emits) = GameState::new(empty.expect("the table"));
+        let other = TableLoop::new(LoopOptions::new(
+            game,
+            story.dm.clone(),
+            story.players.clone(),
+            None,
+        ));
+        other.take_back(read, Vec::new()).expect("it takes it back");
+        let again = other.kept().expect("a save");
+        let json = |save: &Save| sorted(&serde_json::to_value(save).expect("JSON"));
+        assert_eq!(json(&again), json(&save), "beat {beat}");
+    }
+    beat
+}
+
+/// What the table holds between two beats is all in the save: written and read back, it is the
+/// same at every beat of the Mill, and of the road to Wend with its cards, nights and pay.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_table_reads_back_the_same_at_every_beat() {
+    let (mill, wend) = tokio::join!(
+        kept_at_every_beat("the_silent_mill", 400),
+        kept_at_every_beat("fair_in_wend", 60),
+    );
+    println!("{mill} beats of the Mill, {wend} of Wend");
+    assert!(mill > 20 && wend > 20, "{mill} and {wend}");
+}
+
+/// The Mill, thrown away between beats and in the middle of them and opened again each time, ends
+/// as the Mill nobody stopped: the same log and rolls, the same page, the same transcript. The
+/// player is never asked twice for a move they had sent.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_story_opened_again_ends_as_if_nobody_left() {
+    let whole = Story::new("the_silent_mill", "whole");
+    assert_eq!(whole.play(50_000).await, None);
+    let story = Story::new("the_silent_mill", "stopped");
+    let (mut opened, mut answers) = (0, 0);
+    for wakes in [2, 1, 3, 5, 1, 4].into_iter().cycle() {
+        if !story.dies(wakes).await {
+            break;
+        }
+        opened += 2;
+        if answers < 2 {
+            answers += story.dies_opening().await;
+        }
+        let beat = Save::read(&story.dir).map_or(0, |save| save.beat) + 2;
+        if story.play(beat).await.is_none() {
+            break;
+        }
+    }
+    assert!(
+        opened > 8 && answers > 0,
+        "opened {opened} times, {answers} answers"
+    );
+    for (then, now) in whole.record().iter().zip(story.record()) {
+        for (i, (then, now)) in then.iter().zip(&now).enumerate() {
+            assert_eq!(now, then, "line {}", i + 1);
+        }
+        assert_eq!(now.len(), then.len());
+    }
+}
