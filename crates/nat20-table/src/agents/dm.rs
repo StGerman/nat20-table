@@ -2112,7 +2112,9 @@ mod tests {
             dm.wake(wake, &[data("The table has spoken.")], &tools)
                 .await
                 .expect("a wake");
-            dm.close().await;
+            // A call that followed would come while the wake drains, so nothing cuts it short.
+            let session = lock(&dm.seat.session).clone().expect("its session");
+            session.drained().await;
             assert_eq!(fake.bodies().len(), calls, "{case}");
         }
     }
