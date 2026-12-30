@@ -11,6 +11,7 @@ use nat20_api_contract::{
 use nat20_seat_contract::{
     Choice, ChoiceAct, ChoicePick, HumanPrompt, Language, PlayerIntent, SeatCommand, TableEvent,
 };
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{ListData, LoopState, TableLoop};
@@ -33,7 +34,7 @@ use crate::view::{MapForm, format_options, format_sheet, format_state, map_lines
 use crate::words::{Ui, refused_ru};
 
 /// The human's last `legal_actions`, as the lists read it.
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Listed {
     options: Vec<ActionOption>,
     unavailable: Vec<nat20_api_contract::UnavailableOption>,
@@ -1192,6 +1193,7 @@ fn choice(number: u32, label: String) -> Choice {
 }
 
 /// A follow-up pick on screen: how it is headed, and its lines.
+#[derive(Serialize, Deserialize)]
 pub(super) struct OpenPick {
     head: ChoicePick,
     choices: Vec<Choice>,
