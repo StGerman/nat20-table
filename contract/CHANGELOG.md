@@ -5,6 +5,7 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 
 ## 1.0.0-dev.118, everyone sees who burns and who is bound, and a captive left behind is on the record (API-118, 2026-12-30)
 - Additive (protocol §5, decision 0174): `in_plain_sight` on a creature in every view, a list of `{kind: "burning"}` and `{kind: "bound", by?, with}`, left out when empty.
+- `effect_started` and `effect_ended` for `burning` are logged, and to everyone; the log had neither.
 - Additive (protocol §2): the public event `left_behind { handle, how, bound? }`, right before `scene_loaded`, for each living creature that surrendered or is tied up and that the party does not take along; `load_scene.released` lists those it lets go.
 - Additive (protocol §4.4): `start_combat.alerted` starts a fight with the scene's surprise lost.
 - Additive: `spell.verbal` on an option whose spell has a Verbal component; `stays` on a scene creature and `place_creature`, for a creature that holds its place. The monster policy reads `stays` from MON-29 on; until then no scripted creature walks to a foe out of its reach anyway.
