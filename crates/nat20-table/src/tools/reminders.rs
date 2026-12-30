@@ -72,7 +72,8 @@ pub(super) struct Quick {
     /// The spells cast in this scene since its last fight, each with its caster and its option: one
     /// said while the party lay in wait is as loud as one said at the signal (rule P5).
     pub(super) cast: Vec<(Handle, String)>,
-    /// How the last noise check went, when one was rolled after the first of them.
+    /// Whether the spells went unheard, when that was checked. One failed Stealth check by a
+    /// caster settles it, even one rolled just before the spell: it is not rolled again.
     pub(super) noise: Option<bool>,
 }
 
@@ -231,12 +232,14 @@ impl DmTools {
             .game
             .with(|s| s.human.iter().chain(&s.players).cloned().collect());
         let mut quick = Quick::default();
+        let mut given_away: Vec<Handle> = Vec::new();
         for event in self.log_since(0).await? {
             let lately = event.seq > since;
             match event.kind {
                 EventKind::SceneLoaded { .. } | EventKind::CombatOver { .. } => {
                     quick.cast.clear();
                     quick.noise = None;
+                    given_away.clear();
                 }
                 EventKind::Action {
                     actor, option_id, ..
@@ -263,11 +266,18 @@ impl DmTools {
                             outcome,
                             ..
                         },
-                } if label.contains("Stealth") && quick.cast.iter().any(|(c, _)| *c == roller) => {
-                    quick.noise = Some(outcome == RollOutcome::Success);
+                } if label.contains("Stealth") => {
+                    if outcome != RollOutcome::Success {
+                        given_away.push(roller);
+                    } else if quick.cast.iter().any(|(c, _)| *c == roller) {
+                        quick.noise = Some(true);
+                    }
                 }
                 _ => {}
             }
+        }
+        if quick.cast.iter().any(|(c, _)| given_away.contains(c)) {
+            quick.noise = Some(false);
         }
         Ok(quick)
     }

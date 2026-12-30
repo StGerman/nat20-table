@@ -26,7 +26,7 @@ Stas plays last, on the build that passed E15, with E14 and E20 already passed. 
 
 # Tasks
 
-12 rows, 14 PRs (5 in the fork, 8 here, 1 in nat20-studio).
+13 rows (AGT-212 came out of the live rows), 14 PRs planned (5 in the fork, 8 here, 1 in nat20-studio).
 
 1. Core, side by side: ENG-105, ENG-106, ENG-107, ENG-108; then the pin, inside ENG-108. ENG-109 waits on nothing and joins that pin if it is ready.
 2. API-116 and API-117 wait on nothing and run beside the core rows.
@@ -46,4 +46,4 @@ Stas: one Mill at the table (his game of 2026-12-13 took 52.8 minutes) and his `
 
 # Status
 
-open, no number. Opened 2026-12-29 with 10 rows; ENG-109 and API-119 joined the same night. Place in the order: `docs/roadmap.md`.
+open, no number. Opened 2026-12-29 with 10 rows; ENG-109 and API-119 joined the same night. Place in the order: `docs/roadmap.md`. The live rows E14, E15 and E20 passed on 2026-12-30; AGT-212 came out of them. Open: Stas's game (E16).
