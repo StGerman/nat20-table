@@ -994,10 +994,11 @@ pub fn format_sheet(sheet: &Sheet) -> String {
     if !status.is_empty() {
         lines.push(status.join(" · "));
     }
-    lines.extend(sheet.revealed.iter().map(|known| {
-        let name = titled(&known.about.0);
-        revealed_lines::sheet_line(known, &name, nat20_seat_contract::Language::En)
-    }));
+    lines.extend(revealed_lines::sheet_lines(
+        &sheet.revealed,
+        titled,
+        nat20_seat_contract::Language::En,
+    ));
     lines.extend(skill_lines(sheet));
     lines.extend(spell_lines(sheet));
     lines.extend(kit_lines(sheet));

@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "2e35e6e129a66ca29eb4048effa86ab363e7ec3b7462620ff2b14e2029b1db06"
+    public static let hash = "61277d2864edde773259a1bb83116dc08306d58de257b5ea597f0ecfdf474e3c"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -1367,6 +1367,91 @@ public enum Wire {
         public init(by: Handle, condition: Condition) {
             self.by = by
             self.condition = condition
+        }
+    }
+
+    /// The SRD's kinds of creature (SRD 5.2.1, Creature Type).
+    public enum CreatureType: Hashable, Sendable, Codable {
+        /// An utterly alien being.
+        case aberration
+        /// An animal of the natural world.
+        case beast
+        /// A creature of the Upper Planes.
+        case celestial
+        /// A made thing.
+        case construct
+        /// A dragon, or its kin.
+        case dragon
+        /// A creature of the Elemental Planes.
+        case elemental
+        /// A creature of the Feywild.
+        case fey
+        /// A creature of the Lower Planes: a demon, a devil.
+        case fiend
+        /// A giant, or its kin.
+        case giant
+        /// A person of any people.
+        case humanoid
+        /// A monster in the strictest sense, not natural.
+        case monstrosity
+        /// A gelatinous creature.
+        case ooze
+        /// A walking plant or fungus.
+        case plant
+        /// A dead creature that walks.
+        case undead
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .aberration: "aberration"
+            case .beast: "beast"
+            case .celestial: "celestial"
+            case .construct: "construct"
+            case .dragon: "dragon"
+            case .elemental: "elemental"
+            case .fey: "fey"
+            case .fiend: "fiend"
+            case .giant: "giant"
+            case .humanoid: "humanoid"
+            case .monstrosity: "monstrosity"
+            case .ooze: "ooze"
+            case .plant: "plant"
+            case .undead: "undead"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "aberration": self = .aberration
+            case "beast": self = .beast
+            case "celestial": self = .celestial
+            case "construct": self = .construct
+            case "dragon": self = .dragon
+            case "elemental": self = .elemental
+            case "fey": self = .fey
+            case "fiend": self = .fiend
+            case "giant": self = .giant
+            case "humanoid": self = .humanoid
+            case "monstrosity": self = .monstrosity
+            case "ooze": self = .ooze
+            case "plant": self = .plant
+            case "undead": self = .undead
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
         }
     }
 
@@ -5378,8 +5463,9 @@ public enum Wire {
         }
     }
 
-    /// What one feature has shown a creature of another. A list left out is empty: the creature has
-    /// none of that kind, and its knower knows so.
+    /// What one feature has shown a creature of another. With no `creature_type` a list left out is
+    /// empty: the creature has none of that kind, and its knower knows so. With one, the feature shows
+    /// the type and the distance and nothing else, and the lists say nothing.
     public struct Revealed: Equatable, Sendable, Codable {
         /// The creature it is about.
         public let about: Handle
@@ -5387,6 +5473,11 @@ public enum Wire {
         public let by: String
         /// The conditions it can't have. Exhaustion, which the wire keeps as a level, is not listed.
         public let conditionImmunities: [Condition]?
+        /// What kind of creature it is, for a feature that shows that (Divine Sense, ENG-76).
+        public let creatureType: CreatureType?
+        /// How far it is from the knower now, in whole feet, for a feature that shows where it is
+        /// (Divine Sense). Its position is in the state.
+        public let distanceFt: Int?
         /// The damage that does nothing to it.
         public let immunities: [DamageType]?
         /// The damage it takes half of.
@@ -5394,10 +5485,12 @@ public enum Wire {
         /// The damage it takes double of.
         public let vulnerabilities: [DamageType]?
 
-        public init(about: Handle, by: String, conditionImmunities: [Condition]? = nil, immunities: [DamageType]? = nil, resistances: [DamageType]? = nil, vulnerabilities: [DamageType]? = nil) {
+        public init(about: Handle, by: String, conditionImmunities: [Condition]? = nil, creatureType: CreatureType? = nil, distanceFt: Int? = nil, immunities: [DamageType]? = nil, resistances: [DamageType]? = nil, vulnerabilities: [DamageType]? = nil) {
             self.about = about
             self.by = by
             self.conditionImmunities = conditionImmunities
+            self.creatureType = creatureType
+            self.distanceFt = distanceFt
             self.immunities = immunities
             self.resistances = resistances
             self.vulnerabilities = vulnerabilities
@@ -5407,6 +5500,8 @@ public enum Wire {
             case about
             case by
             case conditionImmunities = "condition_immunities"
+            case creatureType = "creature_type"
+            case distanceFt = "distance_ft"
             case immunities
             case resistances
             case vulnerabilities
@@ -6731,8 +6826,9 @@ public enum Wire {
         /// action, reaction) is not listed; `legal_actions` reports it.
         public let resources: [ResourcePool]
         /// What its features have shown it of other creatures, each entry for as long as the feature
-        /// holds (Hunter's Lore: while its Hunter's Mark is on the quarry). Stat-block data that no
-        /// other view carries (protocol §5). Left out when none.
+        /// holds (Hunter's Lore: while its Hunter's Mark is on the quarry; Divine Sense: while it lasts
+        /// and the creature is within 60 feet). Stat-block data that no other view carries (protocol
+        /// §5). Left out when none.
         public let revealed: [Revealed]?
         /// Which side it is on.
         public let side: Side

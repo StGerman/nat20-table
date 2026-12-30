@@ -9,9 +9,14 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - `goods.jsonl` is recorded again with the search refused on a goblin that still stands and from a player, a purse taken in part, a thing taken by name, more than there is, a thing that is not there, and a body with nothing left. Its earlier steps answer as before under new ids. `errors.jsonl` is recorded again for the list of commands in one message.
 - Seat wire: it carries the engine's events, so its hash changes with them; the app and the table are updated together.
 
+## 1.0.0-dev.116, Divine Sense says what it finds (ENG-76, 2026-12-30)
+- Additive (protocol §4.2, §5): `Revealed` gains an optional `creature_type`, with the new `CreatureType` (the SRD's fourteen kinds), and `distance_ft`. While a Paladin's Divine Sense lasts, `Sheet.revealed` has an entry for each living Celestial, Fiend and Undead within 60 feet; the DM and the Paladin's own player see it, nobody else. In an entry with a `creature_type` the lists say nothing.
+- The meaning of an entry with no `creature_type` (Hunter's Lore) doesn't change.
+- New fixture `divine_sense.jsonl` with the scene `sense_yard`: Kit at level 3 senses a skeleton and a quasit but not the goblin, walks and loses the skeleton for a zombie, makes his sword sacred, and a Short Rest ends both. Bren is told nothing.
+
 ## Engine contract unchanged, the Paladin's levels 3 and 4 (API-86, 2026-12-30)
 - No wire change: the core pin moves to core #292 (ENG-76). A Paladin at level 3 has Channel Divinity (`paladin.channel_divinity`, 2 uses, one back on a Short Rest) with the options `paladin/divine_sense` and `paladin/devotion/sacred_weapon`, and the Oath of Devotion's spells always prepared; at level 4 a feat. Sacred Weapon is part of the Attack action: once it is submitted in a fight, the creature's Action is owed to an attack.
-- Divine Sense lasts and ends as the SRD says, but `revealed` doesn't name what it finds yet: that is an additive change of its own.
+- Divine Sense lasts and ends as the SRD says; what it finds is `1.0.0-dev.116`, above.
 - No fixture changes.
 
 ## Engine contract unchanged, a walk cut short no longer counts as reaching its target (ENG-104, 2026-12-29)
