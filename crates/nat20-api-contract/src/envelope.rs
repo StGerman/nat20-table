@@ -81,10 +81,12 @@ pub enum Command {
         /// (API-120, prologue party design §5): each entry adds the party creature `handle`,
         /// decided by the client, built from `pregen` and from the session roster's entry of
         /// that handle if there is one. They stand at the scene's `party_start` anchors after
-        /// those carried in `party`, in order, the last anchor taking any extra. A handle
-        /// carried in, defined by the scene or its spawns, or listed twice is `bad_request`,
-        /// and so is a scene with no `party_start`; an unknown build is `bad_scene`. A scene
-        /// that places no creature of its own loads with `join` alone.
+        /// those carried in `party`, in order, the last anchor taking any extra. For `dm` only,
+        /// and only in a session with no campaign: a caravan's party is the one
+        /// `start_campaign` named. A handle that cannot be a creature's, carried in, defined by
+        /// the scene or its spawns, or listed twice is `bad_request`, and so is a scene with no
+        /// `party_start`; an unknown build is `bad_scene`. A scene that places no creature of
+        /// its own loads with `join` alone.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         join: Vec<CastSeat>,
         /// Captives the party lets go before it leaves, for `dm` only: each a living creature of

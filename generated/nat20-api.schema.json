@@ -8451,7 +8451,7 @@
               "const": "load_scene"
             },
             "join": {
-              "description": "Party creatures that enter at this scene from a build the scene file does not name\n(API-120, prologue party design §5): each entry adds the party creature `handle`,\ndecided by the client, built from `pregen` and from the session roster's entry of\nthat handle if there is one. They stand at the scene's `party_start` anchors after\nthose carried in `party`, in order, the last anchor taking any extra. A handle\ncarried in, defined by the scene or its spawns, or listed twice is `bad_request`,\nand so is a scene with no `party_start`; an unknown build is `bad_scene`. A scene\nthat places no creature of its own loads with `join` alone.",
+              "description": "Party creatures that enter at this scene from a build the scene file does not name\n(API-120, prologue party design §5): each entry adds the party creature `handle`,\ndecided by the client, built from `pregen` and from the session roster's entry of\nthat handle if there is one. They stand at the scene's `party_start` anchors after\nthose carried in `party`, in order, the last anchor taking any extra. For `dm` only,\nand only in a session with no campaign: a caravan's party is the one\n`start_campaign` named. A handle that cannot be a creature's, carried in, defined by\nthe scene or its spawns, or listed twice is `bad_request`, and so is a scene with no\n`party_start`; an unknown build is `bad_scene`. A scene that places no creature of\nits own loads with `join` alone.",
               "type": "array",
               "items": {
                 "$ref": "#/$defs/CastSeat"
