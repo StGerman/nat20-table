@@ -158,9 +158,11 @@ impl LiveOptions {
                 ..options
             };
         }
+        // SCRATCH (AGT-213, AGT-214): the models a human's table plays on, for a few minutes.
         LiveOptions {
-            dm: (options.dm.0.clone(), "low".into()),
-            players: (options.players.0.clone(), "medium".into()),
+            dm: (HUMAN_TABLE_MODEL.into(), "low".into()),
+            players: (HUMAN_TABLE_MODEL.into(), "low".into()),
+            time_limit: Duration::from_secs(10 * 60),
             ..options
         }
     }
