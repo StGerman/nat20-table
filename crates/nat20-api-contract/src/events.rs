@@ -573,8 +573,9 @@ pub enum EventKind {
         /// Units gained (positive) or lost (negative).
         change: i32,
     },
-    /// A character gained Experience Points for a fight its side won (SRD 5.2.1: the XP of the
-    /// defeated foes, split evenly). Owner and DM only.
+    /// A character gained Experience Points for a fight its side did not lose (SRD 5.2.1: the XP
+    /// of the defeated foes, split evenly; a foe that got away pays half, protocol §4.14). Owner
+    /// and DM only.
     XpAwarded {
         /// The character.
         actor: Handle,
@@ -587,6 +588,14 @@ pub enum EventKind {
         /// `story` when a scene's ending gave it (API-79); absent for a won fight's share.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<XpReason>,
+        /// The foes that paid only half their worth in this fight: they left it, or stood at its
+        /// end. Empty, and left out, when none did.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        half_for: Vec<Handle>,
+        /// The foes that paid the rest of their worth in this fight, having paid half in an
+        /// earlier one. Empty, and left out, when none did.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        rest_for: Vec<Handle>,
     },
     /// A character reached a new level (`level_up`). Public.
     LeveledUp {

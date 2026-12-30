@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.117"
+    "version": "1.0.0-dev.118"
   },
   "$defs": {
     "Ability": {
@@ -5193,7 +5193,7 @@
           ]
         },
         {
-          "description": "A character gained Experience Points for a fight its side won (SRD 5.2.1: the XP of the\ndefeated foes, split evenly). Owner and DM only.",
+          "description": "A character gained Experience Points for a fight its side did not lose (SRD 5.2.1: the XP\nof the defeated foes, split evenly; a foe that got away pays half, protocol §4.14). Owner\nand DM only.",
           "type": "object",
           "properties": {
             "actor": {
@@ -5203,6 +5203,13 @@
             "can_level_up": {
               "description": "It has the points for its next level.",
               "type": "boolean"
+            },
+            "half_for": {
+              "description": "The foes that paid only half their worth in this fight: they left it, or stood at its\nend. Empty, and left out, when none did.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Handle"
+              }
             },
             "kind": {
               "type": "string",
@@ -5218,6 +5225,13 @@
                   "type": "null"
                 }
               ]
+            },
+            "rest_for": {
+              "description": "The foes that paid the rest of their worth in this fight, having paid half in an\nearlier one. Empty, and left out, when none did.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Handle"
+              }
             },
             "total": {
               "description": "Experience Points now.",
