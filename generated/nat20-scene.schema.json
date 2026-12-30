@@ -108,7 +108,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.121"
+    "version": "1.0.0-dev.119"
   },
   "$defs": {
     "Ability": {
@@ -575,7 +575,7 @@
       "description": "When an `on_end` rule holds. Every rule needs the party to have won.",
       "oneOf": [
         {
-          "description": "At least one of `yielded` is in the party's hands alive: the fight ended by\n`end_combat{reason:\"surrender\"}` and the `surrendered` event names it, or the party won\nand it lies knocked out. The encounter must declare a surrender condition, and each\nhandle must be one of its `creatures`.",
+          "description": "The fight ended by `end_combat{reason:\"surrender\"}` and at least one of `yielded` is in\nthe `surrendered` event. The encounter must declare a surrender condition, and each\nhandle must be one of its `creatures`.",
           "type": "object",
           "properties": {
             "kind": {
@@ -851,10 +851,6 @@
         "side": {
           "description": "Which side of a fight it is on.",
           "$ref": "#/$defs/Side"
-        },
-        "stays": {
-          "description": "A scripted creature that holds its place: it attacks what comes within its reach or range\nand never walks to an enemy out of it (decision 0174). DM-only: no view carries it.",
-          "type": "boolean"
         }
       },
       "additionalProperties": false,

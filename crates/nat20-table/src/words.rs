@@ -838,6 +838,40 @@ impl Seat {
             "Подсказки выключены. /suggest включает их снова.",
         )
     }
+    /// The table went down in the middle of a beat (saves design §8).
+    pub fn lost_beat(self) -> &'static str {
+        self.pick(
+            "The connection failed and the last moment was lost. Everything before it is kept.",
+            "Связь прервалась, и последний момент потерялся. Всё, что было до него, сохранилось.",
+        )
+    }
+
+    /// The heading over [`Seat::starts_again`].
+    pub fn starts_again_title(self) -> &'static str {
+        self.pick("This scene starts again", "Сцена начинается заново")
+    }
+
+    /// A story whose rules have changed opens at its scene's start (saves design §8).
+    pub fn starts_again(self) -> &'static str {
+        self.pick(
+            "We have changed the game since you last played, so you play this scene from its beginning. Everything said, found and fought in it is undone, and everything before it is kept. You and your companions start it rested and unhurt.",
+            "Мы изменили игру, поэтому эту сцену придётся сыграть с самого начала. Разговоры, находки и бои в ней отменяются, а то, что было раньше, сохранилось. Ты и твои спутники начинаете её отдохнувшими и невредимыми.",
+        )
+    }
+
+    /// A story this build can't open, saved by version `then` (saves design §8).
+    pub fn cannot_go_on(self, title: &str, then: &str, now: &str) -> String {
+        if self.ru() {
+            format!(
+                "Твою историю «{title}» больше не открыть. Мы изменили игру: сейчас это версия {now}, и истории из версии {then} она не читает. Это сделали мы, а не ты. Если захочешь, эту историю можно начать заново."
+            )
+        } else {
+            format!(
+                "Your story in {title} can't be opened any more. We have changed the game: this is version {now}, and it can't read a story from version {then}. This is our doing, not yours. If you like, you can begin {title} anew."
+            )
+        }
+    }
+
     /// The run's end, from why it ended and how it stopped.
     pub fn ended(self, reason: &str, stop: Option<StopKind>) -> String {
         if stop == Some(StopKind::UsageLimit) {

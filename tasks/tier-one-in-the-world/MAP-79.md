@@ -19,3 +19,5 @@ Lowest layer (decision 0080): a test with no model (`pack load`, `pack deeds`, t
 todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 10 (table #906). Waits on: DAT-14, API-98, Water (no rows yet); the Black Pudding on the long tail. Waits on MAP-87 too: the quest opens at `cork_outer_quay` (decision 0163).
 
 2026-12-26 (MAP-70): the mud Lumm digs out of Saltmouth harbour comes back, and Lumm has begun to recognise it; the boatmen live off that. This quest owes the answer.
+
+2026-12-30: the likeliest quest to be written next and to serve as the sample for polishing the others: the party travels, by water and along the shore. Zoya settles it with the writer.

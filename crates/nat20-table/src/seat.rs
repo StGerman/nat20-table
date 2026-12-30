@@ -29,6 +29,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::art::ArtGate;
 use crate::save::Save;
+use crate::words;
 use nat20_runtime::{Outbox, Outgoing, wires};
 
 /// The largest frame a window may send: a bigger one drops the window, not the table.
@@ -105,6 +106,7 @@ enum SeatMsg {
     Status(oneshot::Sender<SeatStatus>),
     Settled(oneshot::Sender<Vec<Unplayed>>),
     WhenSeated(oneshot::Sender<()>),
+    WhenPageSent(oneshot::Sender<()>),
     StopAsking(Option<String>),
 }
 
@@ -338,6 +340,14 @@ impl SeatHandle {
         let _ = answer.await;
     }
 
+    /// Returns once a window was sent its page, and not only the `hello`; false when the seat is
+    /// gone before that.
+    pub async fn page_sent(&self) -> bool {
+        let (reply, answer) = oneshot::channel();
+        self.send(SeatMsg::WhenPageSent(reply)).await;
+        answer.await.is_ok()
+    }
+
     /// A window's socket arrived: `out` is where the actor writes to it. Called by the server.
     pub async fn connect(&self, conn: u64, out: Outbox) {
         self.send(SeatMsg::Connect { conn, out }).await;
@@ -430,6 +440,7 @@ pub struct Unplayed {
 pub struct Past {
     log: SeatLog,
     unplayed: VecDeque<Unplayed>,
+    lost: bool,
 }
 
 impl Past {
@@ -444,13 +455,16 @@ impl Past {
         let mut list = log.list().cloned();
         let mut asked = HashMap::new();
         let mut told = Vec::new();
+        let lost = after.entries.iter().any(Entry::is_told);
         for entry in after.entries {
             match entry {
                 Entry::Event { event, .. } => {
                     if matches!(event, TableEvent::Options { .. }) {
                         list = Some(event.clone());
                     }
-                    told.push(event);
+                    if !is_lost_line(&event) {
+                        told.push(event);
+                    }
                 }
                 Entry::Placed {
                     message: HostMessage::Ask { id, prompt },
@@ -490,7 +504,17 @@ impl Past {
             events: log.events,
             ..SeatLog::default()
         };
-        Ok(Past { log, unplayed })
+        Ok(Past {
+            log,
+            unplayed,
+            lost,
+        })
+    }
+
+    /// Whether the player read something of the beat that was struck. Their own words are not
+    /// counted: the story takes them again.
+    pub(crate) fn lost(&self) -> bool {
+        self.lost
     }
 
     /// The answers alone, for a save.
@@ -528,6 +552,8 @@ struct Seat {
     resumed: bool,
     ever_seated: bool,
     waiting_for_seat: Vec<oneshot::Sender<()>>,
+    /// Told at the first `resume`.
+    waiting_for_page: Vec<oneshot::Sender<()>>,
     open: Option<OpenAsk>,
     quitting: bool,
     /// Cancelled when the window quits.
@@ -561,6 +587,7 @@ impl Seat {
             resumed: false,
             ever_seated: false,
             waiting_for_seat: Vec::new(),
+            waiting_for_page: Vec::new(),
             open: None,
             quitting: false,
             quit,
@@ -610,7 +637,7 @@ impl Seat {
                     event: &event,
                 };
                 write(&mut self.tape, &line);
-                if !self.unplayed.is_empty() {
+                if !self.unplayed.is_empty() && !is_lost_line(&event) {
                     self.told.push(event.clone());
                 }
                 self.send(&HostMessage::Event { seq, event });
@@ -670,6 +697,13 @@ impl Seat {
                     self.waiting_for_seat.push(reply);
                 }
             }
+            SeatMsg::WhenPageSent(reply) => {
+                if self.resumed {
+                    let _ = reply.send(());
+                } else {
+                    self.waiting_for_page.push(reply);
+                }
+            }
         }
     }
 
@@ -719,6 +753,9 @@ impl Seat {
                 });
                 let texts = self.log.resume(seq).iter().map(to_text).collect();
                 self.put(Outgoing::Batch(texts));
+                for waiting in self.waiting_for_page.drain(..) {
+                    let _ = waiting.send(());
+                }
             }
             PageMessage::Intent {
                 id,
@@ -904,6 +941,35 @@ fn model_name(name: &str) -> bool {
 enum Entry {
     Event { seq: u64, event: TableEvent },
     Placed { at: u64, message: HostMessage },
+}
+
+/// The line that says a moment was lost: the opening's own, so no part of what a question was
+/// asked after.
+fn is_lost_line(event: &TableEvent) -> bool {
+    let TableEvent::Info { title, text, .. } = event else {
+        return false;
+    };
+    let said = |language| words::Seat(language).lost_beat() == text;
+    title.is_empty() && (said(Language::En) || said(Language::Ru))
+}
+
+impl Entry {
+    /// The table told the player something: a line of the story, a roll, a question or a note.
+    fn is_told(&self) -> bool {
+        use TableEvent::{Engine, Info, Narration, Question, Reaction, Speech};
+        let Entry::Event { event, .. } = self else {
+            return false;
+        };
+        matches!(
+            event,
+            Narration { .. }
+                | Speech { .. }
+                | Engine { .. }
+                | Question { .. }
+                | Reaction { .. }
+                | Info { .. }
+        )
+    }
 }
 
 /// What a window is sent again when it comes back (TS `SeatLog`, CON-42): every event, and every
@@ -1125,6 +1191,7 @@ mod tests {
                     answer(&["Which door?"], "The left one."),
                 ]
                 .into(),
+                lost: false,
             };
             let seat = SeatHandle::reopen(config, past, CancellationToken::new());
             assert_eq!(seat.ask(HumanPrompt::Explore {}).await, text("I go in."));

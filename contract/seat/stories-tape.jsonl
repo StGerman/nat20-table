@@ -1,0 +1,4 @@
+{"seq":1,"seat":"bren","event":{"kind":"info","title":"","text":"The connection failed and the last moment was lost. Everything before it is kept."}}
+{"seq":2,"seat":"bren","event":{"kind":"end","text":"The game has stopped: your ChatGPT subscription has reached its limit. You can play again at 21:40.","story":"waits"}}
+{"seq":3,"seat":"bren","event":{"kind":"end","text":"Your story in The Silent Mill can't be opened any more. We have changed the game: this is version 0.4.0+812, and it can't read a story from version 0.4.0+790. This is our doing, not yours. If you like, you can begin The Silent Mill anew.","story":"lost"}}
+{"seq":4,"seat":"bren","event":{"kind":"end","text":"The end."}}

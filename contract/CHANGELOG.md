@@ -3,14 +3,14 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
-## 1.0.0-dev.121, the DM sees who would be surprised and who is a captive (AGT-210, 2026-12-30)
+## 1.0.0-dev.122, the DM sees who would be surprised and who is a captive (AGT-210, 2026-12-30)
 - Additive (protocol §4.4): `EncounterView.surprises` in the DM's state, the side the scene would have surprised if that encounter started now. Left out when nobody would be.
 - Additive (protocol §2): `captives` in the DM's state, the living creatures that surrendered or are tied up. Left out when there is none.
 - Recorded again, only for the two new fields: `attunement`, `captive`, `encounter`, `fight_terms`, `m3_trail`, `scene_deeds`, `site` and `spare`.
 - The players' views do not change.
 - Agent wire, additive (protocol §10): four `BriefingLine`s for a wake's `context`, with their sentences in `prompts/briefing.md`: `fight_waits { call }`, `spell_heard { caster }` and `left_earlier { who }` for the Narrator, `undone { words }` for a player. `contract/seat/agent/turn.jsonl` carries all four. The agent wire's hash changes; the phone and the table are updated together.
 
-## 1.0.0-dev.120, a melee attack can leave its target alive (API-119, 2026-12-30)
+## 1.0.0-dev.121, a melee attack can leave its target alive (API-119, 2026-12-30)
 - Additive (protocol §4.4, decision 0177): `submit` gains `spare`. A blow of that attack that would bring the target to 0 Hit Points leaves it at 1, Unconscious and `knocked_out`, a new value of `life_state`. On an option that deals damage and is no melee attack it is refused with the new reason `cannot_spare`, and nothing is spent.
 - `health` is `down` for a creature that is knocked out too: it counts as down for the end of a fight, its Experience Points, `search`, `loot` and tying up. Outside a fight an option that deals no damage reaches it, so it can be tied and woken without a new fight.
 - An `on_end` surrender rule (protocol §4.13) counts a creature of the surrender condition that ends the fight knocked out: it was taken alive, so the scene remembers a captive and not a yard of dead.
@@ -22,7 +22,7 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - A burning foe drops and rolls as its action, which leaves it Prone with the fire out, before it thinks of anything else.
 - `far_foes.jsonl` is new: a rat 110 feet off reaches the party on its second turn, a wolf that `stays` never moves, and an oiled goblin set alight drops and rolls. `m5_fights.jsonl` is recorded again from its cellar fight on, where the rats that arrive in round 3 now come up instead of standing still.
 
-## 1.0.0-dev.119, everyone sees who burns and who is bound, and a captive left behind is on the record (API-118, 2026-12-30)
+## 1.0.0-dev.120, everyone sees who burns and who is bound, and a captive left behind is on the record (API-118, 2026-12-30)
 - Additive (protocol §5, decision 0174): `in_plain_sight` on a creature in every view, a list of `{kind: "burning"}` and `{kind: "bound", by?, with}`, left out when empty.
 - `effect_started` and `effect_ended` for `burning` are logged, and to everyone; the log had neither.
 - Additive (protocol §2): the public event `left_behind { handle, how, bound? }`, right before `scene_loaded`, for each living creature that surrendered or is tied up and that the party does not take along; `load_scene.released` lists those it lets go.
@@ -36,6 +36,21 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - What is done to a creature with a thing from the pack is an option of its own, named after the deed: `item/strike_with_torch`, `item/put_out_fire`, `item/tie_up_with_rope`, `item/bind_with_rope` and the same two with manacles. `use/torch` and `use/rope` would not say which.
 - An unlit Torch is listed unavailable, "The torch is not lit.". Tying, untying, first aid and putting out a fire are offered only while they can be done, as the other situational actions are.
 - Every fixture with a Torch in a pack is recorded again for that one line, and one step of `equip.jsonl` offers the rope: no roll, event or refusal moves.
+
+## Seat wire, an `end` line says whether the story waits (CON-151, 2026-12-30)
+- Additive (protocol §10): `end` gains an optional `story`: `waits` for a game that stopped early and goes on when its player comes back, `lost` for one this build can't open any more. Absent for a story that came to its end.
+- Behaviour: a story opened again after the server went down in the middle of a beat says, in an `info` line with no title, that the last moment was lost; only when the player had read any of it.
+- New fixture `contract/seat/stories.jsonl` with its tape: that line, then an `end` of each kind.
+- The seat wire's hash changes; the app and the table are updated together. The engine contract, the relay and the agent wires are unchanged.
+
+## 1.0.0-dev.119, a session goes on with one left in the middle (CON-149, 2026-12-30)
+- Additive (protocol §4.15): `new_session` takes `resume {flags, dead}` beside a `roster`. The flags an earlier session set stand again, its dead are dead, and at a `site` the visit is the same one, so the day and the contract count stay. Without it nothing changes.
+- New fixture `site_resume.jsonl`: a visit to a site saved and gone on with, with its flag and its dead, and the same roster loaded as a new visit, a day later and one contract more.
+- The seat, relay and agent wires and their hashes are unchanged.
+
+## Table server, a story goes on from its scene's start (CON-149, 2026-12-30)
+- Behaviour (protocol §10): a story whose save this build answers otherwise than it says opens at the start of its scene, on a page of its own; one saved in another format gets a page with one `end` line and is forgotten. Anything else that goes wrong is still 503 and loses nothing.
+- No type changes. The tests are `crates/nat20-cli/tests/stories.rs`, on a server that is stopped and started again.
 
 ## Table server, a story waits for its phone (CON-148, 2026-12-30)
 - Behaviour (protocol §10): a game a phone plays keeps its table's id and tokens when the server starts again, and opens from its save when the phone comes. The seat, relay and agents sockets answer 503 for a story that can't be opened now; 401 still means the server doesn't know the link. `DELETE /admin/tables/{id}` leaves the story, and `GET /admin/tables/{id}` answers for one no game plays.

@@ -48,7 +48,7 @@ So a save that is only a log to replay would last about a week of our merges. Th
 
 **What is on disk already is not written again.** The seat's log is `seat-wire.jsonl` and the transcript is `transcript.jsonl`; the engine's log is `engine-log.jsonl`. The state only says how long each file was. What a file holds past that is the beat that was lost: opening the story moves it into the record's `struck/<n>/` and cuts the file, so the audit reads whole files and never a roll that was struck (Rule 4).
 
-**The scene save is taken at the end of the step that opened the scene.** The table asks for the roster then; the engine and its contract stay as they are. A roster keeps no Hit Points and no spent spells, and loading one is a Long Rest, so a scene that starts again starts with a rested party (Stas dropped the exact numbers, §12). Row 4 settles two things a roster does not say: a hero who died stays dead, which the table's state knows, and opening a story again is not a new visit, so a site's day and contract count do not move.
+**The scene save is taken as the scene loads, before anything is told in it,** so nothing of its opening happens twice. The table asks for the roster then. A roster keeps no Hit Points and no spent spells, and loading one is a Long Rest, so a scene that starts again starts with a rested party (Stas dropped the exact numbers, §12). Three things a roster does not say stand beside it in the save, and the engine takes them back with it (`new_session`'s `resume`, protocol §4.15): the flags set so far, the dead, who stay dead, and that this is the same visit, so a site's day and contract count do not move. One thing is not kept: what a foe that fled has already paid in Experience Points (API-117), so met again after such an opening it pays in full.
 
 **A beat** is one step of the table's loop: the player's move, what the companions and foes do about it, and the telling. The Mill of 12-28 had 105.
 
@@ -64,7 +64,7 @@ So a save that is only a log to replay would last about a week of our merges. Th
 2. Send the seat's log to the phone at once, so the page is there to read while the rest starts. The seat's `hello` names a new run, `<run>.<opening>`; the app already draws a new run from an empty page.
 3. Replay the engine's requests that changed something, comparing each answer's `ok`, log head and rolls with the log. The first difference goes to step 5. Dina's digest keeps its own loop, which goes on past a difference.
 4. Put back the table's state, start every agent on a new session, and take the next step.
-5. **The scene save:** start the engine with the roster, load the scene, and tell the player in one line (§8). The page is drawn anew, up to the scene's first paragraph.
+5. **The scene save:** start the engine with the roster, load the scene, and tell the player in one line (§8). It is a run of its own, with its own record, and the page starts at this scene. When the difference shows in step 3 the page is already on the phone, so the phone is let go and comes back to this one. Each agent has its notes and the summaries of the scenes before, and the Narrator is told that the scene starts again.
 6. **Deleted:** the scene save has another format number. The player is told both versions (§8), and the save goes. The game's record stays, as R8 says.
 7. Anything else that goes wrong deletes nothing: a file that did not arrive, a crash, no room for a Machine, or an engine that refuses the party though the number is right. That last one is our bug, and it must not wipe every story opened that day. The player is told the story is safe and to try later.
 
@@ -77,8 +77,8 @@ A save names the build that wrote it as `run.json` does, with a number counted a
 ## 5. When we change the game
 
 - A change to rules, scenes or heroes needs nothing. A story that it touches opens at its scene's start by itself.
-- A change that makes old scene saves unreadable raises the format number, and the PR says so. No migration is written.
-- A test opens the scene save of the last merge, so nobody breaks saves without noticing. It is not a promise: the PR that breaks them on purpose replaces the fixture.
+- A change that makes old scene saves unreadable raises the format number (`SCENE_FORMAT` in `crates/nat20-table/src/save.rs`), and the PR says so. No migration is written.
+- A test opens the scene save of the last merge, so nobody breaks saves without noticing. It is not a promise: the PR that breaks them on purpose replaces the fixture (`NAT20_RECORD_SCENE_SAVE=1` on the test `an_earlier_builds_scene_save_opens`).
 - The seat and agent wires stay compared by hash. The table and the app are both today's.
 
 **Before v1.0 ships this is decided again.** We will be merging every day then too, and a friend's story would live by the same rules.
@@ -120,10 +120,11 @@ English first; the Russian says «ты».
 | When | English | Russian |
 | --- | --- | --- |
 | The story is opening | the page as it was, and "Opening your story…" | «Открываем твою историю…» |
+| Stopped early, at the plan's limit say | the table's line on why and until when, as today; the story stays on the list | как сегодня; история остаётся в списке |
 | Put away after 30 minutes | nothing. It opens where it was | ничего |
 | A beat was lost in a crash | "The connection failed and the last moment was lost. Everything before it is kept." Then the story goes on from the player's saved answer, so nobody types it twice | «Связь прервалась, и последний момент потерялся. Всё, что было до него, сохранилось.» |
-| Opened at the scene's start | "The Silent Mill has changed since you last played, and this scene starts again. Your talks and fights in it are still to come, and everyone in your party has rested. Everything before this scene is kept." | «Пока тебя не было, „Тихая мельница“ изменилась, и эта сцена начинается заново. Разговоры и бои в ней ещё впереди, и весь отряд отдохнул. Всё, что случилось до этой сцены, сохранилось.» |
-| The save is deleted | "The Silent Mill can't go on. We have changed the game since you played: it is version 231 now, and it can't open a story from version 216. Nothing you did caused it." · New story | «Продолжить „Тихую мельницу“ не получится. Пока тебя не было, мы изменили игру: сейчас это версия 231, и историю из версии 216 она открыть не может. Ты тут ни при чём.» · Новая история |
+| Opened at the scene's start | "This scene starts again", over: "We have changed the game since you last played, so you play this scene from its beginning. Everything said, found and fought in it is undone, and everything before it is kept. You and your companions start it rested and unhurt." | «Сцена начинается заново», под ним: «Мы изменили игру, поэтому эту сцену придётся сыграть с самого начала. Разговоры, находки и бои в ней отменяются, а то, что было раньше, сохранилось. Ты и твои спутники начинаете её отдохнувшими и невредимыми.» |
+| The save is deleted | "Your story in The Silent Mill can't be opened any more. We have changed the game: this is version 231, and it can't read a story from version 216. This is our doing, not yours. If you like, you can begin The Silent Mill anew." · New story | «Твою историю «Тихая мельница» больше не открыть. Мы изменили игру: сейчас это версия 231, и истории из версии 216 она не читает. Это сделали мы, а не ты. Если захочешь, эту историю можно начать заново.» · Новая история |
 | It did not open for another reason | the lobby's: "Your story is safe, but it did not open. Give it a few minutes." | «Твоя история цела, но не открылась. Подожди несколько минут.» |
 
 Would Vera get through this alone? The first way, yes; the second, only just; the third ends her evening. She read the drafts on 2026-12-29 (the `vera` agent, only the words on the screens):
@@ -136,7 +137,7 @@ Would Vera get through this alone? The first way, yes; the second, only just; th
 | The deleted story: "the numbers came before the news", and "'stories that old'… about a story from last night". "This is where I close the app for the evening." | the news comes first, and nothing calls the story old |
 | "'You are as well' first sounded to me like 'you are too'"; "the 'you' changes person in the middle of the sentence" | the sentence is gone: the party has rested |
 
-The reworded lines, English and Russian, go to her once more before the app PR.
+She read the two lines twice more with CON-149 (2026-12-30), English and Russian. "Still to come" was a riddle ("I remember those talks"), so the line says that they are undone; "rested" did not say healed; and a story that can't be opened left her with nothing to do next. After that: "What I did in that scene is gone, and what came before it is still there." The deleted story still ends her evening: "I don't sit there wondering what I pressed wrong, but the evenings are still gone." She looked for where to begin anew, so that page needs its button (CON-151).
 
 ## 9. What a player would really do
 

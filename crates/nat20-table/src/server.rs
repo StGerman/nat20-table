@@ -46,8 +46,8 @@ use futures_util::{SinkExt, StreamExt};
 use iroh::Endpoint;
 use nat20_seat_contract::{
     AdminError, AdminErrorCode, AdventureList, ArrivalsClerk, HeroList, Language, NewTable,
-    PartyStart, TableInfo, TableKind, TableList, TableOpened, TableParty, TableSeat, TableSource,
-    TableState, TableStopped,
+    PartyStart, StoryLeft, TableEvent, TableInfo, TableKind, TableList, TableOpened, TableParty,
+    TableSeat, TableSource, TableState, TableStopped,
 };
 use serde::Deserialize;
 use tokio::{net::TcpListener, sync::mpsc, task::JoinHandle};
@@ -58,8 +58,8 @@ use crate::agents::clerk::{ModelClerk, OpenSession};
 use crate::langfuse::LangfuseKeys;
 use crate::prompts::Prompts;
 use crate::roster::{Party, PartyChoice};
-use crate::save::{SAVE_JSON, Save};
-use crate::stories::{Hold, Shelf, Story};
+use crate::save::{SAVE_JSON, SCENE_SAVE_JSON, Save, SavedBy, SceneSave, SceneStart};
+use crate::stories::{self, Hold, Shelf, Story};
 use crate::tracing::{TraceRun, Tracer};
 use crate::{
     admin_lists, arrivals,
@@ -69,7 +69,7 @@ use crate::{
     replay::{self, Tape},
     responses::{DirectTransport, RelayTransport, SessionHandle, SharedTransport, read_token_file},
     seat::{self, Past, SeatConfig, SeatHandle},
-    token,
+    token, words,
 };
 use nat20_runtime::{OUTBOX, Outbox, Outgoing, RelayHandle};
 
@@ -204,6 +204,25 @@ impl Shared {
         let mut registry = self.tables.lock().expect("registry lock");
         registry.stories.insert(story.table, story);
         Ok(())
+    }
+
+    /// The last beat of the story played in `run_dir` no longer opens: it goes on from its scene's
+    /// start.
+    fn outdated(&self, run_dir: &Path) {
+        let story = {
+            let registry = self.tables.lock().expect("registry lock");
+            let mut stories = registry.stories.values();
+            stories.find(|story| story.run_dir == run_dir).cloned()
+        };
+        if let Some(story) = story {
+            let kept = self.keep_story(Story {
+                outdated: true,
+                ..story
+            });
+            if let Err(why) = kept {
+                eprintln!("nat20: {}: {why}", run_dir.display());
+            }
+        }
     }
 
     /// The story played in `run_dir` is over.
@@ -935,6 +954,7 @@ async fn new_table(
         relay_token: tokens.1.clone(),
         run_dir,
         openings: 0,
+        outdated: false,
         title: game.title.clone(),
         source,
     });
@@ -1008,6 +1028,7 @@ async fn open_story(shared: &Arc<Shared>, mut story: Story) -> Result<(), String
         .map_err(said)?;
     if let Some(run_dir) = game.story.clone().filter(|now| *now != story.run_dir) {
         let before = std::mem::replace(&mut story.run_dir, run_dir);
+        story.outdated = false;
         // The game stops when its new folder can't be written down: the old one is still known.
         shared.keep_story(story.clone())?;
         if let Some(shelf) = &shared.shelf {
@@ -1205,25 +1226,49 @@ fn keep(made: Option<&arrivals::Made>, save: bool, saved: &Saved) {
 }
 
 /// What a story opened again goes on from.
-struct Back {
-    save: Box<Save>,
-    past: Past,
+enum Back {
+    /// Its last beat.
+    Beat { save: Box<Save>, past: Box<Past> },
+    /// The start of the scene it was in.
+    Scene(Box<SceneSave>),
+    /// Nothing: its save is of another format, by the build that wrote it.
+    Another(SavedBy),
 }
 
 /// Looks at what `story` left, once no table writes there any more; `None` when it stopped before
-/// its first save, and starts anew.
+/// its first save, and starts anew. An error deletes nothing: the phone may come again.
 async fn look_back(shelf: &Shelf, story: &Story) -> Result<(Hold, Option<Back>), String> {
     let run_dir = &story.run_dir;
     let hold = shelf.hold(run_dir, GAMES_GRACE).await?;
     if !run_dir.is_dir() {
         return Err(format!("its folder {} is not there", run_dir.display()));
     }
-    if !run_dir.join(SAVE_JSON).exists() {
+    let there = |name: &str| run_dir.join(name).exists();
+    if there(SAVE_JSON) && !story.outdated {
+        match last_beat(run_dir)? {
+            Ok(back) => return Ok((hold, Some(back))),
+            Err(why) => eprintln!("{}: the last beat does not open: {why}", run_dir.display()),
+        }
+    } else if !there(SAVE_JSON) && !there(SCENE_SAVE_JSON) {
         return Ok((hold, None));
     }
-    let save = Box::new(Save::read(run_dir)?);
-    let past = Past::read(run_dir, &save)?;
-    Ok((hold, Some(Back { save, past })))
+    let back = match SceneSave::read(run_dir)? {
+        SceneStart::Save(save) => Back::Scene(save),
+        SceneStart::Another(by) => Back::Another(by),
+    };
+    Ok((hold, Some(back)))
+}
+
+/// The save of the last beat in `run_dir`. The inner error says that it is damaged or another
+/// build's, the outer that a file it stands on is not there now.
+fn last_beat(run_dir: &Path) -> Result<Result<Back, String>, String> {
+    let save = match Save::read(run_dir) {
+        Ok(save) => Box::new(save),
+        Err(why) => return Ok(Err(why)),
+    };
+    save.arrived(run_dir)?;
+    let past = Past::read(run_dir, &save).map(Box::new);
+    Ok(past.map(|past| Back::Beat { save, past }))
 }
 
 /// How a table's agents reach the model: through its phone, or with this server's ChatGPT sign-in.
@@ -1337,49 +1382,49 @@ async fn start_live(
     };
     let (phone, language) = (at_a_phone(*seat), language.unwrap_or(Language::En));
     let shelf = shared.shelf.as_ref().filter(|_| phone);
-    let (mut hold, back) = match (shelf, story) {
+    let (hold, back) = match (shelf, story) {
         (Some(shelf), Some(story)) => {
             let (hold, back) = look_back(shelf, story).await?;
-            (Some(hold), back.map(|back| (back, story.run_dir.clone())))
+            (Some(hold), back.map(|back| (back, story)))
         }
         _ => (None, None),
     };
-    let party = party_of(shared, &cast, party.as_ref(), back.is_some()).await?;
-    let transport = way_to_the_model(shared, phone, relay)?;
-    let opening = story.map_or(0, |story| story.openings);
-    let (run_dir, reopen, past) = match back {
-        Some((back, run_dir)) => (run_dir, Some(back.save), back.past),
-        None => {
-            let run_dir = new_run(&shared.config.runs, adventure)?;
-            if let Some(shelf) = shelf {
-                hold = Some(shelf.hold(&run_dir, Duration::ZERO).await?);
-            }
-            (run_dir, None, Past::default())
-        }
-    };
-    let run = run_dir.file_name().unwrap_or_default().to_string_lossy();
     let title = cast.title_in(language);
-    let config = SeatConfig {
-        // Another name at each opening, so the phone draws the page from nothing.
-        run: match reopen {
-            Some(_) => format!("{run}.{opening}"),
-            None => run.to_string(),
-        },
+    let seat_of = |run: String, tape: Option<PathBuf>| SeatConfig {
+        run,
         language,
         handle: cast.human.as_ref().map(|h| h.0.clone()).unwrap_or_default(),
         title: title.clone(),
         names: Some(cast.seat_names_in(language)),
-        tape: Some(run_dir.join(seat::SEAT_WIRE_JSONL)),
+        tape,
     };
+    if let Some((Back::Another(by), story)) = &back {
+        // Another name than the run's, so the phone draws the page from nothing.
+        let config = seat_of(format!("{}.{}", story.name(), story.openings), None);
+        return Ok(no_way_back(shared, story, by, config, stop));
+    }
+    let party = party_of(shared, &cast, party.as_ref(), back.is_some()).await?;
+    let transport = way_to_the_model(shared, phone, relay)?;
+    let opening = story.map_or(0, |story| story.openings);
+    let Start {
+        run_dir,
+        run,
+        past,
+        hold,
+        reopen,
+        again,
+    } = start_of(shared, &cast, adventure, shelf, (hold, back)).await?;
+    let config = seat_of(run, Some(run_dir.join(seat::SEAT_WIRE_JSONL)));
     let seat = SeatHandle::reopen(config, past, stop.clone());
     let options = live::LiveOptions {
         party,
         language,
         reopen,
+        again,
         ..live::LiveOptions::for_seat(phone)
     };
     let seated = if phone { "phone" } else { "ai" };
-    let tracer = shared.tracer(&run, &[adventure, seated]);
+    let tracer = shared.tracer(stories::run_name(&run_dir), &[adventure, seated]);
     let traces = tracer.as_ref().map(|t| t.traces(cast.prompts.clone()));
     let agents = AgentWire::here_traced(transport, traces);
     agents.number_from(opening);
@@ -1397,8 +1442,11 @@ async fn start_live(
                         shared.story_over(&run_dir);
                     }
                 }
-                Err(why) => {
-                    eprintln!("{}: the run failed: {why}", run_dir.display());
+                Err(failed) => {
+                    eprintln!("{}: the run failed: {failed}", run_dir.display());
+                    if failed.outdated {
+                        shared.outdated(&run_dir);
+                    }
                     // No game is left to ask or to say anything: the phone is let go and may
                     // come back, to a story that opens again.
                     if kept_here {
@@ -1421,6 +1469,102 @@ async fn start_live(
         saved: Saved::default(),
         story: kept,
     })
+}
+
+/// Where a live game starts from.
+struct Start {
+    run_dir: PathBuf,
+    /// The run as the seat names it.
+    run: String,
+    past: Past,
+    hold: Option<Hold>,
+    reopen: Option<Box<Save>>,
+    again: Option<Box<SceneSave>>,
+}
+
+/// A new run, or the one `back` goes on in. A story that goes on from a scene's start does it in
+/// a run of its own, which has that save from the first: whatever comes of the opening, the story
+/// is there.
+async fn start_of(
+    shared: &Shared,
+    cast: &live::Cast,
+    adventure: &str,
+    shelf: Option<&Shelf>,
+    (hold, back): (Option<Hold>, Option<(Back, &Story)>),
+) -> Result<Start, String> {
+    let again = match back {
+        Some((Back::Beat { save, past }, story)) => {
+            return Ok(Start {
+                run_dir: story.run_dir.clone(),
+                // Another name at each opening, so the phone draws the page from nothing.
+                run: format!("{}.{}", story.name(), story.openings),
+                past: *past,
+                hold,
+                reopen: Some(save),
+                again: None,
+            });
+        }
+        Some((Back::Scene(save), _)) => {
+            live::check_again(cast, &save).await?;
+            Some(save)
+        }
+        _ => None,
+    };
+    let run_dir = new_run(&shared.config.runs, adventure)?;
+    if let Some(save) = &again {
+        save.write(&run_dir)?;
+    }
+    let hold = match shelf {
+        Some(shelf) => Some(shelf.hold(&run_dir, Duration::ZERO).await?),
+        None => None,
+    };
+    Ok(Start {
+        run: stories::run_name(&run_dir).to_owned(),
+        run_dir,
+        past: Past::default(),
+        hold,
+        reopen: None,
+        again,
+    })
+}
+
+/// The last page of a story this build can't open: one line that says so, and once the player has
+/// it the story is forgotten.
+fn no_way_back(
+    shared: &Arc<Shared>,
+    story: &Story,
+    by: &SavedBy,
+    config: SeatConfig,
+    stop: &CancellationToken,
+) -> Game {
+    let (title, now) = (config.title.clone(), SavedBy::here().number);
+    let text = words::Seat(config.language).cannot_go_on(&title, &by.number, &now);
+    let seat = SeatHandle::spawn(config, stop.clone());
+    let task = tokio::spawn({
+        let (shared, seat, stop) = (shared.clone(), seat.clone(), stop.clone());
+        let run_dir = story.run_dir.clone();
+        async move {
+            let story = Some(StoryLeft::Lost);
+            seat.show(TableEvent::End { text, story }).await;
+            tokio::select! {
+                sent = seat.page_sent() => if sent {
+                    shared.story_over(&run_dir);
+                },
+                () = stop.cancelled() => {}
+            }
+        }
+    });
+    Game {
+        title,
+        kind: TableKind::Adventure,
+        seat,
+        agents: None,
+        phone: true,
+        calls: false,
+        task,
+        saved: Saved::default(),
+        story: Some(story.run_dir.clone()),
+    }
 }
 
 /// A new run's folder, `<adventure>-<time>/` in `runs`.

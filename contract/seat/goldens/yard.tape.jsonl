@@ -1,4 +1,4 @@
-{"message":{"handle":"bren","hash":"ef08e44e4621cedb156f4a3a3aef84c10eab1e1727b95b0ee2db7a5dfbae1c4c","language":"en","names":{"bren":"Bren"},"run":"yard","title":"","type":"hello","wire":1}}
+{"message":{"handle":"bren","hash":"673e61d7ee5a2f4caecb3108ddc42a78019c6e65feb44a2325876564be094286","language":"en","names":{"bren":"Bren"},"run":"yard","title":"","type":"hello","wire":1}}
 {"message":{"on":"The DM is thinking","type":"busy"},"seat":"bren"}
 {"event":{"kind":"narration","speaker":"dm","text":"Goblins and wolves wait in the mill yard."},"seat":"bren","seq":1}
 {"message":{"type":"busy"},"seat":"bren"}

@@ -11,7 +11,7 @@ use nat20_api_contract::{Command, CommandResult, Event, EventKind, Request, Resp
 use nat20_api_server::Engine;
 use serde_json::Value;
 
-use crate::save::EngineMark;
+use crate::save::{EngineMark, SceneSave};
 use crate::state::{EngineFuture, TableEngine};
 
 /// Called with each request and the engine's answer, in order: the run's `engine-log.jsonl`.
@@ -49,7 +49,7 @@ impl GameEngine {
         seed: Option<u32>,
         log: Option<EngineLog>,
     ) -> Result<GameEngine, String> {
-        Self::start_session(name, pack, seed, None, None, log).await
+        Self::start_session(name, pack, seed, None, None, None, log).await
     }
 
     /// As [`GameEngine::start_with_log`], with the session at the pack's `site`
@@ -62,7 +62,7 @@ impl GameEngine {
         site: Option<Value>,
         log: Option<EngineLog>,
     ) -> Result<GameEngine, String> {
-        Self::start_session(name, pack, seed, site, None, log).await
+        Self::start_session(name, pack, seed, site, None, None, log).await
     }
 
     /// As [`GameEngine::start_at_site`], with the party a saved roster carries
@@ -75,11 +75,21 @@ impl GameEngine {
         roster: Option<&nat20_api_contract::Roster>,
         log: Option<EngineLog>,
     ) -> Result<GameEngine, String> {
-        let roster = roster
-            .map(serde_json::to_value)
-            .transpose()
-            .map_err(|e| e.to_string())?;
-        Self::start_session(name, pack, seed, site, roster, log).await
+        Self::start_session(name, pack, seed, site, roster, None, log).await
+    }
+
+    /// A new session that goes on with the one `save` was taken in (`new_session.resume`,
+    /// CON-149).
+    pub async fn start_again(
+        name: &str,
+        pack: &Path,
+        seed: Option<u32>,
+        site: Option<Value>,
+        save: &SceneSave,
+        log: Option<EngineLog>,
+    ) -> Result<GameEngine, String> {
+        let resume = Some(serde_json::json!({"flags": save.flags, "dead": save.dead}));
+        Self::start_session(name, pack, seed, site, Some(&save.roster), resume, log).await
     }
 
     /// The engine thread, with no session yet.
@@ -133,7 +143,8 @@ impl GameEngine {
         pack: &Path,
         seed: Option<u32>,
         site: Option<Value>,
-        roster: Option<Value>,
+        roster: Option<&nat20_api_contract::Roster>,
+        resume: Option<Value>,
         log: Option<EngineLog>,
     ) -> Result<GameEngine, String> {
         let mut game = GameEngine::spawn(name, pack, log)?;
@@ -142,7 +153,10 @@ impl GameEngine {
             new_session["site"] = site;
         }
         if let Some(roster) = roster {
-            new_session["roster"] = roster;
+            new_session["roster"] = serde_json::to_value(roster).map_err(|e| e.to_string())?;
+        }
+        if let Some(resume) = resume {
+            new_session["resume"] = resume;
         }
         let command = serde_json::from_value(new_session).map_err(|e| e.to_string())?;
         let session = game.call("dm", command).await?;
@@ -320,6 +334,10 @@ impl TableEngine for GameEngine {
 
     fn still(&self) -> EngineFuture<'_, Option<tokio::sync::MutexGuard<'_, ()>>> {
         Box::pin(async { Some(self.calling.lock().await) })
+    }
+
+    fn skip_all(&self) {
+        GameEngine::skip_all(self);
     }
 
     fn mark(&self) -> EngineMark {

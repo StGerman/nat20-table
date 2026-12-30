@@ -8,17 +8,28 @@
 //! Every part of the table's state says of each of its fields, with `keeps!`, that it is of the
 //! *story*, of the *scene*, or *not saved*. A new field does not compile until it is in one of the
 //! three lists.
+//!
+//! A change to the rules leaves an exact save behind. For that a [`SceneSave`] is written at the
+//! start of each scene: the party, and the *story* lists alone, so the story goes on from there.
 
 use std::collections::BTreeMap;
 use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
+use nat20_api_contract::{Handle, Roster};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 /// The run folder's save, rewritten after every beat.
 pub const SAVE_JSON: &str = "save.json";
+
+/// The run folder's save of the scene's start, rewritten when a scene opens.
+pub const SCENE_SAVE_JSON: &str = "scene-save.json";
+
+/// The scene save's format. Raise it by hand when a change makes the old ones unreadable: every
+/// story saved under another number is then deleted (saves design §5), and the PR says so.
+pub const SCENE_FORMAT: u32 = 1;
 
 /// The run folder's log of the engine's requests and answers.
 pub const ENGINE_LOG: &str = "engine-log.jsonl";
@@ -103,6 +114,16 @@ macro_rules! keeps {
                 $crate::save::nothing_left(&kept.story)?;
                 $crate::save::nothing_left(&kept.scene)
             }
+
+            /// Puts back what outlives a scene, and leaves the rest as it is.
+            pub(crate) fn take_back_story(
+                &mut self,
+                mut story: serde_json::Map<String, serde_json::Value>,
+            ) -> Result<(), String> {
+                let $part { $($story,)* $($scene: _,)* $($left: _,)* } = self;
+                $($crate::save::take(&mut story, stringify!($story), $story)?;)*
+                $crate::save::nothing_left(&story)
+            }
         }
     };
 }
@@ -148,6 +169,104 @@ pub struct Save {
     pub record: BTreeMap<String, u64>,
 }
 
+/// The build that wrote a save.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedBy {
+    /// Its commit, as `run.json` names it.
+    pub commit: String,
+    /// Its version, as the player is told it.
+    pub number: String,
+}
+
+impl SavedBy {
+    /// This build.
+    pub fn here() -> Self {
+        SavedBy {
+            commit: crate::run_record::BUILD_COMMIT.into(),
+            number: crate::run_record::BUILD_NUMBER.into(),
+        }
+    }
+}
+
+/// A story at the start of a scene: what goes on when the rules have changed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SceneSave {
+    /// [`SCENE_FORMAT`].
+    pub format: u32,
+    /// Who wrote it.
+    pub build: SavedBy,
+    /// The scene.
+    pub scene: String,
+    /// Whose characters are in it, the dead among them.
+    pub party: Vec<Handle>,
+    /// The party's dead.
+    pub dead: Vec<Handle>,
+    /// The engine's scene flags.
+    pub flags: Vec<String>,
+    /// The party as the engine saves it.
+    pub roster: Roster,
+    /// The story's part of the table's state.
+    pub table: Map<String, Value>,
+    /// The loop's own.
+    pub turns: Map<String, Value>,
+    /// The scenes played and passed over, this one last.
+    pub scenes: Map<String, Value>,
+    /// The Narrator's tools.
+    pub dm_tools: Map<String, Value>,
+    /// What each agent carries from one session to the next, by handle; `dm` is the Narrator.
+    pub agents: BTreeMap<String, Value>,
+}
+
+/// What a scene save is to this build.
+#[derive(Debug)]
+pub enum SceneStart {
+    /// One it reads.
+    Save(Box<SceneSave>),
+    /// One of another format, by the build that wrote it: its story can't go on.
+    Another(SavedBy),
+}
+
+impl SceneSave {
+    /// Writes the save into `dir`, in place of the scene's before.
+    pub fn write(&self, dir: &Path) -> Result<(), String> {
+        write_whole(dir, SCENE_SAVE_JSON, self)
+    }
+
+    /// The scene save in `dir`.
+    pub fn read(dir: &Path) -> Result<SceneStart, String> {
+        /// What every format has.
+        #[derive(Deserialize)]
+        struct Any {
+            format: u32,
+            build: SavedBy,
+        }
+        let path = dir.join(SCENE_SAVE_JSON);
+        let failed = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
+        let text = std::fs::read(&path).map_err(|e| failed(&e))?;
+        let any: Any = serde_json::from_slice(&text).map_err(|e| failed(&e))?;
+        if any.format != SCENE_FORMAT {
+            return Ok(SceneStart::Another(any.build));
+        }
+        let save = serde_json::from_slice(&text).map_err(|e| failed(&e))?;
+        Ok(SceneStart::Save(Box::new(save)))
+    }
+}
+
+/// Writes `save` into `dir` as `name`, in place of the one before: there is a whole one at any
+/// moment.
+fn write_whole(dir: &Path, name: &str, save: &impl Serialize) -> Result<(), String> {
+    let (path, new) = (dir.join(name), dir.join(format!("{name}.new")));
+    let text = serde_json::to_vec(save).map_err(|e| e.to_string())?;
+    std::fs::File::create(&new)
+        .and_then(|mut file| {
+            file.write_all(&text)?;
+            file.sync_data()
+        })
+        .and_then(|()| std::fs::rename(&new, &path))
+        .map_err(|e| format!("could not write {}: {e}", path.display()))
+}
+
 /// Where the beats the table struck when it opened its story again are kept, one folder an opening.
 const STRUCK: &str = "struck";
 
@@ -157,17 +276,21 @@ pub fn length(dir: &Path, name: &str) -> u64 {
 }
 
 impl Save {
-    /// Writes the save into `dir`, in place of the one before: there is a whole one at any moment.
+    /// Writes the save into `dir`, in place of the one before.
     pub fn write(&self, dir: &Path) -> Result<(), String> {
-        let (path, new) = (dir.join(SAVE_JSON), dir.join("save.json.new"));
-        let text = serde_json::to_vec(self).map_err(|e| e.to_string())?;
-        std::fs::File::create(&new)
-            .and_then(|mut file| {
-                file.write_all(&text)?;
-                file.sync_data()
-            })
-            .and_then(|()| std::fs::rename(&new, &path))
-            .map_err(|e| format!("could not write {}: {e}", path.display()))
+        write_whole(dir, SAVE_JSON, self)
+    }
+
+    /// Whether the files the save stands on are all there; one that is not may still arrive, and
+    /// says nothing of the save.
+    pub fn arrived(&self, dir: &Path) -> Result<(), String> {
+        for (name, stands) in &self.record {
+            if *stands > 0 {
+                let path = dir.join(name);
+                std::fs::metadata(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            }
+        }
+        Ok(())
     }
 
     /// The save in `dir`; an error for one that is damaged or another build's.

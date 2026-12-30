@@ -48,6 +48,7 @@ fn play(client: &mut Client, seed: Option<u32>) -> (String, Vec<Event>) {
             seed,
             roster: None,
             site: None,
+            resume: None,
         },
     );
     call(

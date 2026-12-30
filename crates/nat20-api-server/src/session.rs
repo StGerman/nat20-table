@@ -94,9 +94,16 @@ pub struct Session {
     site: Option<SiteWorld>,
     /// The scene endings reached this session, as `scene/ending` (API-79).
     endings_reached: std::collections::HashSet<String>,
+    /// What the session this one goes on with left, until the first scene has it.
+    left: Option<nat20_api_contract::Resume>,
 }
 
 impl Session {
+    /// This session goes on with another, left in the middle (CON-149).
+    pub fn goes_on(&mut self, resume: &nat20_api_contract::Resume) {
+        self.left = Some(resume.clone());
+    }
+
     pub fn new(
         data_dir: PathBuf,
         protocol_version: &str,
@@ -128,6 +135,7 @@ impl Session {
             driven: Default::default(),
             site,
             endings_reached: std::collections::HashSet::new(),
+            left: None,
         };
         session.push(Pending {
             round: None,
@@ -286,7 +294,10 @@ impl Session {
             party,
             self.roster.as_ref().map_or(&[][..], |r| &r.characters),
         ) {
-            Ok(game) => {
+            Ok(mut game) => {
+                if let Some(left) = &mut self.left {
+                    game.keep_flags(std::mem::take(&mut left.flags));
+                }
                 self.game = Some(game);
                 self.npcs_here.clear();
             }
@@ -344,6 +355,9 @@ impl Session {
             .as_mut()
             .map_or(0, |s| std::mem::take(&mut s.dawns));
         self.game_mut()?.dawn(dawns);
+        if let Some(left) = self.left.take() {
+            self.game_mut()?.keep_dead(&left.dead);
+        }
         self.push_entries();
         Ok(())
     }

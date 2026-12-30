@@ -11704,6 +11704,21 @@
         "attack_bonus"
       ]
     },
+    "StoryLeft": {
+      "description": "A story whose `end` line came before its end.",
+      "oneOf": [
+        {
+          "description": "The table stopped it early (the plan's limit, a lost line): it is kept, and goes on when its\nplayer comes back.",
+          "type": "string",
+          "const": "waits"
+        },
+        {
+          "description": "This build can't open it any more: it is forgotten.",
+          "type": "string",
+          "const": "lost"
+        }
+      ]
+    },
     "SuggestState": {
       "description": "Where the suggestions for the open ask are.",
       "oneOf": [
@@ -12249,6 +12264,17 @@
             "kind": {
               "type": "string",
               "const": "end"
+            },
+            "story": {
+              "description": "What becomes of the story, when it did not come to its end (CON-151). Absent when it did,\nand at a table that saves nothing.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/StoryLeft"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "text": {
               "description": "Why, in a line.",

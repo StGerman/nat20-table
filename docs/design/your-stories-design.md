@@ -129,7 +129,7 @@ English first; the Russian says «ты».
 | The story did not open | "Your story is safe, but it did not open. Give it a few minutes." · Try again |
 | The Mac does not answer | "This story is on your Mac, which does not answer. Wake it, and the story goes on." · Try again |
 | The same, for a table open on the home network only | "This story is on your Mac, which does not answer. Wake it, and check that the phone is on the same Wi-Fi." · Try again |
-| The Mac no longer has it (goes with CON-151) | "This story is no longer on your Mac: the game was stopped there, and it can't be continued. Leaving on the phone did not do this." · Take it off the list |
+| The Mac no longer has it | "This story is no longer on your Mac, so it can't be continued." · Take it off the list |
 | Its save was deleted (L11) | "The Silent Mill can't go on. We have changed the game since you played: it is version 231 now, and it can't open a story from version 216. Nothing you did caused it." · New story (`saves-design.md` §8 has the Russian) |
 | Deleting a cloud story | "Delete The Silent Mill? You will not be able to go back to it." · Keep it · Delete |
 | Taking a Mac's story off | "Take The Silent Mill off this phone? It stays on your Mac. To come back, scan its code there again." · Keep it · Take it off |

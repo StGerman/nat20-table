@@ -62,4 +62,12 @@ Open, found while filing:
 - «От заката» as the night of the carters' key: asked of Stas on 2026-12-25 and not answered. He does not review this pack's quests since 2026-12-26, so its writer and Zoya settle it with MAP-84.
 - A find as data, settled by MAP-73 (2026-12-26): a text scene's header lists `finds`, each `{ item, at }`, an item and an anchor of the scene's place. `pack load` refuses one the engine cannot lay, the coverage check counts it, and the Narrator lays it with `place_item` when somebody opens or uncovers what holds it. The engine does not lay it at load: what lies on the ground is public, and a shut chest would give itself away. A stock stands on a record's `carries.items`.
 
+Stas on playing «Жёлтый флаг» (2026-12-29): «Я не смог его пройти с первого раза постоянно отвлекался. Мне кажется что вопервых я не люблю животных во вторых закрытые помещения и сиделть на одном месте. Может быть весь сюжет не для меня». What the seven unwritten quests take from it:
+
+- The party is on the move: each scene is somewhere else, and at most one scene of a quest is shut in.
+- Animals may be met, be ridden and be dangerous (the coverage check needs them placed), but looking after them is not what the evening is about.
+- Danger comes to the party by itself at least once, and sitting it out costs something. None of the six recorded all-AI games of the first two quests had a fight.
+
+The first two quests stay as they are until the pack is polished.
+
 Opened 2026-12-24 at Stas's ask (07:25Z, in the Things thread): «запланировать просто контент пак в котором мы добавим NPC, евенты и просто небольшие вещи которые принесут Полет, Длинных хвост и прочии механики в наш v1 так что-бы мы покрыли весь первый ярус и он присутстовал в мири минимум 1 раз где-то». Place in the order: `docs/roadmap.md`, section "SRD tier 1".
