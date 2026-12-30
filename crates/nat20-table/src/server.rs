@@ -452,8 +452,10 @@ async fn seat_socket(
             .then(|| Door::Seat(t.seat.clone()))
     };
     let opens = |story: &Story| token::same(&query.token, &story.seat_token);
-    let unknown = wake(&shared, &id, &headers, opens).await;
-    open_socket(&shared, &id, door, &headers, ws, seat::MAX_FRAME, unknown)
+    if let Err(status) = wake(&shared, &id, &headers, opens).await {
+        return status.into_response();
+    }
+    open_socket(&shared, &id, door, &headers, ws, seat::MAX_FRAME)
 }
 
 async fn relay_socket(
@@ -466,8 +468,10 @@ async fn relay_socket(
     let door =
         |t: &Table| token::same(&query.relay, &t.relay_token).then(|| Door::Relay(t.relay.clone()));
     let opens = |story: &Story| token::same(&query.relay, &story.relay_token);
-    let unknown = wake(&shared, &id, &headers, opens).await;
-    open_socket(&shared, &id, door, &headers, ws, RELAY_FRAME, unknown)
+    if let Err(status) = wake(&shared, &id, &headers, opens).await {
+        return status.into_response();
+    }
+    open_socket(&shared, &id, door, &headers, ws, RELAY_FRAME)
 }
 
 /// The agent wire (protocol §10): the player's device takes the table's agents over with the relay's
@@ -485,16 +489,10 @@ async fn agents_socket(
         token::same(&query.relay, &t.relay_token).then_some(Door::Agents(agents))
     };
     let opens = |story: &Story| token::same(&query.relay, &story.relay_token);
-    let unknown = wake(&shared, &id, &headers, opens).await;
-    open_socket(
-        &shared,
-        &id,
-        door,
-        &headers,
-        ws,
-        agent_wire::MAX_FRAME,
-        unknown,
-    )
+    if let Err(status) = wake(&shared, &id, &headers, opens).await {
+        return status.into_response();
+    }
+    open_socket(&shared, &id, door, &headers, ws, agent_wire::MAX_FRAME)
 }
 
 /// The table's prompt pack (CON-97, protocol §10), by the id `welcome` named: every prompt, tool and
@@ -522,20 +520,20 @@ async fn prompt_pack(
 }
 
 /// Opens the story of table `id` when a phone with its link comes (`opens`) and no game plays it.
-/// Gives what the phone is answered when there is no table all the same: 401, or 503 for a story
-/// that did not open, since a 401 tells the app that its story is gone.
+/// An error when the story did not open: 503, since a 401 tells the app that its story is gone, and
+/// a table whose game is over is no place to sit down at.
 async fn wake(
     shared: &Arc<Shared>,
     id: &str,
     headers: &HeaderMap,
     opens: impl Fn(&Story) -> bool,
-) -> StatusCode {
+) -> Result<(), StatusCode> {
     let asleep = || {
         let registry = shared.tables.lock().expect("registry lock");
         registry.asleep(id).filter(|story| opens(story)).cloned()
     };
     if headers.contains_key(header::ORIGIN) || asleep().is_none() {
-        return StatusCode::UNAUTHORIZED;
+        return Ok(());
     }
     let _one = shared.waking.lock().await;
     // The phone's other socket may have opened it meanwhile.
@@ -543,13 +541,14 @@ async fn wake(
         && let Err(why) = open_story(shared, story).await
     {
         eprintln!("nat20: the story of {id} did not open: {why}");
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
     }
-    StatusCode::SERVICE_UNAVAILABLE
+    Ok(())
 }
 
 /// Upgrades a socket for table `id` when `door` finds a good token and there is no `Origin`; else
-/// it answers `unknown`: 401, the same for an unknown table as for a wrong token, so the route says
-/// nothing a caller was not told, or what [`wake`] says of a story.
+/// 401, the same for an unknown table as for a wrong token, so the route says nothing a caller was
+/// not told.
 fn open_socket(
     shared: &Shared,
     id: &str,
@@ -557,7 +556,6 @@ fn open_socket(
     headers: &HeaderMap,
     ws: WebSocketUpgrade,
     max_frame: usize,
-    unknown: StatusCode,
 ) -> Response {
     let found = {
         let tables = shared.tables.lock().expect("registry lock");
@@ -566,7 +564,7 @@ fn open_socket(
             .and_then(|t| Some((door(t)?, t.stop.clone())))
     };
     let Some((door, stop)) = found.filter(|_| !headers.contains_key(header::ORIGIN)) else {
-        return unknown.into_response();
+        return StatusCode::UNAUTHORIZED.into_response();
     };
     let conn = shared.connections.fetch_add(1, Ordering::Relaxed) + 1;
     ws.max_message_size(max_frame)
@@ -1378,7 +1376,7 @@ async fn start_live(
     let kept = shelf.map(|_| run_dir.clone());
     let task = tokio::spawn({
         let (seat, stop, agents) = (seat.clone(), stop.clone(), agents.clone());
-        let shared = shared.clone();
+        let (shared, table_stop, kept_here) = (shared.clone(), stop.clone(), kept.is_some());
         async move {
             let at = phone.then_some(seat);
             match live::play(cast, options, &run_dir, agents, at, stop).await {
@@ -1389,7 +1387,14 @@ async fn start_live(
                         shared.story_over(&run_dir);
                     }
                 }
-                Err(why) => eprintln!("{}: the run failed: {why}", run_dir.display()),
+                Err(why) => {
+                    eprintln!("{}: the run failed: {why}", run_dir.display());
+                    // No game is left to ask or to say anything: the phone is let go and may
+                    // come back, to a story that opens again.
+                    if kept_here {
+                        table_stop.cancel();
+                    }
+                }
             }
             drop(hold);
             traces_out(tracer).await;

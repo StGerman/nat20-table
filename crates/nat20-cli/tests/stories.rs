@@ -24,8 +24,9 @@ struct Mac {
 }
 
 impl Mac {
-    fn new() -> Mac {
-        let dir = std::env::temp_dir().join(format!("nat20-stories-{}", std::process::id()));
+    fn new(name: &str) -> Mac {
+        let dir = format!("nat20-stories-{name}-{}", std::process::id());
+        let dir = std::env::temp_dir().join(dir);
         let _ = std::fs::remove_dir_all(&dir);
         let checkout = dir.join("checkout");
         std::fs::create_dir_all(&checkout).unwrap();
@@ -231,18 +232,24 @@ fn answers(id: &Value) -> [Value; 2] {
     ]
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn the_same_link_sits_down_at_the_same_turn_after_the_server_is_killed() {
-    let mac = Mac::new();
-    let server = mac.serve().await;
+/// A Mill just opened on `server`, its phone, and the table's first ask.
+async fn playing(server: &Server) -> (Phone, Seated, Value) {
     let mill = json!({"source": {"kind": "adventure", "adventure": "the_silent_mill"}});
     let (_, opened) = server.admin(Method::POST, "", &mill).await;
     let link = opened["link"].as_str().expect("the table's link");
     let phone = Phone {
         link: Url::parse(link).unwrap(),
     };
-    let mut before = phone.sit().await;
-    let ask = before.until_asked(None).await;
+    let mut seated = phone.sit().await;
+    let ask = seated.until_asked(None).await;
+    (phone, seated, ask)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_same_link_sits_down_at_the_same_turn_after_the_server_is_killed() {
+    let mac = Mac::new("killed");
+    let server = mac.serve().await;
+    let (phone, mut before, ask) = playing(&server).await;
     let intent = json!({"kind": "text", "text": ASKED});
     let answer = json!({"type": "intent", "id": ask, "intent": intent});
     say(&mut before.seat, answer).await;
@@ -257,7 +264,7 @@ async fn the_same_link_sits_down_at_the_same_turn_after_the_server_is_killed() {
     let (_, listed) = server.admin(Method::GET, "", &Value::Null).await;
     assert_eq!(listed["tables"], json!([]), "nothing opens by itself");
     let (_, again) = server.admin(Method::GET, "/t1", &Value::Null).await;
-    assert_eq!(again["link"].as_str(), Some(link));
+    assert_eq!(again["link"].as_str(), Some(phone.link.as_str()));
     match phone.knock("seat?token=another").await.unwrap_err() {
         tungstenite::Error::Http(answer) => assert_eq!(answer.status(), 401),
         other => panic!("{other}"),
@@ -287,4 +294,45 @@ async fn the_same_link_sits_down_at_the_same_turn_after_the_server_is_killed() {
     assert_eq!(stopped, StatusCode::OK);
     let mut last = phone.sit().await;
     assert_eq!(last.until_asked(Some(&ask)).await, next_ask);
+}
+
+/// A story that can't be opened now says so and stays: it opens once what was in the way is gone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_story_that_does_not_open_is_kept() {
+    let mac = Mac::new("kept");
+    let server = mac.serve().await;
+    let (phone, mut seated, ask) = playing(&server).await;
+    let quit = json!({"kind": "command", "name": "quit"});
+    let answer = json!({"type": "intent", "id": ask, "intent": quit});
+    say(&mut seated.seat, answer).await;
+    next(&mut seated.seat, &["event"]).await;
+    let ended = async {
+        while server.admin(Method::GET, "/t1", &Value::Null).await.1["table"]["state"] != "ended" {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    };
+    let ended = tokio::time::timeout(PATIENCE, ended).await;
+    ended.expect("the player quit");
+
+    // Its table is still there, its game over: no place to sit down at.
+    let (run, aside) = (mac.run(), mac.dir.join("aside"));
+    std::fs::rename(&run, &aside).unwrap();
+    let door = format!("seat?token={}", phone.said("token"));
+    match phone.knock(&door).await.unwrap_err() {
+        tungstenite::Error::Http(answer) => assert_eq!(answer.status(), 503),
+        other => panic!("{other}"),
+    }
+    std::fs::rename(&aside, &run).unwrap();
+
+    // An engine that can't be rebuilt lets the phone go.
+    let log = run.join("engine-log.jsonl");
+    std::fs::rename(&log, &aside).unwrap();
+    let mut seat = phone.knock(&door).await.unwrap();
+    let closed = async { while matches!(seat.next().await, Some(Ok(m)) if !m.is_close()) {} };
+    let closed = tokio::time::timeout(PATIENCE, closed).await;
+    closed.expect("the table lets the phone go");
+    std::fs::rename(&aside, &log).unwrap();
+
+    let mut again = phone.sit().await;
+    again.until_asked(None).await;
 }
