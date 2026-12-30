@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.123"
+    "version": "1.0.0-dev.124"
   },
   "$defs": {
     "Ability": {
@@ -11377,6 +11377,13 @@
                 "string",
                 "null"
               ]
+            },
+            "site_deeds": {
+              "description": "Every deed the world remembers in a session played at a site with no campaign\n(API-121, protocol §4.15), by id: this session's and those of the sessions before\nthat the roster's world carried in. `world.deeds` holds a campaign's. DM only: no\nplayer view has the field. Empty, and left out, when there is none or a campaign runs.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/DeedDm"
+              }
             },
             "spawns": {
               "description": "The loaded scene's spawns, in scene file order.",

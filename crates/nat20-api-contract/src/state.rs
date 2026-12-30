@@ -7,9 +7,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Ability, Aim, CheckTest, CompelledKind, Condition, DamageType, Handle, HealthBand, LifeState,
-    Light, MarginNote, MarginNoteDm, Mode, OptionId, PointFt, PromptId, RejectReason, Side, Skill,
-    SpawnWhen, WorldDm, WorldPlayer,
+    Ability, Aim, CheckTest, CompelledKind, Condition, DamageType, DeedDm, Handle, HealthBand,
+    LifeState, Light, MarginNote, MarginNoteDm, Mode, OptionId, PointFt, PromptId, RejectReason,
+    Side, Skill, SpawnWhen, WorldDm, WorldPlayer,
 };
 
 /// The session state, projected for the request's `viewer`, tagged by `view`.
@@ -64,6 +64,12 @@ pub enum State {
         /// The living world, once `start_campaign` ran.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         world: Option<WorldDm>,
+        /// Every deed the world remembers in a session played at a site with no campaign
+        /// (API-121, protocol §4.15), by id: this session's and those of the sessions before
+        /// that the roster's world carried in. `world.deeds` holds a campaign's. DM only: no
+        /// player view has the field. Empty, and left out, when there is none or a campaign runs.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        site_deeds: Vec<DeedDm>,
         /// The margin notes of the party's map (decision 0104), in the world file's order:
         /// every one, with whether it shows. Filled when the session is on a world map, by a
         /// campaign or at a site, whose world has notes; empty, and left out, otherwise.

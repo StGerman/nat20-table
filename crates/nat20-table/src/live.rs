@@ -402,7 +402,7 @@ fn cast_with(
     } else {
         None
     };
-    let (names, ai, human_card) = party_of(&dir, adventure, adv, human.as_ref())?;
+    let (names, ai, human_card) = party_of(&dir, adventure, &pack, human.as_ref())?;
     let prompts = Prompts::from_files(&repo.join("prompts"))?;
     let art = if seated {
         CastArt {
@@ -496,9 +496,10 @@ type AiPlayers = Vec<(Handle, String, String)>;
 fn party_of(
     dir: &Path,
     adventure: &str,
-    adv: &Adventure,
+    pack: &PackText,
     human: Option<&Handle>,
 ) -> Result<(PartyNames, AiPlayers, String), String> {
+    let adv = &pack.adventure;
     let card_of = |card: &Option<String>| -> Result<String, String> {
         card.as_ref().map_or(Ok(String::new()), |c| {
             std::fs::read_to_string(dir.join(c))
@@ -506,7 +507,7 @@ fn party_of(
                 .map_err(|e| format!("{c}: {e}"))
         })
     };
-    let classes = classes(dir, adv)?;
+    let classes = classes(dir, pack)?;
     let mut ai = Vec::new();
     let mut names = HashMap::new();
     let mut human_card = String::new();
@@ -618,8 +619,11 @@ fn stands_the_table(dir: &Path, table: &characters::Table) -> Result<(), String>
 }
 
 /// Each party member's class from its pregen in the pack's first scene (`nat20_core::class.fighter`
-/// is `fighter`).
-fn classes(dir: &Path, adv: &Adventure) -> Result<HashMap<String, String>, String> {
+/// is `fighter`); in a pack seated by role, whose scene files place no party, from the
+/// companion's own build.
+fn classes(dir: &Path, pack: &PackText) -> Result<HashMap<String, String>, String> {
+    let adv = &pack.adventure;
+    let seated_by_role = crate::pack::company::seated_by_role(&pack.text_scenes);
     let Some(first) = adv.scenes.first() else {
         return Err("the adventure has no scene".into());
     };
@@ -633,7 +637,19 @@ fn classes(dir: &Path, adv: &Adventure) -> Result<HashMap<String, String>, Strin
             .flatten()
             .find(|c| c["handle"] == json!(p.handle))
             .and_then(|c| c["pregen"].as_str());
-        let Some(pregen) = pregen else { continue };
+        let Some(pregen) = pregen else {
+            // A pack seated by role places no party in a file (rule S4 of
+            // `docs/design/prologue-party-and-handoff-design.md`): a companion's class is their
+            // own build's (rule S5).
+            let characters = crate::pack::characters::characters_dir();
+            if seated_by_role
+                && let Ok((_, class)) =
+                    crate::pack::company::companion_build(&characters, &p.handle)
+            {
+                out.insert(p.handle.clone(), class);
+            }
+            continue;
+        };
         // Where the engine reads it, so the cast and the sheets agree.
         let sheet: Value = read_json(&nat20_api_server::paths::find_build(pregen)?)?;
         if let Some(class) = sheet["class"].as_str() {
