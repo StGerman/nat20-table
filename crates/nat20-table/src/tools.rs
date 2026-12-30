@@ -27,6 +27,7 @@ use crate::pack::adventure::StatBlock;
 use crate::pack::company::Seating;
 use crate::save::Kept;
 use crate::seat_lines::{SeatNames, told_line};
+use crate::sheet_text::sheet_lines;
 use crate::state::{About, GameState, RoadStep, Surrender, ToolOutcome, spent};
 use crate::things::{goes_in_hand, things_of};
 use crate::transcript::{DmWake, RecordKind};
@@ -123,10 +124,10 @@ fn creatures(state: &Value) -> impl Iterator<Item = &Value> {
     items(&state["creatures"])
 }
 
-/// A sheet as the tools give it: its JSON text.
+/// A sheet as its player and the suggester read it.
 pub(crate) fn sheet_text(r: &Response) -> String {
     match &r.result {
-        Some(CommandResult::GetSheet { sheet }) => serde_json::to_string(sheet).unwrap_or_default(),
+        Some(CommandResult::GetSheet { sheet }) => sheet_lines(sheet),
         _ => String::new(),
     }
 }

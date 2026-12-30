@@ -10,6 +10,9 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - `contract/seat/stories.jsonl` and its tape gain an `end` with `then`.
 - The seat wire's hash changes; the app and the table are updated together. The engine contract, the relay and the agent wires are unchanged.
 
+## Relay behaviour, one cache key for every session of a prompt (AGT-214, 2026-12-30; engine contract unchanged)
+- No wire type changes and no hash changes: a call's body stays opaque. `prompt_cache_key`, and with it the headers `session-id` and `session_id`, is now the same in every session of one agent's prompt (protocol §10).
+
 ## Engine contract unchanged, a gained level's Hit Points are the character's at once (CON-155, 2026-12-30)
 - No wire change: the core pin moves to the head of core #300, which adds core #299 to fork `master` and brings in the knock-out commit the table already pinned. A level-up raised the Hit Point maximum and left the current Hit Points where they were, so a character at 12 of 12 stood at 12 of 20 at the next level. Now whatever a level-up's decision adds to the maximum (the level, a higher Constitution, a feat) is added to the current Hit Points too; a character at 0 Hit Points stays down (protocol §4.14). SRD 5.2.1 names the maximum alone, so this is our reading.
 - Recorded again, for the Hit Points after a `level_up` only: `divine_sense.jsonl`, `feat_swap.jsonl`, `gifts.jsonl`, `hunters_lore.jsonl`, `invocation_swap.jsonl`, `level_four.jsonl`, `level_up.jsonl`, `rest_hour.jsonl`, `roster.jsonl`, `spell_swap.jsonl`, `spellbook.jsonl`, `wilds.jsonl`.
