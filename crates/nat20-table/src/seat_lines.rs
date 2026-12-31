@@ -2455,14 +2455,14 @@ fn roll_ru(roll: &Roll, n: &SeatNames, human: Option<&str>) -> String {
     }
 }
 
-/// "Одо гасит до 12 урона.", with the spell that did it, if one did (ENG-102).
+/// "Одо гасит урон, самое большее 12.", with the spell that did it, if one did (ENG-102).
 fn reduction_ru(who: &str, roll: &Roll, n: &SeatNames) -> String {
     let spell = roll
         .label
         .strip_prefix("damage reduction from ")
         .map(|name| n.thing(&name.to_lowercase().replace([' ', '-'], "_"), name))
         .map_or_else(String::new, |spell| format!(" ({spell})"));
-    format!("{who} гасит до {} урона{spell}.", roll.total)
+    format!("{who} гасит урон, самое большее {}{spell}.", roll.total)
 }
 
 fn ledger_ru(
@@ -2867,9 +2867,15 @@ mod tests {
             seat_line(&event, &ctx).expect("a line")
         };
         let deflect = line("damage reduction", 12);
-        assert!(deflect.ends_with(" гасит до 12 урона."), "{deflect}");
+        assert!(
+            deflect.ends_with(" гасит урон, самое большее 12."),
+            "{deflect}"
+        );
         let spell = line("damage reduction from Resistance", 3);
-        assert!(spell.ends_with(" гасит до 3 урона (Стойкость)."), "{spell}");
+        assert!(
+            spell.ends_with(" гасит урон, самое большее 3 (Стойкость)."),
+            "{spell}"
+        );
     }
 
     /// What a search turned up, at the seat: a purse, things with how many, or nothing (API-116).
