@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use nat20_api_contract::{
     AdvantageState, Against, AgainstKind, AttunementEnd, CombatOverReason, ConcentrationEndReason,
-    DcSource, DiceRolled, EventKind, Handle, LifeState as WireLife, Modifier, OptionId,
+    DamagePart, DcSource, DiceRolled, EventKind, Handle, LifeState as WireLife, Modifier, OptionId,
     RestKind as WireRest, RollId, RollKind, RollOutcome, RollView, Side, Visibility,
 };
 use nat20_core::hecs::Entity;
@@ -972,18 +972,8 @@ impl LogWriter<'_> {
                 Some(key)
             })
         });
-        let damage_type = taken
-            .components
-            .first()
-            .map(|c| names::damage_type(&c.damage_type))
-            .unwrap_or(nat20_api_contract::DamageType::Slashing);
         let (entity, handle) = target;
-        entries.push(self.public(EventKind::DamageTaken {
-            target: Handle(handle.clone()),
-            amount: taken.total.max(0) as u32,
-            damage_type,
-            source_roll: source_roll.map(RollId),
-        }));
+        entries.push(self.public(damage_event(handle, taken, source_roll)));
         entries.push(self.hit_points(*entity, handle, -taken.total));
         entries
     }
@@ -1458,17 +1448,7 @@ impl LogWriter<'_> {
             roll: keyed(damage_roll(roller.to_owned(), roll), &key),
         })];
         if let Some(taken) = taken {
-            let damage_type = taken
-                .components
-                .first()
-                .map(|c| names::damage_type(&c.damage_type))
-                .unwrap_or(nat20_api_contract::DamageType::Slashing);
-            entries.push(self.public(EventKind::DamageTaken {
-                target: Handle(handle.clone()),
-                amount: taken.total.max(0) as u32,
-                damage_type,
-                source_roll: Some(RollId(key)),
-            }));
+            entries.push(self.public(damage_event(&handle, taken, Some(key))));
             entries.push(self.hit_points(target, &handle, -taken.total));
         }
         if let Some(state) = new_life_state {
@@ -1552,6 +1532,36 @@ fn words(s: &str) -> String {
         out.push(c.to_ascii_lowercase());
     }
     out
+}
+
+/// What `target` took, each type with its share when more than one got through.
+fn damage_event(target: &str, taken: &DamageMitigationResult, roll: Option<String>) -> EventKind {
+    let mut parts: Vec<DamagePart> = Vec::new();
+    for component in taken.components.iter().filter(|c| c.after_mods > 0) {
+        let damage_type = names::damage_type(&component.damage_type);
+        let amount = component.after_mods as u32;
+        match parts.iter_mut().find(|p| p.damage_type == damage_type) {
+            Some(part) => part.amount += amount,
+            None => parts.push(DamagePart {
+                damage_type,
+                amount,
+            }),
+        }
+    }
+    let first = parts.first().map(|p| p.damage_type).or_else(|| {
+        let rolled = taken.components.first()?;
+        Some(names::damage_type(&rolled.damage_type))
+    });
+    if parts.len() < 2 {
+        parts.clear();
+    }
+    EventKind::DamageTaken {
+        target: Handle(target.to_owned()),
+        amount: taken.total.max(0) as u32,
+        damage_type: first.unwrap_or(nat20_api_contract::DamageType::Slashing),
+        parts,
+        source_roll: roll.map(RollId),
+    }
 }
 
 fn collect_modifiers(

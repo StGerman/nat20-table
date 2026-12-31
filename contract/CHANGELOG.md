@@ -3,6 +3,12 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.127, a blow with two kinds of damage names both (API-114, 2026-12-31)
+- Additive (protocol §5): `damage_taken` gains an optional `parts`, a list of the new `DamagePart` (`damage_type`, `amount`), when more than one type got through; its text names them all: "skeleton takes 12 damage: 8 piercing and 4 force." where it was "skeleton takes 12 piercing damage.". Absent with one type, and that text is the same. `damage_type` is the first type that got through; until now it was the blow's first even when the target was immune to it.
+- Behaviour: a monster's own action drops its folder from its name, in options, on the log and in its text: "goblin_1 uses Nimble Escape." where it was "Monster Nimble Escape". Its `option_id` is the same (`monster/nimble_escape`).
+- Ten fixtures recorded again: `marked_quarry.jsonl` and `paladin.jsonl` for the parts, the rest for the names.
+- The seat wire carries both, so its hash changes: the app and the table are updated together.
+
 ## 1.0.0-dev.126: a party carried to one anchor stands apart (API-123, 2026-12-30)
 - Behaviour, no schema change: `load_scene{party}` and `load_scene{join}` no longer stand two creatures in one space. A creature stands on its `party_start` anchor when nobody is there, neither the party before it nor a creature the scene places; otherwise in the first free space beside it, two abreast and 5 feet apart: 5 feet east, 5 feet south, both, and on south. That is every creature past the list and every repeat of an anchor. Before, they all stood on the anchor, and core's line of sight stops at the first body it meets, so a creature on a shared point could be neither seen nor attacked while another body was there: a scripted foe felled the first of the party and then passed its turns.
 - A client that read a carried creature's `position_ft` as its anchor's reads the new point; the anchors themselves do not move.

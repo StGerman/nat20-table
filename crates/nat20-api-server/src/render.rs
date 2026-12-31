@@ -3,9 +3,9 @@
 
 use nat20_api_contract::{
     AgainstKind, ArrivalPurse, CardCame, CarriedItem, Coins, CombatOverReason, CompelledKind,
-    CompulsionEndReason, ConcentrationEndReason, DamageType, DiceRolled, EventKind, Form,
-    FormReason, Handle, LedgerGoods, LedgerReason, LeftHow, LifeState, Lodging, MarkKind, Mode,
-    RollKind, RollOutcome, RollView, Side,
+    CompulsionEndReason, ConcentrationEndReason, DamagePart, DamageType, DiceRolled, EventKind,
+    Form, FormReason, Handle, LedgerGoods, LedgerReason, LeftHow, LifeState, Lodging, MarkKind,
+    Mode, RollKind, RollOutcome, RollView, Side,
 };
 
 /// The sentence for one event.
@@ -177,12 +177,23 @@ fn fight_text(kind: &EventKind) -> String {
             target,
             amount,
             damage_type,
+            parts,
             ..
-        } => format!(
-            "{} takes {amount} {} damage.",
-            target.0,
-            damage_word(*damage_type)
-        ),
+        } => {
+            if parts.is_empty() {
+                format!(
+                    "{} takes {amount} {} damage.",
+                    target.0,
+                    damage_word(*damage_type)
+                )
+            } else {
+                format!(
+                    "{} takes {amount} damage: {}.",
+                    target.0,
+                    damage_parts(parts)
+                )
+            }
+        }
         EventKind::Healed { target, amount, .. } => {
             format!("{} regains {amount} Hit Points.", target.0)
         }
@@ -858,6 +869,18 @@ fn mode_word(mode: Mode) -> &'static str {
 
 fn damage_word(kind: DamageType) -> String {
     snake_words(&kind)
+}
+
+/// `8 piercing and 2 force`; three read `4 slashing, 3 fire and 1 cold`.
+fn damage_parts(parts: &[DamagePart]) -> String {
+    let said: Vec<String> = parts
+        .iter()
+        .map(|p| format!("{} {}", p.amount, damage_word(p.damage_type)))
+        .collect();
+    match said.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        _ => said.concat(),
+    }
 }
 
 /// The serde name of a unit enum value, with spaces: `SleightOfHand` reads `sleight of hand`.

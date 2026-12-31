@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "4a235b1f32b40ea1032b63a2ee3891c0d3887654d13752cb4970182db07c7e25"
+    public static let hash = "e01e61e18869ea60b31f7c179c185597726f61ddacbf835e10754333dfee9a8f"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -1505,6 +1505,24 @@ public enum Wire {
         }
     }
 
+    /// One type of damage in a blow that dealt several.
+    public struct DamagePart: Equatable, Sendable, Codable {
+        /// How much of it was taken, after resistances and vulnerabilities.
+        public let amount: Int
+        /// The type.
+        public let damageType: DamageType
+
+        public init(amount: Int, damageType: DamageType) {
+            self.amount = amount
+            self.damageType = damageType
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case amount
+            case damageType = "damage_type"
+        }
+    }
+
     /// SRD damage types.
     public enum DamageType: Hashable, Sendable, Codable {
         /// Acid.
@@ -2270,16 +2288,20 @@ public enum Wire {
         public struct DamageTakenBody: Equatable, Sendable, Codable {
             /// Damage after resistances and vulnerabilities.
             public let amount: Int
-            /// Its type.
+            /// Its type: the first that got through, when the blow had more than one.
             public let damageType: DamageType
+            /// Each type with its share of `amount`, in the order of the roll, when more than one got
+            /// through. Absent when one did.
+            public let parts: [DamagePart]?
             /// The damage roll, when one was made.
             public let sourceRoll: RollId?
             /// Who took it.
             public let target: Handle
 
-            public init(amount: Int, damageType: DamageType, sourceRoll: RollId? = nil, target: Handle) {
+            public init(amount: Int, damageType: DamageType, parts: [DamagePart]? = nil, sourceRoll: RollId? = nil, target: Handle) {
                 self.amount = amount
                 self.damageType = damageType
+                self.parts = parts
                 self.sourceRoll = sourceRoll
                 self.target = target
             }
@@ -2287,6 +2309,7 @@ public enum Wire {
             private enum CodingKeys: String, CodingKey {
                 case amount
                 case damageType = "damage_type"
+                case parts
                 case sourceRoll = "source_roll"
                 case target
             }
