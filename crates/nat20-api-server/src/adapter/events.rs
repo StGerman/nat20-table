@@ -118,6 +118,7 @@ impl RollKeys {
             components: roll.components[logged.components.len()..].to_vec(),
             total: 0,
             crit: roll.crit,
+            reductions: Vec::new(),
         };
         added.recalculate_total();
         Some((key.clone(), added))
