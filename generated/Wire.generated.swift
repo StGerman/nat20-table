@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "e01e61e18869ea60b31f7c179c185597726f61ddacbf835e10754333dfee9a8f"
+    public static let hash = "8dccd9c205db6ca5427d28e0f95803f4097a4f3461cb6874bf60dc4bd5d89bb5"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -5742,6 +5742,10 @@ public enum Wire {
         /// Image), one for each image. `success`: a 3 or higher sent the hit into an image, which is
         /// destroyed. `failure`: none did, and the hit stands. Public.
         case mirrorImage
+        /// The dice that take damage off (SRD 5.2.1: Resistance's 1d4, Deflect Attacks, Cutting Words,
+        /// the Gloves of Missile Snaring), between the damage's own roll and the `damage_taken`. Its
+        /// `total` is what the dice allowed; less comes off when there was less damage. Public.
+        case damageReduction
         /// The d6 a monster rolls at the start of its turn for a spent Recharge X–Y action (SRD
         /// 5.2.1, Parts of a Stat Block). DM only: whether an ability is back is stat-block data.
         case recharge
@@ -5763,6 +5767,7 @@ public enum Wire {
             case .itemRecharge: "item_recharge"
             case .lastCharge: "last_charge"
             case .mirrorImage: "mirror_image"
+            case .damageReduction: "damage_reduction"
             case .recharge: "recharge"
             case .unknown(let raw): raw
             }
@@ -5783,6 +5788,7 @@ public enum Wire {
             case "item_recharge": self = .itemRecharge
             case "last_charge": self = .lastCharge
             case "mirror_image": self = .mirrorImage
+            case "damage_reduction": self = .damageReduction
             case "recharge": self = .recharge
             default: self = .unknown(rawValue)
             }

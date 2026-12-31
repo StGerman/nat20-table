@@ -3,6 +3,12 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.128, the dice that take damage off are seen (ENG-102, 2026-12-31)
+- Additive (protocol §5, §6): `RollKind` gains `damage_reduction`, a public `roll` between the damage's own and the `damage_taken`, for Resistance, Deflect Attacks, Cutting Words and the Gloves of Missile Snaring. Its `roller` is the creature that took the damage off.
+- Behaviour: the damage's own roll shows what the dice came to before that. Until now Deflect Attacks stood in it as a negative modifier ("1d6 (1) -1 = 0"), and Resistance's 1d4 was seen nowhere, so the damage was less than its roll and had no `source_roll`; now it cites it.
+- New fixture `resistance.jsonl`; `monk.jsonl` recorded again. The fixtures' Teasel knows Resistance in place of Guidance, so `beast_shape.jsonl`, `rest_hour.jsonl` and `wilds.jsonl` were recorded again too.
+- The seat wire carries the kind, so its hash changes: the app and the table are updated together.
+
 ## 1.0.0-dev.127, a blow with two kinds of damage names both (API-114, 2026-12-31)
 - Additive (protocol §5): `damage_taken` gains an optional `parts`, a list of the new `DamagePart` (`damage_type`, `amount`), when more than one type got through; its text names them all: "skeleton takes 12 damage: 8 piercing and 4 force." where it was "skeleton takes 12 piercing damage.". Absent with one type, and that text is the same. `damage_type` is the first type that got through; until now it was the blow's first even when the target was immune to it.
 - Behaviour: a monster's own action drops its folder from its name, in options, on the log and in its text: "goblin_1 uses Nimble Escape." where it was "Monster Nimble Escape". Its `option_id` is the same (`monster/nimble_escape`).

@@ -938,6 +938,10 @@ pub enum RollKind {
     /// Image), one for each image. `success`: a 3 or higher sent the hit into an image, which is
     /// destroyed. `failure`: none did, and the hit stands. Public.
     MirrorImage,
+    /// The dice that take damage off (SRD 5.2.1: Resistance's 1d4, Deflect Attacks, Cutting Words,
+    /// the Gloves of Missile Snaring), between the damage's own roll and the `damage_taken`. Its
+    /// `total` is what the dice allowed; less comes off when there was less damage. Public.
+    DamageReduction,
     /// The d6 a monster rolls at the start of its turn for a spent Recharge X–Y action (SRD
     /// 5.2.1, Parts of a Stat Block). DM only: whether an ability is back is stat-block data.
     Recharge,
