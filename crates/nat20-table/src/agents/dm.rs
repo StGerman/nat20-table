@@ -183,11 +183,11 @@ fn voice_line(voice: NarratorVoice, section: String) -> BriefingLine {
     }
 }
 
-/// Whether any of the pack's text scenes lists its written endings (API-79).
+/// Whether any of the pack's scenes lists its written endings (API-79): a text scene in its
+/// header, any other in its file (MAP-94).
 pub(super) fn has_endings(pack: &PackText) -> bool {
-    pack.text_scenes
-        .values()
-        .any(|s| !s.header.endings.is_empty())
+    let written = |s: &crate::pack::text_scene::TextScene| !s.header.endings.is_empty();
+    pack.file_endings || pack.text_scenes.values().any(written)
 }
 
 fn coins() -> Prop {
@@ -650,14 +650,14 @@ fn party_tools(seated: Option<&str>) -> Vec<ToolDef> {
     ]
 }
 
-/// The DM's way to close a text scene on one of its written endings (API-79, MAP-71).
+/// The DM's way to close a scene on one of its written endings (API-79, MAP-71).
 fn end_scene_tool() -> ToolDef {
     tool(
         "end_scene",
-        "Out of combat: the party settled this scene in one of the ways its header lists under endings. The engine writes what the world remembers and gives the story's experience, once. The scene stays loaded: narrate its close, then load the next one.",
+        "Out of combat: the party settled this scene in one of the ways out its text lists. The engine writes what the world remembers and gives the story's experience, once. The scene stays loaded: narrate its close, then load the next one.",
         Shape::new(vec![(
             "ending",
-            string().describe("The id of the ending that happened, from the header."),
+            string().describe("The id of the ending that happened, from the scene's text."),
         )]),
     )
 }
@@ -1794,6 +1794,18 @@ mod tests {
         table.pack.text_scenes.insert("quay".into(), quay());
         let dm = dm_at(&table, &prompts);
         assert!(has(&dm) && dm.system_prompt().contains("call end_scene"));
+    }
+
+    /// A pack with no text scene, such as the Mill, lists its endings in the scene's file (MAP-94).
+    #[test]
+    fn endings_in_a_scene_file_give_the_dm_end_scene() {
+        let prompts = prompts();
+        let mut table = every_table().remove(0);
+        table.pack.text_scenes.clear();
+        table.pack.file_endings = true;
+        let dm = dm_at(&table, &prompts);
+        assert!(dm.function_tools().iter().any(|t| t.name == "end_scene"));
+        assert!(dm.system_prompt().contains("call end_scene"));
     }
 
     /// So do the prompt and the tools of every AI player at it.
