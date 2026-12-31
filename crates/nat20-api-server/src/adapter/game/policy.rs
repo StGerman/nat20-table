@@ -52,8 +52,12 @@ impl Game {
 
     /// A creature that is burning drops and rolls before anything else (rule F6). Whether it did.
     pub(super) fn drop_and_roll(&mut self, actor: Entity) -> bool {
+        // Core lists the action for every creature, and refuses it to one that isn't burning
+        let burning = EffectId::new("nat20_core", "effect.burning");
+        if !systems::effects::has_effect(&self.engine, actor, &burning) {
+            return false;
+        }
         let extinguish: ActionId = EXTINGUISH.parse().expect("a valid action id");
-        // Core offers it to a burning creature only, while it has its action
         self.offers(actor, &extinguish)
             && self
                 .submit_entity(actor, &extinguish, None, 0, &[], None)
@@ -303,6 +307,70 @@ mod tests {
         acts.iter()
             .flat_map(|(_, targets)| targets.iter().map(String::as_str))
             .collect()
+    }
+
+    /// Bren and Maren carried from the yard into a scene with one way in, and an Ogre 10 feet
+    /// from it: who the Ogre struck by the time the fight was over, both heroes ending every turn.
+    fn struck_after_one_way_in() -> Vec<String> {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let mut first = scene::read(&data, "word_yard").unwrap();
+        first
+            .creatures
+            .retain(|c| ["bren", "maren"].contains(&c.handle.0.as_str()));
+        first.encounters.clear();
+        let mut second = scene::read(&data, "word_yard").unwrap();
+        second.id = "past_the_gate".to_owned();
+        second.creatures.retain(|c| c.handle.0 == "goblin");
+        second.creatures[0].handle = Handle("foe".to_owned());
+        second.creatures[0].monster = Some("ogre".to_owned());
+        second.creatures[0].at = nat20_api_contract::Placement::Point {
+            point: PointFt {
+                x_ft: 10.0,
+                y_ft: 20.0,
+                z_ft: 0.0,
+            },
+        };
+        second.party_start = vec!["bench".to_owned()];
+        second.encounters[0].participants = ["bren", "maren", "foe"]
+            .map(|w| Handle(w.to_owned()))
+            .to_vec();
+        crate::adapter::seed_dice(3);
+        let Ok(game) = Game::load(None, &first, &[], &[]) else {
+            panic!("the yard loads");
+        };
+        let party = ["bren", "maren"].map(|w| Handle(w.to_owned()));
+        let Ok(mut game) = Game::load(Some(game), &second, &party, &[]) else {
+            panic!("the party is carried past the gate");
+        };
+        game.start_combat("yard").unwrap();
+        let mut struck = Vec::new();
+        for _ in 0..400 {
+            let entries = game.take_entries();
+            struck.extend(at(&acts(&entries)).into_iter().map(str::to_owned));
+            match game.awaiting() {
+                Awaiting::Action { actor } => {
+                    let who = game.handle_of(actor);
+                    game.end_turn(&who).unwrap();
+                }
+                Awaiting::Reaction { reactor, .. } => {
+                    let who = game.handle_of(reactor);
+                    game.react(&who, None, None).unwrap();
+                }
+                _ => return struck,
+            }
+        }
+        panic!("the fight never ends: the Ogre struck {struck:?}");
+    }
+
+    /// A party carried to one anchor stands apart, so a foe that has felled the first of it goes
+    /// for the next (API-123): on one point each body hid the other from the foe's sight, and it
+    /// passed its turns beside a hero it could not see.
+    #[test]
+    fn a_foe_reaches_each_of_a_party_carried_to_one_anchor() {
+        let struck = struck_after_one_way_in();
+        for hero in ["bren", "maren"] {
+            assert!(struck.iter().any(|s| s == hero), "{hero}: {struck:?}");
+        }
     }
 
     /// Charmed by the hero beside it, a foe goes for the other one; its own roar, no attack, is not

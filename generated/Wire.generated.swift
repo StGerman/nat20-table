@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "4ff93375d2e4a7d0e3b7a859b433f99cba6e49bbb9627eb66095646f36a03545"
+    public static let hash = "8dccd9c205db6ca5427d28e0f95803f4097a4f3461cb6874bf60dc4bd5d89bb5"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -1505,6 +1505,24 @@ public enum Wire {
         }
     }
 
+    /// One type of damage in a blow that dealt several.
+    public struct DamagePart: Equatable, Sendable, Codable {
+        /// How much of it was taken, after resistances and vulnerabilities.
+        public let amount: Int
+        /// The type.
+        public let damageType: DamageType
+
+        public init(amount: Int, damageType: DamageType) {
+            self.amount = amount
+            self.damageType = damageType
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case amount
+            case damageType = "damage_type"
+        }
+    }
+
     /// SRD damage types.
     public enum DamageType: Hashable, Sendable, Codable {
         /// Acid.
@@ -2270,16 +2288,20 @@ public enum Wire {
         public struct DamageTakenBody: Equatable, Sendable, Codable {
             /// Damage after resistances and vulnerabilities.
             public let amount: Int
-            /// Its type.
+            /// Its type: the first that got through, when the blow had more than one.
             public let damageType: DamageType
+            /// Each type with its share of `amount`, in the order of the roll, when more than one got
+            /// through. Absent when one did.
+            public let parts: [DamagePart]?
             /// The damage roll, when one was made.
             public let sourceRoll: RollId?
             /// Who took it.
             public let target: Handle
 
-            public init(amount: Int, damageType: DamageType, sourceRoll: RollId? = nil, target: Handle) {
+            public init(amount: Int, damageType: DamageType, parts: [DamagePart]? = nil, sourceRoll: RollId? = nil, target: Handle) {
                 self.amount = amount
                 self.damageType = damageType
+                self.parts = parts
                 self.sourceRoll = sourceRoll
                 self.target = target
             }
@@ -2287,6 +2309,7 @@ public enum Wire {
             private enum CodingKeys: String, CodingKey {
                 case amount
                 case damageType = "damage_type"
+                case parts
                 case sourceRoll = "source_roll"
                 case target
             }
@@ -5719,6 +5742,10 @@ public enum Wire {
         /// Image), one for each image. `success`: a 3 or higher sent the hit into an image, which is
         /// destroyed. `failure`: none did, and the hit stands. Public.
         case mirrorImage
+        /// The dice that take damage off (SRD 5.2.1: Resistance's 1d4, Deflect Attacks, Cutting Words,
+        /// the Gloves of Missile Snaring), between the damage's own roll and the `damage_taken`. Its
+        /// `total` is what the dice allowed; less comes off when there was less damage. Public.
+        case damageReduction
         /// The d6 a monster rolls at the start of its turn for a spent Recharge X–Y action (SRD
         /// 5.2.1, Parts of a Stat Block). DM only: whether an ability is back is stat-block data.
         case recharge
@@ -5740,6 +5767,7 @@ public enum Wire {
             case .itemRecharge: "item_recharge"
             case .lastCharge: "last_charge"
             case .mirrorImage: "mirror_image"
+            case .damageReduction: "damage_reduction"
             case .recharge: "recharge"
             case .unknown(let raw): raw
             }
@@ -5760,6 +5788,7 @@ public enum Wire {
             case "item_recharge": self = .itemRecharge
             case "last_charge": self = .lastCharge
             case "mirror_image": self = .mirrorImage
+            case "damage_reduction": self = .damageReduction
             case "recharge": self = .recharge
             default: self = .unknown(rawValue)
             }
@@ -7879,10 +7908,16 @@ public enum Wire {
             public let story: StoryLeft?
             /// Why, in a line.
             public let text: String
+            /// The title of the adventure that follows at this same table (CON-155, prologue party
+            /// design H3), when one does: the game is not over, so the window shows no end page and
+            /// connects again with the link it has, and the new run answers with its own `hello`.
+            /// Absent when nothing follows.
+            public let then: String?
 
-            public init(story: StoryLeft? = nil, text: String) {
+            public init(story: StoryLeft? = nil, text: String, then: String? = nil) {
                 self.story = story
                 self.text = text
+                self.then = then
             }
         }
 

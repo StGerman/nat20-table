@@ -27,7 +27,7 @@
     {
       "prompt_id": "choice.cantrips",
       "picks": [
-        "nat20_core::spell.guidance",
+        "nat20_core::spell.resistance",
         "nat20_core::spell.produce_flame"
       ]
     },

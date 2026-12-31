@@ -134,6 +134,12 @@ pub struct SessionConfig {
     pub tracer: Option<TurnTraces>,
     /// Where turns are kept as they go.
     pub keeper: Option<Keeper>,
+    /// The cache key its calls go under, one for every session of the same prompt; the session's
+    /// own when none.
+    pub cache_key: Option<String>,
+    /// The message its history begins with, the same in every session, so a prompt read once is in
+    /// the cache for all of them; none when the model needs none.
+    pub opening: Option<String>,
     /// Waits before each try again; a test sets them to 0.
     pub retry_delays_ms: [u64; 3],
 }
@@ -154,6 +160,8 @@ impl SessionConfig {
             held: None,
             tracer: None,
             keeper: None,
+            cache_key: None,
+            opening: None,
             retry_delays_ms: RETRY_DELAYS_MS,
         }
     }
@@ -564,15 +572,20 @@ impl Worker {
         spec.preamble = Some(config.system_prompt.clone());
         spec.options.reasoning = Some(Reasoning::Effort(effort_of(&config.effort)));
         spec.options.parallel_tool_calls = Some(true);
+        let mut wire = ModelWire::new(&config.model);
+        if let Some(key) = &config.cache_key {
+            wire.session.clone_from(key);
+        }
+        let opening = config.opening.iter().map(Message::user).map(Arc::new);
         Worker {
             tools,
             tool_list,
             definitions,
             spec,
-            wire: ModelWire::new(&config.model),
+            wire,
+            history: opening.collect(),
             config,
             transport,
-            history: Vec::new(),
         }
     }
 

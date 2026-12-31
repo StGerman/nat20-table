@@ -36,7 +36,8 @@ fn table_dialect() -> Dialect {
 pub(crate) struct ModelWire {
     responses: Responses,
     prompt_in_input: bool,
-    /// The session's own id, in every body as `prompt_cache_key`. A transport sends it as a header
+    /// The session's id, in every body as `prompt_cache_key`: its own, or the one all sessions of
+    /// its prompt share ([`crate::cache`]). A transport sends it as a header
     /// too ([`session_of`]): without the header ChatGPT spreads a session's calls over machines
     /// that don't share a cache, and Sol read its prompt from the cache in 1 call of 7, with it in
     /// 7 of 7 (AGT-198, 2026-12-25).
@@ -55,7 +56,7 @@ pub const SESSION_HEADERS: [&str; 2] = ["session-id", "session_id"];
 /// the top-level `instructions` after the input and never caches them, so a seat's long prompt
 /// is billed in full on every call; a `developer` message at the head of the input is cached
 /// with the history behind it (developers.openai.com, Prompt caching; AGT-198).
-fn prompt_in_input(model: &str) -> bool {
+pub(crate) fn prompt_in_input(model: &str) -> bool {
     ["gpt-6.2-", "gpt-6.3-"]
         .iter()
         .any(|family| model.starts_with(family))

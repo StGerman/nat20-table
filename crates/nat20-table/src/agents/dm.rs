@@ -5,7 +5,7 @@
 //! per scene: the next one starts from the scene's state, its memory and its summaries, with the
 //! same system prompt, so the prompt stays cached.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -57,18 +57,13 @@ const NARRATE: &str = "narrate";
 /// What a `drive` call that leaves nothing to decide settles as: any other one goes on.
 const DROVE: &str = "drove";
 
-/// The wakes whose settling call also ends the Responses loop with no further call (AGT-149,
-/// AGT-137).
-pub const DM_STOP_ON: [(&str, &str); 5] = [
-    ("drive", DROVE),
-    ("narrate", "narrate"),
-    ("combat_over", "narrate"),
-    ("card", "narrate"),
-    ("card_words", "own_move_or_answer"),
-];
+/// What a narration to the table settles as in a wake that may go on after one, unless it said
+/// `more` is coming.
+const TOLD: &str = "told";
 
-/// The wakes a successful `narrate` ends for the loop (M10 S2, decision 0053).
-pub const DM_SETTLE_ON: [(&str, &str); 7] = [
+/// The calls that end the Responses loop with no further one (AGT-149, AGT-137, AGT-213). One that
+/// is not in [`DM_SETTLE_ON`] lets the rest of its response run first.
+pub const DM_STOP_ON: [(&str, &str); 12] = [
     ("drive", DROVE),
     ("narrate", "narrate"),
     ("combat_over", "narrate"),
@@ -76,7 +71,37 @@ pub const DM_SETTLE_ON: [(&str, &str); 7] = [
     ("pick", "narrate"),
     ("card", "narrate"),
     ("card_words", "own_move_or_answer"),
+    ("table_turn", TOLD),
+    ("table_turn", "ask_human"),
+    ("table_turn", "load_scene"),
+    ("table_turn", "end_adventure"),
+    ("scene_open", TOLD),
 ];
+
+/// The wakes a successful `narrate` ends for the loop (M10 S2, decision 0053).
+pub const DM_SETTLE_ON: [(&str, &str); 9] = [
+    ("drive", DROVE),
+    ("narrate", "narrate"),
+    ("combat_over", "narrate"),
+    ("road", "narrate"),
+    ("pick", "narrate"),
+    ("card", "narrate"),
+    ("card_words", "own_move_or_answer"),
+    ("table_turn", TOLD),
+    ("scene_open", TOLD),
+];
+
+/// What a successful call counts as in `wake`: its own name, or [`TOLD`] for the narration that
+/// ends a wake where others may go on.
+fn counts_as<'a>(wake: DmWake, name: &'a str, args: &Value) -> &'a str {
+    let goes_on = matches!(wake, DmWake::TableTurn | DmWake::SceneOpen);
+    let last = text(args, "audience") == "table" && args["more"] != true;
+    if name == NARRATE && goes_on && last {
+        TOLD
+    } else {
+        name
+    }
+}
 
 /// Each skill's own ability (SRD 5.2.1, Skills), so the DM names only the skill.
 const SKILL_ABILITY: [(&str, &str); 18] = [
@@ -158,11 +183,11 @@ fn voice_line(voice: NarratorVoice, section: String) -> BriefingLine {
     }
 }
 
-/// Whether any of the pack's text scenes lists its written endings (API-79).
+/// Whether any of the pack's scenes lists its written endings (API-79): a text scene in its
+/// header, any other in its file (MAP-94).
 pub(super) fn has_endings(pack: &PackText) -> bool {
-    pack.text_scenes
-        .values()
-        .any(|s| !s.header.endings.is_empty())
+    let written = |s: &crate::pack::text_scene::TextScene| !s.header.endings.is_empty();
+    pack.file_endings || pack.text_scenes.values().any(written)
 }
 
 fn coins() -> Prop {
@@ -210,6 +235,9 @@ struct ToolsFor<'a> {
     endings: bool,
     goods: bool,
     living_world: bool,
+    /// Whether the pack is seated by role: its Narrator introduces each joiner (rule S6 of
+    /// `docs/design/prologue-party-and-handoff-design.md`).
+    company: bool,
 }
 
 /// The DM's tools of spec §3.2 (TS `defineTools`), in TS's order, with the ones this table has no
@@ -260,8 +288,11 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
             "own_move_or_answer",
         ]
     };
+    // A pack seated by role has its joiners introduced at every table, an all-AI one too.
+    let introduces = |name: &str| f.company && name == "companion_returns";
     list.retain(|t| {
-        (f.human.is_some() || !human_only.contains(&t.name)) && !scenes_only.contains(&t.name)
+        (f.human.is_some() || !human_only.contains(&t.name) || introduces(t.name))
+            && !scenes_only.contains(&t.name)
     });
     list
 }
@@ -619,14 +650,14 @@ fn party_tools(seated: Option<&str>) -> Vec<ToolDef> {
     ]
 }
 
-/// The DM's way to close a text scene on one of its written endings (API-79, MAP-71).
+/// The DM's way to close a scene on one of its written endings (API-79, MAP-71).
 fn end_scene_tool() -> ToolDef {
     tool(
         "end_scene",
-        "Out of combat: the party settled this scene in one of the ways its header lists under endings. The engine writes what the world remembers and gives the story's experience, once. The scene stays loaded: narrate its close, then load the next one.",
+        "Out of combat: the party settled this scene in one of the ways out its text lists. The engine writes what the world remembers and gives the story's experience, once. The scene stays loaded: narrate its close, then load the next one.",
         Shape::new(vec![(
             "ending",
-            string().describe("The id of the ending that happened, from the header."),
+            string().describe("The id of the ending that happened, from the scene's text."),
         )]),
     )
 }
@@ -719,6 +750,7 @@ fn telling_tools(human: &str) -> Vec<ToolDef> {
                 ("audience", string().describe("\"table\" for everyone, or one character's handle for that character only.")),
                 ("text", string()),
                 ("to_remember", string().optional().describe("A fact this narration establishes in fiction, kept for the rest of the adventure, as remember keeps it. Leave it out when there is none.")),
+                ("more", boolean().optional().describe("true only when another call of yours must still follow this narration: the next scene's load, a fight's start, a question. Leave it out otherwise: a narration to the table without it can end your wake.")),
             ]),
         ),
         tool(
@@ -753,7 +785,7 @@ fn telling_tools(human: &str) -> Vec<ToolDef> {
         ),
         tool(
             "companion_returns",
-            "A character that went its own way is with the human's character again. Call it before you narrate the meeting. A scene that loads or a fight it stands in brings it back by itself.",
+            "A character that went its own way is with the company again, or one the table brought into the scene and nobody has met yet is introduced. Call it before you narrate the meeting. A scene that loads or a fight it stands in brings it in by itself.",
             Shape::new(vec![("actor", handle_prop())]),
         ),
     ]
@@ -998,7 +1030,7 @@ impl DmCalls {
             drove.map(|(outcome, over)| (outcome, if over { DROVE } else { name }))
         } else {
             let outcome = self.seat.call(&self.tools, name, &args).await;
-            outcome.map(|outcome| (outcome, name))
+            outcome.map(|outcome| (outcome, counts_as(self.wake, name, &args)))
         };
         match done {
             Ok((outcome, counts_as)) => {
@@ -1212,6 +1244,7 @@ impl ModelDm {
             endings: has_endings(pack),
             goods: pack.adventure.format_version >= GOODS_SINCE,
             living_world: config.living_world,
+            company: crate::pack::company::seated_by_role(&pack.text_scenes),
         });
         Ok(ModelDm {
             prompt,
@@ -1251,7 +1284,10 @@ impl ModelDm {
 
     /// What the prompt pack says of it: all its runtime needs to think as the Narrator.
     pub fn pack_agent(&self) -> PackAgent {
-        let ends = |(wake, tool): &(&str, &str)| (wake.to_string(), vec![tool.to_string()]);
+        let mut ends_on = BTreeMap::<String, Vec<String>>::new();
+        for (wake, tool) in DM_STOP_ON {
+            ends_on.entry(wake.into()).or_default().push(tool.into());
+        }
         PackAgent {
             agent: "dm".into(),
             role: "dm".into(),
@@ -1259,7 +1295,7 @@ impl ModelDm {
             effort: self.config.effort.clone(),
             prompt: self.prompt.clone(),
             tools: pack_tools(self.seat.tools(), &[NARRATE]),
-            ends_on: DM_STOP_ON.iter().map(ends).collect(),
+            ends_on,
         }
     }
 
@@ -1520,6 +1556,26 @@ mod tests {
         Prompts::from_files(&repo().join("prompts")).expect("the prompt files")
     }
 
+    /// Rule S6: the Narrator of a pack seated by role introduces its joiners at every table, an
+    /// all-AI one too, where nobody goes their own way.
+    #[test]
+    fn a_pack_seated_by_role_has_its_joiners_introduced_at_every_table() {
+        for (human, company) in [(None, false), (None, true), (Some("bren"), false)] {
+            let defs = defs(&ToolsFor {
+                human,
+                creatures: true,
+                text_scenes: true,
+                endings: true,
+                goods: true,
+                living_world: false,
+                company,
+            });
+            let has = |name: &str| defs.iter().any(|d| d.name == name);
+            assert_eq!(has("companion_returns"), company || human.is_some());
+            assert_eq!(has("companion_leaves"), human.is_some());
+        }
+    }
+
     /// E6: every pack's Narrator searches and takes from the fallen; `steal` comes with goods.
     #[test]
     fn a_format_one_pack_searches_and_loots_and_never_steals() {
@@ -1531,6 +1587,7 @@ mod tests {
                 endings: false,
                 goods,
                 living_world: false,
+                company: false,
             });
             let has = |name: &str| defs.iter().any(|d| d.name == name);
             assert!(has("search") && has("loot") && has("break_free"));
@@ -1737,6 +1794,18 @@ mod tests {
         table.pack.text_scenes.insert("quay".into(), quay());
         let dm = dm_at(&table, &prompts);
         assert!(has(&dm) && dm.system_prompt().contains("call end_scene"));
+    }
+
+    /// A pack with no text scene, such as the Mill, lists its endings in the scene's file (MAP-94).
+    #[test]
+    fn endings_in_a_scene_file_give_the_dm_end_scene() {
+        let prompts = prompts();
+        let mut table = every_table().remove(0);
+        table.pack.text_scenes.clear();
+        table.pack.file_endings = true;
+        let dm = dm_at(&table, &prompts);
+        assert!(dm.function_tools().iter().any(|t| t.name == "end_scene"));
+        assert!(dm.system_prompt().contains("call end_scene"));
     }
 
     /// So do the prompt and the tools of every AI player at it.
@@ -2028,6 +2097,100 @@ mod tests {
             }
             assert_eq!(previews, shown);
             assert_eq!(dm.memory(), kept);
+        }
+    }
+
+    /// A Narrator on the green of a quiet scene, and what its model answers with.
+    async fn on_the_green(fake: &Arc<FakeTransport>, model: &str) -> (ModelDm, Arc<DmTools>) {
+        let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        let engine = GameEngine::start("agents", &content, Some(1))
+            .await
+            .expect("the engine");
+        let bren = Some(nat20_api_contract::Handle("bren".into()));
+        let (game, _emits) = GameState::new(TableOptions::new(Arc::new(engine), bren, Vec::new()));
+        let tools = Arc::new(DmTools::new(game, None));
+        tools.start_wake();
+        tools.load_scene("m3_s1_green", None).await.expect("loaded");
+        let pack =
+            read_pack(&crate::pack::studio().join("scenarios/the_silent_mill")).expect("the pack");
+        let mut config = ModelDmConfig::new(Some("bren"), &[], model, "medium");
+        let wire = AgentWire::here(fake.clone());
+        config.wire = Some(wire.clone());
+        let dm = ModelDm::new(config, &pack, &prompts()).expect("the DM");
+        wire.carry(&prompts().pack(vec![dm.pack_agent()]))
+            .expect("the prompt pack");
+        (dm, tools)
+    }
+
+    /// Nothing is asked of the Narrator once it has told the table's turn or opened a scene, asked
+    /// the human or loaded the next scene, unless its narration says `more` is coming or is for
+    /// one character alone (AGT-213).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn no_call_follows_the_narrators_last_word() {
+        let told = ("narrate", r#"{"audience": "table", "text": "Quiet."}"#);
+        let more = (
+            "narrate",
+            r#"{"audience": "table", "more": true, "text": "Quiet."}"#,
+        );
+        let alone = ("narrate", r#"{"audience": "bren", "text": "Quiet."}"#);
+        let asks = ("ask_human", r#"{"question": "Where to?"}"#);
+        for (wake, replies, calls) in [
+            (DmWake::TableTurn, vec![vec![told]], 1),
+            (DmWake::SceneOpen, vec![vec![told]], 1),
+            (DmWake::TableTurn, vec![vec![asks]], 1),
+            (DmWake::TableTurn, vec![vec![more, asks]], 1),
+            (DmWake::TableTurn, vec![vec![more], vec![asks]], 2),
+            (DmWake::TableTurn, vec![vec![alone], vec![told]], 2),
+            (DmWake::TableTurn, vec![vec![more]], 2),
+        ] {
+            let case = format!("{wake:?} {replies:?}");
+            let fake = Arc::new(FakeTransport::new(move |_, n| {
+                replies.get(n - 1).map_or_else(done, |calls| written(calls))
+            }));
+            let (dm, tools) = on_the_green(&fake, "m").await;
+            tools.start_wake();
+            dm.wake(wake, &[data("The table has spoken.")], &tools)
+                .await
+                .expect("a wake");
+            // A call that followed would come while the wake drains, so nothing cuts it short.
+            let session = lock(&dm.seat.session).clone().expect("its session");
+            session.drained().await;
+            assert_eq!(fake.bodies().len(), calls, "{case}");
+        }
+    }
+
+    /// The Narrator's prompt is read by itself once a game: every scene's session begins with the
+    /// same prompt, tools and first message, under one key, so the model finds them in its cache
+    /// (AGT-214).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn every_scene_opens_on_the_prompt_read_once() {
+        let told = r#"{"audience": "table", "text": "Quiet."}"#;
+        let fake = Arc::new(FakeTransport::new(move |_, n| match n {
+            1 => done(),
+            _ => call("narrate", told),
+        }));
+        let (dm, tools) = on_the_green(&fake, "gpt-6.2-sol").await;
+        for _ in 0..2 {
+            dm.new_scene("").await;
+            tools.start_wake();
+            dm.wake(DmWake::SceneOpen, &[data("Open it.")], &tools)
+                .await
+                .expect("a wake");
+        }
+        dm.close().await;
+        let bodies = fake.bodies();
+        let lengths: Vec<_> = bodies
+            .iter()
+            .map(|b| b["input"].as_array().map_or(0, Vec::len))
+            .collect();
+        assert_eq!(lengths, [2, 3, 3], "the prompt alone, then a wake a scene");
+        for body in &bodies[1..] {
+            for same in ["prompt_cache_key", "tools", "model"] {
+                assert_eq!(body[same], bodies[0][same], "{same}");
+            }
+            for at in 0..2 {
+                assert_eq!(body["input"][at], bodies[0]["input"][at], "{at}");
+            }
         }
     }
 

@@ -33,6 +33,10 @@ use crate::transcript::{DmWake, RecordKind};
 use crate::view::{MapForm, format_options, format_sheet, format_state, map_lines, reacting_to};
 use crate::words::{Ui, refused_ru};
 
+/// How many times in a row a level owed before a scene is asked for one choice that no answer
+/// moves, before the run stops (rule H5): the scene never opens over an open level.
+const LEVEL_TRIES: usize = 12;
+
 /// The human's last `legal_actions`, as the lists read it.
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Listed {
@@ -183,6 +187,43 @@ impl TableLoop {
             self.st(|st| st.level_choice = choice);
         }
         Ok(outcome)
+    }
+
+    /// A level the human's character has the experience for and has not taken is offered before
+    /// the scene opens (rule H5 of the prologue party design): the hero comes to the adventure
+    /// that follows with what the one before gave.
+    pub(super) async fn level_up_owed(self: &Arc<Self>) -> Result<(), WakeError> {
+        let Ok(human) = self.human() else {
+            return Ok(());
+        };
+        let read = self
+            .observed(&human.0, json!({"cmd": "get_sheet", "actor": human}))
+            .await?;
+        let xp = sheet_of(read.result).and_then(|sheet| sheet.xp);
+        if !xp.is_some_and(|xp| xp.can_level_up) {
+            return Ok(());
+        }
+        let text = "the new level starts";
+        if !self.open_choice(&human.0, "level_up", text).await?.ok {
+            return Ok(());
+        }
+        self.system("a level is owed: it is offered before the scene opens");
+        // Each answer brings the level's next choice or closes it, and the human is asked until
+        // it is closed. A choice no answer moves stops the run: its story goes on from here.
+        let mut stuck = 0;
+        while let Awaiting::LevelUp { actor, prompt_id } = self.awaiting() {
+            if actor != human || self.ended() {
+                break;
+            }
+            self.human_level_up(&prompt_id.0).await?;
+            let open = |now: &Awaiting| matches!(now, Awaiting::LevelUp { prompt_id: p, .. } if *p == prompt_id);
+            stuck = if open(&self.awaiting()) { stuck + 1 } else { 0 };
+            if stuck == LEVEL_TRIES {
+                let why = "the level owed before the scene was not answered";
+                self.end(why, Some(crate::state::StopKind::Stalled));
+            }
+        }
+        Ok(())
     }
 
     /// Sends what a number stands for, as the human's own viewer.

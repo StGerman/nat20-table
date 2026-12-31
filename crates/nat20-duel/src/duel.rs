@@ -58,6 +58,7 @@ fn play(client: &mut Client, seed: Option<u32>) -> (String, Vec<Event>) {
             scene_id: "duel".into(),
             party: Vec::new(),
             cast: Vec::new(),
+            join: Vec::new(),
             released: vec![],
         },
     );

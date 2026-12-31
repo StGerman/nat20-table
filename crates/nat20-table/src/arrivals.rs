@@ -2140,8 +2140,8 @@ pub async fn run<C: Clerk>(
                 Lang::En => "The book is closed.",
                 Lang::Ru => "Книга закрыта.",
             };
-            let (text, story) = (text.into(), None);
-            seat.show(TableEvent::End { text, story }).await;
+            let (text, story, then) = (text.into(), None, None);
+            seat.show(TableEvent::End { text, story, then }).await;
             return Some(visit.made(picks));
         }
         if his_turn(&mut visit, clerk).await {

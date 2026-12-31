@@ -4015,6 +4015,26 @@
         }
       ]
     },
+    "DamagePart": {
+      "description": "One type of damage in a blow that dealt several.",
+      "type": "object",
+      "properties": {
+        "amount": {
+          "description": "How much of it was taken, after resistances and vulnerabilities.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "damage_type": {
+          "description": "The type.",
+          "$ref": "#/$defs/DamageType"
+        }
+      },
+      "required": [
+        "damage_type",
+        "amount"
+      ]
+    },
     "DamageType": {
       "description": "SRD damage types.",
       "oneOf": [
@@ -4831,12 +4851,19 @@
               "minimum": 0
             },
             "damage_type": {
-              "description": "Its type.",
+              "description": "Its type: the first that got through, when the blow had more than one.",
               "$ref": "#/$defs/DamageType"
             },
             "kind": {
               "type": "string",
               "const": "damage_taken"
+            },
+            "parts": {
+              "description": "Each type with its share of `amount`, in the order of the roll, when more than one got\nthrough. Absent when one did.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/DamagePart"
+              }
             },
             "source_roll": {
               "description": "The damage roll, when one was made.",
@@ -9199,6 +9226,11 @@
           "const": "mirror_image"
         },
         {
+          "description": "The dice that take damage off (SRD 5.2.1: Resistance's 1d4, Deflect Attacks, Cutting Words,\nthe Gloves of Missile Snaring), between the damage's own roll and the `damage_taken`. Its\n`total` is what the dice allowed; less comes off when there was less damage. Public.",
+          "type": "string",
+          "const": "damage_reduction"
+        },
+        {
           "description": "The d6 a monster rolls at the start of its turn for a spent Recharge X–Y action (SRD\n5.2.1, Parts of a Stat Block). DM only: whether an ability is back is stat-block data.",
           "type": "string",
           "const": "recharge"
@@ -12279,6 +12311,13 @@
             "text": {
               "description": "Why, in a line.",
               "type": "string"
+            },
+            "then": {
+              "description": "The title of the adventure that follows at this same table (CON-155, prologue party\ndesign H3), when one does: the game is not over, so the window shows no end page and\nconnects again with the link it has, and the new run answers with its own `hello`.\nAbsent when nothing follows.",
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [
@@ -12611,7 +12650,7 @@
               "type": "string"
             },
             "hero": {
-              "description": "A made hero at the human's seat (CON-92, own-hero design §6.2): the id of a hero the\narrivals book saved in the characters folder. The hero takes the seat of the companion\nwho shares the hero's trade in the world's default table, at a phone's seat; not with\n`table`, `party` or `seat: ai`.",
+              "description": "A made hero at the human's seat (CON-92, own-hero design §6.2): the id of a hero the\narrivals book saved in the characters folder. The hero takes the seat of the companion\nwho shares the hero's trade in the world's default table, at a phone's seat; not with\n`table`, `party` or `seat: ai`. A hero who has a saved party of their own plays it\n(CON-155, prologue party design H2): an adventure seated by role starts that party\nnew, once for each hero, and any other goes on with it. A hero who died is refused.",
               "type": [
                 "string",
                 "null"

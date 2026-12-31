@@ -1217,9 +1217,10 @@ mod tests {
         );
     }
 
-    /// Two heroes can stand in one place (`contract/fixtures/scene_deeds.jsonl`): the caster comes
-    /// first by name, not by the feet, and an attack spell with a friend 0 feet away is no spell
-    /// for friends.
+    /// The Cleric's options beside Bren (`contract/fixtures/scene_deeds.jsonl`): the caster comes
+    /// first by name, not by the feet, also when a friend is 0 feet away as she is from herself,
+    /// which a scene file can still make of two creatures (a party coming in stands apart,
+    /// API-123); and an attack spell with that friend for a target is no spell for friends.
     #[test]
     fn a_friend_in_the_same_place_is_not_the_caster() {
         let recorded = include_str!("../../../contract/fixtures/scene_deeds.jsonl")
@@ -1239,7 +1240,11 @@ mod tests {
                 .expect("an option")
         };
         let (maren, bren) = (Handle("maren".into()), Handle("bren".into()));
-        let cure = find("cast/cure_wounds/1");
+        let mut cure = find("cast/cure_wounds/1").clone();
+        for target in &mut cure.targets {
+            target.distance_ft = 0.0;
+        }
+        let cure = &cure;
         let first = |actor: &Handle| friends_first(actor, &cure.targets)[0].handle.clone();
         assert_eq!((first(&maren), first(&bren)), (maren.clone(), bren.clone()));
         assert!(helps(&maren, cure));
@@ -1249,7 +1254,7 @@ mod tests {
         assert!(!helps(&maren, &bolt));
         let listed = crate::view::format_options(&maren, &options, None, false, None);
         assert!(listed.contains("maren (self)"), "{listed}");
-        assert!(listed.contains("bren 0 ft"), "{listed}");
+        assert!(listed.contains("bren 5 ft"), "{listed}");
     }
 
     /// The Escape option as `legal_actions` lists it (`contract/fixtures/grapple.jsonl`).

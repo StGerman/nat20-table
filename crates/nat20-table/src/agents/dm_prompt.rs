@@ -153,10 +153,10 @@ fn running_the_adventure(pack: &PackText, config: &ModelDmConfig) -> Vec<PromptP
     if !pack.text_scenes.is_empty() {
         let ids: Vec<&str> = pack.text_scenes.keys().map(String::as_str).collect();
         running.push(line(RULES, "text_scenes", &[("scenes", &ids.join(", "))]));
-        // How the DM closes a scene on a written ending (API-79, MAP-71).
-        if has_endings(pack) {
-            running.push(line(RULES, "endings", &[]));
-        }
+    }
+    // How the DM closes a scene on a written ending (API-79, MAP-71).
+    if has_endings(pack) {
+        running.push(line(RULES, "endings", &[]));
     }
     running
 }

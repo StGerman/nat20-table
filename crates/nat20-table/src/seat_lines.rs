@@ -18,8 +18,8 @@ use indexmap::IndexMap;
 use nat20_api_contract::state::CombatOverReason;
 use nat20_api_contract::{
     Ability, ArrivalPurse, AttunementEnd, Bond, CardTarget, CarriedItem, Coins,
-    ConcentrationEndReason, Condition, DamageType, DiceRolled, Event, EventKind, Handle,
-    LedgerGoods, LedgerReason, LeftHow, LifeState, Lodging, MarkKind, NightView, RestKind,
+    ConcentrationEndReason, Condition, DamagePart, DamageType, DiceRolled, Event, EventKind,
+    Handle, LedgerGoods, LedgerReason, LeftHow, LifeState, Lodging, MarkKind, NightView, RestKind,
     RollKind, RollOutcome, RollView, Side, Skill, Watch, WorldPosition,
 };
 use nat20_seat_contract::Language;
@@ -1893,13 +1893,16 @@ fn body_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
             target,
             amount,
             damage_type,
+            parts,
             ..
         } => {
-            format!(
-                "{} получает урон: {amount} ({}).",
-                who(target),
-                damage_ru(*damage_type)
-            )
+            let kinds = if parts.is_empty() {
+                damage_ru(*damage_type).to_string()
+            } else {
+                let kind = |p: &DamagePart| format!("{} {}", damage_ru(p.damage_type), p.amount);
+                parts.iter().map(kind).collect::<Vec<_>>().join(", ")
+            };
+            format!("{} получает урон: {amount} ({kinds}).", who(target))
         }
         EventKind::Healed { target, amount, .. } => format!("{}: здоровье +{amount}.", who(target)),
         EventKind::HitPoints {
@@ -2403,6 +2406,7 @@ fn roll_ru(roll: &Roll, n: &SeatNames, human: Option<&str>) -> String {
         }
         RollKind::Initiative => format!("{who}, порядок в бою: {total}."),
         RollKind::Damage => format!("{who}, урон: {total}."),
+        RollKind::DamageReduction => reduction_ru(&who, roll, n),
         RollKind::Healing => format!("{who}, лечение: {total}."),
         RollKind::DeathSave => {
             let fights = if human == Some(roll.roller) {
@@ -2449,6 +2453,16 @@ fn roll_ru(roll: &Roll, n: &SeatNames, human: Option<&str>) -> String {
             format!("{who}, жребий: {total}.")
         }
     }
+}
+
+/// "Одо гасит урон, самое большее 12.", with the spell that did it, if one did (ENG-102).
+fn reduction_ru(who: &str, roll: &Roll, n: &SeatNames) -> String {
+    let spell = roll
+        .label
+        .strip_prefix("damage reduction from ")
+        .map(|name| n.thing(&name.to_lowercase().replace([' ', '-'], "_"), name))
+        .map_or_else(String::new, |spell| format!(" ({spell})"));
+    format!("{who} гасит урон, самое большее {}{spell}.", roll.total)
 }
 
 fn ledger_ru(
@@ -2794,6 +2808,74 @@ mod tests {
         let resolved = thaumaturgy(None);
         assert_eq!(told_line(&resolved), event_line(&resolved));
         assert_eq!(narrated_words(&resolved, &names(Language::En)), None);
+    }
+
+    /// A blow that let two kinds of damage through names both; one kind reads as before (API-114).
+    #[test]
+    fn a_blow_names_every_kind_of_damage() {
+        let line = |language, parts: serde_json::Value| {
+            let names = SeatNames::new(language, Vec::new(), PeopleBook::default());
+            let event: Event = serde_json::from_value(serde_json::json!({
+                "seq": 1, "scene": "cellar", "text": "goblin_1 takes damage.",
+                "kind": "damage_taken", "visibility": {"scope": "public"},
+                "target": "goblin_1", "amount": 10, "damage_type": "piercing", "parts": parts,
+            }))
+            .expect("an event");
+            let ctx = SeatContext {
+                names: &names,
+                human: Some("reed"),
+                site: SeatSite::Seat,
+                party: None,
+                card: None,
+            };
+            seat_line(&event, &ctx).expect("a line")
+        };
+        let two = serde_json::json!([
+            { "damage_type": "piercing", "amount": 8 }, { "damage_type": "force", "amount": 2 },
+        ]);
+        let ru = line(Language::Ru, two);
+        assert!(
+            ru.ends_with("получает урон: 10 (колющий удар 8, чистая сила 2)."),
+            "{ru}"
+        );
+        let ru = line(Language::Ru, serde_json::json!([]));
+        assert!(ru.ends_with("получает урон: 10 (колющий удар)."), "{ru}");
+    }
+
+    /// The dice that take damage off say how much they could, and which spell it was (ENG-102).
+    #[test]
+    fn dice_that_take_damage_off_say_how_much_they_could() {
+        let line = |label: &str, total: i32| {
+            let names = SeatNames::new(Language::Ru, Vec::new(), PeopleBook::default());
+            let event: Event = serde_json::from_value(serde_json::json!({
+                "seq": 8, "scene": "yard", "text": "odo rolls damage reduction.",
+                "kind": "roll", "visibility": {"scope": "public"},
+                "roll": {
+                    "view": "player", "id": "r8", "kind": "damage_reduction", "roller": "odo",
+                    "label": label, "dice": [], "total": total, "outcome": "value",
+                    "advantage": "normal",
+                },
+            }))
+            .expect("an event");
+            let ctx = SeatContext {
+                names: &names,
+                human: Some("bren"),
+                site: SeatSite::Seat,
+                party: None,
+                card: None,
+            };
+            seat_line(&event, &ctx).expect("a line")
+        };
+        let deflect = line("damage reduction", 12);
+        assert!(
+            deflect.ends_with(" гасит урон, самое большее 12."),
+            "{deflect}"
+        );
+        let spell = line("damage reduction from Resistance", 3);
+        assert!(
+            spell.ends_with(" гасит урон, самое большее 3 (Стойкость)."),
+            "{spell}"
+        );
     }
 
     /// What a search turned up, at the seat: a purse, things with how many, or nothing (API-116).

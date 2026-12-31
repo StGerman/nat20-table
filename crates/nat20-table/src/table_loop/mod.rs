@@ -10,10 +10,14 @@
 //!
 //! The living world's road, cards, nights, pay and level-ups are in `road`.
 
+#[cfg(test)]
+mod company_tests;
 mod driven;
 #[cfg(test)]
 mod driven_tests;
 mod fight;
+#[cfg(test)]
+mod hand_off_tests;
 mod human;
 mod keep;
 #[cfg(test)]
@@ -131,6 +135,20 @@ pub struct LoopOptions {
     pub chapter: Option<crate::pack::chapter::ChapterBook>,
     /// Seats a made hero takes (CON-92), sent with every scene load that does not carry them.
     pub cast: Vec<nat20_api_contract::CastSeat>,
+    /// How a pack seated by role seats its company (rule S3 of
+    /// `docs/design/prologue-party-and-handoff-design.md`); none for any other pack.
+    pub seating: Option<crate::pack::company::Seating>,
+    /// The Narrator's line of the route in such a pack (rule S9), told with every scene's
+    /// opening.
+    pub route_line: Option<String>,
+    /// The Narrator's line of the saved party's dead, whose seats are empty (API-122), told
+    /// with every scene's opening.
+    pub fallen_line: Option<String>,
+    /// The adventure that follows this one at the same table, when one does (rule H3).
+    pub then: Option<Then>,
+    /// Whether a level the human's character has the experience for is offered before the first
+    /// scene opens (rule H5): a made hero's own party comes to an adventure with what it earned.
+    pub level_up_first: bool,
     /// Who suggests three moves to the human at an open question (AGT-181); nobody by default.
     pub suggester: Option<Suggester>,
     /// Whether the table is saved into the run's folder after every beat (CON-146).
@@ -138,6 +156,30 @@ pub struct LoopOptions {
     /// The run goes on from the start of this scene of a story (CON-149); a new story, or one
     /// [`TableLoop::take_back`] puts back, when absent.
     pub again: Option<Box<SceneSave>>,
+}
+
+/// Why the adventure that follows does not open.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NoNext {
+    /// The party could not be saved: its file stays as it was.
+    NotSaved(String),
+    /// The next adventure does not take the party: its file stays as it was.
+    NotTaken(String),
+}
+
+/// What must hold before the seat is told that another adventure follows: the party saved, and
+/// the next adventure's first scene standing it.
+pub type Ready =
+    Arc<dyn Fn() -> futures_util::future::BoxFuture<'static, Result<(), NoNext>> + Send + Sync>;
+
+/// The adventure that follows this one at the same table (rule H3 of
+/// `docs/design/prologue-party-and-handoff-design.md`).
+#[derive(Clone)]
+pub struct Then {
+    /// Its title, in the run's language.
+    pub title: String,
+    /// Asked once, when this adventure ended as rule H3 says.
+    pub ready: Ready,
 }
 
 /// What runs after each night (TS `onNight`): a save, a progress line.
@@ -188,6 +230,11 @@ impl LoopOptions {
             map: None,
             chapter: None,
             cast: Vec::new(),
+            seating: None,
+            route_line: None,
+            fallen_line: None,
+            then: None,
+            level_up_first: false,
             suggester: None,
             saves: false,
             again: None,
@@ -307,6 +354,10 @@ pub struct RunReport {
     /// Which stop ended the run early.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stop: Option<StopKind>,
+    /// The title of the adventure that follows at the same table, when one does (rule H3 of the
+    /// prologue party design).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub then: Option<String>,
     /// The DM's suggested cards at a living world's end (AGT-91).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub suggested_cards: Option<SuggestedCards>,
@@ -535,6 +586,12 @@ pub struct TableLoop {
     pictures: indexmap::IndexMap<String, crate::pack::pick::ScenePictures>,
     map: Option<crate::seat_map::MapSource>,
     chapter: Option<crate::pack::chapter::ChapterBook>,
+    /// The Narrator's line of the route in a pack seated by role (rule S9).
+    route_line: Option<String>,
+    /// The Narrator's line of the saved party's dead (API-122).
+    fallen_line: Option<String>,
+    then: Option<Then>,
+    level_up_first: bool,
     suggester: Option<Suggester>,
     saves: bool,
     /// Taken when the run begins.
@@ -793,7 +850,11 @@ impl TableLoop {
             stat_blocks: options.stat_blocks,
             text_scenes: options.text_scenes,
         };
-        let dm_tools = Arc::new(DmTools::new(game.clone(), Some(passes)).with_cast(options.cast));
+        let dm_tools = Arc::new(
+            DmTools::new(game.clone(), Some(passes))
+                .with_cast(options.cast)
+                .with_seating(options.seating),
+        );
         Arc::new(TableLoop {
             game,
             dm: options.dm,
@@ -814,6 +875,10 @@ impl TableLoop {
             pictures: options.pictures,
             map: options.map,
             chapter: options.chapter,
+            route_line: options.route_line,
+            fallen_line: options.fallen_line,
+            then: options.then,
+            level_up_first: options.level_up_first,
             suggester: options.suggester,
             saves: options.saves,
             again: Mutex::new(options.again),
@@ -996,6 +1061,35 @@ impl TableLoop {
         }
     }
 
+    /// The title of the adventure that follows, once this one ended as rule H3 asks and the party
+    /// is saved for it; or the seat's line that says why it does not open. Neither when none
+    /// follows.
+    async fn follows(&self, played: bool) -> (Option<String>, Option<String>) {
+        let Some(then) = self.then.as_ref().filter(|_| played) else {
+            return (None, None);
+        };
+        match self.dm_tools.goes_on().await {
+            Ok(true) => {}
+            Ok(false) => return (None, None),
+            Err(why) => {
+                self.system(&format!("{} does not follow: {why}", then.title));
+                return (None, None);
+            }
+        }
+        let (why, sorry) = match (then.ready)().await {
+            Ok(()) => {
+                self.system(&format!("{} follows at this table", then.title));
+                return (Some(then.title.clone()), None);
+            }
+            Err(NoNext::NotSaved(why) | NoNext::NotTaken(why)) => {
+                (why, self.words().next_not_saved(&then.title))
+            }
+        };
+        let line = format!("{} does not follow: {why}", then.title);
+        self.log(RecordKind::Error, &line, "table", About::default());
+        (None, Some(sorry))
+    }
+
     /// Plays from `first_scene`, or from where [`TableLoop::take_back`] put the table, until the
     /// adventure ends, the human quits, or the run is stopped.
     pub async fn run(
@@ -1049,8 +1143,19 @@ impl TableLoop {
         let stop = self.table(|s| s.stop);
         let text = self.words().ended(&ended, stop.map(words_stop));
         let story = (stop.is_some() && self.saved_in().is_some()).then_some(StoryLeft::Waits);
-        self.show(TableEvent::End { text, story });
+        // The seat is told that an adventure follows only by a run whose log is written and
+        // whose every line so far is out: a run that fails here says nothing of a next one.
         let logged = self.write_log().await;
+        let out = self.game.delivered().await;
+        let whole = failure.is_none() && logged.is_ok() && out.is_ok();
+        let (then, sorry) = self.follows(whole).await;
+        let text = sorry.unwrap_or(text);
+        let told = then.clone();
+        self.show(TableEvent::End {
+            text,
+            story,
+            then: told,
+        });
         self.dm.close().await;
         for agent in &self.agents {
             agent.close().await;
@@ -1061,6 +1166,7 @@ impl TableLoop {
             return Err(failure);
         }
         logged?;
+        out?;
         delivered?;
         let (fallbacks, human_rejections) = self.table(|s| (s.fallbacks, s.human_rejections));
         let driven_turns = self.driven_turns();
@@ -1081,6 +1187,7 @@ impl TableLoop {
                 .map(|r| r.lock().unwrap_or_else(PoisonError::into_inner).clone())
                 .collect(),
             stop,
+            then,
             suggested_cards,
             campaign_days: st.first_day.map(|start| CampaignDays {
                 start,
@@ -1184,6 +1291,7 @@ impl TableLoop {
                 }
                 EventKind::CombatStarted { participants } => {
                     self.bring_back(participants, event.seq);
+                    self.meet_in_fight(event.seq);
                 }
                 _ => {}
             }
@@ -1396,6 +1504,13 @@ impl TableLoop {
             ));
             return Ok(());
         }
+        if first && self.level_up_first {
+            self.level_up_owed().await?;
+            // A level nobody could close stopped the run: the scene does not open over it.
+            if self.ended() {
+                return Ok(());
+            }
+        }
         self.open_scene(scene_id, pay_next, &passed, first).await
     }
 
@@ -1440,6 +1555,18 @@ impl TableLoop {
         if let Some(shows) = shows {
             lines.push(BriefingLine::PlacePicture { shows });
         }
+        // At a run's first scene, what the world of a site session remembers from the runs
+        // before, as data: the Narrator was told nothing of it (API-121, prologue party
+        // design H6). A later scene's deeds came to him as events.
+        if first && let Some(State::Dm { site_deeds, .. }) = self.dm_state().await? {
+            lines.extend(crate::view::deeds_line(&site_deeds).map(data));
+        }
+        // Who left, who the hero is and who the headers' roles are, in a pack seated by role
+        // (rule S9): each scene's Narrator starts from his notes, so each opening says it.
+        lines.extend(self.route_line.clone().map(data));
+        // Who of the saved party is dead (API-122): nobody sits there, and the lore still names
+        // them among the company.
+        lines.extend(self.fallen_line.clone().map(data));
         if pay_later {
             lines.push(BriefingLine::PayComesNext);
         }
@@ -1458,6 +1585,18 @@ impl TableLoop {
             if self.game.bring_back(handle, seq.saturating_sub(1)) {
                 self.table(|s| s.tell_dm(&format!("{} is back with the company", handle.0)));
             }
+        }
+    }
+
+    /// A fight has started at the event `seq`: whoever the table brought into the scene and
+    /// nobody introduced is in it, met from here on, and the DM hears so (rule S6).
+    fn meet_in_fight(&self, seq: u64) {
+        for handle in self.game.meet_held(seq.saturating_sub(1)) {
+            let told = format!(
+                "Nobody introduced {}, and the fight has them in it: they are with the company from here",
+                handle.0
+            );
+            self.table(|s| s.tell_dm(&told));
         }
     }
 
@@ -1480,20 +1619,29 @@ impl TableLoop {
         if self.ended() {
             return Ok(());
         }
+        // One the hero has not met saw nothing of the scene: no model call for them (rule S6).
+        let unmet = self.table(|s| s.unmet.clone());
+        let agents: Vec<_> = self.agents.iter().collect();
+        let (unseen, agents): (Vec<_>, Vec<_>) = agents
+            .into_iter()
+            .partition(|a| unmet.contains_key(a.handle()));
+        for agent in unseen {
+            agent.new_scene("").await;
+        }
         let mut briefings = Vec::new();
-        for agent in &self.agents {
+        for agent in &agents {
             briefings.push(
                 self.player_briefing(agent.handle(), [BriefingLine::SceneOver])
                     .await?,
             );
         }
         self.table(|s| s.collect());
-        let wakes = self.agents.iter().zip(&briefings).map(|(agent, briefing)| {
-            self.wake_player(agent.clone(), PlayerWake::Summary, briefing, None)
+        let wakes = agents.iter().zip(&briefings).map(|(agent, briefing)| {
+            self.wake_player((*agent).clone(), PlayerWake::Summary, briefing, None)
         });
         let summaries = futures_util::future::join_all(wakes).await;
         self.game.commit().await?;
-        for (agent, summary) in self.agents.iter().zip(summaries) {
+        for (agent, summary) in agents.iter().zip(summaries) {
             let summary = summary?.text().unwrap_or("").to_string();
             if !summary.is_empty() {
                 let h = &agent.handle().0;
@@ -1730,6 +1878,7 @@ impl TableLoop {
             briefing.extend(told.iter().map(|e| data(told_line(e))));
         }
         briefing.extend(self.table(|s| s.away_line()));
+        briefing.extend(self.table(|s| s.unmet_line()).map(data));
         briefing.extend(lines);
         // A scene held for a road card is not opened yet: the wakes before it say so (AGT-100).
         if wake != DmWake::SceneOpen && self.st(|st| st.open_later.is_some()) {
@@ -2538,6 +2687,63 @@ mod variant_tests {
             .expect("a variant");
         table.follow_events(&answer.events).await.expect("opened");
         (table, told, variant)
+    }
+
+    /// A table at the vale's old tower, with the party a saved roster carries if there is one,
+    /// before a Narrator who keeps what it is told.
+    async fn at_the_tower(
+        seed: u32,
+        roster: Option<&nat20_api_contract::Roster>,
+    ) -> (Arc<TableLoop>, Arc<Told>) {
+        let data =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        let site = json!({"map": "test_vale", "place": "old_tower"});
+        let engine =
+            GameEngine::start_with_roster("table", &data, Some(seed), Some(site), roster, None)
+                .await
+                .expect("the engine");
+        let party = ["bren", "maren"].map(|h| Handle(h.into())).to_vec();
+        let (game, _emits) = GameState::new(TableOptions::new(Arc::new(engine), None, party));
+        let told = Arc::new(Told::default());
+        let table = TableLoop::new(LoopOptions::new(game, told.clone(), vec![], None));
+        (table, told)
+    }
+
+    /// Design H6 of the prologue's party (exit row f, API-121): a run at a site whose saved
+    /// party's world remembers a deed opens its first scene with that deed named to the
+    /// Narrator, as data. The run that wrote it was told nothing of the kind at its own start.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_first_opening_names_what_the_world_remembers() {
+        let remembered = "Deeds the world remembers: tracks_lost (by maren, day 1).";
+        let opening = |told: &Told| {
+            let told = told.briefings();
+            let opening = told.iter().find(|b| b.contains("Open it for the table"));
+            opening.expect("an opening").clone()
+        };
+        let (before, told) = at_the_tower(11, None).await;
+        let town = json!({"cmd": "load_scene", "scene_id": "vale_town"});
+        let loaded = before.observed("dm", town.clone()).await.expect("the town");
+        before.follow_events(&loaded.events).await.expect("opened");
+        assert!(!opening(&told).contains("Deeds the world remembers"));
+        let yard = json!({
+            "cmd": "load_scene", "scene_id": "deeds_yard", "party": ["bren", "maren"],
+        });
+        assert!(before.observed("dm", yard).await.expect("the yard").ok);
+        let tracks = json!({
+            "cmd": "request_check", "actor": "maren",
+            "check": {"kind": "scenario", "check_id": "count_tracks"},
+        });
+        assert!(before.observed("dm", tracks).await.expect("a check").ok);
+        let saved = before.observed("dm", json!({"cmd": "save_roster"})).await;
+        let Some(CommandResult::SaveRoster { roster }) = saved.expect("a roster").result else {
+            panic!("no roster");
+        };
+
+        let (after, told) = at_the_tower(3, Some(&roster)).await;
+        let loaded = after.observed("dm", town).await.expect("the town");
+        after.follow_events(&loaded.events).await.expect("opened");
+        let opening = opening(&told);
+        assert!(opening.contains(remembered), "{opening}");
     }
 
     /// Rule V2 (exit row 8): over eight seeds the engine's die picks every variant, and the

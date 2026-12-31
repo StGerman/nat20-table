@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use nat20_api_contract::{
     AdvantageState, Against, AgainstKind, AttunementEnd, CombatOverReason, ConcentrationEndReason,
-    DcSource, DiceRolled, EventKind, Handle, LifeState as WireLife, Modifier, OptionId,
+    DamagePart, DcSource, DiceRolled, EventKind, Handle, LifeState as WireLife, Modifier, OptionId,
     RestKind as WireRest, RollId, RollKind, RollOutcome, RollView, Side, Visibility,
 };
 use nat20_core::hecs::Entity;
@@ -21,7 +21,7 @@ use nat20_core::{
         d20::{
             AdvantageAware, AdvantageType, D20CheckDC, D20CheckOutcome, D20CheckResult, RollMode,
         },
-        damage::{DamageMitigationResult, DamageRollResult},
+        damage::{DamageMitigationResult, DamageReduction, DamageRollResult},
         dice::DiceSetResult,
         effects::web,
         health::life_state::LifeState,
@@ -77,6 +77,17 @@ pub struct RollKeys {
     next: u64,
     /// Recent damage rolls with their keys, newest last.
     damage: Vec<(DamageRollResult, String)>,
+    /// Who took the last few actions, newest last: a reaction that takes damage off is one of
+    /// them, and its dice are rolled by whoever took it (ENG-102).
+    actions: Vec<(ActionId, String)>,
+}
+
+/// The logged roll behind the damage a creature took, and what came to it since.
+#[derive(Debug, PartialEq)]
+struct SourceRoll {
+    key: String,
+    /// Dice an effect on the target added once the blow landed (API-112).
+    added: Option<DamageRollResult>,
 }
 
 impl RollKeys {
@@ -95,10 +106,10 @@ impl RollKeys {
             .find(|(logged, _)| logged == roll)
             .or_else(|| {
                 let unhalved = without_save_halving(roll)?;
-                self.damage
-                    .iter()
-                    .rev()
-                    .find(|(logged, _)| logged.components == unhalved.components)
+                self.damage.iter().rev().find(|(logged, _)| {
+                    logged.components == unhalved.components
+                        && logged.reductions == unhalved.reductions
+                })
             })
             .map(|(_, key)| key.clone())
     }
@@ -112,16 +123,79 @@ impl RollKeys {
             .damage
             .iter()
             .rev()
-            .filter(|(logged, _)| !logged.components.is_empty())
+            .filter(|(logged, _)| {
+                !logged.components.is_empty() && logged.reductions == roll.reductions
+            })
             .find(|(logged, _)| roll.components.starts_with(&logged.components))?;
         let mut added = DamageRollResult {
             components: roll.components[logged.components.len()..].to_vec(),
             total: 0,
             crit: roll.crit,
+            reductions: Vec::new(),
         };
         added.recalculate_total();
         Some((key.clone(), added))
     }
+
+    /// The logged roll behind `roll`, and the dice that took damage off since it was logged: the
+    /// target's Resistance rolls its 1d4 after core said what the blow rolled (ENG-102). Every
+    /// such die when no logged roll is behind it.
+    fn source_of<'r>(
+        &self,
+        roll: &'r DamageRollResult,
+    ) -> (Option<SourceRoll>, &'r [DamageReduction]) {
+        for since in 0..=roll.reductions.len() {
+            let before = without_last_reductions(roll, since);
+            let source = match self.damage_key(&before) {
+                Some(key) => Some(SourceRoll { key, added: None }),
+                None => self.grown_from(&before).map(|(key, added)| SourceRoll {
+                    key,
+                    added: Some(added),
+                }),
+            };
+            if source.is_some() {
+                return (source, &roll.reductions[roll.reductions.len() - since..]);
+            }
+        }
+        (None, &roll.reductions)
+    }
+
+    fn acted(&mut self, action: &ActionId, actor: String) {
+        self.actions.push((action.clone(), actor));
+        if self.actions.len() > 8 {
+            self.actions.remove(0);
+        }
+    }
+
+    /// Who rolled the dice of a reaction that took damage off `dealer`'s roll: whoever took the
+    /// action the dice name, or else the last one but the dealer to act.
+    fn reducer(&self, reduction: &DamageReduction, dealer: &str) -> Option<String> {
+        self.actions
+            .iter()
+            .rev()
+            .find(|(action, actor)| match &reduction.source {
+                ModifierSource::Action(source) => action == source,
+                _ => actor != dealer,
+            })
+            .map(|(_, actor)| actor.clone())
+    }
+}
+
+/// `roll` as it was before the last `count` dice that took damage off it.
+fn without_last_reductions(roll: &DamageRollResult, count: usize) -> DamageRollResult {
+    let mut before = roll.clone();
+    let taken_off = before.reductions.split_off(roll.reductions.len() - count);
+    for component in &mut before.components {
+        component.result = ModifierResult::from_iter(
+            component
+                .result
+                .iter()
+                .filter(|(source, _)| !taken_off.iter().any(|r| r.source == **source))
+                .map(|(source, result)| (source.clone(), result.clone())),
+        );
+    }
+    before.recalculate_total();
+    before
 }
 
 /// The modifier core adds to a copy of a damage roll that a successful save halves.
@@ -596,6 +670,7 @@ impl LogWriter<'_> {
         }
         let targets = self.action_targets(action);
         let actor = Handle(self.who(&action.actor));
+        self.keys.acted(&action.action_id, actor.0.clone());
         // An item option names one creature: whoever drinks it. Only a thing used up: a wand
         // stays in the hand (API-94).
         let used_up = systems::item_spells::used_up(&action.context).is_some();
@@ -857,20 +932,68 @@ impl LogWriter<'_> {
         }
     }
 
-    /// A damage roll, with the key the damage it deals cites.
+    /// The dice that took damage off, a roll of their own (ENG-102). A spell on the target is
+    /// named, for nothing else in the log says it worked; a reaction has its own `action`.
+    fn reduction_roll(&mut self, reduction: &DamageReduction, roller: String) -> Pending {
+        let source = reduction.source.to_string();
+        let kept = reduction.roll.total() as i32;
+        let dice = vec![DiceRolled {
+            source: source.clone(),
+            dice: reduction.roll.dice().to_string(),
+            results: reduction.roll.rolls().to_vec(),
+            kept,
+        }];
+        let modifiers = (reduction.bonus != 0)
+            .then_some(Modifier {
+                source,
+                value: reduction.bonus,
+            })
+            .into_iter()
+            .collect();
+        let total = (kept + reduction.bonus).max(0);
+        let label = match &reduction.source {
+            ModifierSource::Effect(effect) if effect.id().starts_with("effect.spell.") => {
+                let spell = names::title(&names::effect_spell(effect).replace('_', " "));
+                format!("damage reduction from {spell}")
+            }
+            _ => "damage reduction".into(),
+        };
+        let roll = plain_roll(
+            RollKind::DamageReduction,
+            label,
+            roller,
+            dice,
+            modifiers,
+            total,
+        );
+        let key = self.keys.key();
+        self.public(EventKind::Roll {
+            roll: keyed(roll, &key),
+        })
+    }
+
+    /// A damage roll, with the key the damage it deals cites, and after it the dice a reaction
+    /// took off it before it counted (Deflect Attacks, Cutting Words).
     fn damage_rolled(
         &mut self,
         actor: &EntityIdentifier,
         result: &DamageRollResult,
     ) -> Vec<Pending> {
         let key = self.keys.key();
-        let roll = keyed(damage_roll(self.who(actor), result), &key);
+        let dealer = self.who(actor);
+        let rolled = without_last_reductions(result, result.reductions.len());
+        let roll = keyed(damage_roll(dealer.clone(), &rolled), &key);
         self.keys.damage.push((result.clone(), key));
         // Area damage shares one roll across targets; keep a short history only.
         if self.keys.damage.len() > 32 {
             self.keys.damage.remove(0);
         }
-        vec![self.public(EventKind::Roll { roll })]
+        let mut entries = vec![self.public(EventKind::Roll { roll })];
+        for reduction in &result.reductions {
+            let reducer = self.keys.reducer(reduction, &dealer);
+            entries.push(self.reduction_roll(reduction, reducer.unwrap_or_else(|| dealer.clone())));
+        }
+        entries
     }
 
     /// What an action did to one target: the Concentration it started, the Hit Points taken or
@@ -947,8 +1070,8 @@ impl LogWriter<'_> {
     }
 
     /// The damage a target took and its owner's Hit Points after it. Damage with no roll (a fixed
-    /// amount) cites nothing. Dice an effect on the target added to the blow are a roll of their
-    /// own, logged first; the damage cites the blow's.
+    /// amount) cites nothing. Dice an effect on the target added to the blow, or took off it, are
+    /// rolls of their own, logged first; the damage cites the blow's.
     fn damage_taken(
         &mut self,
         damage: &DamageResult,
@@ -958,32 +1081,26 @@ impl LogWriter<'_> {
         let Some(taken) = &damage.damage_taken else {
             return Vec::new();
         };
-        let mut entries = Vec::new();
-        let source_roll = damage.damage_roll.as_ref().and_then(|roll| {
-            self.keys.damage_key(roll).or_else(|| {
-                let (key, added) = self.keys.grown_from(roll)?;
-                let added = damage_roll(roller.to_owned(), &added);
-                if matches!(&added, RollView::Full { dice, .. } if !dice.is_empty()) {
-                    let own = self.keys.key();
-                    entries.push(self.public(EventKind::Roll {
-                        roll: keyed(added, &own),
-                    }));
-                }
-                Some(key)
-            })
-        });
-        let damage_type = taken
-            .components
-            .first()
-            .map(|c| names::damage_type(&c.damage_type))
-            .unwrap_or(nat20_api_contract::DamageType::Slashing);
         let (entity, handle) = target;
-        entries.push(self.public(EventKind::DamageTaken {
-            target: Handle(handle.clone()),
-            amount: taken.total.max(0) as u32,
-            damage_type,
-            source_roll: source_roll.map(RollId),
-        }));
+        let mut entries = Vec::new();
+        let (source, reductions) = match &damage.damage_roll {
+            Some(roll) => self.keys.source_of(roll),
+            None => (None, [].as_slice()),
+        };
+        if let Some(added) = source.as_ref().and_then(|s| s.added.as_ref()) {
+            let added = damage_roll(roller.to_owned(), added);
+            if matches!(&added, RollView::Full { dice, .. } if !dice.is_empty()) {
+                let own = self.keys.key();
+                entries.push(self.public(EventKind::Roll {
+                    roll: keyed(added, &own),
+                }));
+            }
+        }
+        for reduction in reductions {
+            entries.push(self.reduction_roll(reduction, handle.clone()));
+        }
+        let source_roll = source.map(|s| s.key);
+        entries.push(self.public(damage_event(handle, taken, source_roll)));
         entries.push(self.hit_points(*entity, handle, -taken.total));
         entries
     }
@@ -1441,9 +1558,9 @@ impl LogWriter<'_> {
         (self.public(EventKind::Roll { roll }), key)
     }
 
-    /// The entries for damage dealt to `target` outside an action: the damage roll, then, if the
-    /// target took damage, `damage_taken` citing that roll and its `hit_points`, then its new life
-    /// state if it changed.
+    /// The entries for damage dealt to `target` outside an action: the damage roll and the dice that
+    /// took damage off, then, if the target took damage, `damage_taken` citing that roll and its
+    /// `hit_points`, then its new life state if it changed.
     pub fn plain_damage(
         &mut self,
         roller: &str,
@@ -1454,21 +1571,15 @@ impl LogWriter<'_> {
     ) -> Vec<Pending> {
         let key = self.keys.key();
         let handle = self.handles.get(&target).cloned().unwrap_or_default();
+        let rolled = without_last_reductions(roll, roll.reductions.len());
         let mut entries = vec![self.public(EventKind::Roll {
-            roll: keyed(damage_roll(roller.to_owned(), roll), &key),
+            roll: keyed(damage_roll(roller.to_owned(), &rolled), &key),
         })];
+        for reduction in &roll.reductions {
+            entries.push(self.reduction_roll(reduction, handle.clone()));
+        }
         if let Some(taken) = taken {
-            let damage_type = taken
-                .components
-                .first()
-                .map(|c| names::damage_type(&c.damage_type))
-                .unwrap_or(nat20_api_contract::DamageType::Slashing);
-            entries.push(self.public(EventKind::DamageTaken {
-                target: Handle(handle.clone()),
-                amount: taken.total.max(0) as u32,
-                damage_type,
-                source_roll: Some(RollId(key)),
-            }));
+            entries.push(self.public(damage_event(&handle, taken, Some(key))));
             entries.push(self.hit_points(target, &handle, -taken.total));
         }
         if let Some(state) = new_life_state {
@@ -1552,6 +1663,36 @@ fn words(s: &str) -> String {
         out.push(c.to_ascii_lowercase());
     }
     out
+}
+
+/// What `target` took, each type with its share when more than one got through.
+fn damage_event(target: &str, taken: &DamageMitigationResult, roll: Option<String>) -> EventKind {
+    let mut parts: Vec<DamagePart> = Vec::new();
+    for component in taken.components.iter().filter(|c| c.after_mods > 0) {
+        let damage_type = names::damage_type(&component.damage_type);
+        let amount = component.after_mods as u32;
+        match parts.iter_mut().find(|p| p.damage_type == damage_type) {
+            Some(part) => part.amount += amount,
+            None => parts.push(DamagePart {
+                damage_type,
+                amount,
+            }),
+        }
+    }
+    let first = parts.first().map(|p| p.damage_type).or_else(|| {
+        let rolled = taken.components.first()?;
+        Some(names::damage_type(&rolled.damage_type))
+    });
+    if parts.len() < 2 {
+        parts.clear();
+    }
+    EventKind::DamageTaken {
+        target: Handle(target.to_owned()),
+        amount: taken.total.max(0) as u32,
+        damage_type: first.unwrap_or(nat20_api_contract::DamageType::Slashing),
+        parts,
+        source_roll: roll.map(RollId),
+    }
 }
 
 fn collect_modifiers(
@@ -1751,6 +1892,57 @@ mod tests {
 
         let other = DamageRoll::new(of("9d6"), DamageType::Cold).roll(false);
         assert_eq!(keys.grown_from(&other), None);
+    }
+
+    /// Resistance takes its 1d4 off once the blow's roll was logged, and an effect on the target
+    /// may have added dice before that. The log still finds the blow's roll, what was added and
+    /// what was taken off, each at what it rolled. Dice taken off before the roll was logged
+    /// (Deflect Attacks) are not told twice, and damage with no logged roll tells all (ENG-102).
+    #[test]
+    fn dice_that_take_damage_off_are_told_apart_from_the_blow() {
+        use nat20_core::components::{
+            damage::{DamageComponent, DamageModifiable, DamageRoll, DamageType},
+            dice::DiceSet,
+            modifier::ModifierMap,
+        };
+
+        let of = |amount: i32| ModifierMap::from(ModifierSource::Base, amount);
+        let die = || "1d4".parse::<DiceSet>().unwrap().roll();
+        let source = |name: &str| ModifierSource::Custom(name.into());
+        let blow = DamageRoll::new(of(1), DamageType::Piercing).roll(false);
+        let mut keys = RollKeys::default();
+        let log = |keys: &mut RollKeys, roll: &DamageRollResult| {
+            let key = keys.key();
+            keys.damage.push((roll.clone(), key.clone()));
+            key
+        };
+        let key = log(&mut keys, &blow);
+
+        // The mark's Force is reached too: one Piercing can't take a die that shows 2 or more.
+        let mut hit = blow.clone();
+        hit.add_damage_component(DamageComponent::new(of(6), DamageType::Force));
+        let marked = hit.clone();
+        hit.reduce(die(), 1, source("Resistance"));
+        let (found, off) = keys.source_of(&hit);
+        let found = found.expect("the blow's roll");
+        assert_eq!(found.key, key);
+        let added = found.added.expect("the mark's damage");
+        assert_eq!(added.components, marked.components[1..]);
+        assert_eq!(off, hit.reductions);
+
+        let mut deflected = DamageRoll::new(of(9), DamageType::Slashing).roll(false);
+        deflected.reduce(die(), 0, source("Deflect"));
+        let key = log(&mut keys, &deflected);
+        assert_eq!(keys.source_of(&deflected).1, []);
+        deflected.reduce(die(), 0, source("Resistance"));
+        let (found, off) = keys.source_of(&deflected);
+        assert_eq!(found, Some(SourceRoll { key, added: None }));
+        assert_eq!(off, &deflected.reductions[1..]);
+        assert_eq!(without_last_reductions(&deflected, 2).total, 9);
+
+        let mut fixed = DamageRoll::new(of(5), DamageType::Cold).roll(false);
+        fixed.reduce(die(), 0, source("Resistance"));
+        assert_eq!(keys.source_of(&fixed), (None, fixed.reductions.as_slice()));
     }
 
     /// Core #157's Death Burst logs its roll once and halves a copy of it for each creature that

@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.122"
+    "version": "1.0.0-dev.128"
   },
   "$defs": {
     "Ability": {
@@ -1194,15 +1194,15 @@
       }
     },
     "CastSeat": {
-      "description": "One party seat of a scene and who sits in it (`load_scene.cast`, CON-92).",
+      "description": "One party seat of a scene and who sits in it (`load_scene.cast`, CON-92), or one party\ncreature that enters at a scene (`load_scene.join`, API-120).",
       "type": "object",
       "properties": {
         "handle": {
-          "description": "The party creature's handle in the scene file, e.g. `bren`.",
+          "description": "The party creature's handle: in `cast` the scene file's, e.g. `bren`; in `join` the\nhandle the new creature takes.",
           "$ref": "#/$defs/Handle"
         },
         "pregen": {
-          "description": "The pregen id the creature is built from instead, e.g. a made hero's.",
+          "description": "The pregen id the creature is built from, e.g. a made hero's: in `cast` instead of the\nscene file's.",
           "type": "string"
         }
       },
@@ -2955,6 +2955,26 @@
         }
       ]
     },
+    "DamagePart": {
+      "description": "One type of damage in a blow that dealt several.",
+      "type": "object",
+      "properties": {
+        "amount": {
+          "description": "How much of it was taken, after resistances and vulnerabilities.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "damage_type": {
+          "description": "The type.",
+          "$ref": "#/$defs/DamageType"
+        }
+      },
+      "required": [
+        "damage_type",
+        "amount"
+      ]
+    },
     "DamageType": {
       "description": "SRD damage types.",
       "oneOf": [
@@ -4055,12 +4075,19 @@
               "minimum": 0
             },
             "damage_type": {
-              "description": "Its type.",
+              "description": "Its type: the first that got through, when the blow had more than one.",
               "$ref": "#/$defs/DamageType"
             },
             "kind": {
               "type": "string",
               "const": "damage_taken"
+            },
+            "parts": {
+              "description": "Each type with its share of `amount`, in the order of the roll, when more than one got\nthrough. Absent when one did.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/DamagePart"
+              }
             },
             "source_roll": {
               "description": "The damage roll, when one was made.",
@@ -8450,8 +8477,15 @@
               "type": "string",
               "const": "load_scene"
             },
+            "join": {
+              "description": "Party creatures that enter at this scene from a build the scene file does not name\n(API-120, prologue party design §5): each entry adds the party creature `handle`,\ndecided by the client, built from `pregen` and from the session roster's entry of\nthat handle if there is one. They stand at the scene's `party_start` anchors after\nthose carried in `party`, in order, the last anchor taking any extra and one whose\nanchor is taken standing in the first free space beside it. For `dm` only,\nand only in a session with no campaign: a caravan's party is the one\n`start_campaign` named. A handle that cannot be a creature's, carried in, defined by\nthe scene or its spawns, or listed twice is `bad_request`, and so is a scene with no\n`party_start`; an unknown build is `bad_scene`. A scene that places no creature of\nits own loads with `join` alone.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/CastSeat"
+              }
+            },
             "party": {
-              "description": "Creatures carried in from the previous scene, with their HP, resources and conditions,\nplaced at the scene's `party_start` anchors in order (the last anchor takes any extra).\nEmpty for a scene that places its own creatures; required by a scene that places none.",
+              "description": "Creatures carried in from the previous scene, with their HP, resources and conditions,\nplaced at the scene's `party_start` anchors in order. The last anchor takes any extra,\nand no two creatures stand in one space: one whose anchor is taken stands in the first\nfree space beside it, two abreast and 5 feet apart.\nEmpty for a scene that places its own creatures; required by a scene that places none.",
               "type": "array",
               "items": {
                 "$ref": "#/$defs/Handle"
@@ -9829,7 +9863,7 @@
       "type": "object",
       "properties": {
         "dead": {
-          "description": "The party's dead, as the DM's state listed them. A roster does not say who died: without\nthis they stand up again.",
+          "description": "The party's dead who lie in the scene the session was left in, as the DM's state listed\nthem: each is built in the first scene loaded and is dead there. A roster's own `dead`\n(API-122) leaves a character out of every scene; this list says whose body is in this\none. A roster saved before API-122 does not say who died, and without this they stand\nup again.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Handle"
@@ -10137,6 +10171,11 @@
           "const": "mirror_image"
         },
         {
+          "description": "The dice that take damage off (SRD 5.2.1: Resistance's 1d4, Deflect Attacks, Cutting Words,\nthe Gloves of Missile Snaring), between the damage's own roll and the `damage_taken`. Its\n`total` is what the dice allowed; less comes off when there was less damage. Public.",
+          "type": "string",
+          "const": "damage_reduction"
+        },
+        {
           "description": "The d6 a monster rolls at the start of its turn for a spent Recharge X–Y action (SRD\n5.2.1, Parts of a Stat Block). DM only: whether an ability is back is stat-block data.",
           "type": "string",
           "const": "recharge"
@@ -10403,7 +10442,7 @@
       ]
     },
     "RosterCharacter": {
-      "description": "One character as it left a game session: a pregen with a history. Hit Points are not kept;\nthe next session starts after a Long Rest.",
+      "description": "One character as it left a game session: a pregen with a history. Hit Points are not kept;\nthe next session starts after a Long Rest, for the living.",
       "type": "object",
       "properties": {
         "attuned": {
@@ -10440,6 +10479,10 @@
           "format": "uint32",
           "default": 0,
           "minimum": 0
+        },
+        "dead": {
+          "description": "Whether it is dead (API-122, protocol §4.15). The roster keeps a dead character with what\nit had, and no scene of a later session builds it: its seat is left out. Left out when it\nis alive, so a roster saved before this reads as all alive.",
+          "type": "boolean"
         },
         "equipment": {
           "description": "What it carries, equipped items with their slot.",
@@ -11370,6 +11413,13 @@
                 "string",
                 "null"
               ]
+            },
+            "site_deeds": {
+              "description": "Every deed the world remembers in a session played at a site with no campaign\n(API-121, protocol §4.15), by id: this session's and those of the sessions before\nthat the roster's world carried in. `world.deeds` holds a campaign's. DM only: no\nplayer view has the field. Empty, and left out, when there is none or a campaign runs.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/DeedDm"
+              }
             },
             "spawns": {
               "description": "The loaded scene's spawns, in scene file order.",

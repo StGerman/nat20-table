@@ -59,13 +59,15 @@ pub fn spell_variant_name(spell: &str, variant: &ActionVariantId) -> String {
 }
 
 /// The action's words: `nat20_core::action.melee_attack` becomes `melee attack`, and an
-/// item's own action loses its folder: `nat20_core::action.item.snare_missile` becomes
-/// `snare missile`.
+/// item's or a monster's own action loses its folder: `nat20_core::action.item.snare_missile`
+/// becomes `snare missile`, `nat20_core::action.monster.nimble_escape` `nimble escape`.
 pub fn action_words(id: &ActionId) -> String {
     let id = id.id();
     let tail = id.strip_prefix("action.").unwrap_or(id);
-    let tail = tail.strip_prefix("item.").unwrap_or(tail);
-    let tail = tail.strip_prefix(COMPELLED).unwrap_or(tail);
+    let tail = ["item.", "monster.", COMPELLED]
+        .iter()
+        .find_map(|folder| tail.strip_prefix(folder))
+        .unwrap_or(tail);
     tail.replace(['.', '_'], " ")
 }
 
@@ -433,6 +435,17 @@ mod tests {
         );
         assert_eq!(id, "item/snare_missile");
         assert_eq!(name, "Snare Missile");
+    }
+
+    /// So is a monster's: "Nimble Escape", not "Monster Nimble Escape" (API-114).
+    #[test]
+    fn a_monster_action_drops_its_folder() {
+        let (id, name) = option_id_and_name(
+            &"nat20_core::action.monster.nimble_escape".parse().unwrap(),
+            None,
+        );
+        assert_eq!(id, "monster/nimble_escape");
+        assert_eq!(name, "Nimble Escape");
     }
 
     /// Ids drop the apostrophe; names keep it.

@@ -182,8 +182,12 @@ pub enum EventKind {
         target: Handle,
         /// Damage after resistances and vulnerabilities.
         amount: u32,
-        /// Its type.
+        /// Its type: the first that got through, when the blow had more than one.
         damage_type: DamageType,
+        /// Each type with its share of `amount`, in the order of the roll, when more than one got
+        /// through. Absent when one did.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        parts: Vec<DamagePart>,
         /// The damage roll, when one was made.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source_roll: Option<RollId>,
@@ -893,6 +897,15 @@ pub enum RollView {
     },
 }
 
+/// One type of damage in a blow that dealt several.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DamagePart {
+    /// The type.
+    pub damage_type: DamageType,
+    /// How much of it was taken, after resistances and vulnerabilities.
+    pub amount: u32,
+}
+
 /// What kind of roll.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -925,6 +938,10 @@ pub enum RollKind {
     /// Image), one for each image. `success`: a 3 or higher sent the hit into an image, which is
     /// destroyed. `failure`: none did, and the hit stands. Public.
     MirrorImage,
+    /// The dice that take damage off (SRD 5.2.1: Resistance's 1d4, Deflect Attacks, Cutting Words,
+    /// the Gloves of Missile Snaring), between the damage's own roll and the `damage_taken`. Its
+    /// `total` is what the dice allowed; less comes off when there was less damage. Public.
+    DamageReduction,
     /// The d6 a monster rolls at the start of its turn for a spent Recharge X–Y action (SRD
     /// 5.2.1, Parts of a Stat Block). DM only: whether an ability is back is stat-block data.
     Recharge,

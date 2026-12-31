@@ -3,6 +3,58 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.128, the dice that take damage off are seen (ENG-102, 2026-12-31)
+- Additive (protocol §5, §6): `RollKind` gains `damage_reduction`, a public `roll` between the damage's own and the `damage_taken`, for Resistance, Deflect Attacks, Cutting Words and the Gloves of Missile Snaring. Its `roller` is the creature that took the damage off.
+- Behaviour: the damage's own roll shows what the dice came to before that. Until now Deflect Attacks stood in it as a negative modifier ("1d6 (1) -1 = 0"), and Resistance's 1d4 was seen nowhere, so the damage was less than its roll and had no `source_roll`; now it cites it.
+- New fixture `resistance.jsonl`; `monk.jsonl` recorded again. The fixtures' Teasel knows Resistance in place of Guidance, so `beast_shape.jsonl`, `rest_hour.jsonl` and `wilds.jsonl` were recorded again too.
+- The seat wire carries the kind, so its hash changes: the app and the table are updated together.
+
+## 1.0.0-dev.127, a blow with two kinds of damage names both (API-114, 2026-12-31)
+- Additive (protocol §5): `damage_taken` gains an optional `parts`, a list of the new `DamagePart` (`damage_type`, `amount`), when more than one type got through; its text names them all: "skeleton takes 12 damage: 8 piercing and 4 force." where it was "skeleton takes 12 piercing damage.". Absent with one type, and that text is the same. `damage_type` is the first type that got through; until now it was the blow's first even when the target was immune to it.
+- Behaviour: a monster's own action drops its folder from its name, in options, on the log and in its text: "goblin_1 uses Nimble Escape." where it was "Monster Nimble Escape". Its `option_id` is the same (`monster/nimble_escape`).
+- Ten fixtures recorded again: `marked_quarry.jsonl` and `paladin.jsonl` for the parts, the rest for the names.
+- The seat wire carries both, so its hash changes: the app and the table are updated together.
+
+## 1.0.0-dev.126: a party carried to one anchor stands apart (API-123, 2026-12-30)
+- Behaviour, no schema change: `load_scene{party}` and `load_scene{join}` no longer stand two creatures in one space. A creature stands on its `party_start` anchor when nobody is there, neither the party before it nor a creature the scene places; otherwise in the first free space beside it, two abreast and 5 feet apart: 5 feet east, 5 feet south, both, and on south. That is every creature past the list and every repeat of an anchor. Before, they all stood on the anchor, and core's line of sight stops at the first body it meets, so a creature on a shared point could be neither seen nor attacked while another body was there: a scripted foe felled the first of the party and then passed its turns.
+- A client that read a carried creature's `position_ft` as its anchor's reads the new point; the anchors themselves do not move.
+- Fixtures recorded again, nine of them: `join.jsonl` (one who joins stands beside the one carried), `carry.jsonl` and `explore_actions.jsonl` (a creature past the list), `captive.jsonl` and `scene_on_load.jsonl` (an anchor listed twice), `site_deeds.jsonl` and `margin_notes.jsonl` (the space to the east is a goblin's, so the second of the party stands to the south), and the two seeded yard fights of `scene_deeds.jsonl` and `site.jsonl`, which play the same requests to the same ends; the lost fight of `scene_deeds.jsonl` is eight turns longer, since both of the party can now be struck.
+
+## Seat wire, an `end` line names the adventure that follows (CON-155, 2026-12-30)
+- Additive (protocol §10): `end` gains an optional `then`, the title of the adventure that follows at the same table. A window that reads it shows no end page and connects again with the link it has; the new run answers with its own `hello`. Absent when nothing follows, which is every `end` until now.
+- Behaviour: the table sends `then` only once the next adventure has taken the party, the party is saved and the run's log is written; when one of them fails, the `end` line's text says so and carries no `then`, and a party that is not taken is not written. A level earned and not taken is offered before the next adventure's first scene opens, which waits for it, also when that scene starts again from its start. When the next adventure does not start after all, or the run fails in its last writes, one more `end` with no `then` takes the first back.
+- `/admin`: no field changes. `source.hero` of an adventure says in its doc that a hero with a saved party of their own plays it: an adventure seated by role starts that party new, once for each hero, any other goes on with it, and a hero who died is refused. Its test is `crates/nat20-table/tests/hero_party.rs`: a recorded fixture has no hero's folder.
+- `contract/seat/stories.jsonl` and its tape gain an `end` with `then`.
+- The seat wire's hash changes; the app and the table are updated together. The engine contract, the relay and the agent wires are unchanged.
+
+## Relay behaviour, one cache key for every session of a prompt (AGT-214, 2026-12-30; engine contract unchanged)
+- No wire type changes and no hash changes: a call's body stays opaque. `prompt_cache_key`, and with it the headers `session-id` and `session_id`, is now the same in every session of one agent's prompt (protocol §10).
+
+## Engine contract unchanged, a gained level's Hit Points are the character's at once (CON-155, 2026-12-30)
+- No wire change: the core pin moves to the head of core #300, which adds core #299 to fork `master` and brings in the knock-out commit the table already pinned. A level-up raised the Hit Point maximum and left the current Hit Points where they were, so a character at 12 of 12 stood at 12 of 20 at the next level. Now whatever a level-up's decision adds to the maximum (the level, a higher Constitution, a feat) is added to the current Hit Points too; a character at 0 Hit Points stays down (protocol §4.14). SRD 5.2.1 names the maximum alone, so this is our reading.
+- Recorded again, for the Hit Points after a `level_up` only: `divine_sense.jsonl`, `feat_swap.jsonl`, `gifts.jsonl`, `hunters_lore.jsonl`, `invocation_swap.jsonl`, `level_four.jsonl`, `level_up.jsonl`, `rest_hour.jsonl`, `roster.jsonl`, `spell_swap.jsonl`, `spellbook.jsonl`, `wilds.jsonl`.
+- `beast_shape.jsonl` gains a round: the Druid now enters the fight at 19 of 19, so the Goblin Boss needs a third blow to bring her to 0 Hit Points, where the wolf's shape falls away as before.
+
+## 1.0.0-dev.125, a roster keeps its dead (API-122, 2026-12-30)
+- Additive (protocol §4.15): `dead` on a roster character, `true` for one who is dead and left out for the living, so a roster saved before this reads as all alive and needs no new format. Until now a roster did not say who died, and the next session's Long Rest stood them up.
+- `save_roster` keeps the dead with what they had: a party character dead in the scene, one a `load_scene` of the session left where they fell, and one the session's roster already held dead.
+- `load_scene` leaves out a pregen creature whose roster character is dead, in the scene file, a `cast` seat or a `join`, and the same within a session for one left dead in an earlier scene. A caravan whose escort contract is under way carries its dead instead: each is built in the first scene and is dead there, so its party stays the one `start_campaign` named.
+- `new_session{resume: {dead}}` (CON-149) now names the bodies that lie in the scene the session was left in: they are built there and are dead, whatever the roster says; the roster's other dead are left out.
+- A caravan's roster keeps its dead too: a Blade left dead in an earlier scene stays in the party's list, and one who died before this contract, whom `start_campaign` no longer names, comes after it. A `load_scene` whose viewer is a creature the scene leaves out as dead is `unknown_creature` before anything changes.
+- Fixture `roster_dead.jsonl`: a character dead in the scene is saved dead; left behind, she stays in the roster after the three in the scene; the next session's scene loads with three and saves four; a session that goes on has her body in its scene; a caravan on the road loads with its dead Blade in the scene, dead, and keeps her in its roster once she is left behind; a new contract's roster keeps the one who died before it; a dead character as the viewer of a load is refused and the scene stays.
+- Recorded again, for the new field only: one `save_roster` of `site_resume.jsonl`, taken with a dead character in the scene.
+
+## 1.0.0-dev.124, the DM sees what a site's world remembers (API-121, 2026-12-30)
+- Additive (protocol §4.15, §5): `site_deeds` in the DM's state, every deed the memory of a session at a site holds, with no campaign: `deed`, `by`, `day`, `contract`, `saw`, as `world.deeds` shows a campaign's. Left out when there is none or a campaign runs. Until now a deed a site session wrote reached the DM only as its `deed_remembered` event, and one a saved party brought from an earlier session not at all.
+- DM only: no player view type has the field (the visibility table's deeds row).
+- Fixture `site_deeds.jsonl`: a session at a site writes a deed and the DM's state lists it, a player's does not; the roster is saved; the next session at the site lists the deed from the first, with its day and contract, before anything is played.
+- Recorded again, for the new field only: four DM states of `site.jsonl` and three of `margin_notes.jsonl`, the ones read at a site after a deed.
+
+## 1.0.0-dev.123, a party creature joins at a later scene (API-120, 2026-12-30)
+- Additive (protocol §2, §4): `load_scene.join`, a list of `{handle, pregen}` (`CastSeat`, as `cast` uses). Each adds a party creature of that handle, decided by the client, built from the build and from the roster's entry of that handle if there is one, at the scene's `party_start` after those carried in. A handle that cannot be a creature's (`dm`, `world`, not a plain name), carried in, defined by the scene or its spawns, or listed twice is `bad_request`, and so is a scene with no `party_start`; an unknown build is `bad_scene`. A scene with no creature of its own loads with `join` alone.
+- The DM's to send: a creature's viewer gets `not_visible`. Only in a session with no campaign: while a campaign runs it is `bad_request`, since a caravan's party is the one `start_campaign` named. No view type changes: the creature is a party creature in every view.
+- Fixture `join.jsonl`: a hero joins an empty road alone; each refusal changes nothing; two companions join a carried hero at the next scene, the second on the last anchor; one of them reads her own state; all three are carried on. Fixture `join_caravan.jsonl`: a caravan's party takes nobody in.
+
 ## 1.0.0-dev.122, the DM sees who would be surprised and who is a captive (AGT-210, 2026-12-30)
 - Additive (protocol §4.4): `EncounterView.surprises` in the DM's state, the side the scene would have surprised if that encounter started now. Left out when nobody would be.
 - Additive (protocol §2): `captives` in the DM's state, the living creatures that surrendered or are tied up. Left out when there is none.

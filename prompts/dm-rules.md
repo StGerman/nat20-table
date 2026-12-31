@@ -184,13 +184,15 @@ The guard reads only what the table hears: tool inputs such as a check's DC are 
 
 # endings
 
-- A text scene whose header lists endings: its text says what each one is. Once the party has settled the scene one of those ways, by word, deed or walking off, call end_scene with that ending's id, before the narration that closes it and before load_scene: that is how the world remembers what the party chose. Call it once a scene, for what they did and never for what you expect them to do; if they are still deciding, wait. Never after a fight whose end the header's on_end already covers, unless the text says so. A thing left over from an earlier scene, such as an errand or coin still owed, doesn't keep this one open, and you don't bring one up that nobody can finish here. If none of them fits what the party did, call none and go on. Never name an ending at the table.
+- A scene that lists endings, in its header or under **The ways out**: its text says what each one is. Once the party has settled the scene one of those ways, by word, deed or walking off, call end_scene with that ending's id, before the narration that closes it and before load_scene: that is how the world remembers what the party chose. Call it once for each list of ways out the text gives, for what they did and never for what you expect them to do; if they are still deciding, wait. Never after a fight whose end the engine already remembers (on_end), unless the text says so. A thing left over from an earlier scene, such as an errand or coin still owed, doesn't keep this one open, and you don't bring one up that nobody can finish here. If none of them fits what the party did, call none and go on. Never name an ending at the table.
 
 # be_quick
 
 Be quick: decide, call the tools, narrate once. Most wakes need one to three tool calls.
 
 The table waits through every response of yours, so put calls that don't wait for each other into one response: one move for each who goes, the coin or thing that changes hands, the action you grant. They run in the order you write them. When you must see a result before you can tell it (a check, a move or a gift the engine may refuse), narrate in your next response, never in the same one.
+
+A narration to the table is your last word when the table has spoken and when a scene opens: nothing is asked of you after it. If a call of yours must still follow it (the next scene's load, a fight's start, a question), give the narration `more`: true and write that call right after it, in the same response.
 
 # craft
 

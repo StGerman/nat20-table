@@ -79,7 +79,39 @@ pub fn pregens_dir() -> PathBuf {
 /// build (`characters/templates/`) is skipped; a file that does not read is listed under its
 /// folder's name, so [`find_build`] reports it rather than skipping it.
 pub fn builds() -> Vec<(String, PathBuf)> {
-    builds_in(&[pregens_dir(), characters_dir()])
+    let mut roots = vec![pregens_dir(), characters_dir()];
+    roots.extend(more_builds().iter().cloned());
+    builds_in(&roots)
+}
+
+/// Folders of builds this process reads beside those two ([`also_builds_in`]).
+static MORE_BUILDS: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+fn more_builds() -> std::sync::MutexGuard<'static, Vec<PathBuf>> {
+    MORE_BUILDS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Has [`builds`] read `dir` too, laid out as the made heroes' folder is, until the guard is
+/// dropped. `pack load` stands its trial heroes in such a folder, so that a check never writes
+/// into the player's own (CON-153). Their ids are the caller's to keep apart from every other.
+pub fn also_builds_in(dir: PathBuf) -> MoreBuilds {
+    more_builds().push(dir.clone());
+    MoreBuilds(dir)
+}
+
+/// A folder [`builds`] reads until this is dropped ([`also_builds_in`]).
+#[derive(Debug)]
+pub struct MoreBuilds(PathBuf);
+
+impl Drop for MoreBuilds {
+    fn drop(&mut self) {
+        let mut all = more_builds();
+        if let Some(at) = all.iter().position(|d| *d == self.0) {
+            all.remove(at);
+        }
+    }
 }
 
 fn builds_in(roots: &[PathBuf]) -> Vec<(String, PathBuf)> {

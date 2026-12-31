@@ -96,20 +96,55 @@ pub struct Party {
 }
 
 impl Party {
+    /// The characters the saved party holds dead (API-122). The engine builds none of them
+    /// again, unless they ride with a caravan on the road: [`crate::live::check_party`] asks it
+    /// whose seats are empty.
+    pub fn dead(&self) -> Vec<String> {
+        let characters = self.loaded.iter().flat_map(|l| &l.roster.characters);
+        let dead = characters.filter(|c| c.dead);
+        dead.map(|c| c.handle.0.clone()).collect()
+    }
+
     /// Takes the party called `name` in `dir` for this game, then reads its roster and checks it
     /// can start as `asked` (`continue` unless said otherwise). A `continue` with no saved file
     /// starts a new party. Refused while another game, in any process, plays it.
     pub fn open(dir: &Path, name: &str, asked: PartyChoice) -> Result<Party, String> {
+        Party::take(dir, name)?.read(asked)
+    }
+
+    /// Takes the party called `name` in `dir` for this game and reads nothing yet: whatever
+    /// decides how it starts is read while no other game can change it. Refused while another
+    /// game, in any process, plays it.
+    pub fn take(dir: &Path, name: &str) -> Result<Taken, String> {
         if !is_roster_name(name) {
             return Err(format!(
                 "{name}: a roster's name is lowercase letters, digits and dashes, not starting with a dash"
             ));
         }
-        let lock = lock(dir, name)?;
+        Ok(Taken {
+            dir: dir.to_path_buf(),
+            name: name.to_owned(),
+            lock: lock(dir, name)?,
+        })
+    }
+}
+
+/// A party taken for a game and not read yet ([`Party::take`]).
+#[derive(Debug)]
+pub struct Taken {
+    dir: PathBuf,
+    name: String,
+    lock: Lock,
+}
+
+impl Taken {
+    /// Reads the roster and checks it can start as `asked`, as [`Party::open`] says.
+    pub fn read(self, asked: PartyChoice) -> Result<Party, String> {
+        let Taken { dir, name, lock } = self;
         let saved = if asked == PartyChoice::New {
             None
         } else {
-            read_roster(dir, name).map_err(|why| format!("{name}: {why}"))?
+            read_roster(&dir, &name).map_err(|why| format!("{name}: {why}"))?
         };
         let (choice, loaded) = match (asked, saved) {
             (PartyChoice::New, _) | (PartyChoice::Continue, None) => (PartyChoice::New, None),
@@ -132,14 +167,16 @@ impl Party {
             }
         };
         Ok(Party {
-            dir: dir.to_path_buf(),
-            name: name.to_owned(),
+            dir,
+            name,
             choice,
             loaded,
             _lock: Arc::new(lock),
         })
     }
+}
 
+impl Party {
     /// The run's record of it, before anything was saved.
     pub fn record(&self) -> RosterRecord {
         RosterRecord {
@@ -175,9 +212,38 @@ impl Party {
         }
     }
 
+    /// This party as its file holds it now, under the same lock: what a save of this game
+    /// wrote, for the adventure that follows to start from (CON-155).
+    pub fn as_saved(&self) -> Result<Party, String> {
+        Ok(Party {
+            choice: PartyChoice::Continue,
+            loaded: read_roster(&self.dir, &self.name)?,
+            ..self.clone()
+        })
+    }
+
     /// Asks the engine for the party and writes it: the sha256, or why nothing was saved.
     pub async fn save(&self, engine: &GameEngine, run_id: &str) -> Result<String, String> {
         save_roster(engine, &self.dir, &self.name, run_id).await
+    }
+
+    /// This party holding `roster`, which no file has yet: what the adventure that follows is
+    /// asked to take before the party's file changes (CON-155).
+    pub fn holding(&self, roster: Roster) -> Party {
+        Party {
+            choice: PartyChoice::Continue,
+            loaded: Some(SavedRoster {
+                roster,
+                sha256: String::new(),
+                chain: Chain::Unlogged,
+            }),
+            ..self.clone()
+        }
+    }
+
+    /// Writes `roster` as this party's file: the sha256, or why nothing was saved.
+    pub fn write(&self, roster: &Roster, run_id: &str) -> Result<String, String> {
+        write_roster(&self.dir, &self.name, roster, run_id)
     }
 }
 
@@ -350,6 +416,13 @@ pub async fn save_roster(
     name: &str,
     run_id: &str,
 ) -> Result<String, String> {
+    let roster = held_by(engine).await?;
+    write_roster(dir, name, &roster, run_id)
+}
+
+/// The party as the engine holds it now: what a save would write. A party with nobody in it (no
+/// scene was loaded) is none.
+pub async fn held_by(engine: &GameEngine) -> Result<Roster, String> {
     let answer = engine.request("dm", Command::SaveRoster).await?;
     let roster = match answer.result {
         Some(CommandResult::SaveRoster { roster }) if answer.ok => roster,
@@ -361,7 +434,7 @@ pub async fn save_roster(
     if roster.characters.is_empty() {
         return Err("the party never reached a scene".into());
     }
-    write_roster(dir, name, &roster, run_id)
+    Ok(roster)
 }
 
 /// Why a party saved in roster `format` can't be carried on, in one plain line; none when it can.
