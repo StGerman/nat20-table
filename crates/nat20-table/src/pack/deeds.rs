@@ -189,6 +189,7 @@ fn ending_source(scene: &str, endings: &[SceneEnding]) -> Option<DeedSource> {
 /// The sources of a pack's scenes: its checks, its fights and its loading.
 pub(crate) fn scene_sources(pack: &Path) -> Result<Vec<DeedSource>, String> {
     let mut out = Vec::new();
+    let text_scenes = read_text_scenes(pack)?;
     for file in json_files(&pack.join("scenes"))? {
         let scene = file
             .file_stem()
@@ -226,6 +227,15 @@ pub(crate) fn scene_sources(pack: &Path) -> Result<Vec<DeedSource>, String> {
                 outcomes: vec![loaded],
             });
         }
+        // A text scene's file is written from its header, which is read below.
+        if !text_scenes.contains_key(&scene) {
+            let written: Vec<SceneEnding> = list(s.get("endings"))
+                .iter()
+                .map(|e| serde_json::from_value(e.clone()))
+                .collect::<Result<_, _>>()
+                .map_err(|e| format!("{}: endings: {e}", file.display()))?;
+            out.extend(ending_source(&scene, &written));
+        }
         for e in list(s.get("encounters")) {
             let rules = list(e.get("on_end"));
             if rules.is_empty() {
@@ -249,7 +259,7 @@ pub(crate) fn scene_sources(pack: &Path) -> Result<Vec<DeedSource>, String> {
     }
     // A text scene's deeds are in its header (MAP-45): its fight's rules, its people and its
     // written endings.
-    for scene in read_text_scenes(pack)?.values() {
+    for scene in text_scenes.values() {
         for npc in &scene.header.here {
             out.push(death(
                 format!("killed_{npc}"),
@@ -393,6 +403,26 @@ mod tests {
         let alone = ending_source("hold", &[signed, left.clone()]).expect("a source");
         assert!(deed_kinds(&[alone]).markers.contains("signed_off"));
         assert_eq!(ending_source("hold", &[left]), None);
+    }
+
+    /// A scene that is no text lists its endings in its own file, and the index reads them there
+    /// (MAP-94).
+    #[test]
+    fn a_scene_files_endings_are_its_ways_out() {
+        let dir = std::env::temp_dir().join(format!("file-endings-{}", std::process::id()));
+        let scenes = dir.join("scenes");
+        std::fs::create_dir_all(&scenes).expect("the scenes");
+        let scene = json!({"id": "green", "endings": [
+            {"id": "paid", "xp": 50, "remember": "took_the_pay"},
+            {"id": "gave", "xp": 50, "remember": "gave_it_away"},
+        ]});
+        std::fs::write(scenes.join("green.json"), scene.to_string()).expect("the scene");
+        std::fs::write(dir.join("adventure.json"), "{\"scenes\": []}").expect("a pack");
+        let sources = scene_sources(&dir).expect("the sources");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(sources.len(), 1);
+        assert_eq!(sources[0].source, "ending green");
+        assert_eq!(deed_kinds(&sources).outcomes.len(), 2);
     }
 
     #[test]

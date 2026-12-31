@@ -2278,7 +2278,7 @@ impl DmTools {
             .await
     }
 
-    /// Ends the scene on one of the endings its header lists (API-79): the engine writes the
+    /// Ends the scene on one of the endings it lists (API-79): the engine writes the
     /// ending's deed and gives its story XP, once. The scene stays loaded.
     pub async fn end_scene(&self, ending: &str) -> Outcome {
         let cmd = json!({"cmd": "end_scene", "ending": ending});
@@ -2295,7 +2295,7 @@ impl DmTools {
                 )
             };
             format!(
-                "the scene ended ({ending}); the engine has written what the world remembers of it. Nothing in it is left to settle: narrate its close, then load the scene its text goes on to as soon as nobody waits for an answer.{met}"
+                "the scene ended ({ending}); the engine has written what the world remembers of it. Nothing in it is left to settle, unless its text gives another list of ways out: narrate its close, then load the scene its text goes on to as soon as nobody waits for an answer.{met}"
             )
         });
         let ended = ended.await?;

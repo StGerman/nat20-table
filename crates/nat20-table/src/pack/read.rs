@@ -26,6 +26,8 @@ pub struct PackText {
     pub text: String,
     /// The pack's scenes that are text (MAP-45), by id, in play order.
     pub text_scenes: IndexMap<String, TextScene>,
+    /// Whether a scene of the pack that is no text lists written endings in its file (MAP-94).
+    pub file_endings: bool,
     /// The world's people's and places' Russian names, `id: name`; empty outside a campaign.
     pub place_names: Vec<String>,
 }
@@ -231,6 +233,25 @@ fn party_lines(adventure: &Adventure) -> Vec<String> {
     ]
 }
 
+/// Whether a scene of `adventure` that is no text lists written endings in its file (MAP-94).
+fn file_endings(
+    dir: &Path,
+    adventure: &Adventure,
+    text_scenes: &IndexMap<String, TextScene>,
+) -> Result<bool, String> {
+    for scene in &adventure.scenes {
+        let file = dir.join("scenes").join(format!("{}.json", scene.id));
+        if text_scenes.contains_key(&scene.id) || !file.exists() {
+            continue;
+        }
+        let json: serde_json::Value = read_json(&file)?;
+        if json["endings"].as_array().is_some_and(|e| !e.is_empty()) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// Reads the pack in `dir` whole, as the Narrator's prompt carries it.
 pub fn read_pack(dir: &Path) -> Result<PackText, String> {
     read_pack_seated(dir, None)
@@ -326,6 +347,7 @@ pub fn read_pack_seated(
     Ok(PackText {
         dir: dir.to_path_buf(),
         text: lines.join("\n"),
+        file_endings: file_endings(dir, &adventure, &text_scenes)?,
         place_names: world_names(dir)?,
         adventure,
         text_scenes,
