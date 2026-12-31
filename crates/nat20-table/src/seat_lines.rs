@@ -2406,14 +2406,7 @@ fn roll_ru(roll: &Roll, n: &SeatNames, human: Option<&str>) -> String {
         }
         RollKind::Initiative => format!("{who}, порядок в бою: {total}."),
         RollKind::Damage => format!("{who}, урон: {total}."),
-        RollKind::DamageReduction => {
-            let spell = roll
-                .label
-                .strip_prefix("damage reduction from ")
-                .map(|name| n.thing(&name.to_lowercase().replace([' ', '-'], "_"), name))
-                .map_or_else(String::new, |spell| format!(" ({spell})"));
-            format!("{who} гасит до {total} урона{spell}.")
-        }
+        RollKind::DamageReduction => reduction_ru(&who, roll, n),
         RollKind::Healing => format!("{who}, лечение: {total}."),
         RollKind::DeathSave => {
             let fights = if human == Some(roll.roller) {
@@ -2460,6 +2453,16 @@ fn roll_ru(roll: &Roll, n: &SeatNames, human: Option<&str>) -> String {
             format!("{who}, жребий: {total}.")
         }
     }
+}
+
+/// "Одо гасит до 12 урона.", with the spell that did it, if one did (ENG-102).
+fn reduction_ru(who: &str, roll: &Roll, n: &SeatNames) -> String {
+    let spell = roll
+        .label
+        .strip_prefix("damage reduction from ")
+        .map(|name| n.thing(&name.to_lowercase().replace([' ', '-'], "_"), name))
+        .map_or_else(String::new, |spell| format!(" ({spell})"));
+    format!("{who} гасит до {} урона{spell}.", roll.total)
 }
 
 fn ledger_ru(

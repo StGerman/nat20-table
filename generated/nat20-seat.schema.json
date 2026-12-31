@@ -9226,6 +9226,11 @@
           "const": "mirror_image"
         },
         {
+          "description": "The dice that take damage off (SRD 5.2.1: Resistance's 1d4, Deflect Attacks, Cutting Words,\nthe Gloves of Missile Snaring), between the damage's own roll and the `damage_taken`. Its\n`total` is what the dice allowed; less comes off when there was less damage. Public.",
+          "type": "string",
+          "const": "damage_reduction"
+        },
+        {
           "description": "The d6 a monster rolls at the start of its turn for a spent Recharge X–Y action (SRD\n5.2.1, Parts of a Stat Block). DM only: whether an ability is back is stat-block data.",
           "type": "string",
           "const": "recharge"

@@ -106,13 +106,10 @@ impl RollKeys {
             .find(|(logged, _)| logged == roll)
             .or_else(|| {
                 let unhalved = without_save_halving(roll)?;
-                self.damage
-                    .iter()
-                    .rev()
-                    .find(|(logged, _)| {
-                        logged.components == unhalved.components
-                            && logged.reductions == unhalved.reductions
-                    })
+                self.damage.iter().rev().find(|(logged, _)| {
+                    logged.components == unhalved.components
+                        && logged.reductions == unhalved.reductions
+                })
             })
             .map(|(_, key)| key.clone())
     }
@@ -1914,7 +1911,7 @@ mod tests {
         let source = |name: &str| ModifierSource::Custom(name.into());
         let blow = DamageRoll::new(of(1), DamageType::Piercing).roll(false);
         let mut keys = RollKeys::default();
-        let mut log = |keys: &mut RollKeys, roll: &DamageRollResult| {
+        let log = |keys: &mut RollKeys, roll: &DamageRollResult| {
             let key = keys.key();
             keys.damage.push((roll.clone(), key.clone()));
             key
