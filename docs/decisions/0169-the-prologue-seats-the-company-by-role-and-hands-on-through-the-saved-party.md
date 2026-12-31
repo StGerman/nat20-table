@@ -1,6 +1,6 @@
 # 0169. The prologue seats the company by role, scene by scene, and hands the table to the Mill through the saved party
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by [0178](0178-a-prologue-the-server-cut-goes-on-from-its-save.md) (a prologue the server cut goes on from its save)
 - **Date:** 2026-12-28 (drafted 2026-12-27)
 - **Decided by:** Stas: the five questions of design §10 put to him as cards, answered on 2026-12-28; both parts of this record on his `/lgtm` of the PR that records those answers. Drafted by Lev; read by Zoya on 2026-12-27 (page linked in the PR), her must-fixes folded in; Vera reads the lines when they exist (decision 0069).
 
