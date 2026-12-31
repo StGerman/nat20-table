@@ -2406,6 +2406,14 @@ fn roll_ru(roll: &Roll, n: &SeatNames, human: Option<&str>) -> String {
         }
         RollKind::Initiative => format!("{who}, порядок в бою: {total}."),
         RollKind::Damage => format!("{who}, урон: {total}."),
+        RollKind::DamageReduction => {
+            let spell = roll
+                .label
+                .strip_prefix("damage reduction from ")
+                .map(|name| n.thing(&name.to_lowercase().replace([' ', '-'], "_"), name))
+                .map_or_else(String::new, |spell| format!(" ({spell})"));
+            format!("{who} гасит до {total} урона{spell}.")
+        }
         RollKind::Healing => format!("{who}, лечение: {total}."),
         RollKind::DeathSave => {
             let fights = if human == Some(roll.roller) {
@@ -2829,6 +2837,36 @@ mod tests {
         );
         let ru = line(Language::Ru, serde_json::json!([]));
         assert!(ru.ends_with("получает урон: 10 (колющий удар)."), "{ru}");
+    }
+
+    /// The dice that take damage off say how much they could, and which spell it was (ENG-102).
+    #[test]
+    fn dice_that_take_damage_off_say_how_much_they_could() {
+        let line = |label: &str, total: i32| {
+            let names = SeatNames::new(Language::Ru, Vec::new(), PeopleBook::default());
+            let event: Event = serde_json::from_value(serde_json::json!({
+                "seq": 8, "scene": "yard", "text": "odo rolls damage reduction.",
+                "kind": "roll", "visibility": {"scope": "public"},
+                "roll": {
+                    "view": "player", "id": "r8", "kind": "damage_reduction", "roller": "odo",
+                    "label": label, "dice": [], "total": total, "outcome": "value",
+                    "advantage": "normal",
+                },
+            }))
+            .expect("an event");
+            let ctx = SeatContext {
+                names: &names,
+                human: Some("bren"),
+                site: SeatSite::Seat,
+                party: None,
+                card: None,
+            };
+            seat_line(&event, &ctx).expect("a line")
+        };
+        let deflect = line("damage reduction", 12);
+        assert!(deflect.ends_with(" гасит до 12 урона."), "{deflect}");
+        let spell = line("damage reduction from Resistance", 3);
+        assert!(spell.ends_with(" гасит до 3 урона (Стойкость)."), "{spell}");
     }
 
     /// What a search turned up, at the seat: a purse, things with how many, or nothing (API-116).
