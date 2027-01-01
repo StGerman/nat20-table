@@ -1,0 +1,61 @@
+{
+    "id": "nat20_demo::monster.coat_minder",
+    "name": "Coat-Minder",
+    "_comment": "Ours (CC-BY-4.0), MON-27, for a person of Wend who casts: Magda, who hides debtors behind a rail of coats. AC 10. Charisma: DC 13. 3/Day, all three between them. Silent Image and Invisibility both take Concentration, so she holds one at a time. Her quarterstaff is the pole for the high hooks. Its numbers are ours on the SRD 5.2.1 frame; the spells are core's.",
+    "size": "medium",
+    "creature_type": "humanoid",
+    "challenge_rating": "1",
+    "hit_points": {
+        "average": 26,
+        "dice": "4d8 + 8"
+    },
+    "speed": "30 feet",
+    "abilities": {
+        "strength": 13,
+        "dexterity": 10,
+        "constitution": 14,
+        "intelligence": 12,
+        "wisdom": 13,
+        "charisma": 16
+    },
+    "skills": {
+        "deception": "proficient",
+        "insight": "proficient"
+    },
+    "saving_throws": {
+        "charisma": "proficient"
+    },
+    "gear": [
+        "nat20_core::item.quarterstaff"
+    ],
+    "spellcasting": {
+        "ability": "charisma",
+        "spells": [
+            {
+                "id": "nat20_core::spell.charm_person",
+                "uses": {
+                    "resource": "nat20_demo::resource.monster.spells_a_day",
+                    "per_day": 3
+                }
+            },
+            {
+                "id": "nat20_core::spell.silent_image",
+                "uses": {
+                    "resource": "nat20_demo::resource.monster.spells_a_day",
+                    "per_day": 3
+                }
+            },
+            {
+                "id": "nat20_core::spell.invisibility",
+                "uses": {
+                    "resource": "nat20_demo::resource.monster.spells_a_day",
+                    "per_day": 3
+                }
+            }
+        ]
+    },
+    "effects": [],
+    "factions": [
+        "nat20_core::faction.townsfolk"
+    ]
+}
