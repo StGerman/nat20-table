@@ -3,6 +3,14 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat wire, a place as a model, and its hour (CON-159, 2027-01-01)
+- Additive (protocol §10): a `situation`'s `place` gains `model`, the place for a window that draws it itself (its ground's one picture, its solids in feet, their skins, its lamps and what lies around), and `hour`, `morning`, `day`, `evening` or `night`. Both may be absent. Nothing is sent about the people.
+- Behaviour: `daylight` is `night` exactly when `hour` is. A run with no world clock takes the hour from the scene, which may now state one, so such a scene can be by night; until now it was always day. A turn of the hour sends the place again also when it has no painted plan.
+- The art route serves `ground/<world>/<file>` and `skins/<world>/<file>` once a place's model named them.
+- Records: a place record reads an optional `model` and then needs no painted plans; a world's skins are listed in `places/skins/skins.json`; a scene's header, or its entry in the skeleton, reads an optional `hour`. The load refuses a solid that leaves the frame, stands on another anchor's point or names an anchor that is not there.
+- New fixture `contract/seat/model.jsonl`, with its tape.
+- The seat wire's hash changes; the app and the table are updated together. The engine contract, the relay and the agent wires are unchanged.
+
 ## 1.0.0-dev.130, somebody ill, and somebody placed hurt (API-125, 2027-01-01)
 - Additive (protocol §2.1, §4.10): `hurt` gains the injury `sick`, with the Poisoned condition until something ends it, `in_plain_sight` a kind `sick`, and `place_creature` an optional `hurt`, from the pack's `stat_blocks` entry. Until now somebody the text calls sick was placed as a healthy commoner, so curing them did nothing.
 - New fixture `sick_person.jsonl`.
