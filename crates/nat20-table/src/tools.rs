@@ -33,6 +33,7 @@ use crate::things::{goes_in_hand, things_of};
 use crate::transcript::{DmWake, RecordKind};
 use crate::view::{format_dm_state, format_options, format_state};
 
+mod reach;
 mod reminders;
 #[cfg(test)]
 mod reminders_tests;
@@ -236,14 +237,14 @@ fn observe(game: &GameState, r: Response) -> Response {
 /// which is not a retry. A retryable refusal counts as one of the decision's retries; a refusal
 /// that isn't retryable ends the decision. Once a decision is spent, no further change reaches
 /// the engine. A seat's changes go one at a time, so each sees what the ones before it spent.
-/// `asked` is a refusal the tool itself asks the engine for: it costs the seat no retry.
+/// `asked` are the refusals the tool itself asks the engine for: they cost the seat no retry.
 pub async fn send(
     game: &GameState,
     viewer: &str,
     command: Value,
     ok_text: impl FnOnce(&Response) -> String + Send,
     guard: Option<SendGuard<'_>>,
-    asked: Option<&str>,
+    asked: Option<&[&str]>,
 ) -> Outcome {
     let cmd = str_of(&command["cmd"]).to_string();
     if !CHANGES.contains(&cmd.as_str()) {
@@ -313,7 +314,7 @@ async fn send_now(
     viewer: &str,
     command: Value,
     ok_text: impl FnOnce(&Response) -> String,
-    asked: Option<&str>,
+    asked: Option<&[&str]>,
 ) -> Outcome {
     let cmd = str_of(&command["cmd"]).to_string();
     let changes = CHANGES.contains(&cmd.as_str());
@@ -392,7 +393,9 @@ async fn send_now(
         return Box::pin(send_now(game, viewer, anyway, ok_text, asked)).await;
     }
     // The answer the tool asked for is no slip of the seat's: no retry is counted.
-    if asked.is_some() && reason.as_ref().and_then(Value::as_str) == asked {
+    if let Some(why) = reason.as_ref().and_then(Value::as_str)
+        && asked.is_some_and(|a| a.contains(&why))
+    {
         return Ok(answer(data));
     }
     count_refusal(game, viewer, &cmd, &refused, retryable);
@@ -2531,7 +2534,7 @@ impl DmTools {
         };
         let guard = name_guard(self.game.clone(), "place_creature", given);
         // Placing a person is how the DM learns the world remembers them dead: that answer is no slip.
-        let asked = person.map(|_| "person_dead");
+        let asked = person.map(|_| &["person_dead"][..]);
         let placed = send(&self.game, "dm", cmd, |_| ok, Some(guard), asked).await?;
         // The seat calls the creature by the DM's name, never by its handle.
         if placed.ok
@@ -2901,49 +2904,6 @@ impl DmTools {
             format!("noticing {mark} now: {}", noticed.join(", "))
         };
         self.send(cmd, |_| ok).await
-    }
-
-    /// Out of combat: a creature picks up an item lying within 5 feet (protocol §4.19).
-    pub async fn pick_up(&self, actor: &str, item: &str) -> Outcome {
-        if let Some(missing) = self.in_scene(actor).await? {
-            return Ok(missing);
-        }
-        let cmd = json!({"cmd": "pick_up", "actor": actor, "item": item});
-        self.send(cmd, |_| {
-            format!("{actor} holds it now; it is on their sheet")
-        })
-        .await
-    }
-
-    /// Out of combat: what a fallen or surrendered creature within 5 feet carries, named to the
-    /// whole table (rule T2).
-    pub async fn search(&self, actor: &str, from: &str) -> Outcome {
-        if let Some(missing) = self.in_scene(actor).await? {
-            return Ok(missing);
-        }
-        let cmd = json!({"cmd": "search", "actor": actor, "from": from});
-        self.send(cmd, |r| {
-            let found: Vec<String> = r.events.iter().map(told_line).collect();
-            format!(
-                "{}. There is nothing else on them",
-                found.join("\n").trim_end_matches('.')
-            )
-        })
-        .await
-    }
-
-    /// Out of combat: takes what is named, or everything, from a fallen or surrendered creature
-    /// within 5 feet.
-    pub async fn loot(&self, actor: &str, from: &str, what: Option<&Value>) -> Outcome {
-        if let Some(missing) = self.in_scene(actor).await? {
-            return Ok(missing);
-        }
-        let mut cmd = json!({"cmd": "loot", "actor": actor, "from": from});
-        if let Some(what) = what {
-            cmd["what"] = what.clone();
-        }
-        self.send(cmd, |_| "taken; what moved is in the events".into())
-            .await
     }
 
     /// Out of combat: a captive tries to get out of what ties it, and the engine rolls (rule C3);
@@ -4353,8 +4313,12 @@ mod tests {
             .await
             .expect("answered");
         assert!(placed.ok, "{}", placed.text);
+        // Maren stands away from the post: the answer is the torch in her hands, not a refusal
+        // that sends the Narrator for a move (AGT-218).
         let far = dm.pick_up("maren", "torch_1").await.expect("answered");
-        assert!(!far.ok, "{}", far.text);
+        assert!(far.ok, "{}", far.text);
+        let again = dm.pick_up("maren", "torch_1").await.expect("answered");
+        assert!(!again.ok, "{}", again.text);
         let nobody = dm.drop_item("rufus", "torch").await.expect("answered");
         assert!(!nobody.ok, "{}", nobody.text);
         // The found blade goes into a hand and back (API-90): Bren wields a Longsword and a Shield,

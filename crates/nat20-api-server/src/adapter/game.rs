@@ -168,6 +168,9 @@ struct SceneCreature {
     /// What its stat block alone puts in its pack (a Priest's amulet). The block gives it again
     /// wherever the person is placed next, so it is never written back as theirs (MAP-74).
     block_pack: Vec<ItemId>,
+    /// It came into the running scene with `load_scene{party}`; the scene's own file, a spawn or
+    /// the DM placed every other.
+    carried: bool,
 }
 
 /// A target the monster policy weighs.
@@ -2393,6 +2396,7 @@ impl Game {
                     npc: def.npc.clone(),
                     stays: def.stays,
                     block_pack: goods::block_pack(&self.engine, entity, def),
+                    carried: false,
                 }),
                 Err(e) => {
                     failed = Some(e);
@@ -2413,6 +2417,9 @@ impl Game {
                         }
                     }
                 }
+            } else {
+                let present = self.scene.creatures.clone();
+                self.settle_captives(&present, &new);
             }
             self.keep_neutral(&all);
             failed = check_sides(&self.engine, &all).err();
@@ -5065,32 +5072,42 @@ fn spawn_bare(
     }
 }
 
+/// Whether core's attitude between two creatures is the one their sides ask for.
+fn sides_agree(engine: &EngineState, a: &SceneCreature, b: &SceneCreature) -> bool {
+    let hostile =
+        systems::factions::mutual_attitude(&engine.world, a.entity, b.entity) == Attitude::Hostile;
+    let opposing = matches!(
+        (a.side, b.side),
+        (Side::Party, Side::Hostile) | (Side::Hostile, Side::Party)
+    );
+    hostile == opposing
+}
+
+/// Refuses creatures whose attitudes are not those of their sides: one of them hostile to a
+/// creature it does not oppose, or an opponent nobody is hostile to.
 fn check_sides(engine: &EngineState, creatures: &[SceneCreature]) -> Result<(), ApiError> {
     for (i, a) in creatures.iter().enumerate() {
         for b in &creatures[i + 1..] {
+            if sides_agree(engine, a, b) {
+                continue;
+            }
             let hostile = systems::factions::mutual_attitude(&engine.world, a.entity, b.entity)
                 == Attitude::Hostile;
-            let should_be = matches!(
-                (a.side, b.side),
-                (Side::Party, Side::Hostile) | (Side::Hostile, Side::Party)
-            );
-            if hostile != should_be {
-                return Err(error(
-                    ErrorCode::BadScene,
-                    format!(
-                        "{} ({}) and {} ({}) are {}, so the fight could never end.",
-                        a.handle,
-                        side_word(a.side),
-                        b.handle,
-                        side_word(b.side),
-                        if hostile {
-                            "hostile to each other but not on opposing sides"
-                        } else {
-                            "on opposing sides but not hostile"
-                        }
-                    ),
-                ));
-            }
+            return Err(error(
+                ErrorCode::BadScene,
+                format!(
+                    "{} ({}) and {} ({}) are {}, so the fight could never end.",
+                    a.handle,
+                    side_word(a.side),
+                    b.handle,
+                    side_word(b.side),
+                    if hostile {
+                        "hostile to each other but not on opposing sides"
+                    } else {
+                        "on opposing sides but not hostile"
+                    }
+                ),
+            ));
         }
     }
     Ok(())

@@ -16,7 +16,7 @@ pub fn offers(studio: &Path, language: Language) -> OfferList {
     folders.sort();
     let mut found: Vec<(u32, Offer)> = folders
         .iter()
-        .filter_map(|folder| offer(folder, language))
+        .filter_map(|folder| offer(studio, folder, language))
         .collect();
     found.sort_by_key(|(order, _)| *order);
     OfferList {
@@ -24,7 +24,7 @@ pub fn offers(studio: &Path, language: Language) -> OfferList {
     }
 }
 
-fn offer(folder: &Path, language: Language) -> Option<(u32, Offer)> {
+fn offer(studio: &Path, folder: &Path, language: Language) -> Option<(u32, Offer)> {
     let id = folder.file_name()?.to_str()?.to_owned();
     let skeleton = pack::read::read_skeleton(folder).ok()?;
     let offered = skeleton.offer?;
@@ -32,8 +32,10 @@ fn offer(folder: &Path, language: Language) -> Option<(u32, Offer)> {
         Language::Ru => (skeleton.title_ru.unwrap_or(skeleton.title), offered.line_ru),
         Language::En => (skeleton.title, offered.line),
     };
-    let hero = crate::admin_lists::pack_hero(folder).and_then(|id| {
-        let header = characters::read_character(&id).ok()?.header;
+    let hero = crate::admin_lists::pack_hero(&studio.join("worlds"), folder).and_then(|id| {
+        let header = characters::read_character_in(&studio.join("characters"), &id)
+            .ok()?
+            .header;
         let name = match language {
             Language::Ru => header.name_ru.unwrap_or(header.name),
             Language::En => header.name,
@@ -84,6 +86,22 @@ mod tests {
             std::fs::write(folder.join("adventure.json"), skeleton.to_string()).unwrap();
         }
         to
+    }
+
+    /// The hero is the one of that studio, not of the checkout the process reads.
+    #[test]
+    fn the_hero_is_named_by_the_studio_asked() {
+        let studio = studio("hero", &[("the_silent_mill", Some(1))]);
+        std::fs::remove_file(studio.join("characters")).unwrap();
+        let bren = studio.join("characters/bren");
+        std::fs::create_dir_all(&bren).unwrap();
+        let card = pack::studio().join("characters/bren/character.md");
+        let card = std::fs::read_to_string(card).unwrap();
+        let card = card.replacen("\"Bren\"", "\"Brenna\"", 1);
+        std::fs::write(bren.join("character.md"), card).unwrap();
+        let hero = offers(&studio, Language::En).adventures[0].hero.clone();
+        assert_eq!(hero.unwrap().name, "Brenna");
+        std::fs::remove_dir_all(&studio).unwrap();
     }
 
     #[test]

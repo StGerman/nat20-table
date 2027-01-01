@@ -216,12 +216,11 @@ impl Game {
         party
             .iter()
             .map(|h| {
-                self.scene
-                    .creatures
-                    .iter()
-                    .find(|c| c.handle == h.0)
-                    .expect("the session checks party handles")
-                    .clone()
+                let found = self.scene.creatures.iter().find(|c| c.handle == h.0);
+                SceneCreature {
+                    carried: true,
+                    ..found.expect("the session checks party handles").clone()
+                }
             })
             .collect()
     }
@@ -235,6 +234,7 @@ impl Game {
         pregens: &HashMap<String, PregenFile>,
     ) -> Result<Vec<SceneCreature>, ApiError> {
         let spawned = self.spawn_all(&scene.creatures, pregens)?;
+        self.settle_captives(&carried, &spawned);
         let creatures: Vec<SceneCreature> =
             carried.into_iter().chain(spawned.iter().cloned()).collect();
         if let Err(e) = self.try_spawns(scene, &creatures, pregens) {
@@ -253,11 +253,29 @@ impl Game {
         pregens: &HashMap<String, PregenFile>,
     ) -> Result<(), ApiError> {
         let trial = self.spawn_all(scene.spawns.iter().flat_map(|s| &s.creatures), pregens)?;
+        self.settle_captives(creatures, &trial);
         let all: Vec<SceneCreature> = creatures.iter().chain(&trial).cloned().collect();
         self.keep_neutral(&all);
         let sides = check_sides(&self.engine, &all);
         self.remove_spawned(&trial);
         sides
+    }
+
+    /// A goblin that gave up, or a boss led in tied, comes to people its faction calls enemies,
+    /// and no scene file could have foreseen it (API-127): each of the `present` creatures that
+    /// was carried in and is not of the party, and each of the `new` ones, go by their sides
+    /// instead. The party and the scene's own creatures are left to [`check_sides`].
+    pub(super) fn settle_captives(&mut self, present: &[SceneCreature], new: &[SceneCreature]) {
+        for captive in present
+            .iter()
+            .filter(|c| c.carried && c.side != Side::Party)
+        {
+            for other in new {
+                if !sides_agree(&self.engine, captive, other) {
+                    self.align_attitudes(captive, other);
+                }
+            }
+        }
     }
 
     /// Spawns each of `defs`, or none: a failure removes those before it.
@@ -279,6 +297,7 @@ impl Game {
                     npc: def.npc.clone(),
                     stays: def.stays,
                     block_pack: goods::block_pack(&self.engine, entity, def),
+                    carried: false,
                 }),
                 Err(e) => {
                     self.remove_spawned(&spawned);
