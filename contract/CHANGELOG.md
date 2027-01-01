@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, a captive gets no credit for the walk home (MAP-94, 2027-01-01)
+- No wire type changes. Behaviour (protocol §2.1): an `on_load` deed is `by` those carried in who are of the party's side. Until now it named everyone in `load_scene{party}`, so a goblin led home captive was remembered as one of those who saved Wenna.
+- Recorded again: `tied_person.jsonl`, where a freed apprentice was credited with bringing himself home.
+- The seat wire is unchanged.
+
 ## The lobby and a game's Machine, a new wire (CON-77, 2027-01-01)
 - Additive (protocol §10.2, `nat20-seat-contract::machine`): the order a cloud table's Machine is started with, and its two calls back, `POST /games/{table}/ready` and `POST /games/{table}/left`. Server to server: the app has none of it.
 - New fixture `contract/seat/lobby/machine.jsonl`.
