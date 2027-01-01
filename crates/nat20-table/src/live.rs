@@ -93,6 +93,8 @@ pub struct LiveOptions {
     /// is offered before the first scene opens, and the adventure the pack names as `then`
     /// follows at the same table (prologue party design H3, H5).
     pub own: Option<String>,
+    /// The player's account in the cloud, for the run's record; absent at home.
+    pub account: Option<String>,
 }
 
 /// Why a game failed.
@@ -150,6 +152,7 @@ impl Default for LiveOptions {
             reopen: None,
             again: None,
             own: None,
+            account: None,
         }
     }
 }
@@ -1850,6 +1853,7 @@ fn run_record(
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default(),
         command: "nat20 new".into(),
+        account: options.account.clone(),
         profile: None,
         settings: settings(cast, options),
         build,

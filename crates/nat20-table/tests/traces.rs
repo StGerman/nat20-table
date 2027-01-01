@@ -61,6 +61,7 @@ async fn table_server(name: &str, traces: LangfuseKeys) -> (server::Running, Pat
         traces: Some(traces),
         remote: None,
         stories: None,
+        account: None,
     })
     .await
     .unwrap();
