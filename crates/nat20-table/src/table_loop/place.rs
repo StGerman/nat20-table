@@ -633,7 +633,7 @@ mod tests {
         let shown = |language| {
             let ru = IndexMap::from([("torva".to_string(), "Торва".to_string())]);
             let names = SeatNames::new(language, ru, Default::default());
-            crate::situation::situation_of(&state, None, None, &names)
+            crate::situation::situation_of(&state, None, None, &names, &Default::default())
                 .expect("a situation")
                 .shown
         };

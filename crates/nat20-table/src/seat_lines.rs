@@ -26,6 +26,7 @@ use nat20_seat_contract::Language;
 use serde::{Deserialize, Serialize};
 
 use crate::arrivals::Pronoun;
+use crate::people::Stand;
 use crate::words::{plural, skill_ru, titled};
 
 /// The table's Russian words for engine ids (`ru/options.json`, beside this file).
@@ -197,10 +198,16 @@ pub struct PartyPerson {
 /// One of the pack's own people a scene places as a creature (`npc` on a scene creature).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct PackPerson {
-    /// Their id, which is the creature's handle.
+    /// Their id, which is the creature's handle unless `stands` names another.
     pub id: String,
     /// Every form of their name.
     pub names: Vec<String>,
+    /// How they look, in the run's language.
+    #[serde(default)]
+    pub look: Option<String>,
+    /// The scenes that have them.
+    #[serde(default)]
+    pub stands: Vec<Stand>,
 }
 
 /// What the seat knows of people beyond the engine's view (AGT-107): the run-language lines the
@@ -214,6 +221,12 @@ pub struct PeopleBook {
     pub party: Vec<PartyPerson>,
     /// The pack's own people.
     pub npcs: Vec<PackPerson>,
+    /// Each scene's place, as the run's language names it.
+    #[serde(default)]
+    pub places: HashMap<String, String>,
+    /// The handles each scene's file gives its own creatures, spawned ones too.
+    #[serde(default)]
+    pub own: HashMap<String, Vec<String>>,
 }
 
 /// The key of a person's line in the people book: the person and the engine's English line.

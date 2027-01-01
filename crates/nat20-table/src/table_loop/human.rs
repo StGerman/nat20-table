@@ -965,7 +965,11 @@ impl TableLoop {
         let map = self.map_changed(player, &scene).await?;
         let event = self.table(|s| {
             let seen = seen.as_ref();
-            let situation = seen.and_then(|st| situation_of(st, turn.as_ref(), options, &s.names));
+            if let Some(state) = seen {
+                s.met.sees(&s.names.people, state);
+            }
+            let situation =
+                seen.and_then(|st| situation_of(st, turn.as_ref(), options, &s.names, &s.met));
             let player = seen.filter(|st| matches!(st, State::Player { .. }));
             let road = match player {
                 Some(State::Player {
