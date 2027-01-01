@@ -33,6 +33,7 @@ use crate::things::{goes_in_hand, things_of};
 use crate::transcript::{DmWake, RecordKind};
 use crate::view::{format_dm_state, format_options, format_state};
 
+mod reach;
 mod reminders;
 #[cfg(test)]
 mod reminders_tests;
@@ -2903,49 +2904,6 @@ impl DmTools {
         self.send(cmd, |_| ok).await
     }
 
-    /// Out of combat: a creature picks up an item lying within 5 feet (protocol §4.19).
-    pub async fn pick_up(&self, actor: &str, item: &str) -> Outcome {
-        if let Some(missing) = self.in_scene(actor).await? {
-            return Ok(missing);
-        }
-        let cmd = json!({"cmd": "pick_up", "actor": actor, "item": item});
-        self.send(cmd, |_| {
-            format!("{actor} holds it now; it is on their sheet")
-        })
-        .await
-    }
-
-    /// Out of combat: what a fallen or surrendered creature within 5 feet carries, named to the
-    /// whole table (rule T2).
-    pub async fn search(&self, actor: &str, from: &str) -> Outcome {
-        if let Some(missing) = self.in_scene(actor).await? {
-            return Ok(missing);
-        }
-        let cmd = json!({"cmd": "search", "actor": actor, "from": from});
-        self.send(cmd, |r| {
-            let found: Vec<String> = r.events.iter().map(told_line).collect();
-            format!(
-                "{}. There is nothing else on them",
-                found.join("\n").trim_end_matches('.')
-            )
-        })
-        .await
-    }
-
-    /// Out of combat: takes what is named, or everything, from a fallen or surrendered creature
-    /// within 5 feet.
-    pub async fn loot(&self, actor: &str, from: &str, what: Option<&Value>) -> Outcome {
-        if let Some(missing) = self.in_scene(actor).await? {
-            return Ok(missing);
-        }
-        let mut cmd = json!({"cmd": "loot", "actor": actor, "from": from});
-        if let Some(what) = what {
-            cmd["what"] = what.clone();
-        }
-        self.send(cmd, |_| "taken; what moved is in the events".into())
-            .await
-    }
-
     /// Out of combat: a captive tries to get out of what ties it; the engine rolls (rule C3).
     pub async fn break_free(&self, actor: &str, how: &str) -> Outcome {
         if let Some(missing) = self.in_scene(actor).await? {
@@ -4330,8 +4288,12 @@ mod tests {
             .await
             .expect("answered");
         assert!(placed.ok, "{}", placed.text);
+        // Maren stands away from the post: the answer is the torch in her hands, not a refusal
+        // that sends the Narrator for a move (AGT-218).
         let far = dm.pick_up("maren", "torch_1").await.expect("answered");
-        assert!(!far.ok, "{}", far.text);
+        assert!(far.ok, "{}", far.text);
+        let again = dm.pick_up("maren", "torch_1").await.expect("answered");
+        assert!(!again.ok, "{}", again.text);
         let nobody = dm.drop_item("rufus", "torch").await.expect("answered");
         assert!(!nobody.ok, "{}", nobody.text);
         // The found blade goes into a hand and back (API-90): Bren wields a Longsword and a Shield,
