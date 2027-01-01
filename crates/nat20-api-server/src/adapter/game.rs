@@ -168,6 +168,9 @@ struct SceneCreature {
     /// What its stat block alone puts in its pack (a Priest's amulet). The block gives it again
     /// wherever the person is placed next, so it is never written back as theirs (MAP-74).
     block_pack: Vec<ItemId>,
+    /// It came into the running scene with `load_scene{party}`; the scene's own file, a spawn or
+    /// the DM placed every other.
+    carried: bool,
 }
 
 /// A target the monster policy weighs.
@@ -407,6 +410,9 @@ pub struct Game {
     pending: Vec<Pending>,
     /// Hit Points per creature as of the last logged event.
     hp: HpTracker,
+    /// The Hit Points people of the story were left with, by npc id, for those this scene places
+    /// (API-126).
+    wounds: HashMap<String, u32>,
     keys: RollKeys,
     global_seen: usize,
     /// Set when combat ended by itself: the side left standing, if any.
@@ -536,6 +542,7 @@ impl Game {
             shoves: Vec::new(),
             provokers: None,
             spawn_round: 0,
+            wounds: HashMap::new(),
             yielded: HashSet::new(),
             paid: level_up::Paid::default(),
             blow_round: 0,
@@ -2349,6 +2356,9 @@ impl Game {
             .flat_map(|s| s.creatures.iter().cloned())
             .collect();
         let entities = self.place_defs(&defs, false)?;
+        for def in &defs {
+            self.keep_wound(&def.handle.0, def.npc.as_deref());
+        }
         for spawn in spawns {
             self.scene.placed.insert(spawn.id.clone());
             self.pending.push(Pending {
@@ -2386,6 +2396,7 @@ impl Game {
                     npc: def.npc.clone(),
                     stays: def.stays,
                     block_pack: goods::block_pack(&self.engine, entity, def),
+                    carried: false,
                 }),
                 Err(e) => {
                     failed = Some(e);
@@ -2410,6 +2421,7 @@ impl Game {
                 let present = self.scene.creatures.clone();
                 self.settle_captives(&present, &new);
             }
+            self.keep_neutral(&all);
             failed = check_sides(&self.engine, &all).err();
         }
         if failed.is_none() {
@@ -2528,6 +2540,31 @@ impl Game {
         name: Option<&str>,
         carries: Option<&nat20_api_contract::Carries>,
     ) -> Result<(), ApiError> {
+        let def = nat20_api_contract::SceneCreature {
+            handle: handle.clone(),
+            pregen: None,
+            monster: Some(monster.to_owned()),
+            side,
+            control: Control::Scripted,
+            at: at.clone(),
+            carries: carries.cloned(),
+            npc: None,
+            stays: false,
+            hurt: None,
+            bound: None,
+        };
+        self.place_def(&def, monster, name)
+    }
+
+    /// `place_creature` for a creature described as a scene file describes one, its stat block
+    /// `monster`.
+    pub fn place_def(
+        &mut self,
+        def: &nat20_api_contract::SceneCreature,
+        monster: &str,
+        name: Option<&str>,
+    ) -> Result<(), ApiError> {
+        let handle = &def.handle;
         if !scene::is_creature_handle(&handle.0) || self.handle_taken(&handle.0) {
             return Err(error(
                 ErrorCode::BadRequest,
@@ -2549,7 +2586,7 @@ impl Game {
                 "A display name is one line of at most 40 characters.",
             ));
         }
-        if let Placement::Anchor { anchor } = at
+        if let Placement::Anchor { anchor } = &def.at
             && !self.scene.anchors.iter().any(|a| a.id == *anchor)
         {
             let mut e = error(
@@ -2569,24 +2606,12 @@ impl Game {
                 format!("There is no stat block {monster}."),
             ));
         }
-        let def = nat20_api_contract::SceneCreature {
-            handle: handle.clone(),
-            pregen: None,
-            monster: Some(monster.to_owned()),
-            side,
-            control: Control::Scripted,
-            at: at.clone(),
-            carries: carries.cloned(),
-            npc: None,
-            stays: false,
-            hurt: None,
-        };
         // A fight that ended by itself is closed before anything new is placed.
         self.drain();
         self.close_finished_fight();
         // A creature the scene file doesn't list is the caller's request, not a bad scene.
         let placed = self
-            .place_defs(std::slice::from_ref(&def), true)
+            .place_defs(std::slice::from_ref(def), true)
             .map_err(|mut e| {
                 if e.code == ErrorCode::BadScene {
                     e.code = ErrorCode::BadRequest;
@@ -2598,6 +2623,9 @@ impl Game {
                 .engine
                 .world
                 .insert_one(placed[0], Name::new(name.trim()));
+        }
+        if def.hurt.is_some() {
+            self.known_hurt(placed[0]);
         }
         self.pending.push(Pending {
             round: self.round(),
@@ -3043,6 +3071,21 @@ impl Game {
         self.attitude_overrides(eb, |o| {
             o.entities.insert(ea, attitude);
         });
+    }
+
+    /// A neutral creature is nobody's foe, whatever the factions say (API-126): a commoner tied up
+    /// among goblins is in nobody's fight.
+    fn keep_neutral(&mut self, creatures: &[SceneCreature]) {
+        for (i, a) in creatures.iter().enumerate() {
+            for b in &creatures[i + 1..] {
+                let hostile =
+                    systems::factions::mutual_attitude(&self.engine.world, a.entity, b.entity)
+                        == Attitude::Hostile;
+                if hostile && (a.side == Side::Neutral) != (b.side == Side::Neutral) {
+                    self.align_attitudes(a, b);
+                }
+            }
+        }
     }
 
     /// Changes `entity`'s attitude overrides in core, adding the component the first time.

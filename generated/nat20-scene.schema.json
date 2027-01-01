@@ -79,6 +79,13 @@
         "type": "string"
       }
     },
+    "on_load_unless": {
+      "description": "The deeds that keep `on_load` from being written: when the world remembers any of them,\nnone of `on_load` is (the Mill's `wenna_saved`, when Wenna died in the cellar). DM-only.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "party_start": {
       "description": "Anchor ids where creatures carried in by `load_scene{party}` are placed, in the order the\nparty lists them. An anchor may repeat, and the last one takes every creature past the\nlist: a creature whose anchor is taken, by the party before it or by a creature the scene\nplaces, stands in the first free space beside it, two abreast and 5 feet apart. Empty for a\nscene that takes no party.",
       "type": "array",
@@ -108,7 +115,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.129"
+    "version": "1.0.0-dev.132"
   },
   "$defs": {
     "Ability": {
@@ -168,6 +175,45 @@
         "id",
         "name",
         "position_ft"
+      ]
+    },
+    "Binding": {
+      "description": "Who tied a creature up, and with what.",
+      "type": "object",
+      "properties": {
+        "by": {
+          "description": "Who tied it, while they are in the scene.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Handle"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "with": {
+          "description": "What with.",
+          "$ref": "#/$defs/Bond"
+        }
+      },
+      "required": [
+        "with"
+      ]
+    },
+    "Bond": {
+      "description": "What a creature is tied up with.",
+      "oneOf": [
+        {
+          "description": "A rope of any kind.",
+          "type": "string",
+          "const": "rope"
+        },
+        {
+          "description": "Manacles.",
+          "type": "string",
+          "const": "manacles"
+        }
       ]
     },
     "CarriedItem": {
@@ -681,7 +727,7 @@
           "minimum": 0
         },
         "injury": {
-          "description": "The injury it has with them, until it is healed to its maximum. Everyone sees it.",
+          "description": "What is wrong with it. Everyone sees it.",
           "$ref": "#/$defs/Injury"
         }
       },
@@ -695,9 +741,14 @@
       "description": "An injury a scene can give a creature it places. Nothing in the rules lays one.",
       "oneOf": [
         {
-          "description": "A broken leg: its Speed is halved.",
+          "description": "A broken leg, until it is healed to its maximum: its Speed is halved.",
           "type": "string",
           "const": "broken_leg"
+        },
+        {
+          "description": "An illness: it has the Poisoned condition until something ends that (Lay On Hands' cure, a\nLesser Restoration). Hit Points alone don't cure it (API-125).",
+          "type": "string",
+          "const": "sick"
         }
       ]
     },
@@ -838,6 +889,17 @@
         "at": {
           "description": "Where it is placed.",
           "$ref": "#/$defs/Placement"
+        },
+        "bound": {
+          "description": "What already ties it up when the party meets it, and who tied it, by the handle of\nanother creature of the scene (API-126). Only for a creature with a stat block, never on\nthe party's side. It is untied or gets loose as anyone tied in play is.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Binding"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "carries": {
           "description": "Coin and items it carries beyond a pregen's own equipment and money, taken by `loot`\nonce it falls or surrenders. Players never see it before then (protocol §5).",

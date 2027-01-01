@@ -11,7 +11,9 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{Ability, Coins, DamageType, EndCombatReason, Handle, Light, PointFt, Side, Skill};
+use crate::{
+    Ability, Binding, Coins, DamageType, EndCombatReason, Handle, Light, PointFt, Side, Skill,
+};
 
 /// One scene: where it happens, who is there, and what the engine resolves in it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -56,6 +58,10 @@ pub struct SceneFile {
     /// world, nothing is written. DM-only.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on_load: Vec<String>,
+    /// The deeds that keep `on_load` from being written: when the world remembers any of them,
+    /// none of `on_load` is (the Mill's `wenna_saved`, when Wenna died in the cellar). DM-only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub on_load_unless: Vec<String>,
     /// The ways this scene can end that earn story XP (API-79, own-hero design §6.3): the DM
     /// names one with `end_scene` when the story reaches it, and the engine gives the XP the
     /// file states. The DM picks a written ending and never sets an amount. DM-only.
@@ -137,6 +143,11 @@ pub struct SceneCreature {
     /// `healed_<npc>` is written by the healer, and a later scene places it whole.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hurt: Option<Hurt>,
+    /// What already ties it up when the party meets it, and who tied it, by the handle of
+    /// another creature of the scene (API-126). Only for a creature with a stat block, never on
+    /// the party's side. It is untied or gets loose as anyone tied in play is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bound: Option<Binding>,
 }
 
 /// How hurt a creature is when a scene places it.
@@ -145,7 +156,7 @@ pub struct SceneCreature {
 pub struct Hurt {
     /// Its Hit Points, at least 1 and below its maximum.
     pub hp: u32,
-    /// The injury it has with them, until it is healed to its maximum. Everyone sees it.
+    /// What is wrong with it. Everyone sees it.
     pub injury: Injury,
 }
 
@@ -153,8 +164,11 @@ pub struct Hurt {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Injury {
-    /// A broken leg: its Speed is halved.
+    /// A broken leg, until it is healed to its maximum: its Speed is halved.
     BrokenLeg,
+    /// An illness: it has the Poisoned condition until something ends that (Lay On Hands' cure, a
+    /// Lesser Restoration). Hit Points alone don't cure it (API-125).
+    Sick,
 }
 
 /// What a creature carries for `loot`.

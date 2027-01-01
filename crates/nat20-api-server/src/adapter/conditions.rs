@@ -31,9 +31,13 @@ use super::{game::wire_kind, names};
 const BURNING: &str = "effect.burning";
 /// Core's id of a broken leg (API-124).
 const BROKEN_LEG: &str = "effect.injury.broken_leg";
+/// Our overlay's id of an illness (API-125).
+const SICK: &str = "effect.injury.sick";
+const BOUND_WITH_ROPE: &str = "effect.item.bound_with_rope";
+const BOUND_WITH_MANACLES: &str = "effect.item.bound_with_manacles";
 const BINDINGS: [(&str, Bond); 2] = [
-    ("effect.item.bound_with_rope", Bond::Rope),
-    ("effect.item.bound_with_manacles", Bond::Manacles),
+    (BOUND_WITH_ROPE, Bond::Rope),
+    (BOUND_WITH_MANACLES, Bond::Manacles),
 ];
 
 /// What the log last showed of one creature's conditions and effects.
@@ -83,13 +87,31 @@ impl EffectSnap {
 
 /// Whether the effect is one anybody sees on the creature, whoever laid it.
 fn in_sight(effect: &EffectId) -> bool {
-    [BURNING, BROKEN_LEG].contains(&effect.id())
+    [BURNING, BROKEN_LEG, SICK].contains(&effect.id())
 }
 
 /// Core's effect for an injury a scene gives.
 pub fn injury_effect(injury: Injury) -> EffectId {
     match injury {
         Injury::BrokenLeg => EffectId::new("nat20_core", BROKEN_LEG),
+        Injury::Sick => EffectId::new("nat20_demo", SICK),
+    }
+}
+
+/// Whether a creature has an injury a scene gave it.
+pub fn injured(engine: &EngineState, entity: Entity) -> bool {
+    let effects = engine.world.get::<&EffectManager>(entity);
+    effects.is_ok_and(|e| {
+        e.values()
+            .any(|i| [BROKEN_LEG, SICK].contains(&i.effect_id.id()))
+    })
+}
+
+/// Core's effect for what ties a creature up.
+pub fn binding_effect(with: Bond) -> EffectId {
+    match with {
+        Bond::Rope => EffectId::new("nat20_core", BOUND_WITH_ROPE),
+        Bond::Manacles => EffectId::new("nat20_core", BOUND_WITH_MANACLES),
     }
 }
 
@@ -115,7 +137,7 @@ pub fn conditions_of(engine: &EngineState, entity: Entity) -> Vec<Condition> {
 }
 
 /// What anyone who looks at the creature sees on it (API-118, API-124): that it burns, what it is
-/// tied with, then that its leg is broken.
+/// tied with, then that its leg is broken or that it is ill.
 pub fn in_plain_sight(
     engine: &EngineState,
     entity: Entity,
@@ -130,12 +152,16 @@ pub fn in_plain_sight(
         out.push(InPlainSight::Burning);
     }
     let broken_leg = effects.values().any(|i| i.effect_id.id() == BROKEN_LEG);
+    let sick = effects.values().any(|i| i.effect_id.id() == SICK);
     drop(effects);
     if let Some(Binding { by, with }) = binding(engine, entity, handles) {
         out.push(InPlainSight::Bound { by, with });
     }
     if broken_leg {
         out.push(InPlainSight::BrokenLeg);
+    }
+    if sick {
+        out.push(InPlainSight::Sick);
     }
     out
 }
@@ -151,7 +177,9 @@ pub fn binding(
     let effects = world.get::<&EffectManager>(entity).ok()?;
     BINDINGS.iter().find_map(|(id, with)| {
         let instance = effects.values().find(|i| i.effect_id.id() == *id)?;
-        let by = instance.applier(world).and_then(|e| handles.get(&e));
+        // One its scene found tied by nobody it has is not said to have tied itself (API-126).
+        let by = instance.applier(world).filter(|e| *e != entity);
+        let by = by.and_then(|e| handles.get(&e));
         Some(Binding {
             by: by.cloned().map(Handle),
             with: *with,

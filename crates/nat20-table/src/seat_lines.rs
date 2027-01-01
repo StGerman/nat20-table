@@ -1283,6 +1283,8 @@ fn mastery_laid(effect: &str, on: &Handle, by: &Handle, ctx: &SeatContext) -> Op
         ("burning", false) => format!("{who} is on fire."),
         ("injury/broken_leg", true) => format!("{who}: нога сломана."),
         ("injury/broken_leg", false) => format!("{who} has a broken leg."),
+        ("injury/sick", true) => format!("{who}: болезнь."),
+        ("injury/sick", false) => format!("{who} is ill."),
         ("mastery/sap", true) => format!("{who} теряет равновесие и в следующий раз бьёт неточно."),
         ("mastery/sap", false) => {
             format!("{who} is knocked off balance and likelier to miss with the next attack.")
@@ -1314,6 +1316,8 @@ fn mastery_over(effect: &str, on: &Handle, spent: bool, ctx: &SeatContext) -> Op
         ("burning", false, _) => format!("{who} is no longer on fire."),
         ("injury/broken_leg", true, _) => format!("{who}: нога срослась."),
         ("injury/broken_leg", false, _) => format!("{who}'s broken leg is whole again."),
+        ("injury/sick", true, _) => format!("{who}: болезнь прошла."),
+        ("injury/sick", false, _) => format!("{who} is well again."),
         ("mastery/sap", true, true) => format!("{who} бьёт, ещё не поймав равновесие."),
         ("mastery/sap", false, true) => format!("{who} was still off balance for that strike."),
         ("mastery/sap", true, false) => format!("{who} снова держит равновесие."),
