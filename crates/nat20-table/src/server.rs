@@ -2346,6 +2346,7 @@ mod tests {
             games: Mutex::new(Vec::new()),
             shelf: Some(Shelf::new(dir.clone())),
             waking: tokio::sync::Mutex::new(()),
+            away: None,
         });
         let first = shared.waking.lock().await;
         let headers = HeaderMap::new();

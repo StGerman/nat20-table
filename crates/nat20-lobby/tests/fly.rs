@@ -562,36 +562,35 @@ async fn a_story_goes_on_on_another_machine() {
         env!("CARGO_MANIFEST_DIR"),
         "/../nat20-table/tests/fixtures/scene-save.json"
     );
+    let mut save: Value = serde_json::from_str(&std::fs::read_to_string(save).unwrap()).unwrap();
+    for player in ["torva", "kit", "ilsa"] {
+        save["agents"][player] = json!({"notes": [], "summaries": []});
+    }
+    save["agents"]["dm"] = json!({"memory": [], "summaries": []});
     let second = Piece {
         files: vec![Gained {
             path: format!("{run}/scene-save.json"),
             from: 0,
-            text: std::fs::read_to_string(save).unwrap(),
+            text: save.to_string(),
         }],
         ..first
     };
     let second = serde_json::to_string(&second).unwrap();
-    let mut objects = world.objects.lock().unwrap();
-    objects.insert(format!("{folder}/000001/00002.json"), second);
-    drop(objects);
+    let name = format!("{folder}/000001/00002.json");
+    world.objects.lock().unwrap().insert(name, second);
 
     let again = || OpenStory::Continue {
         story: story.clone(),
     };
     let opened = lobby.open(&reader, again()).await.unwrap();
-    let (phone, mut seat) = sit_down(&opened.link).await;
-    // The page begins at the scene the save is of.
-    let page = async {
-        loop {
-            let said = heard(&mut seat).await.to_string();
-            if said.contains("This scene starts again") {
-                return;
-            }
-        }
+    let (phone, _seat) = sit_down(&opened.link).await;
+    // It begins at the scene the save is of, in a run of its own.
+    let runs = world.dir.join("00000000000002/runs");
+    let told = |run: std::io::Result<std::fs::DirEntry>| {
+        std::fs::read_to_string(run.unwrap().path().join("transcript.jsonl")).unwrap_or_default()
     };
-    tokio::time::timeout(Duration::from_secs(30), page)
-        .await
-        .expect("the scene starts again");
+    let mut told = std::fs::read_dir(runs).unwrap().map(told);
+    assert!(told.any(|run| run.contains("s5_mill_cellar starts again")));
     phone.close().await;
     until("the second Machine goes", gone).await;
     // Its folder has all of the story, so the next one reads no other.
