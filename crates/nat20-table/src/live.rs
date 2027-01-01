@@ -2129,6 +2129,29 @@ mod tests {
         );
     }
 
+    /// A goblin who gave up and named himself to nobody stays a goblin on the page, also when a
+    /// later scene gives his handle to another.
+    #[test]
+    fn a_person_nobody_named_stays_the_creature_they_looked_like() {
+        let (mut names, mut met) = (mill_names(), PeopleMet::default());
+        opens(&mut met, &names, "s3_mill_yard");
+        let gave_up = serde_json::json!({"kind": "surrendered", "handles": ["goblin_2"]});
+        happens(&mut met, &names, gave_up);
+        let here = listed(&mut met, &names, &[("goblin_2", "bloodied")]);
+        let goblin = names.person("goblin_2");
+        assert_eq!(here, [person(&goblin, PersonState::Here, None)]);
+
+        let own = names.people.own.get_mut("s6_wrap_up").expect("the scene");
+        own.push("goblin_2".into());
+        opens(&mut met, &names, "s6_wrap_up");
+        listed(&mut met, &names, &[("goblin_2", "unhurt")]);
+        let page = met.listed(&names, &[]);
+        assert_eq!(page.len(), 1, "{page:?}");
+        assert_eq!(page[0].state, PersonState::Elsewhere);
+        assert_eq!((&*page[0].id, &page[0].name), ("goblin_2", &goblin));
+        assert!(page[0].forms.is_empty(), "{page:?}");
+    }
+
     fn seats(party: &[&str], human: Option<&str>) -> TableSeats {
         TableSeats {
             party: party.iter().map(|p| (*p).to_string()).collect(),

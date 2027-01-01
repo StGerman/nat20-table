@@ -216,10 +216,12 @@ impl PeopleMet {
         let seen = others.iter().find(|c| Some(c.handle.0.as_str()) == handle);
         let health = seen.map(|c| c.health);
         let state = self.state(who, met, health)?;
-        let looks_like = handle.or(met.body.as_ref().map(|b| b.handle.as_str()));
-        let id = match looks_like {
-            Some(creature) if !met.named => creature,
-            _ => &who.id,
+        // Until the name is told they are the creature the human saw, never the pack's own id.
+        let creature = seen.map(|c| c.handle.0.as_str());
+        let id = if met.named {
+            &who.id
+        } else {
+            creature.or(met.body.as_ref().map(|b| b.handle.as_str()))?
         };
         let here = matches!(state, PersonState::Here | PersonState::Unconscious);
         let last_seen = met
@@ -229,7 +231,7 @@ impl PeopleMet {
         Some(Person {
             id: id.to_owned(),
             name: names.person(id),
-            forms: if id == who.id {
+            forms: if met.named {
                 who.names.clone()
             } else {
                 Vec::new()
