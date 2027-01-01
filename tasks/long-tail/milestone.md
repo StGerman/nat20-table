@@ -10,10 +10,10 @@ state: open
 Each small rule that no other box carries works in the engine. Count of 2026-12-11 (<https://claude.ai/artifact/2wPSW5KQkWmdSDGCZH9jc5>):
 
 - **Rules:** size change, create item, split, item damage, illusion, incorporeal, ethereal, engulf, possession, metamagic; one task per rule.
-- **Climb and jump** are in no box yet, between Wings and the long tail; listed here until Stas says (8 items need only them).
-- **24 items land last with this box:** 9 monsters, 5 spells, 8 magic items, 2 class features.
-- **Things that wait for this box** (`held` in core's item seeds; the A5E ones are ITM-15): the Deck of Illusions, the Potion of Growth, the Robe of Useful Items; with climb and jump, the Boots of Striding and Springing, the Gloves of Swimming and Climbing, the Potion of Climbing, the Ring of Jumping, the Slippers of Spider Climbing; seventeen A5E items, one small rule each or shared by two or three.
-- **From New trades** (`dropped` in core's `core/tests/data/classes/`): Enlarge/Reduce, Goodberry, Phantasmal Force; a Druid's change of a known form on a Long Rest, and gear dropped or worn in a form; a Monk's Dexterity for Grapple and Shove, and a deflected attack sent at someone other than the attacker; a Thief's spell from a magic item with Fast Hands. With climb and jump: Jump, Spider Climb, Slow Fall, Step of the Wind's doubled jump, Second-Story Work, Otherworldly Leap.
+- **Climb and jump** went to Walls and cover (`tasks/walls-and-cover/`), with the 8 items that need only them (Stas, 2027-01-02).
+- **16 items land last with this box:** 9 monsters, 3 spells, 3 magic items, 1 class feature.
+- **Things that wait for this box** (`held` in core's item seeds; the A5E ones are ITM-15): the Deck of Illusions, the Potion of Growth, the Robe of Useful Items; seventeen A5E items, one small rule each or shared by two or three.
+- **From New trades** (`dropped` in core's `core/tests/data/classes/`): Enlarge/Reduce, Goodberry, Phantasmal Force; a Druid's change of a known form on a Long Rest, and gear dropped or worn in a form; a Monk's Dexterity for Grapple and Shove, and a deflected attack sent at someone other than the attacker; a Thief's spell from a magic item with Fast Hands.
 - **Waits on** nothing named.
 
 # Exit criterion
