@@ -2317,12 +2317,36 @@ fn in_words(visit: &mut Visit<'_>, offers: &[Offer], text: &str) -> bool {
     }
 }
 
-/// One answer of a scripted player: an offer by its number from 1, or own words (for "No. Write:
-/// …", the two lines joined by a newline).
+/// A written answer by its id (a trade's, a species'), wherever it stands. The clerk's own
+/// answers to a question differ at every visit, so a number does not name one of them: when the
+/// answer is not on the screen, "None of these" unfolds the written list first. Returns the
+/// words of the answer taken.
+fn written(visit: &mut Visit<'_>, offers: &[Offer], id: &str) -> Option<String> {
+    let wanted = Move::Written(id.to_owned());
+    let words = |offers: &[Offer]| {
+        let found = offers.iter().find(|o| o.move_ == wanted);
+        found.map(|o| o.says.clone())
+    };
+    if let Some(says) = words(offers) {
+        return visit.play(wanted).is_ok().then_some(says);
+    }
+    if !offers.iter().any(|o| o.move_ == Move::More) {
+        return None;
+    }
+    visit.play(Move::More).ok()?;
+    let says = words(&visit.offers())?;
+    visit.play(wanted).is_ok().then_some(says)
+}
+
+/// One answer of a scripted player: an offer by its number from 1, a written answer by its id,
+/// or own words (for "No. Write: …", the two lines joined by a newline).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Answer {
     /// The offer with this number.
     Pick(usize),
+    /// The written answer with this id (`fighter`, `goblin`), unfolded first when it is folded
+    /// away or the answers on the screen are the clerk's own.
+    Written(String),
     /// The player's own words.
     Words(String),
 }
@@ -2380,6 +2404,13 @@ pub async fn script<C: Clerk>(
                     visit.play(o.move_.clone()).is_ok()
                 }
                 _ => false,
+            },
+            Some(Answer::Written(id)) => match written(&mut visit, &offers, id) {
+                Some(says) => {
+                    out.push(format!("> {says}"));
+                    true
+                }
+                None => false,
             },
             Some(Answer::Words(words)) => {
                 out.push(format!("> {}", words.replace('\n', " / ")));
