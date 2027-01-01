@@ -6,18 +6,18 @@
 ## 1. Shape
 
 ```
-iPhone ──TLS──► lobby (Fly app nat20-lobby: nat20 serve --lobby, scales to zero, one volume)
-                 │  /signup /open /account, accounts in SQLite on the volume
-                 │  /table/{id}/… ── fly-replay: app=nat20-tables; instance=<machine> ──┐
-                 ▼                                                                       ▼
-          Fly Machines API ── create, one per game, image by digest ──► game Machine (app nat20-tables)
-                                                                          engine + loop + tools, one table
+iPhone ──HTTPS──► lobby (Fly app nat20-lobby: nat20 lobby, scales to zero, one volume)
+   │               │  /signup /stories /open /account, accounts in SQLite on the volume
+   │               ▼                                          ▲ ready, left (HTTPS)
+   │        Fly Machines API ── create, one per game ──► game Machine (app nat20-tables: nat20 game)
+   └──iroh──► nat20-relay ◄──────────────iroh──────────────   engine + loop + tools, one table
                                                                           journal ──► S3  s3://<bucket>/accounts/<account>/<run>/
 ```
 
 - **The lobby** ("the front" until 2026-12-29, decision 0175) is a server of its own in the same binary (crate `nat20-lobby`, CON-73, 2027-01-01; this page first called it the table server in a lobby mode): accounts, sign-up (0139), `/open`, deletion, and routing. Fly starts it on a request and stops it when idle. Accounts live in SQLite on its one volume. A conditional insert enforces one open game per account (R3). No second store is needed while there is one lobby.
-- **A game Machine** runs one table: the engine, the loop and the tools (0140). It is created from the image of the commit that is current at `/open`, pinned **by digest**, in a separate Fly app, `nat20-tables`, that no `fly deploy` ever touches. A merge deploys only the lobby and publishes a new image. Games in play keep their Machines and their build until they end (R7, no generations).
-- **Routing.** The phone connects to the lobby; the lobby answers `fly-replay` to the game's Machine. The link and every reconnect name the table id, and the lobby maps it to the Machine id.
+- **A game Machine** runs one table: the engine, the loop and the tools (0140). It is created from the image the lobby itself runs at `/open` (each deploy's image has a label of its own that never moves), in a separate Fly app, `nat20-tables`, that no `fly deploy` ever touches. A merge deploys only the lobby and publishes a new image. Games in play keep their Machines and their build until they end (R7, no generations).
+- **Routing.** None of ours. The Machine dials our relay (CON-103), and the phone reaches it over iroh by the key in the link, pictures included (decision 0142, CON-104). The Machine has no public address, and the lobby has no part in a game while it goes on: a lobby that is deployed or asleep stops nobody. `fly-replay`, which this page first had here, is not used.
+- **The Machine and the lobby** speak by two calls, both the Machine's (protocol §10.2): `ready`, with the link, once the relay knows it, and `left`, once the story is put away.
 - **Size.** 512 MB to start (shared CPU). The peak memory of a full adventure decides the size (CON-76 measures it).
 
 ## 2. Records: journal during play, S3 by account
@@ -42,15 +42,16 @@ iPhone ──TLS──► lobby (Fly app nat20-lobby: nat20 serve --lobby, scale
 
 ## 3. Keeping the bill honest
 
-- **Heartbeat and idle limit.** The phone's sockets are the heartbeat. Thirty minutes with no phone stops the table (R6): its last piece is stored, the story waits (`saves-design.md` §6) and the Machine exits.
+- **Heartbeat and idle limit.** The phone's seat is the heartbeat; the Machine itself watches it (CON-74). Thirty minutes with no phone stops the table (R6): its last piece is stored, the story waits (`saves-design.md` §6) and the Machine exits.
 - **Reconciler.** A scheduled Fly Machine, every 10 minutes, lists `nat20-tables` and stops any Machine with no heartbeat for 40 minutes or no matching open table in the lobby's database. A stuck game cannot run for days. On the same tick it wakes the lobby when the lobby's upload queue is not empty or an account is still marked `deleting`, and the lobby drains the queue and finishes the deletions (§2).
 - **Caps.** At most N open games across the service (`--max-tables`, 8 to start) and one per account; past it, `/open` answers `host_busy`.
 - **Spending alert.** A monthly limit and alert in Fly's billing. A budget alert on the AWS account for S3.
 
 ## 4. Deploy
 
-- A merge to main, after `ci-ok`: build the image, push it to Fly's registry, record its digest, and `fly deploy` the lobby with that digest as the image for new games. Game Machines are never updated in place.
-- **Rollback:** point the lobby back at the previous digest. Games already open keep whatever they started on.
+- `deploy/fly/lobby/deploy.sh` builds one image of one commit on Fly's builder and puts the lobby on it; new games start from the same image. Game Machines are never updated in place.
+- **When:** together with an app release, not at every merge. The app and the table refuse each other unless their seat wires are the same (the hash moved four times on 2026-12-30 and 31), and a friend's app changes only when TestFlight brings a new one. A job that deploys on its own comes once the two can differ.
+- **Rollback:** `deploy.sh` with an earlier image. Games already open keep whatever they started on.
 - No SSH, no OS, no Terraform for the host. Fly config lives in the repo as `deploy/fly/`. The S3 bucket, its keys and the budget alert are one small Terraform file (`deploy/aws/`), applied once by Stas.
 
 ## 5. Admin (R10)

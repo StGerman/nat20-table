@@ -335,7 +335,9 @@ fn same(want: &Value, got: &Value, known: &mut HashMap<String, String>) -> bool 
 async fn replay(path: &Path) {
     let name = path.file_stem().unwrap().to_string_lossy().into_owned();
     let house = House::open(&format!("fixture-{name}"), 1).await;
-    let mut known = HashMap::new();
+    // What the Machine of table `t1` shows.
+    let pass = Passes::new(KEY).unwrap().of("t1");
+    let mut known = HashMap::from([("$PASS".to_owned(), pass)]);
     for (index, line) in std::fs::read_to_string(path).unwrap().lines().enumerate() {
         let at = format!("{name}:{}", index + 1);
         let step: Value = serde_json::from_str(line).unwrap();
