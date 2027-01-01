@@ -1,0 +1,8 @@
+# The cloud's image (deploy/fly/lobby/Dockerfile) is built from a clone, `.git` included.
+/target
+/studio
+/runs
+/rosters
+/.cargo/config.toml
+.env
+node_modules

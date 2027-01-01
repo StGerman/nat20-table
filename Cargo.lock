@@ -3167,6 +3167,8 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "futures-util",
+ "jiff 1.1.1",
+ "nat20-lobby",
  "nat20-runtime",
  "nat20-seat-contract",
  "nat20-table",
@@ -3175,6 +3177,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "tokio-tungstenite 0.30.0",
+ "tokio-util",
 ]
 
 [[package]]
@@ -3222,7 +3225,10 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "data-encoding",
+ "iroh",
+ "iroh-relay",
  "jiff 1.1.1",
+ "nat20-runtime",
  "nat20-seat-contract",
  "nat20-table",
  "reqwest",
@@ -3233,6 +3239,7 @@ dependencies = [
  "sha2 0.10.9",
  "tokio",
  "tokio-util",
+ "url",
 ]
 
 [[package]]
