@@ -459,14 +459,42 @@ impl Game {
         );
     }
 
+    /// The Hit Points people were left with, by npc id, for whoever this scene places from now
+    /// on, its spawns included.
+    pub fn remember_wounds(&mut self, wounds: HashMap<String, u32>) {
+        self.wounds = wounds;
+    }
+
     /// A person comes back with the Hit Points they were last left with (API-126), where the
     /// scene has them with more.
-    pub fn left_with(&mut self, handle: &str, hp: u32) {
-        let Ok(entity) = self.entity(handle) else {
+    pub fn keep_wound(&mut self, handle: &str, npc: Option<&str>) {
+        let (Some(&hp), Ok(entity)) = (
+            npc.and_then(|npc| self.wounds.get(npc)),
+            self.entity(handle),
+        ) else {
             return;
         };
         if hp < hit_points(&self.engine, entity).0 {
             systems::health::restore(&mut self.engine.world, entity, hp);
+            self.hp.insert(entity, hit_points(&self.engine, entity));
+        }
+    }
+
+    /// A night's sleep brings a wounded person back to their maximum (API-126). It knits no
+    /// broken leg and cures no illness, so somebody with an injury stays as they are, and so
+    /// does somebody down.
+    pub fn sleep_wound_off(&mut self, handle: &str) {
+        let Ok(entity) = self.entity(handle) else {
+            return;
+        };
+        let world = &self.engine.world;
+        let up = matches!(
+            world.get::<&LifeState>(entity).as_deref(),
+            Ok(LifeState::Normal)
+        );
+        if up && !conditions::injured(&self.engine, entity) {
+            let (_, max, _) = hit_points(&self.engine, entity);
+            systems::health::restore(&mut self.engine.world, entity, max);
             self.hp.insert(entity, hit_points(&self.engine, entity));
         }
     }

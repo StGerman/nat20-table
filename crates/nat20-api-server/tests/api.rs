@@ -4304,3 +4304,70 @@ fn foes_leave_the_one_they_tied_up_alone() {
         assert_eq!(tied["in_plain_sight"][0]["by"], "boss");
     }
 }
+
+/// The state's Hit Points of `handle`, as the DM sees them.
+fn hp_of(api: &mut Api, handle: &str) -> Option<u64> {
+    let state = api.call("dm", json!({ "cmd": "get_state" }));
+    let creatures = state["result"]["state"]["creatures"].as_array().unwrap();
+    creatures.iter().find(|c| c["handle"] == handle)?["hp"].as_u64()
+}
+
+/// A person a spawn brings back has the Hit Points they were left with too (API-126).
+#[test]
+fn a_spawn_brings_a_person_back_as_wounded_as_they_were() {
+    let person = |x_ft: f32| {
+        let mut c = creature("jon", ("monster", "commoner"), "neutral", x_ft);
+        c["npc"] = json!("jon_reed");
+        c["control"] = json!("scripted");
+        c
+    };
+    let mut hurt = person(5.0);
+    hurt["hurt"] = json!({ "hp": 2, "injury": "broken_leg" });
+    let bren = creature("bren", ("pregen", "fighter_l2"), "party", 0.0);
+    let first = json!({ "id": "first", "creatures": [bren, hurt] });
+    let second = json!({
+        "id": "second",
+        "anchors": [anchor("way_in", 0.0)],
+        "party_start": ["way_in"],
+        "spawns": [{ "id": "jon_comes", "when": { "kind": "dm" }, "creatures": [person(20.0)] }],
+    });
+    let dir = data_dir("wounded_spawn", &[("first", first), ("second", second)]);
+    let mut api = Api::new(Server::with_data_dir(dir));
+    for cmd in [
+        json!({ "cmd": "load_scene", "scene_id": "first" }),
+        json!({ "cmd": "load_scene", "scene_id": "second", "party": ["bren"] }),
+        json!({ "cmd": "spawn", "spawn_id": "jon_comes" }),
+    ] {
+        let done = api.call("dm", cmd);
+        assert_eq!(done["ok"], true, "{done}");
+    }
+    assert_eq!(hp_of(&mut api, "jon"), Some(2));
+}
+
+/// A night heals a wounded person who is with the party, so no later scene has the old wound
+/// (API-126).
+#[test]
+fn a_night_heals_the_people_who_are_there() {
+    let slept = (1..=20).find_map(|seed| {
+        let mut api = Api::start(Server::new(), json!({ "cmd": "new_session", "seed": seed }));
+        let at = json!({ "kind": "point", "point": { "x_ft": 5.0, "y_ft": 5.0, "z_ft": 0.0 } });
+        let hit = json!({ "cmd": "submit", "actor": "maren", "option_id": "unarmed_attack", "targets": ["jon"] });
+        for (who, cmd) in [
+            ("dm", json!({ "cmd": "load_scene", "scene_id": "vale_town" })),
+            ("dm", json!({ "cmd": "start_campaign", "party": ["bren", "maren"] })),
+            ("dm", json!({ "cmd": "place_creature", "handle": "jon", "monster": "commoner", "side": "neutral", "at": at, "npc": "jon_reed" })),
+            ("maren", hit),
+        ] {
+            let done = api.call(who, cmd);
+            assert_eq!(done["ok"], true, "{done}");
+        }
+        if hp_of(&mut api, "jon") != Some(1) {
+            return None;
+        }
+        let night = json!({ "cmd": "rest_night", "actor": "bren", "where": "camp" });
+        let night = api.call("bren", night);
+        assert_eq!(night["ok"], true, "{night}");
+        Some(hp_of(&mut api, "jon"))
+    });
+    assert_eq!(slept, Some(Some(4)), "one seed in twenty hits him");
+}

@@ -98,6 +98,15 @@ pub fn injury_effect(injury: Injury) -> EffectId {
     }
 }
 
+/// Whether a creature has an injury a scene gave it.
+pub fn injured(engine: &EngineState, entity: Entity) -> bool {
+    let effects = engine.world.get::<&EffectManager>(entity);
+    effects.is_ok_and(|e| {
+        e.values()
+            .any(|i| [BROKEN_LEG, SICK].contains(&i.effect_id.id()))
+    })
+}
+
 /// Core's effect for what ties a creature up.
 pub fn binding_effect(with: Bond) -> EffectId {
     match with {

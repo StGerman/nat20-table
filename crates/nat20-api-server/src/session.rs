@@ -409,11 +409,25 @@ impl Session {
         let Some(game) = self.game.as_mut() else {
             return;
         };
+        game.remember_wounds(self.wounds.clone());
         for (handle, npc) in &self.card_npcs {
-            if let Some(&hp) = self.wounds.get(npc)
-                && !party.iter().any(|p| p.0 == *handle)
-            {
-                game.left_with(handle, hp);
+            if !party.iter().any(|p| p.0 == *handle) {
+                game.keep_wound(handle, Some(npc));
+            }
+        }
+    }
+
+    /// A night heals the people of the story as it heals the `party` (API-126): those left in
+    /// earlier scenes, and those here.
+    fn sleep_wounds_off(&mut self, party: &[Handle]) {
+        self.wounds.clear();
+        let Some(game) = self.game.as_mut() else {
+            return;
+        };
+        game.remember_wounds(HashMap::new());
+        for handle in self.card_npcs.keys() {
+            if !party.iter().any(|p| p.0 == *handle) {
+                game.sleep_wound_off(handle);
             }
         }
     }
@@ -870,7 +884,7 @@ impl Session {
             ));
             // The contract starts in the morning of the day after the trip.
             self.game_mut()?.dawn(carried.days + 1);
-            self.wounds.clear();
+            self.sleep_wounds_off(&[]);
             self.push_entries();
         }
         Ok(())
@@ -997,8 +1011,6 @@ impl Session {
         let minutes = next.world.night_minutes();
         next.world.pass_night(minutes);
         let price = campaign.inn_here().unwrap_or(0);
-        // A night heals the people left in earlier scenes as it heals the party (API-126).
-        self.wounds.clear();
         if lodging == Lodging::Inn {
             // One payment at a time, each logged before the next, so the coin trial balance
             // (AGT-78) holds after every entry.
@@ -1020,6 +1032,7 @@ impl Session {
         game.dawn(1);
         // A day of service for each Blade who is not dead (API-47).
         next.escort_night(|b| game.is_dead(b));
+        self.sleep_wounds_off(&party);
         self.campaign = Some(next);
         self.push_entries();
         let night = NightView {
@@ -1883,12 +1896,9 @@ impl Session {
         // placed as nobody is not the person who once stood under its handle and fled.
         match npc {
             Some(npc) => {
-                let left_with = self.wounds.get(npc).copied();
                 let game = self.game_mut()?;
                 game.name_person(&handle.0, npc);
-                if let Some(hp) = left_with {
-                    game.left_with(&handle.0, hp);
-                }
+                game.keep_wound(&handle.0, Some(npc));
                 self.card_npcs.insert(handle.0.clone(), npc.clone())
             }
             None => self.card_npcs.remove(&handle.0),
