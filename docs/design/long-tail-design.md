@@ -31,7 +31,7 @@ The question it puts: is this fight worth your sword?
 | | |
 | --- | --- |
 | W1 | A worn thing is an item of its own: `longsword_worn_2` names the Longsword it was made from and its step. A generator writes the family, about 230 files, as it writes the 98 magic ones. Packs, slots, the ground and the roster carry it unchanged. Whatever asks whether someone holds a thing (a scene, a card, a deed) reads the item it was made from. |
-| W2 | A step is added to a nonmagical weapon that damages a corroding creature in melee or thrown; to nonmagical armour on a creature a corroding attack hits; and, on a failed DC 11 Dexterity save against Antennae, to the metal armour worn, else the metal weapon in hand. Never to a natural weapon, a Shield or a magic thing. |
+| W2 | A step is added to a nonmagical weapon that damages a corroding creature in melee or thrown; to nonmagical armour on a creature a corroding attack hits; and, on a failed DC 11 Dexterity save against Antennae, to the metal armour worn, else the metal weapon in hand. Reflexive Antennae is the same touch, as a Reaction to a hit. Never to a natural weapon, a Shield or a magic thing. |
 | W3 | A step takes 1 from the weapon's attack rolls or the armour's Armor Class. A weapon is destroyed at its fifth step, armour when it gives 10. It is then gone (`item_destroyed`) and cannot be mended. |
 | W4 | Mending takes every step off one thing. It takes a minute, so it is offered out of a fight only. Today it costs an action, in a fight too. |
 | W5 | The owner's event and sheet say in words the steps taken and left, and name Mending when someone in the company knows it. Others read that the thing is worn, with no count. |
@@ -96,11 +96,11 @@ The question: it will come back beside one of you, so where do you stand in the 
 
 | | |
 | --- | --- |
-| I1 | Phantasmal Force is an Intelligence save. Failed, core keeps a 10-foot Cube where the target stands, for as long as the caster concentrates. The Cube does not move. At the start of each of the caster's turns it deals 2d8 Psychic if the target is inside it or within 5 feet of it; a target that has walked away takes nothing. |
+| I1 | Phantasmal Force is an Intelligence save. Failed, core keeps a 10-foot Cube where the target stands, for as long as the caster concentrates. The Cube does not move. Once on each of the caster's turns, as it is made and then at the start of each later turn, it deals 2d8 Psychic if the target is inside it or within 5 feet of it; a target that has walked away takes nothing. |
 | I2 | The target's Study, an action, is Investigation against the caster's spell save DC; a success ends the spell. A scripted creature the phantasm has hurt studies it with its next action. |
 | I3 | A phantasm has no mark: only its target perceives it, so no map shows it. The DM's view and the caster's own sheet say where it is. One that harms nobody, a wall or a bridge, is told. Until a mark for one viewer exists (0184, option 3B), no creature casts it at the party: the caster that MAP-78 brings for this spell uses it on a person of the scene. |
 | I4 | A card from the Deck is a Magic action. The table is rolled, and the illusion waits in `unplaced_illusions` under the row's name. The Narrator lays its mark within 30 feet of the thrower (decision 0171); another name is refused. |
-| I5 | One card stands for each thrower. A Magic action lets its mark be laid again within 30 feet of where the card fell. It goes when it is seen through, by the Narrator's check as in 0171, or when the scene changes. |
+| I5 | One card stands for each thrower. A Magic action, by a thrower who sees it from within 120 feet, lets its mark be laid again within 30 feet of where the card fell. It goes when it is seen through, by the Narrator's check as in 0171, or when the scene changes. |
 
 ## 4. The seven clauses
 
