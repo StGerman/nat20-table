@@ -3,6 +3,16 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, a captive gets no credit for the walk home (MAP-94, 2027-01-01)
+- No wire type changes. Behaviour (protocol §2.1): an `on_load` deed is `by` those carried in who are of the party's side. Until now it named everyone in `load_scene{party}`, so a goblin led home captive was remembered as one of those who saved Wenna.
+- Recorded again: `tied_person.jsonl`, where a freed apprentice was credited with bringing himself home.
+- The seat wire is unchanged.
+
+## The lobby and a game's Machine, a new wire (CON-77, 2027-01-01)
+- Additive (protocol §10.2, `nat20-seat-contract::machine`): the order a cloud table's Machine is started with, and its two calls back, `POST /games/{table}/ready` and `POST /games/{table}/left`. Server to server: the app has none of it.
+- New fixture `contract/seat/lobby/machine.jsonl`.
+- `run.json` may name the `account` a cloud table played for. The engine contract and the hashes of the seat, relay and agent wires are unchanged.
+
 ## Seat wire, a place as a model, and its hour (CON-159, 2027-01-01)
 - Additive (protocol §10): a `situation`'s `place` gains `model`, the place for a window that draws it itself (its ground's one picture, its solids in feet, their skins, its lamps and what lies around), and `hour`, `morning`, `day`, `evening` or `night`. Both may be absent. Nothing is sent about the people.
 - Behaviour: `daylight` is `night` exactly when `hour` is. A run with no world clock takes the hour from the scene, which may now state one, so such a scene can be by night; until now it was always day. A turn of the hour sends the place again also when it has no painted plan.
@@ -10,11 +20,6 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - Records: a place record reads an optional `model` and then needs no painted plans; a world's skins are listed in `places/skins/skins.json`; a scene's header, or its entry in the skeleton, reads an optional `hour`. The load refuses a solid that leaves the frame, stands on another anchor's point or names an anchor that is not there.
 - New fixture `contract/seat/model.jsonl`, with its tape.
 - The seat wire's hash changes; the app and the table are updated together. The engine contract, the relay and the agent wires are unchanged.
-
-## The lobby and a game's Machine, a new wire (CON-77, 2027-01-01)
-- Additive (protocol §10.2, `nat20-seat-contract::machine`): the order a cloud table's Machine is started with, and its two calls back, `POST /games/{table}/ready` and `POST /games/{table}/left`. Server to server: the app has none of it.
-- New fixture `contract/seat/lobby/machine.jsonl`.
-- `run.json` may name the `account` a cloud table played for. The engine contract and the hashes of the seat, relay and agent wires are unchanged.
 
 ## The lobby's routes, a new wire (CON-73, 2027-01-01)
 - Additive (protocol §10, `nat20-seat-contract::lobby`): what the app asks the lobby, the one server of the cloud it always finds (decisions 0139, 0141, 0175): `GET /nonce`, `POST /signup`, `GET /adventures`, `GET /stories`, `POST /open`, `DELETE /stories/{id}`, `DELETE /account`, with refusals of their own, `LobbyError`. `xtask gen` writes the app's types to `generated/Lobby.generated.swift`.
