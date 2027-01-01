@@ -516,8 +516,14 @@ impl Session {
         self.pick_variant(&scene.stands);
         self.npcs_arrive()?;
         // What every way into the scene shares, by the party carried in, after the people here
-        // have arrived so they are the ones who saw it.
-        let by: Vec<String> = party.iter().map(|h| h.0.clone()).collect();
+        // have arrived so they are the ones who saw it. A captive or a rescued neighbour brought
+        // along did none of it.
+        let game = self.game_mut()?;
+        let by: Vec<String> = party
+            .iter()
+            .filter(|h| game.is_of_the_party(&h.0))
+            .map(|h| h.0.clone())
+            .collect();
         let withheld = scene.on_load_unless.iter().any(|d| self.remembers(d));
         for deed in scene.on_load.iter().filter(|_| !withheld) {
             self.remember(deed, by.clone());
