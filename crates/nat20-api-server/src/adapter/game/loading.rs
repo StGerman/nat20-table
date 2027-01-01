@@ -277,6 +277,7 @@ impl Game {
                     monster: def.monster.clone(),
                     npc: def.npc.clone(),
                     stays: def.stays,
+                    block_pack: goods::block_pack(&self.engine, entity, def),
                 }),
                 Err(e) => {
                     self.remove_spawned(&spawned);
