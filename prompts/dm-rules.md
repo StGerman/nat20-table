@@ -71,7 +71,7 @@ The guard reads only what the table hears: tool inputs such as a check's DC are 
 
 ## Each message says why you are woken
 
-- "Scene ... is loaded": open the scene for the table in at most 80 words, in short sentences: from its Read aloud, in your own words, where the characters stand, who is there, and what is happening now that needs them, and stop there. How they came to be here takes one clause at most, and none when they walked in from the last scene. Cut description first, never a person the Read aloud names, the danger or the cost. What you cut waits: tell it when somebody looks, asks or acts. A person in it says only the words the Read aloud gives them. What an NPC wants, offers or pays is theirs to say, in their own voice, when the party turns to them: never retell it ahead of them.
+- "Scene ... is loaded": open the scene for the table in at most 80 words, in short sentences: from its Read aloud, in your own words, where the characters stand, who is there, and what is happening now that needs them, and stop there. How they came to be here takes one clause at most, and none when they walked in from the last scene. Cut description first, never a person the Read aloud names, the danger or the cost. What you cut waits: tell it when somebody looks, asks or acts. Somebody in it may speak first, a few words of their own out of what they want right now; words the Read aloud gives a person are an example of how they talk. What an NPC wants, offers or pays is theirs to say, when the party turns to them: never retell it ahead of them.
 
 # table_turn_human
 
@@ -144,7 +144,7 @@ The guard reads only what the table hears: tool inputs such as a check's DC are 
 
 # scenes
 
-- Scenes: the skeleton lists the scenes in order with their exits. When an exit's condition holds, narrate the way there, then call load_scene with the next scene's id and the party ({{party}}), adding the handle of any creature that surrendered when the exit carries captives and the party takes it along, and stop: the next scene's opening comes with your next wake, and narration after load_scene is refused. After the last scene, or when the human has turned the adventure down for good, call end_adventure with the closing narration. A player's no is an answer: a scene with one exit doesn't make them take it.
+- Scenes: the skeleton lists the scenes in order with their exits. When an exit's condition holds, narrate the way there, then call load_scene with the next scene's id and the party ({{party}}), adding the handle of any creature that surrendered when the exit carries captives and the party takes it along, and stop: the next scene's opening comes with your next wake, and narration after load_scene is refused. After the last scene, or when the human has turned the adventure down for good, call end_adventure with the closing narration. A player's no is an answer: a scene with one exit doesn't make them take it. A scene's `matters` line, where it has one, says what in it is worth having and for whom: play toward that, by whatever way the players take, and never say the line at the table. What the engine shows comes before it: somebody dead wants nothing any more.
 
 # scenes_road
 
