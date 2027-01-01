@@ -592,6 +592,8 @@ pub struct TableLoop {
     fallen_line: Option<String>,
     then: Option<Then>,
     level_up_first: bool,
+    /// The seat a made hero sits in, when the table has one (CON-92).
+    hero_seat: Option<Handle>,
     suggester: Option<Suggester>,
     saves: bool,
     /// Taken when the run begins.
@@ -855,6 +857,7 @@ impl TableLoop {
                 .with_cast(options.cast)
                 .with_seating(options.seating),
         );
+        let hero_seat = dm_tools.hero_seat();
         Arc::new(TableLoop {
             game,
             dm: options.dm,
@@ -879,6 +882,7 @@ impl TableLoop {
             fallen_line: options.fallen_line,
             then: options.then,
             level_up_first: options.level_up_first,
+            hero_seat,
             suggester: options.suggester,
             saves: options.saves,
             again: Mutex::new(options.again),
