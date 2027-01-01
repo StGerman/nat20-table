@@ -1,6 +1,6 @@
 # Roadmap
 
-As of 2026-12-24, main cc9d8b0 (table #902 merged 07:22Z); open PRs as they stood that morning. The lines on Things, New trades and Tier 1 in the world are of 2026-12-26 (after table #1081), those on saves of 2026-12-29. Kept by Yan (decision 0065); states from `git log origin/main`, `gh api` and the task files. "Order now", Order and "Waiting on Stas" are rewritten from Stas's decisions of 2026-12-11, 2026-12-12, 2026-12-14 and 2026-12-24; the page of 2026-12-12 (with its own-hero lines of 2026-12-14) and the November order are in `git log -- docs/roadmap.md`. "SRD tier 1", Delivery and Amendments are kept, with notes where a fact changed.
+As of 2026-12-24, main cc9d8b0 (table #902 merged 07:22Z); open PRs as they stood that morning. The lines on Things and Tier 1 in the world are of 2026-12-26 (after table #1081), those on saves of 2026-12-29, those on New trades of 2027-01-01. Kept by Yan (decision 0065); states from `git log origin/main`, `gh api` and the task files. "Order now", Order and "Waiting on Stas" are rewritten from Stas's decisions of 2026-12-11, 2026-12-12, 2026-12-14 and 2026-12-24; the page of 2026-12-12 (with its own-hero lines of 2026-12-14) and the November order are in `git log -- docs/roadmap.md`. "SRD tier 1", Delivery and Amendments are kept, with notes where a fact changed.
 
 ## Order now
 
@@ -22,7 +22,7 @@ Done from the iteration of 2026-12-12 07:45Z (Stas: «1. Да 2. Оба пара
 **Now** (on Stas's words of 2026-12-14 and 2026-12-24):
 
 1. Own hero and prologue, priority 1 (Stas, 2026-12-14 21:01Z: «Запускай "Свой герой" и пролог до 3-го уровня, вместе с сумкой и листом героя (CON-58/59) - но пожалуйста жди ревью от Copilot минимум 1 прогон»). Gate: `docs/scope/your-own-hero-scope.md` §4 (on main), design §7.1's eleven rows, row 8 the exit pair. Rows: 11 done, 5 partial, 10 todo. Every PR waits for one Copilot round before auto-merge. Stas's half of the pair only after the all-AI half on the same build passes.
-2. New trades («Новые ремёсла»; Stas, 2026-12-24; decision 0153): 49 rows done, 3 partial, 6 todo on 2026-12-26. Things («Вещи»), which ran beside it (decision 0154), is done since 2026-12-26 (table #1081): 58 of the 79 tier 1 magic items are at the table, and the other 21 land with Summons, Wings, Water and the long tail.
+2. New trades («Новые ремёсла»; Stas, 2026-12-24; decision 0153): done 2027-01-01, all 67 rows; 120 of the 141 tier 1 spells of levels 0 to 2 are in, and the other 21 are held: Wings 9, Summons 5, the long tail 3, climb and jump 2, The Godmother 2 (DAT-15). Things («Вещи»), which ran beside it (decision 0154), is done since 2026-12-26 (table #1081): 58 of the 79 tier 1 magic items are at the table, and the other 21 land with Summons, Wings, Water and the long tail.
 3. Tier 1 in the world (`tasks/tier-one-in-the-world/`): scope and designs accepted (decisions 0155, 0157, 0163, 0164); 33 rows: 11 done, 1 partial, 21 todo on 2026-12-26. The first two quests, «Жёлтый флаг» and «Полный пансион», are written. The content rows that wait on no box: MAP-69 (zone sets), MAP-70 (the people pass) and MAP-73 (the 58 magic items onto people, finds and stocks).
 
 **Open, not ordered since 2026-12-12:**
@@ -51,7 +51,7 @@ Record 0129 (what v1.0 is and its order) merged with table #719 on 2026-12-12; i
 |---|---|---|---|
 | — | Own hero and prologue (`tasks/own-hero/`) | scope §4: design §7.1's eleven rows, ending with the pair, Stas's half after the AI half passed | open, priority 1: 11 rows done, 5 partial, 10 todo. Plan: 21 PRs, Stas 6 to 6.5 h, 6 to 10 days to the pair |
 | — | Things (`tasks/things/`) | seven rows in its `milestone.md`; decision 0154 | done 2026-12-26: 58 of the 79 tier 1 magic items; the other 21 land with Summons, Wings, Water and the long tail |
-| — | New trades (`tasks/new-trades/`) | design §14's nine exit rows, ending with three all-AI live scenes (Druid in a form, Bard's die out of a fight, Hunter's mark) | open: scope, design and 0153 accepted 2026-12-24 (table #905); 58 rows on 2026-12-26: 49 done, 3 partial, 6 todo |
+| — | New trades (`tasks/new-trades/`) | design §14's nine exit rows, ending with three all-AI live scenes (Druid in a form, Bard's die out of a fight, Hunter's mark) | done 2027-01-01: 67 rows; spells landed 120, held 21 |
 | — | What never worked at the table (`tasks/what-never-worked/`) | design §13, rows E1 to E20, ending with Stas's Mill after the live yard and storeroom passed; no exit pair | open: 12 rows, 14 PRs; design, 0174 and 0177 accepted 2026-12-29 |
 | — | Tier 1 in the world (`tasks/tier-one-in-the-world/`) | `nat20-dev coverage --exit` green: every tier 1 entry placed or on Stas's hold list; one live fight with a compelled hero; no exit pair | open: 33 rows on 2026-12-26: 11 done, 1 partial, 21 todo; not priced beyond scope §8 |
 | — | The table in Rust (`tasks/rust-table/`) | its exit rows 1 to 6: parity with no model, an all-AI full Mill and Stas on the iPhone on one Rust build, no TS left | open: 10 rows done (CON-55 and CON-56 among them; rows 4 and 5 on `b10949b2`); CON-48, 53, 54 partial |
