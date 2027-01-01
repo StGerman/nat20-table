@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## `/admin`, a made hero at an all-AI table (CON-92, 2027-01-01; no schema change)
+- Behaviour (protocol §10): `POST /admin/tables` with `source.hero` and `seat: ai` opens a table where an AI player plays the made hero, in the seat of the companion who shares the hero's trade. Until now it was refused (`bad_adventure`), so an adventure seated by role, which only a made hero opens, could not be played with no person at it. The player's card is the hero's `character.md` below its header, or the book's entry when the file holds the header alone; the table calls on it by the hero's own names, never by the seat's handle.
+- A `hero` with `table` or `party` is refused as before, in new words: "A made hero sits in the world's table with their own party: not with a table or a saved party." `contract/seat/adventure.jsonl` holds it.
+- No wire type and no hash changes: only the doc of `TableSource::Adventure.hero` says more.
+
 ## 1.0.0-dev.130, somebody ill, and somebody placed hurt (API-125, 2027-01-01)
 - Additive (protocol §2.1, §4.10): `hurt` gains the injury `sick`, with the Poisoned condition until something ends it, `in_plain_sight` a kind `sick`, and `place_creature` an optional `hurt`, from the pack's `stat_blocks` entry. Until now somebody the text calls sick was placed as a healthy commoner, so curing them did nothing.
 - New fixture `sick_person.jsonl`.

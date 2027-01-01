@@ -229,6 +229,9 @@ pub struct Cast {
     /// The seat a made hero takes (CON-92), sent with the scene loads; empty without one, and
     /// in a pack seated by role, where the hero joins by [`Cast::seating`].
     pub seats: Vec<nat20_api_contract::CastSeat>,
+    /// The seat a made hero sits in (CON-92), whoever plays the hero: the person at the phone,
+    /// or an AI player at an all-AI table. None without a made hero.
+    pub hero_seat: Option<Handle>,
     /// How a pack seated by role seats its company for this hero (rule S3 of
     /// `docs/design/prologue-party-and-handoff-design.md`); none for any other pack.
     pub seating: Option<crate::pack::company::Seating>,
@@ -378,21 +381,32 @@ pub fn cast(repo: &Path, adventure: &str, seated: bool) -> Result<Cast, String> 
     cast_seated(repo, adventure, seated, None)
 }
 
+/// Who plays a made hero (CON-92): the person at the phone, or an AI player at a table where
+/// every character is one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeroAt {
+    /// The human's seat, a phone's.
+    Phone,
+    /// An AI player's seat: the hero's card is the book's entry, and the table calls on that
+    /// player by the hero's own name.
+    AiSeat,
+}
+
 /// [`cast`] with the made hero `hero` (CON-92, own-hero design §6.2) at the human's seat: the
 /// hero, a character saved in the characters folder, takes the seat of the companion who shares
 /// their trade, built from the hero's own build at every scene load; the table reads the hero's
 /// name and look for that seat. The rest is the world's default table.
 pub fn cast_hero(repo: &Path, adventure: &str, hero: &str) -> Result<Cast, String> {
-    cast_hero_without(repo, adventure, hero, NOBODY_DEAD)
+    cast_hero_without(repo, adventure, (hero, HeroAt::Phone), NOBODY_DEAD)
 }
 
-/// [`cast_hero`] for a hero whose saved party holds `dead` of the table's seats dead
-/// (API-122, CON-155): nobody sits there. Refused, in the run's language, when the hero's own
-/// seat is among them.
+/// [`cast_hero`] with whoever plays the hero, for a hero whose saved party holds `dead` of the
+/// table's seats dead (API-122, CON-155): nobody sits there. Refused, in the run's language,
+/// when the hero's own seat is among them.
 pub fn cast_hero_without(
     repo: &Path,
     adventure: &str,
-    hero: &str,
+    (hero, at): (&str, HeroAt),
     dead: (&[String], Language),
 ) -> Result<Cast, String> {
     let character = characters::read_made(hero)
@@ -407,14 +421,43 @@ pub fn cast_hero_without(
         )
     })?;
     let seat = seats[0].handle.0.clone();
-    let mut cast = cast_with(repo, adventure, true, None, Some((&seat, hero)), dead)?;
-    let mut names = vec![seat.clone(), character.header.name.clone()];
+    let name = &character.header.name;
+    if at == HeroAt::AiSeat && dead.0.contains(&seat) {
+        return Err(crate::words::Seat(dead.1).your_character_is_dead(name));
+    }
+    let taken = HeroSeat {
+        seat: &seat,
+        id: hero,
+        at,
+    };
+    let mut cast = cast_with(
+        repo,
+        adventure,
+        at == HeroAt::Phone,
+        None,
+        Some(taken),
+        dead,
+    )?;
+    // An AI player is called on by every name the table has for its seat, and in a pack seated
+    // by role the seat's handle is the name of the one who left: the hero's player answers to
+    // the hero's own name alone.
+    let mut names = match at {
+        HeroAt::Phone => vec![seat.clone(), name.clone()],
+        // The second name is the one the seat shows ([`Cast::seat_names`]).
+        HeroAt::AiSeat => vec![name.clone(), name.clone()],
+    };
     for n in &character.header.names {
         if !names.contains(n) {
             names.push(n.clone());
         }
     }
-    cast.names.insert(Handle(seat), names);
+    cast.names.insert(Handle(seat.clone()), names);
+    if at == HeroAt::AiSeat {
+        let player = cast.ai.iter_mut().find(|(handle, _, _)| handle.0 == seat);
+        let player = player.ok_or_else(|| format!("{adventure}: the table has no seat {seat}"))?;
+        (player.1, player.2) = (hero_card(&character), trade.to_owned());
+    }
+    cast.hero_seat = Some(Handle(seat));
     // In a pack seated by role no scene file places the hero's seat: the table joins the hero
     // and each companion as the scenes' headers say (rules S3 and S4).
     let characters = characters::characters_dir();
@@ -423,11 +466,40 @@ pub fn cast_hero_without(
     match &cast.seating {
         None => cast.seats = seats,
         Some(seating) => {
-            let hero = &character.header.name;
-            cast.route_line = Some(seating.route_line_in(hero, &characters));
+            cast.route_line = Some(seating.route_line_in(name, &characters));
         }
     }
     Ok(cast)
+}
+
+/// The card of a made hero's AI player (CON-92): the card below the header when the hero's
+/// `character.md` has one, else the book's entry, which is all a made hero's file holds: the
+/// name, how the hero is spoken of, the description the clerk wrote, and the oath.
+fn hero_card(character: &characters::Character) -> String {
+    let card = crate::pack::company::without_route_notes(&character.card);
+    if !card.trim().is_empty() {
+        return card;
+    }
+    let header = &character.header;
+    let mut card = format!("# {}\n", header.name);
+    if let Some(pronouns) = header.pronouns.as_deref().filter(|p| !p.is_empty()) {
+        card.push_str(&format!("\nSpoken of as {pronouns}.\n"));
+    }
+    if let Some(look) = header.look.as_deref().filter(|l| !l.is_empty()) {
+        card.push_str(&format!("\n## In the arrivals book\n\n{look}\n"));
+    }
+    if let Some(oath) = header.oath.as_deref().filter(|o| !o.is_empty()) {
+        card.push_str(&format!("\n## The oath\n\n{oath}\n"));
+    }
+    card
+}
+
+/// A made hero's seat at the table: the seat, the hero's id and who plays them.
+#[derive(Clone, Copy)]
+struct HeroSeat<'a> {
+    seat: &'a str,
+    id: &'a str,
+    at: HeroAt,
 }
 
 /// [`cast`], seating `table` instead of the world's default (MAP-47, characters design §6.3):
@@ -507,14 +579,13 @@ fn fallen_line(dead: &[String]) -> Option<String> {
     ))
 }
 
-/// The cast, with `hero` = (the seat, the made hero who takes it, the human's) when given, and
-/// the seats of `dead` empty.
+/// The cast, with the made hero's seat when `hero` is given, and the seats of `dead` empty.
 fn cast_with(
     repo: &Path,
     adventure: &str,
     seated: bool,
     table: Option<&TableSeats>,
-    hero: Option<(&str, &str)>,
+    hero: Option<HeroSeat>,
     dead: (&[String], Language),
 ) -> Result<Cast, String> {
     let dir = adventure_dir(adventure)?;
@@ -544,7 +615,7 @@ fn cast_with(
     // A table with a made hero holds each companion's notes for the route the hero's seat
     // makes: both in a pack seated by role, the prologue, and only *after* anywhere else (S7).
     let seated_by_role = crate::pack::company::seated_by_role(&pack.text_scenes);
-    let route = hero.map(|(seat, _)| (seat, seated_by_role));
+    let route = hero.map(|hero| (hero.seat, seated_by_role));
     let (names, ai, human_card) = party_of(&dir, adventure, &pack, human.as_ref(), route)?;
     let prompts = Prompts::from_files(&repo.join("prompts"))?;
     let art = if seated {
@@ -568,6 +639,7 @@ fn cast_with(
         campaign,
         art,
         seats: Vec::new(),
+        hero_seat: None,
         seating: None,
         route_line: None,
         fallen_line,
@@ -609,13 +681,13 @@ fn table_of(
     dir: &Path,
     adventure: &str,
     table: Option<&TableSeats>,
-    hero: Option<(&str, &str)>,
+    hero: Option<HeroSeat>,
 ) -> Result<Option<characters::Table>, String> {
     let table = table.map(named_table).transpose()?;
     if let Some(table) = &table {
         stands_the_table(dir, table)?;
     }
-    let Some((seat, id)) = hero else {
+    let Some(HeroSeat { seat, id, at }) = hero else {
         return Ok(table);
     };
     let mut world = characters::world_table(dir)?.ok_or_else(|| {
@@ -626,7 +698,8 @@ fn table_of(
             "{adventure}'s table has no {seat}, the seat a hero of this trade takes."
         ));
     }
-    world.human = Some(seat.to_owned());
+    // At an all-AI table the hero's seat is an AI player's, as every other is.
+    world.human = (at == HeroAt::Phone).then(|| seat.to_owned());
     world.stands_in.insert(seat.to_owned(), id.to_owned());
     Ok(Some(world))
 }
@@ -1593,6 +1666,10 @@ fn next_of(
     handed: &Handed,
 ) -> Option<Then> {
     let (hero, party) = (options.own.clone()?, options.party.clone()?);
+    let at = match cast.human {
+        Some(_) => HeroAt::Phone,
+        None => HeroAt::AiSeat,
+    };
     let then = cast.pack.adventure.then.clone()?;
     let title = cast.then_title_in(options.language)?;
     let (repo, language) = (cast.repo.clone(), options.language);
@@ -1601,7 +1678,7 @@ fn next_of(
         let (hero, party, then, repo) = (hero.clone(), party.clone(), then.clone(), repo.clone());
         let (engine, run_id, handed) = (engine.clone(), run_id.clone(), handed.clone());
         Box::pin(async move {
-            let next = (then.as_str(), hero.as_str());
+            let next = (then.as_str(), hero.as_str(), at);
             let on = hands_on(&repo, next, &party, &engine, &run_id, language).await;
             let hand = match &on {
                 Ok(sha) => Some(Hand::Saved(sha.clone())),
@@ -1615,13 +1692,13 @@ fn next_of(
     Some(Then { title, ready })
 }
 
-/// Hands `party` on to the adventure `then`, where `hero` sits, as `engine` holds it at the end
+/// Hands `party` on to the adventure `then`, where `hero` sits `at` their seat, as `engine` holds it at the end
 /// of a run: that adventure's first scene stands the party first, and only then is the party's
 /// file written. A party the adventure does not take leaves the file as it was (prologue party
 /// design §6). Gives the sha256 of the file it wrote.
 pub async fn hands_on(
     repo: &Path,
-    (then, hero): (&str, &str),
+    (then, hero, at): (&str, &str, HeroAt),
     party: &Party,
     engine: &GameEngine,
     run_id: &str,
@@ -1630,7 +1707,7 @@ pub async fn hands_on(
     let held = crate::roster::held_by(engine).await;
     let roster = held.map_err(NoNext::NotSaved)?;
     let offered = party.holding(roster.clone());
-    let taken = takes(repo, then, hero, &offered, language).await;
+    let taken = takes(repo, (then, hero, at), &offered, language).await;
     taken.map_err(NoNext::NotTaken)?;
     party.write(&roster, run_id).map_err(NoNext::NotSaved)
 }
@@ -1640,15 +1717,14 @@ pub async fn hands_on(
 /// seats of its dead.
 pub async fn takes(
     repo: &Path,
-    then: &str,
-    hero: &str,
+    (then, hero, at): (&str, &str, HeroAt),
     party: &Party,
     language: Language,
 ) -> Result<(), String> {
-    let cast = cast_hero_without(repo, then, hero, NOBODY_DEAD)?;
+    let cast = cast_hero_without(repo, then, (hero, at), NOBODY_DEAD)?;
     let empty = check_party(&cast, party).await?;
     if !empty.is_empty() {
-        cast_hero_without(repo, then, hero, (&empty, language))?;
+        cast_hero_without(repo, then, (hero, at), (&empty, language))?;
     }
     Ok(())
 }

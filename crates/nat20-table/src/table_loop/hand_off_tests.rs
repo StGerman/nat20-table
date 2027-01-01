@@ -481,6 +481,16 @@ async fn the_seat_is_told_of_the_next_adventure_only_when_it_will_open() {
 /// three companions beside, the loop told to offer the level that is owed. It opens its first
 /// scene, in its first step, and stops.
 async fn the_mill(hour: &Hour, order: &Order) -> (Arc<TableLoop>, Arc<Opens>, RunReport) {
+    the_mill_played(hour, order, true).await
+}
+
+/// [`the_mill`] with the person at the hero's seat (`human`), or with an AI player there, at a
+/// table nobody sits at (CON-92).
+async fn the_mill_played(
+    hour: &Hour,
+    order: &Order,
+    human: bool,
+) -> (Arc<TableLoop>, Arc<Opens>, RunReport) {
     let mill = hour.studio.small.pack().with_file_name("the_silent_mill");
     let adventure = read_skeleton(&mill).expect("the Mill's skeleton");
     let scenes = read_text_scenes(&mill).expect("the Mill's scenes");
@@ -490,10 +500,14 @@ async fn the_mill(hour: &Hour, order: &Order) -> (Arc<TableLoop>, Arc<Opens>, Ru
     let engine = GameEngine::start_with_roster("mill", &mill, Some(1), site, Some(&roster), None);
     let engine = Arc::new(engine.await.expect("the Mill takes the party"));
     let seating = hour.studio.seating("fighter");
-    let ais: Vec<Handle> = seating.companions().map(|h| Handle(h.into())).to_vec();
+    let mut ais: Vec<Handle> = seating.companions().map(|h| Handle(h.into())).to_vec();
     let left = seating.route.left;
-    let mut options = TableOptions::new(engine, Some(Handle(left.into())), ais.clone());
-    options.seated = true;
+    let hero = Handle(left.into());
+    if !human {
+        ais.insert(0, hero.clone());
+    }
+    let mut options = TableOptions::new(engine, human.then_some(hero), ais.clone());
+    options.seated = human;
     let (game, emits) = GameState::new(options);
     let players = ais.iter().map(|h| {
         Arc::new(ScriptedPlayer::new(&h.0, ScriptedPlayerPolicy::default())) as Arc<dyn PlayerAgent>
@@ -502,14 +516,14 @@ async fn the_mill(hour: &Hour, order: &Order) -> (Arc<TableLoop>, Arc<Opens>, Ru
         order: order.clone(),
         briefs: Mutex::new(Vec::new()),
     });
-    let seat: Arc<dyn Seat> = Watched::at(left, order);
-    let mut lo = LoopOptions::new(game, dm.clone(), players.collect(), Some(seat.clone()));
+    let seat = human.then(|| Watched::at(left, order) as Arc<dyn Seat>);
+    let mut lo = LoopOptions::new(game, dm.clone(), players.collect(), seat.clone());
     lo.stat_blocks = adventure.stat_blocks.clone();
     lo.text_scenes = TextSceneTerms::of_pack(&scenes, &adventure.npcs);
     lo.cast = crate::made_hero::cast("fighter", &seating.hero).expect("the hero's seat");
     lo.level_up_first = true;
     lo.max_steps = 1;
-    let writer = tokio::spawn(write_out(emits, None, None, Some(seat)));
+    let writer = tokio::spawn(write_out(emits, None, None, seat));
     let table = TableLoop::new(lo);
     let first = adventure.scenes.first().expect("a first scene").id.clone();
     let report = table.run(&first, None).await.expect("the Mill's run");
@@ -578,6 +592,45 @@ async fn the_mill_opens_on_what_the_first_hour_gave() {
     for deed in ["signed_the_paper", "yard_won"] {
         assert!(brief.contains(deed), "{deed}: {brief}");
     }
+}
+
+/// CON-92's last part: at a table nobody sits at, the made hero is an AI player's, and no turn
+/// is theirs before the scene opens. The level the first hour gave is taken there on the
+/// recommended picks, so the hero opens the Mill at level 2 with nobody asked.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_ai_players_hero_takes_the_owed_level_before_the_mill_opens() {
+    let hour = Hour::new("ai-hero").await;
+    let order = Order::default();
+    let left = hour.studio.seating("fighter").route.left;
+    let seat = Watched::at(left, &order);
+    let asked = Arc::new(AtomicUsize::new(0));
+    let shown: Arc<dyn Seat> = seat.clone();
+    let (mut lo, writer) = hour.table(Walks::the_pack(false), Some(shown), "p3_yard");
+    lo.then = Some(hour.then(None, &asked));
+    let table = TableLoop::new(lo);
+    let report = table.run("p1_quay", None).await.expect("the run");
+    assert_eq!(report.then.as_deref(), Some("The Silent Mill"));
+    let before = table.sheet_of(left).await;
+    assert_eq!(before.level, Some(1));
+    drop(table);
+    writer.await.expect("the writer").expect("the record");
+    assert!(order.lock().unwrap().is_empty(), "no level in the hour");
+
+    let (mill, _, report) = the_mill_played(&hour, &order, false).await;
+    assert_eq!(
+        report.stop,
+        Some(StopKind::Stalled),
+        "it stops at its limit"
+    );
+    let hero = mill.sheet_of(left).await;
+    assert_eq!(hero.level, Some(2));
+    let xp = hero.xp.as_ref().expect("experience");
+    assert!(!xp.can_level_up, "the level is taken: {xp:?}");
+    assert!(hero.hp_max > before.hp_max, "{} Hit Points", hero.hp_max);
+    // Nobody was asked for it at a seat, and the scene opened after it.
+    let order = order.lock().unwrap().clone();
+    assert!(!order.is_empty(), "the scene opened");
+    assert!(order.iter().all(|o| *o == "opens"), "{order:?}");
 }
 
 impl TableLoop {
