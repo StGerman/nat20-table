@@ -277,6 +277,7 @@ impl Game {
                     monster: def.monster.clone(),
                     npc: def.npc.clone(),
                     stays: def.stays,
+                    block_pack: goods::block_pack(&self.engine, entity, def),
                 }),
                 Err(e) => {
                     self.remove_spawned(&spawned);
@@ -421,5 +422,12 @@ impl Game {
         self.spawn_round = 0;
         // Spawning, despawning and ending a fight write nothing the log shows; skip them.
         self.global_seen = self.engine.event_log.events.len();
+        // An injury somebody comes with (API-124) is how the scene finds them, not news.
+        let hurt = scene.creatures.iter().filter(|c| c.hurt.is_some());
+        for handle in hurt.map(|c| &c.handle.0) {
+            if let Ok(entity) = self.entity(handle) {
+                self.shown.insert(entity, self.snapshot(entity));
+            }
+        }
     }
 }

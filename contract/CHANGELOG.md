@@ -3,6 +3,32 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## `/admin`, an adventure seated by role names no hero (MAP-58, 2027-01-01; no schema change)
+- Behaviour: `GET /admin/adventures` leaves `hero` out for an adventure seated by role, as it does for one on no world table. No character of the pack sits at the human's seat there, and the table opens it only with a made hero (`source.hero`); without one `POST /admin/tables` is refused as before. The first such adventure is *The Lodger's Birthday*, which the list now holds; `contract/seat/admin-lists.jsonl` shows it.
+- No wire type and no hash changes: `AdventureInfo.hero` was optional already, and only its doc says more.
+
+## 1.0.0-dev.129, somebody already hurt when the party meets them (API-124, 2027-01-01)
+- Additive (protocol §2.1, §5): a scene creature gains an optional `hurt{hp, injury}`, and `in_plain_sight` a kind `broken_leg`. Until now a person with a broken leg in a scene's text was whole in the engine, so healing them did nothing.
+- Behaviour: a person healed whole writes the deed `healed_<npc>`, and a later scene that places them hurt places them whole. The injury's end is a public `effect_ended`.
+- Core: `nat20_core::effect.injury.broken_leg` (core #309). New fixture `hurt_person.jsonl`.
+- The seat wire is unchanged.
+
+## Engine contract unchanged, one more person who casts (MAP-74, 2027-01-01)
+- No wire type changes. One stat block of ours joins the overlay, `nat20_demo::monster.room_emptier` (Dissonant Whispers), for `place_creature`, a scene file and a world's people.
+- Behaviour (protocol §4.16): what a person's stat block alone puts in their pack (a Priest's amulet) is the block's, so it is not written back with their items. Until now it was, and they had one more at every visit.
+
+## Engine contract unchanged, a flight from Dissonant Whispers is logged (DAT-15, 2027-01-01)
+- No wire type changes. Behaviour (protocol §4.1): a creature that flees from Dissonant Whispers logs a `moved` of its own, on the caster's turn.
+- New fixture `whispers.jsonl`, with the Bard Linnet (`characters/linnet`) and the scene `whisper_yard`. Recorded again: the refusals of `cast.jsonl` and `join.jsonl`, whose lists of known pregens gain Linnet's.
+
+## Engine contract unchanged, Sanctuary, Dissonant Whispers and six stat blocks (DAT-15, 2027-01-01)
+- No wire type changes: the core pin brings the spells `sanctuary` and `dissonant_whispers`, and the blocks `green_hag`, `lamia`, `druid`, `dryad`, `priest` and `priest_acolyte` for `place_creature`, a scene file and a world's people.
+- Behaviour: an attack or a damaging spell at a creature under Sanctuary logs its `action` and the attacker's Wisdom save first; on a failure it goes on against another target or ends there, with no attack roll.
+- Recorded again: `level_four.jsonl`, `level_up.jsonl`, `morning_spells.jsonl`, `rest_hour.jsonl`, `roster.jsonl` and `spell_swap.jsonl`, where the Cleric may now choose Sanctuary.
+
+## Engine contract unchanged, two more people who cast (MON-27, 2027-01-01)
+- No wire type changes. Two stat blocks of ours join the overlay, `nat20_demo::monster.sheep_counter` (Sleep) and `nat20_demo::monster.coat_minder` (Charm Person, Silent Image, Invisibility), for `place_creature`, a scene file and a world's people.
+
 ## 1.0.0-dev.128, the dice that take damage off are seen (ENG-102, 2026-12-31)
 - Additive (protocol §5, §6): `RollKind` gains `damage_reduction`, a public `roll` between the damage's own and the `damage_taken`, for Resistance, Deflect Attacks, Cutting Words and the Gloves of Missile Snaring. Its `roller` is the creature that took the damage off.
 - Behaviour: the damage's own roll shows what the dice came to before that. Until now Deflect Attacks stood in it as a negative modifier ("1d6 (1) -1 = 0"), and Resistance's 1d4 was seen nowhere, so the damage was less than its roll and had no `source_roll`; now it cites it.

@@ -108,7 +108,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.128"
+    "version": "1.0.0-dev.129"
   },
   "$defs": {
     "Ability": {
@@ -670,6 +670,37 @@
         "dc"
       ]
     },
+    "Hurt": {
+      "description": "How hurt a creature is when a scene places it.",
+      "type": "object",
+      "properties": {
+        "hp": {
+          "description": "Its Hit Points, at least 1 and below its maximum.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "injury": {
+          "description": "The injury it has with them, until it is healed to its maximum. Everyone sees it.",
+          "$ref": "#/$defs/Injury"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "hp",
+        "injury"
+      ]
+    },
+    "Injury": {
+      "description": "An injury a scene can give a creature it places. Nothing in the rules lays one.",
+      "oneOf": [
+        {
+          "description": "A broken leg: its Speed is halved.",
+          "type": "string",
+          "const": "broken_leg"
+        }
+      ]
+    },
     "Light": {
       "description": "The light over a place (API-80; SRD 5.2.1, \"Vision and Light\").",
       "oneOf": [
@@ -826,6 +857,17 @@
         "handle": {
           "description": "The creature's handle, unique in the scene and its spawns. `dm` is reserved.",
           "$ref": "#/$defs/Handle"
+        },
+        "hurt": {
+          "description": "How hurt it already is when the party meets it (API-124). Only for a creature with a\nstat block, never on the party's side. When it is healed and has an `npc`, the deed\n`healed_<npc>` is written by the healer, and a later scene places it whole.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Hurt"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "monster": {
           "description": "A stat block id in the core registry's `monsters/`. A short id such as `goblin_warrior`\nmeans `nat20_core::monster.goblin_warrior`; a namespaced id such as\n`nat20_demo::monster.mill_rat` names a block in another registry namespace as it\nstands. Set this or `pregen`, not both.",

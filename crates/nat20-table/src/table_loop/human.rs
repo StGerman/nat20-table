@@ -490,6 +490,7 @@ impl TableLoop {
             let talk = SeatTalk {
                 words: w,
                 names: &s.names,
+                down: &[],
             };
             condition_refusal(reason, act, &sources, talk)
         });
@@ -964,7 +965,11 @@ impl TableLoop {
         let map = self.map_changed(player, &scene).await?;
         let event = self.table(|s| {
             let seen = seen.as_ref();
-            let situation = seen.and_then(|st| situation_of(st, turn.as_ref(), options, &s.names));
+            if let Some(state) = seen {
+                s.met.sees(&s.names.people, state);
+            }
+            let situation =
+                seen.and_then(|st| situation_of(st, turn.as_ref(), options, &s.names, &s.met));
             let player = seen.filter(|st| matches!(st, State::Player { .. }));
             let road = match player {
                 Some(State::Player {
@@ -1180,6 +1185,7 @@ impl TableLoop {
             let talk = SeatTalk {
                 words: w,
                 names: &s.names,
+                down: &[],
             };
             let shown_state = state.filter(|_| combat);
             let mut top = build_choices(

@@ -228,7 +228,8 @@ pub struct AdventureInfo {
     /// Its title, in English.
     pub title: String,
     /// The character at the human's seat in its world's default table, by the folder under
-    /// `characters/`; absent for an adventure on no world table.
+    /// `characters/`; absent for an adventure on no world table, and for one seated by role,
+    /// which only a made hero opens (`TableSource::Adventure.hero`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hero: Option<String>,
 }

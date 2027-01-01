@@ -455,6 +455,34 @@ pub fn add_carries(
         .map_err(|_| "carries more coins than a purse holds".to_string())
 }
 
+/// What the stat block alone put in the pack of a creature just spawned from `def`: all it
+/// carries but what `def` gives it. Empty for a character, whose pregen is not a block.
+pub fn block_pack(
+    engine: &EngineState,
+    entity: Entity,
+    def: &nat20_api_contract::SceneCreature,
+) -> Vec<ItemId> {
+    if def.monster.is_none() {
+        return Vec::new();
+    }
+    let mut pack = carried_items(engine, entity);
+    for CarriedItem { item, quantity } in def.carries.iter().flat_map(|c| &c.items) {
+        if let Ok(id) = core_item_id(item) {
+            for _ in 0..*quantity {
+                take_one(&mut pack, &id);
+            }
+        }
+    }
+    pack
+}
+
+/// Takes one `item` out of `pack`, when it is there.
+pub fn take_one(pack: &mut Vec<ItemId>, item: &ItemId) {
+    if let Some(at) = pack.iter().position(|id| id == item) {
+        pack.remove(at);
+    }
+}
+
 fn goods_ok(what: &Goods) -> Result<(), ApiError> {
     match what {
         Goods::Coins { coins } if monetary(coins).total_in_copper() == 0 => {

@@ -1,6 +1,6 @@
 # Roadmap
 
-As of 2026-12-24, main cc9d8b0 (table #902 merged 07:22Z); open PRs as they stood that morning. The lines on Things and Tier 1 in the world are of 2026-12-26 (after table #1081), those on saves of 2026-12-29, those on New trades of 2027-01-01. Kept by Yan (decision 0065); states from `git log origin/main`, `gh api` and the task files. "Order now", Order and "Waiting on Stas" are rewritten from Stas's decisions of 2026-12-11, 2026-12-12, 2026-12-14 and 2026-12-24; the page of 2026-12-12 (with its own-hero lines of 2026-12-14) and the November order are in `git log -- docs/roadmap.md`. "SRD tier 1", Delivery and Amendments are kept, with notes where a fact changed.
+As of 2026-12-24, main cc9d8b0 (table #902 merged 07:22Z); open PRs as they stood that morning. The lines on Things and Tier 1 in the world are of 2026-12-26 (after table #1081), those on saves of 2026-12-29, those on New trades and the Narrator's map notes of 2027-01-01. Kept by Yan (decision 0065); states from `git log origin/main`, `gh api` and the task files. "Order now", Order and "Waiting on Stas" are rewritten from Stas's decisions of 2026-12-11, 2026-12-12, 2026-12-14 and 2026-12-24; the page of 2026-12-12 (with its own-hero lines of 2026-12-14) and the November order are in `git log -- docs/roadmap.md`. "SRD tier 1", Delivery and Amendments are kept, with notes where a fact changed.
 
 ## Order now
 
@@ -22,7 +22,7 @@ Done from the iteration of 2026-12-12 07:45Z (Stas: «1. Да 2. Оба пара
 **Now** (on Stas's words of 2026-12-14 and 2026-12-24):
 
 1. Own hero and prologue, priority 1 (Stas, 2026-12-14 21:01Z: «Запускай "Свой герой" и пролог до 3-го уровня, вместе с сумкой и листом героя (CON-58/59) - но пожалуйста жди ревью от Copilot минимум 1 прогон»). Gate: `docs/scope/your-own-hero-scope.md` §4 (on main), design §7.1's eleven rows, row 8 the exit pair. Rows: 11 done, 5 partial, 10 todo. Every PR waits for one Copilot round before auto-merge. Stas's half of the pair only after the all-AI half on the same build passes.
-2. New trades («Новые ремёсла»; Stas, 2026-12-24; decision 0153): done 2027-01-01, all 67 rows; 120 of the 141 tier 1 spells of levels 0 to 2 are in, and the other 21 are held: Wings 9, Summons 5, the long tail 3, climb and jump 2, The Godmother 2 (DAT-15). Things («Вещи»), which ran beside it (decision 0154), is done since 2026-12-26 (table #1081): 58 of the 79 tier 1 magic items are at the table, and the other 21 land with Summons, Wings, Water and the long tail.
+2. New trades («Новые ремёсла»; Stas, 2026-12-24; decision 0153): done 2027-01-01, all 67 rows; 122 of the 141 tier 1 spells of levels 0 to 2 are in, and the other 19 are held: Wings 9, Summons 5, the long tail 3, climb and jump 2. Things («Вещи»), which ran beside it (decision 0154), is done since 2026-12-26 (table #1081): 58 of the 79 tier 1 magic items are at the table, and the other 21 land with Summons, Wings, Water and the long tail.
 3. Tier 1 in the world (`tasks/tier-one-in-the-world/`): scope and designs accepted (decisions 0155, 0157, 0163, 0164); 33 rows: 11 done, 1 partial, 21 todo on 2026-12-26. The first two quests, «Жёлтый флаг» and «Полный пансион», are written. The content rows that wait on no box: MAP-69 (zone sets), MAP-70 (the people pass) and MAP-73 (the 58 magic items onto people, finds and stocks).
 
 **Open, not ordered since 2026-12-12:**
@@ -41,7 +41,7 @@ Done from the iteration of 2026-12-12 07:45Z (Stas: «1. Да 2. Оба пара
 - The front door (a true README, CONTRIBUTING, how to pick a task): owned by Stas or his PR and marketing colleague (2026-12-12 07:45Z answer 3). The store-readiness check (Apple account, App Review, the privacy policy, OpenAI's answer to the interest form): owned by Rozalia, after the New Year (Stas, 2026-12-15). Not a Claude thread; no rows.
 - A landing page: one simple page with what a newcomer needs to know about the project (his colleague's advice; Stas, 2026-12-12 07:47Z: not now, rate it against the objectives and place it here). Rated on the OKR draft's 0 to 3 scale, Claude's rating: Play 1, Build 2, Scale 1. It pays once a stranger has something to open from it: the front door for a builder, a playable v1.0 for a player, so it comes with the front door and no earlier. English first; a Russian first draft exists as the buy-in page of 2026-12-11. No rows, no owner named.
 
-Off the road to v1.0: «Камень A» (deprioritised 2026-12-11), spells copied from scrolls (after v1.0, Stas, 2026-12-27), the tech talk (closed 2026-12-12, not held), the backlog milestones below.
+Off the road to v1.0: «Камень A» (deprioritised 2026-12-11), spells copied from scrolls (after v1.0, Stas, 2026-12-27), the Narrator's own notes on the map (after v1.0, Stas, 2027-01-01), the tech talk (closed 2026-12-12, not held), the backlog milestones below.
 
 Record 0129 (what v1.0 is and its order) merged with table #719 on 2026-12-12; its index row still says Proposed. No record carries the decision of 2026-12-24; it stands on Stas's card quoted above.
 
@@ -66,6 +66,7 @@ Record 0129 (what v1.0 is and its order) merged with table #719 on 2026-12-12; i
 | — | Summons, Long tail (`tasks/summons/`, `long-tail/`) | no spec yet | v1.0 gate since 2026-12-24; no rows |
 | — | Hide and Stealth (`tasks/hide-and-stealth/`) | no spec yet | opened 2026-12-24 (Stas, on New trades' scope question 4); no rows; whether it gates v1.0 is not said |
 | — | Spells copied from scrolls (`tasks/spells-from-scrolls/`) | no spec yet | after v1.0 (Stas, 2026-12-27, on the spellbook design's question 3); no rows |
+| — | The Narrator writes on the map (`tasks/narrator-map-notes/`) | no design yet | after v1.0 (Stas, 2027-01-01); takes up option C of decision 0104; no rows |
 | — | SRD bestiary (`tasks/srd-bestiary/`) | — | done 2026-12-14: every row closed, the six exit rows on tests with no model; last four monsters core #159, 2026-12-18 |
 | — | «Камень A» (no folder) | scope, design, 0087, 0088 on main (table #417, merged 2026-12-03) | deprioritised (Stas, 2026-12-11 18:18Z); no rows |
 | — | Tech talk demo (`tasks/tech-talk/`) | — | closed 2026-12-12, not held (Stas, 08:21Z); CON-19, AGT-135, AGT-136 done |

@@ -13,7 +13,7 @@ use nat20_api_contract::{
     CheckSpec, CheckTest, CheckView, CombatOverReason, ConcentrationEndReason, Condition,
     Consequence, Control, CreatureFull, DcSource, Encounter, EncounterView, EndCombatReason,
     EndRule, EndWhen, ErrorCode, ErrorHint, EventKind, Handle, Hazard, HealthBand, HelpSpec,
-    HitDiceSpend, HitPointsRegained, Light, MarkKind, Mode, MoveTarget, OptionArea, OptionId,
+    HitDiceSpend, HitPointsRegained, Hurt, Light, MarkKind, Mode, MoveTarget, OptionArea, OptionId,
     OptionVariant, Placement, PointFt, PoolCost, PregenFile, ReactionOption, RejectReason, RollId,
     RollKind, RollView, RosterCharacter, RosterChoice, ScenarioCheck, SceneFile, Sheet, Side,
     Spawn, SpawnUnless, SpawnView, SpawnWhen, SurrenderCondition, SurrenderTrigger,
@@ -25,7 +25,9 @@ use nat20_core::parry3d::na::Point3;
 use nat20_core::{
     components::{
         actions::{
-            action::{ActionCooldownMap, ActionKind, ActionPayloadComponent},
+            action::{
+                ActionConditionResolution, ActionCooldownMap, ActionKind, ActionPayloadComponent,
+            },
             action_builder::{ActionBuilder, ActionBuilderState, ReactionBuilder},
             targeting::{AreaShape, LineOfSight, TargetInstance, TargetingKind},
         },
@@ -33,7 +35,10 @@ use nat20_core::{
         d20::D20CheckDC,
         damage::DamageRoll,
         dice::DiceSet,
-        effects::{compelled::CompulsionEnd, effect::EffectInstanceId},
+        effects::{
+            compelled::CompulsionEnd,
+            effect::{EffectInstanceId, EffectInstanceTemplate, EffectLifetimeTemplate},
+        },
         faction::{Attitude, AttitudeOverride, FactionSet},
         health::{hit_point_dice::HitPointDice, hit_points::HitPoints, life_state::LifeState},
         id::{
@@ -160,6 +165,9 @@ struct SceneCreature {
     npc: Option<String>,
     /// It holds its place: the monster policy never walks it to an enemy (rule W3).
     stays: bool,
+    /// What its stat block alone puts in its pack (a Priest's amulet). The block gives it again
+    /// wherever the person is placed next, so it is never written back as theirs (MAP-74).
+    block_pack: Vec<ItemId>,
 }
 
 /// A target the monster policy weighs.
@@ -703,6 +711,17 @@ impl Game {
         self.log_condition_changes();
     }
 
+    /// What the log shows of the creature now.
+    fn snapshot(&self, entity: Entity) -> conditions::Snapshot {
+        conditions::Snapshot {
+            conditions: conditions::conditions_of(&self.engine, entity),
+            sources: conditions::sources_of(&self.engine, entity, &self.scene.handles),
+            effects: conditions::effects_of(&self.engine, entity, &self.scene.handles),
+            form: conditions::form_of(&self.engine, entity),
+            knocked_out: systems::knock_out::is_knocked_out(&self.engine.world, entity),
+        }
+    }
+
     /// Logs `condition_added` / `condition_removed` (public) and `effect_started` /
     /// `effect_ended` (owner and DM; public when the effect compels or burns) for each change since
     /// the log last caught up, found against a snapshot since core logs neither. Each goes right after the entry that explains it, when
@@ -720,13 +739,7 @@ impl Game {
             .map(|c| (c.entity, c.handle.clone()))
             .collect();
         for (entity, handle) in creatures {
-            let snap = conditions::Snapshot {
-                conditions: conditions::conditions_of(&self.engine, entity),
-                sources: conditions::sources_of(&self.engine, entity, &self.scene.handles),
-                effects: conditions::effects_of(&self.engine, entity, &self.scene.handles),
-                form: conditions::form_of(&self.engine, entity),
-                knocked_out: systems::knock_out::is_knocked_out(&self.engine.world, entity),
-            };
+            let snap = self.snapshot(entity);
             let before = self.shown.remove(&entity).unwrap_or_default();
             let target = Handle(handle.clone());
             self.log_knock_out(entity, &target, before.knocked_out, snap.knocked_out);
@@ -2372,6 +2385,7 @@ impl Game {
                     monster: def.monster.clone(),
                     npc: def.npc.clone(),
                     stays: def.stays,
+                    block_pack: goods::block_pack(&self.engine, entity, def),
                 }),
                 Err(e) => {
                     failed = Some(e);
@@ -2562,6 +2576,7 @@ impl Game {
             carries: carries.cloned(),
             npc: None,
             stays: false,
+            hurt: None,
         };
         // A fight that ended by itself is closed before anything new is placed.
         self.drain();
@@ -4498,7 +4513,6 @@ impl Game {
             return;
         };
         let end = *route.full_path.points.last().unwrap_or(&here);
-        let round = self.round();
         if self
             .engine
             .submit_activity(Activity::Move {
@@ -4509,21 +4523,13 @@ impl Game {
         {
             return;
         }
+        self.walks.push(Walk {
+            entity: actor,
+            from: here,
+            after_reaction: false,
+            anchor: None,
+        });
         self.settle();
-        let landed = systems::geometry::get_foot_position(&self.engine.world, actor)
-            .expect("scene creatures have a position");
-        self.pending.push(Pending::public(
-            round,
-            EventKind::Moved {
-                actor: Handle(self.handle_of(actor)),
-                from: from_core_point(here),
-                to: from_core_point(landed),
-                anchor: None,
-                mark: None,
-                forced: None,
-                pulled: None,
-            },
-        ));
         self.drain();
     }
 
@@ -4959,7 +4965,41 @@ fn spawn_creature(
             format!("{}'s carries: {m}", def.handle.0),
         ));
     }
+    if let Some(hurt) = &def.hurt
+        && let Err(m) = lay_hurt(engine, entity, hurt)
+    {
+        let _ = engine.despawn(entity);
+        return Err(error(ErrorCode::BadScene, format!("{} {m}", def.handle.0)));
+    }
     Ok(entity)
+}
+
+/// The creature starts as hurt as its scene says (API-124), with the injury that lasts as long.
+fn lay_hurt(engine: &mut EngineState, entity: Entity, hurt: &Hurt) -> Result<(), String> {
+    let (_, max, _) = hit_points(engine, entity);
+    if hurt.hp == 0 || hurt.hp >= max {
+        return Err(format!(
+            "is hurt at {} Hit Points; it needs 1 to {}.",
+            hurt.hp,
+            max.saturating_sub(1)
+        ));
+    }
+    systems::health::restore(&mut engine.world, entity, hurt.hp);
+    systems::effects::add_effect_template(
+        engine,
+        entity,
+        entity,
+        ModifierSource::Custom("Injury".into()),
+        &EffectInstanceTemplate {
+            effect_id: conditions::injury_effect(hurt.injury),
+            lifetime: EffectLifetimeTemplate::Permanent,
+            end_condition: None,
+            grapple: None,
+        },
+        None,
+        ActionConditionResolution::Unconditional,
+    );
+    Ok(())
 }
 
 fn spawn_bare(
@@ -5526,8 +5566,6 @@ mod tests {
     use std::path::Path;
 
     use nat20_api_contract::{RollKind, RollOutcome, RollView};
-    use nat20_core::components::actions::action::ActionConditionResolution;
-    use nat20_core::components::effects::effect::{EffectInstanceTemplate, EffectLifetimeTemplate};
     use nat20_core::components::id::SpellId;
     use nat20_core::components::spells::spellbook::{GrantedSpellSource, SpellSource};
 

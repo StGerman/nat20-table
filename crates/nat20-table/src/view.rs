@@ -12,10 +12,10 @@ use std::sync::LazyLock;
 
 use nat20_api_contract::{
     ActionOption, Aim, Attunement, CaravanView, CardDm, CardPlayer, CardTarget, CheckTest,
-    CheckView, ClockView, DeedDm, EncounterView, EscortView, Event, EventKind, Handle, ItemLine,
-    LifeState, MarkView, NpcDm, NpcRemembers, PlaceKnown, ProficiencyLevel, ReachView, RoadKnown,
-    RoadUnexplored, Sheet, SkillLine, SpawnView, Spot, State, Targeting, TripLegView, TurnBudget,
-    UnplacedIllusion, WorldDm, WorldPlayer, WorldPosition,
+    CheckView, ClockView, DeedDm, EncounterView, EscortView, Event, EventKind, Handle,
+    InPlainSight, ItemLine, LifeState, MarkView, NpcDm, NpcRemembers, PlaceKnown, ProficiencyLevel,
+    ReachView, RoadKnown, RoadUnexplored, Sheet, SkillLine, SpawnView, Spot, State, Targeting,
+    TripLegView, TurnBudget, UnplacedIllusion, WorldDm, WorldPlayer, WorldPosition,
 };
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -241,12 +241,13 @@ pub fn format_state(state: &State) -> String {
             ));
             for c in others {
                 lines.push(format!(
-                    "- {} ({}, {}): {}{}{}, {} ft away",
+                    "- {} ({}, {}): {}{}{}{}, {} ft away",
                     c.name,
                     c.handle.0,
                     wire(&c.side),
                     wire(&c.health),
                     conditions_tail(&c.conditions),
+                    seen_tail(&c.in_plain_sight),
                     beasts::tail(c.form.as_ref()),
                     feet(c.distance_ft)
                 ));
@@ -274,12 +275,13 @@ pub fn format_state(state: &State) -> String {
             lines.push(scene_line(scene_id.as_deref(), &wire(mode), *round));
             for c in creatures {
                 lines.push(format!(
-                    "- {} ({}, {}): {}{}{}",
+                    "- {} ({}, {}): {}{}{}{}",
                     c.name,
                     c.handle.0,
                     wire(&c.side),
                     wire(&c.health),
                     conditions_tail(&c.conditions),
+                    seen_tail(&c.in_plain_sight),
                     beasts::tail(c.form.as_ref())
                 ));
             }
@@ -308,6 +310,21 @@ fn conditions_tail<T: Serialize>(conditions: &[T]) -> String {
     }
     let names: Vec<String> = conditions.iter().map(wire).collect();
     format!(", {}", names.join(", "))
+}
+
+/// What anyone sees on a creature (API-118, API-124), after its conditions.
+fn seen_tail(seen: &[InPlainSight]) -> String {
+    let words = seen.iter().map(|s| match s {
+        InPlainSight::Burning => ", on fire".to_owned(),
+        InPlainSight::Bound { by, with } => {
+            let by = by
+                .as_ref()
+                .map_or(String::new(), |by| format!(" by {}", by.0));
+            format!(", tied up with {}{by}", wire(with))
+        }
+        InPlainSight::BrokenLeg => ", with a broken leg".to_owned(),
+    });
+    words.collect()
 }
 
 /// Copper as coins a reader counts: 300 is "3 gp", 250 is "2 gp 5 sp", 7 is "7 cp".
@@ -1244,7 +1261,7 @@ pub fn format_dm_state(state: &State) -> String {
     }
     for c in creatures {
         lines.push(format!(
-            "- {} ({}, {}): {}/{} HP, AC {}, {}{}{}, at {}",
+            "- {} ({}, {}): {}/{} HP, AC {}, {}{}{}{}, at {}",
             c.name,
             c.handle.0,
             wire(&c.side),
@@ -1253,6 +1270,7 @@ pub fn format_dm_state(state: &State) -> String {
             c.ac,
             wire(&c.life_state),
             conditions_tail(&c.conditions),
+            seen_tail(&c.in_plain_sight),
             beasts::tail(c.form.as_ref()),
             at(c.position_ft.x_ft, c.position_ft.y_ft)
         ));
@@ -1603,8 +1621,9 @@ pub struct Deaths {
 
 /// Events a seat is told about. The session's own start line is bookkeeping, not fiction, and so
 /// is the empty turn the engine still gives a dead creature that keeps its place in the
-/// initiative order. The deaths and scene loads in `events` are added to `deaths`, so one record
-/// serves every reader, in any order (TS `tellable`).
+/// initiative order, and the conditions its death took off it: "comes to" under "dies" read as if
+/// it had woken (a game of 2027-01-01). The deaths and scene loads in `events` are added to
+/// `deaths`, so one record serves every reader, in any order (TS `tellable`).
 pub fn tellable<'a>(events: &'a [Event], deaths: &mut Deaths) -> Vec<&'a Event> {
     fn note(list: &mut Vec<u64>, seq: u64) {
         if !list.contains(&seq) {
@@ -1635,6 +1654,7 @@ pub fn tellable<'a>(events: &'a [Event], deaths: &mut Deaths) -> Vec<&'a Event> 
         .filter(|e| match &e.kind {
             EventKind::SessionStarted { .. } => false,
             EventKind::TurnStart { actor } | EventKind::TurnEnd { actor } => !dead(actor, e.seq),
+            EventKind::ConditionRemoved { target, .. } => !dead(target, e.seq),
             _ => true,
         })
         .collect()
@@ -1696,6 +1716,28 @@ pub fn offered_line(c: &nat20_api_contract::OfferedCard, n: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What a death takes off the dead is not told: «приходит в себя» right under «гибнет» read as
+    /// if the goblin had woken. A living creature that comes to is told, and so is a new one under
+    /// the same handle in the next scene.
+    #[test]
+    fn the_dead_do_not_come_to() {
+        let events: Vec<Event> = serde_json::from_value(serde_json::json!([
+            {"seq": 1, "visibility": {"scope": "public"}, "text": "", "kind": "condition_removed", "target": "goblin_4", "condition": "prone"},
+            {"seq": 2, "visibility": {"scope": "public"}, "text": "", "kind": "life_state", "target": "goblin_4", "state": "dead"},
+            {"seq": 3, "visibility": {"scope": "public"}, "text": "", "kind": "condition_removed", "target": "goblin_4", "condition": "incapacitated"},
+            {"seq": 4, "visibility": {"scope": "public"}, "text": "", "kind": "condition_removed", "target": "goblin_4", "condition": "unconscious"},
+            {"seq": 5, "visibility": {"scope": "public"}, "text": "", "kind": "condition_removed", "target": "goblin_3", "condition": "unconscious"},
+            {"seq": 6, "visibility": {"scope": "public"}, "text": "", "kind": "scene_loaded", "scene_id": "s6_wrap_up", "mode": "explore"},
+            {"seq": 7, "visibility": {"scope": "public"}, "text": "", "kind": "condition_removed", "target": "goblin_4", "condition": "prone"},
+        ]))
+        .expect("events");
+        let told: Vec<u64> = tellable(&events, &mut Deaths::default())
+            .iter()
+            .map(|e| e.seq)
+            .collect();
+        assert_eq!(told, [1, 2, 5, 6, 7]);
+    }
 
     /// The notes of who the party can meet now are the DM's: they live here or nowhere, stand in
     /// the scene, own the caravan or are in the cast of a card. Anybody else is a name.

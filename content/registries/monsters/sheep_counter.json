@@ -1,0 +1,44 @@
+{
+    "id": "nat20_demo::monster.sheep_counter",
+    "name": "Sheep-Counter",
+    "_comment": "Ours (CC-BY-4.0), MON-27, for a person of Wend who casts: Gwyn, who counts her sheep out loud, and whoever hears it is asleep. AC 11 is 10 + Dex 1. Wisdom: DC 12. Sleep 2/Day. Its numbers are ours on the SRD 5.2.1 frame; the spell is core's.",
+    "size": "medium",
+    "creature_type": "humanoid",
+    "challenge_rating": "1/4",
+    "hit_points": {
+        "average": 13,
+        "dice": "2d8 + 4"
+    },
+    "speed": "30 feet",
+    "abilities": {
+        "strength": 11,
+        "dexterity": 12,
+        "constitution": 14,
+        "intelligence": 10,
+        "wisdom": 15,
+        "charisma": 11
+    },
+    "skills": {
+        "animal_handling": "proficient",
+        "perception": "proficient"
+    },
+    "gear": [
+        "nat20_core::item.quarterstaff"
+    ],
+    "spellcasting": {
+        "ability": "wisdom",
+        "spells": [
+            {
+                "id": "nat20_core::spell.sleep",
+                "uses": {
+                    "resource": "nat20_demo::resource.monster.spells_a_day",
+                    "per_day": 2
+                }
+            }
+        ]
+    },
+    "effects": [],
+    "factions": [
+        "nat20_core::faction.townsfolk"
+    ]
+}

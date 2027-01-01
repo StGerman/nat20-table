@@ -52,7 +52,7 @@ monster,nat20_core::monster.doppelganger,Doppelganger,,
 monster,nat20_core::monster.draft_horse,Draft Horse,,
 monster,nat20_core::monster.dretch,Dretch,,
 monster,nat20_core::monster.druid,Druid,,MAP-82
-monster,nat20_core::monster.dryad,Dryad,,MAP-74
+monster,nat20_core::monster.dryad,Dryad,,
 monster,nat20_core::monster.dust_mephit,Dust Mephit,,MAP-75
 monster,nat20_core::monster.eagle,Eagle,,MAP-75
 monster,nat20_core::monster.elephant,Elephant,,
@@ -154,8 +154,8 @@ monster,nat20_core::monster.pirate,Pirate,,MAP-80
 monster,nat20_core::monster.plesiosaurus,Plesiosaurus,,
 monster,nat20_core::monster.polar_bear,Polar Bear,,
 monster,nat20_core::monster.pony,Pony,,MAP-69
-monster,nat20_core::monster.priest,Priest,,MAP-74
-monster,nat20_core::monster.priest_acolyte,Priest Acolyte,,MAP-74
+monster,nat20_core::monster.priest,Priest,,
+monster,nat20_core::monster.priest_acolyte,Priest Acolyte,,
 monster,nat20_core::monster.pseudodragon,Pseudodragon,,MAP-75
 monster,nat20_core::monster.pteranodon,Pteranodon,,MAP-75
 monster,nat20_core::monster.quasit,Quasit,,
@@ -233,7 +233,7 @@ spell,nat20_core::spell.blindness_deafness,Blindness/Deafness,,
 spell,nat20_core::spell.blur,Blur,,
 spell,nat20_core::spell.burning_hands,Burning Hands,,
 spell,nat20_core::spell.calm_emotions,Calm Emotions,,
-spell,nat20_core::spell.charm_person,Charm Person,yes,MAP-74
+spell,nat20_core::spell.charm_person,Charm Person,yes,
 spell,nat20_core::spell.chill_touch,Chill Touch,yes,
 spell,nat20_core::spell.chromatic_orb,Chromatic Orb,,
 spell,nat20_core::spell.color_spray,Color Spray,,
@@ -250,7 +250,7 @@ spell,nat20_core::spell.detect_magic,Detect Magic,yes,
 spell,nat20_core::spell.detect_poison_and_disease,Detect Poison and Disease,,
 spell,nat20_core::spell.detect_thoughts,Detect Thoughts,,
 spell,nat20_core::spell.disguise_self,Disguise Self,yes,MAP-84
-spell,nat20_core::spell.dissonant_whispers,Dissonant Whispers,,MAP-74
+spell,nat20_core::spell.dissonant_whispers,Dissonant Whispers,,
 spell,nat20_core::spell.divine_favor,Divine Favor,,
 spell,nat20_core::spell.divine_smite,Divine Smite,yes,
 spell,nat20_core::spell.dragons_breath,Dragon's Breath,,
@@ -292,7 +292,7 @@ spell,nat20_core::spell.ice_knife,Ice Knife,,
 spell,nat20_core::spell.identify,Identify,,
 spell,nat20_core::spell.illusory_script,Illusory Script,,
 spell,nat20_core::spell.inflict_wounds,Inflict Wounds,,
-spell,nat20_core::spell.invisibility,Invisibility,yes,MAP-74
+spell,nat20_core::spell.invisibility,Invisibility,yes,
 spell,nat20_core::spell.jump,Jump,yes,MAP-78
 spell,nat20_core::spell.knock,Knock,,
 spell,nat20_core::spell.lesser_restoration,Lesser Restoration,yes,
@@ -328,7 +328,7 @@ spell,nat20_core::spell.ray_of_sickness,Ray of Sickness,,
 spell,nat20_core::spell.resistance,Resistance,,
 spell,nat20_core::spell.rope_trick,Rope Trick,,
 spell,nat20_core::spell.sacred_flame,Sacred Flame,,
-spell,nat20_core::spell.sanctuary,Sanctuary,,MAP-74
+spell,nat20_core::spell.sanctuary,Sanctuary,,
 spell,nat20_core::spell.scorching_ray,Scorching Ray,yes,
 spell,nat20_core::spell.searing_smite,Searing Smite,,
 spell,nat20_core::spell.see_invisibility,See Invisibility,,
@@ -339,8 +339,8 @@ spell,nat20_core::spell.shillelagh,Shillelagh,,
 spell,nat20_core::spell.shining_smite,Shining Smite,,
 spell,nat20_core::spell.shocking_grasp,Shocking Grasp,,
 spell,nat20_core::spell.silence,Silence,yes,MAP-75
-spell,nat20_core::spell.silent_image,Silent Image,yes,MAP-74
-spell,nat20_core::spell.sleep,Sleep,yes,MAP-74
+spell,nat20_core::spell.silent_image,Silent Image,yes,
+spell,nat20_core::spell.sleep,Sleep,yes,
 spell,nat20_core::spell.sorcerous_burst,Sorcerous Burst,,
 spell,nat20_core::spell.spare_the_dying,Spare the Dying,,
 spell,nat20_core::spell.speak_with_animals,Speak with Animals,yes,

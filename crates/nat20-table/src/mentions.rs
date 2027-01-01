@@ -37,7 +37,7 @@ pub fn named_in(text: &str, roster: &[RosterNames]) -> Vec<String> {
 
 /// TS `wholeWord(form).test(text)`: the form is a literal in its own case, so a plain search
 /// finds it.
-fn whole_word(form: &str, text: &str) -> bool {
+pub(crate) fn whole_word(form: &str, text: &str) -> bool {
     let find = |from: usize| {
         text[from..]
             .find(form)

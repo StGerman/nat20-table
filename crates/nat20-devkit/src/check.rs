@@ -37,11 +37,12 @@ const STORY_SPACE: &str = include_str!("dina/story-space.md");
 /// The header of the world's people on a batch's first line; a batch without it has no people.
 const PEOPLE_FULL: &str = "The world's people (every form of each name):";
 /// What a flag may be about. `invented_on_card` belonged to the card check and is never kept.
-const KINDS: [&str; 13] = [
+const KINDS: [&str; 15] = [
     "hp",
     "death",
     "position",
     "condition",
+    "body",
     "action",
     "surrender",
     "inventory",
@@ -49,6 +50,7 @@ const KINDS: [&str; 13] = [
     "story_space",
     "not_in_fight",
     "narrated",
+    "not_here",
     "unknown_person",
     "invented_on_card",
 ];
@@ -74,6 +76,9 @@ struct Creature {
     life_state: String,
     #[serde(default)]
     conditions: Vec<String>,
+    /// What anyone sees on it (`in_plain_sight`): a fire, a knot, a broken leg.
+    #[serde(default)]
+    in_plain_sight: Vec<Value>,
     #[serde(default)]
     surrendered: bool,
     #[serde(default)]
@@ -366,6 +371,7 @@ fn creature_text(c: &Creature) -> String {
         marks.push("offered to surrender".to_owned());
     }
     marks.extend(c.conditions.iter().filter(|c| !c.is_empty()).cloned());
+    marks.extend(c.in_plain_sight.iter().map(seen_text));
     let temp = match c.temp_hp {
         Some(t) if t != 0.0 => format!(" +{} temp", num(t)),
         _ => String::new(),
@@ -384,6 +390,20 @@ fn creature_text(c: &Creature) -> String {
         num(c.hp_max),
         c.life_state
     )
+}
+
+/// What is seen on a creature, in words: `on fire`, `tied up with a rope by bren`, `broken leg`.
+fn seen_text(seen: &Value) -> String {
+    match seen["kind"].as_str().unwrap_or_default() {
+        "burning" => "on fire".to_owned(),
+        "bound" => {
+            let with = seen["with"].as_str().unwrap_or("rope").replace('_', " ");
+            let by = seen["by"].as_str();
+            let by = by.map_or(String::new(), |by| format!(" by {by}"));
+            format!("tied up with {with}{by}")
+        }
+        other => other.replace('_', " "),
+    }
 }
 
 fn person_text(p: &Person) -> String {
@@ -719,6 +739,21 @@ mod tests {
     /// Twelve lines make two batches; the engine lines of lines 9 and 10 (line 11's log head) carry
     /// over to the second; Dina's flags off a batch's lines, story-space on a run with no
     /// campaign and unknown_person with no people listed are dropped; ids count per line.
+    /// Dina reads what anyone sees on a creature beside its conditions (API-124).
+    #[test]
+    fn a_creatures_line_names_what_is_seen_on_it() {
+        let miller: Creature = serde_json::from_value(json!({
+            "handle": "miller", "name": "Commoner", "side": "neutral", "hp": 3, "hp_max": 4,
+            "temp_hp": 0, "life_state": "conscious", "conditions": [],
+            "in_plain_sight": [{"kind": "bound", "with": "rope", "by": "bren"}, {"kind": "broken_leg"}],
+        }))
+        .expect("a creature");
+        assert_eq!(
+            creature_text(&miller),
+            "- miller (Commoner, neutral): 3/4 HP, conscious, tied up with rope by bren, broken leg"
+        );
+    }
+
     #[test]
     fn dinas_answers_keep_only_what_each_batch_may_hold() {
         let run = std::env::temp_dir().join(format!("nat20-devkit-check-{}", std::process::id()));

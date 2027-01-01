@@ -5,7 +5,7 @@ title: "The company: its own paper, \"until this autumn\", the company's call, a
 pri: P1
 dest: Ours
 size: M
-state: partial
+state: done
 area: "7. Maps and scenario (E7)"
 ---
 
@@ -15,6 +15,8 @@ Done: every pack passes the pack check. Lowest layer: a test with no model (pack
 
 ## Status
 
-partial. In the game since the lock of table #1138: studio #55 (merged 2026-12-27, Zoya's read in the PR) holds the custom, "Reading and papers", "until this autumn", the five cards, the two openings, the Mill's Scene 1 and Scene 6 and the Yellow Flag's two clauses. Two lines of this row were already true elsewhere: the Narrator's paper rules live in the lore, not in `prompts/`, and the Mill seats a made hero in code (CON-92). Left: studio #57, four opening lines that leave the human's own mark to the player (Copilot's finding on #55, pushed after its merge), then the lock.
+done. 2027-01-01: studio #57, the four opening lines that leave the human's own mark to the player, is merged and in `content.lock` since table main moved the lock past it; nothing of this row is left.
+
+Was: partial. In the game since the lock of table #1138: studio #55 (merged 2026-12-27, Zoya's read in the PR) holds the custom, "Reading and papers", "until this autumn", the five cards, the two openings, the Mill's Scene 1 and Scene 6 and the Yellow Flag's two clauses. Two lines of this row were already true elsewhere: the Narrator's paper rules live in the lore, not in `prompts/`, and the Mill seats a made hero in code (CON-92). Left: studio #57, four opening lines that leave the human's own mark to the player (Copilot's finding on #55, pushed after its merge), then the lock.
 
 Was: todo. Lane D, after MAP-57. MAP-58 waits on it. Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`, so it reaches main only with that scope on his `/lgtm`.

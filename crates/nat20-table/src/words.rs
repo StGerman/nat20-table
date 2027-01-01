@@ -309,6 +309,10 @@ impl Seat {
     pub fn walk(self) -> &'static str {
         self.pick(" (walk)", " (подойти)")
     }
+    /// A target that lies unconscious.
+    pub fn lies_unconscious(self) -> &'static str {
+        self.pick(", unconscious", ", без сознания")
+    }
     /// Why a spell stands in the list again as a Ritual: what it costs instead.
     pub fn ritual(self) -> &'static str {
         self.pick(

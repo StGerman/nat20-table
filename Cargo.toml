@@ -70,7 +70,10 @@ nat20-world = { path = "crates/nat20-world" }
 # 9d2803e = fork `master` after core #164 to #172: fixes for Stas's 14 bestiary review findings.
 # 94782d6 = fork `master` after core #178 (Paladin levels 1 and 2, ENG-74) and core #179 (Magic
 # Initiate casts with slots, ENG-75).
-nat20_core = { git = "https://github.com/StGerman/nat20", rev = "8e9e9689712cab36c4200051e0b68f56328c3e5f" }
+# 9b26cf5 = fork `master` after core #305, #306 and #308 (Sanctuary and Dissonant Whispers, what a
+# stat block changes in its spells, Green Hag, Lamia, Druid, Dryad, Priest, Priest Acolyte; DAT-15).
+# 7d2b797 = core #309 (head): injuries, a broken leg that lasts until the creature is whole.
+nat20_core = { git = "https://github.com/StGerman/nat20", rev = "7d2b7974aded74c1931a5cb845cecfca89992db4" }
 indexmap = { version = "2.14.2", features = ["serde"] }
 schemars = "1.2.1"
 serde = { version = "1.0.228", features = ["derive"] }

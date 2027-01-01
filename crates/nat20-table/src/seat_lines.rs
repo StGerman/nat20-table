@@ -26,6 +26,7 @@ use nat20_seat_contract::Language;
 use serde::{Deserialize, Serialize};
 
 use crate::arrivals::Pronoun;
+use crate::people::Stand;
 use crate::words::{plural, skill_ru, titled};
 
 /// The table's Russian words for engine ids (`ru/options.json`, beside this file).
@@ -197,10 +198,16 @@ pub struct PartyPerson {
 /// One of the pack's own people a scene places as a creature (`npc` on a scene creature).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct PackPerson {
-    /// Their id, which is the creature's handle.
+    /// Their id, which is the creature's handle unless `stands` names another.
     pub id: String,
     /// Every form of their name.
     pub names: Vec<String>,
+    /// How they look, in the run's language.
+    #[serde(default)]
+    pub look: Option<String>,
+    /// The scenes that have them.
+    #[serde(default)]
+    pub stands: Vec<Stand>,
 }
 
 /// What the seat knows of people beyond the engine's view (AGT-107): the run-language lines the
@@ -214,6 +221,12 @@ pub struct PeopleBook {
     pub party: Vec<PartyPerson>,
     /// The pack's own people.
     pub npcs: Vec<PackPerson>,
+    /// Each scene's place, as the run's language names it.
+    #[serde(default)]
+    pub places: HashMap<String, String>,
+    /// The handles each scene's file gives its own creatures, spawned ones too.
+    #[serde(default)]
+    pub own: HashMap<String, Vec<String>>,
 }
 
 /// The key of a person's line in the people book: the person and the engine's English line.
@@ -1241,7 +1254,7 @@ fn you_or_name(ctx: &SeatContext, actor: &Handle) -> String {
     }
 }
 
-/// What a weapon's own way or fire did to a creature, in plain words, and how it ended: spent on a
+/// What a weapon's own way, fire or an injury did to a creature, in plain words, and how it ended: spent on a
 /// roll or simply over (CON-112). `None`: another effect, told by its name.
 fn mastery_line(event: &Event, ctx: &SeatContext) -> Option<String> {
     match &event.kind {
@@ -1268,6 +1281,8 @@ fn mastery_laid(effect: &str, on: &Handle, by: &Handle, ctx: &SeatContext) -> Op
     Some(match (effect, ctx.names.ru()) {
         ("burning", true) => format!("{who} горит."),
         ("burning", false) => format!("{who} is on fire."),
+        ("injury/broken_leg", true) => format!("{who}: нога сломана."),
+        ("injury/broken_leg", false) => format!("{who} has a broken leg."),
         ("mastery/sap", true) => format!("{who} теряет равновесие и в следующий раз бьёт неточно."),
         ("mastery/sap", false) => {
             format!("{who} is knocked off balance and likelier to miss with the next attack.")
@@ -1297,6 +1312,8 @@ fn mastery_over(effect: &str, on: &Handle, spent: bool, ctx: &SeatContext) -> Op
     Some(match (effect, ctx.names.ru(), spent) {
         ("burning", true, _) => format!("{who} больше не горит."),
         ("burning", false, _) => format!("{who} is no longer on fire."),
+        ("injury/broken_leg", true, _) => format!("{who}: нога срослась."),
+        ("injury/broken_leg", false, _) => format!("{who}'s broken leg is whole again."),
         ("mastery/sap", true, true) => format!("{who} бьёт, ещё не поймав равновесие."),
         ("mastery/sap", false, true) => format!("{who} was still off balance for that strike."),
         ("mastery/sap", true, false) => format!("{who} снова держит равновесие."),

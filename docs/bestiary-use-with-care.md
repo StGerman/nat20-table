@@ -11,7 +11,14 @@ Notes for pack writers on the SRD creatures in core's registry (the SRD bestiary
 - **Mummy and Death Dog.** Their curse and disease tick every 24 hours in the SRD; the table has no such clock, so the lingering part never comes. Say it in the fiction if it matters.
 - **Shadow and Wight.** A humanoid they kill does not rise as a new Shadow or Zombie. The Shadow's drain lowers Strength with every hit, and a hero drained to 0 Strength dies.
 
+- **Dissonant Whispers** sends its target running at once, on the caster's turn, past whoever stands there. The engine knows no dangerous ground, so a creature may run through a fire or a trap the scene text describes.
+
 ## Smaller gaps
+
+- **Green Hag:** Coven Magic is not modelled: three hags are three hags. Nor is Mimicry (say it in the scene) or swimming.
+- **Lamia:** Geas, Major Image, Scrying and the Leap are not modelled. Her disguise is a cast with no rule behind it: the scene text says what the party sees.
+- **Druid and Dryad:** Entangle waits on Wings, and so does the Druid's Moonbeam. The Dryad's Tree Stride is not modelled: it walks between trees like anybody else. Talking to beasts and plants is the Narrator's.
+- **Priest:** no Spirit Guardians and no Dispel Magic. Its Divine Aid still heals, blesses and lifts a curse or an affliction.
 
 - **Hide** is not modelled (Panther, Tiger, Saber-Toothed Tiger, Spy): they never vanish from sight.
 - **Parry** is not modelled (Bandit Captain, Knight, Noble, Warrior Veteran).

@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.128"
+    "version": "1.0.0-dev.129"
   },
   "$defs": {
     "Ability": {
@@ -2749,7 +2749,7 @@
           "minimum": 0
         },
         "in_plain_sight": {
-          "description": "What anyone sees on it: that it burns, or is tied up; left out when neither (API-118).",
+          "description": "What anyone sees on it: that it burns, is tied up, or has a broken leg; left out\nwhen none of them (API-118, API-124).",
           "type": "array",
           "items": {
             "$ref": "#/$defs/InPlainSight"
@@ -2851,7 +2851,7 @@
           "$ref": "#/$defs/HealthBand"
         },
         "in_plain_sight": {
-          "description": "What anyone sees on it: that it burns, or is tied up; left out when neither (API-118).",
+          "description": "What anyone sees on it: that it burns, is tied up, or has a broken leg; left out\nwhen none of them (API-118, API-124).",
           "type": "array",
           "items": {
             "$ref": "#/$defs/InPlainSight"
@@ -6255,7 +6255,7 @@
       ]
     },
     "InPlainSight": {
-      "description": "What anyone who looks at a creature sees on it (protocol §5): a fire and a knot are never\nhidden from anyone at the table (API-118).",
+      "description": "What anyone who looks at a creature sees on it (protocol §5): a fire, a knot and a broken leg\nare never hidden from anyone at the table (API-118, API-124).",
       "oneOf": [
         {
           "description": "It is on fire: Fire damage at the start of each of its turns until someone puts it out.",
@@ -6297,6 +6297,19 @@
           "required": [
             "kind",
             "with"
+          ]
+        },
+        {
+          "description": "Its leg is broken, until it is healed to its Hit Point maximum (API-124).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "broken_leg"
+            }
+          },
+          "required": [
+            "kind"
           ]
         }
       ]

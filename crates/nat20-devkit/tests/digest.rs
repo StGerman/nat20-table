@@ -129,7 +129,7 @@ fn the_planted_run_replays_whole() {
     );
     let bren = run.party.iter().find(|m| m.handle == "bren").unwrap();
     assert_eq!(bren.coins.as_deref(), Some("54 GP"));
-    assert_eq!(bren.pronouns, None);
+    assert_eq!(bren.pronouns.as_deref(), Some("he/him"));
 }
 
 /// Planted 1: Bren "toe to toe" with a goblin the engine has 20 ft or more away.
