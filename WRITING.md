@@ -26,7 +26,7 @@ CLAUDE.md wins over every page here. A writer meets four of its rules: how a pul
 
 ## Writing a scene
 
-A scene is one text file. Four rules, all prose:
+A scene is one text file. Its header's `matters` says in one sentence what in the scene is worth having and for whom: the Narrator plays toward it, and carries it along when the party goes another way. A person's spoken words in Read aloud are an example of how they talk; the Narrator has them speak out of what they want. Then four rules, all prose:
 
 1. **The stake is in Read aloud.** What the party came for, or what it loses by waiting, is heard before anything else. In a fight scene, before the fight starts. Read aloud tells only what the party can see and hear: a fact nobody there could know by looking comes from a person's mouth. It is 80 words at most, so the player acts within half a phone screen: where they stand, who is there and what is happening now. How they came here is one clause; every other line and detail goes under the moment that calls for it, in What the characters can notice or Running it, and plays when somebody looks, asks or acts.
 2. **A fight scene opens Running it with two lines:** `**The fight asks:**`, one question the fight puts to the party every turn, and `**If the party falls:**`, one sentence on what a loss brings.

@@ -66,7 +66,7 @@ Record 0129 (what v1.0 is and its order) merged with table #719 on 2026-12-12; i
 | — | Wings (`tasks/wings/`) | no spec yet | v1.0 gate since 2026-12-24; last of the rule-bound boxes (Stas, 2027-01-02); waits on Walls and cover; no rows |
 | — | Hide and Stealth (`tasks/hide-and-stealth/`) | no spec yet | opened 2026-12-24 (Stas, on New trades' scope question 4); no rows; whether it gates v1.0 is not said |
 | — | Spells copied from scrolls (`tasks/spells-from-scrolls/`) | no spec yet | after v1.0 (Stas, 2026-12-27, on the spellbook design's question 3); no rows |
-| — | Trust the Narrator (`tasks/trust-the-narrator/`) | design §11, rows T1 to T13, ending with Stas's rewritten Mill after the live scenes passed; no exit pair | open, in work since 2027-01-02: 16 rows; design and 0182 accepted that day, F2 (how a foe runs) waits on Stas |
+| — | Trust the Narrator (`tasks/trust-the-narrator/`) | design §11, rows T1 to T13, ending with Stas's rewritten Mill after the live scenes passed; no exit pair | open, in work since 2027-01-02: 16 rows; design and 0182 accepted that day |
 | — | The Narrator writes on the map (`tasks/narrator-map-notes/`) | no design yet | after v1.0 (Stas, 2027-01-01); takes up option C of decision 0104; no rows |
 | — | SRD bestiary (`tasks/srd-bestiary/`) | — | done 2026-12-14: every row closed, the six exit rows on tests with no model; last four monsters core #159, 2026-12-18 |
 | — | «Камень A» (no folder) | scope, design, 0087, 0088 on main (table #417, merged 2026-12-03) | deprioritised (Stas, 2026-12-11 18:18Z); no rows |
