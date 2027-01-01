@@ -28,6 +28,8 @@ use nat20_table::{
 use reqwest::{Method, StatusCode};
 use serde::de::DeserializeOwned;
 
+mod cloud;
+
 #[derive(Parser)]
 #[command(name = "nat20", version, about = "Fine Print tables from the terminal")]
 struct Cli {
@@ -127,6 +129,24 @@ enum Command {
         /// The table's id.
         id: String,
     },
+    /// The cloud: the lobby, where players sign up and are given their tables (CON-73, CON-77).
+    /// Its settings are in the environment (`deploy/fly/`).
+    Lobby {
+        /// The port Fly's proxy calls.
+        #[arg(long, default_value_t = 8080)]
+        port: u16,
+        /// Tables that may run at once.
+        #[arg(long, default_value_t = 8)]
+        max_tables: u32,
+    },
+    /// The cloud: one game on a Machine of its own, started by the lobby and by nobody else.
+    Game {
+        /// Minutes the table waits with no phone at it before the story is put away.
+        #[arg(long, default_value_t = 30)]
+        idle: u64,
+    },
+    /// The cloud: list the accounts and the tables that run, on the lobby's own Machine.
+    Accounts,
 }
 
 #[tokio::main]
@@ -178,6 +198,9 @@ async fn main() -> ExitCode {
                 .await
                 .map(|stopped| println!("Table {} stopped.", stopped.id))
         }
+        Command::Lobby { port, max_tables } => cloud::lobby(port, max_tables).await,
+        Command::Game { idle } => cloud::game(Duration::from_secs(idle * 60)).await,
+        Command::Accounts => cloud::accounts(),
     };
     match outcome {
         Ok(()) => ExitCode::SUCCESS,
@@ -215,7 +238,7 @@ async fn serve(
             link::lan_address().to_string()
         }
     });
-    let repo = repo.unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."));
+    let repo = repo.unwrap_or_else(checkout);
     let art = ArtRoots::of_studio(&nat20_table::pack::studio());
     if !art.worlds.is_dir() {
         eprintln!(
@@ -249,6 +272,7 @@ async fn serve(
         traces,
         remote: from_anywhere,
         stories,
+        account: None,
     };
     let (running, away) = start(config, remote).await?;
     let file = ServerFile {
@@ -285,6 +309,11 @@ async fn serve(
     home::remove_own();
     println!("The table server stopped.");
     Ok(())
+}
+
+/// The nat20-table checkout this binary was built from.
+fn checkout() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
 /// The port to listen on when none was asked for: the last server's, since the links of its stories

@@ -320,6 +320,7 @@ async fn play_on(
         traces: options.traces.clone(),
         remote: None,
         stories: None,
+        account: None,
     })
     .await
     .map_err(|e| format!("cannot listen: {e}"))?;

@@ -30,6 +30,9 @@ pub struct RunRecord {
     pub run_id: String,
     /// What started it.
     pub command: String,
+    /// The player's account, by our own id for it; absent in a game that was not in the cloud.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
     /// No profile: the Rust table has none.
     pub profile: Option<Value>,
     /// The settings, each with where it came from (TS `Settings["provenance"]`).
@@ -385,6 +388,7 @@ mod tests {
             run_format: RUN_FORMAT,
             run_id: run_id.into(),
             command: "nat20 new".into(),
+            account: None,
             profile: None,
             settings: Value::Null,
             build: Build {

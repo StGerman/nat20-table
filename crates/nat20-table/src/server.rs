@@ -70,7 +70,7 @@ use crate::{
     remote::{self, RemoteConfig},
     replay::{self, Tape},
     responses::{DirectTransport, RelayTransport, SessionHandle, SharedTransport, read_token_file},
-    seat::{self, Past, SeatConfig, SeatHandle},
+    seat::{self, Past, SeatConfig, SeatHandle, SeatStatus},
     token, words,
 };
 use nat20_runtime::{OUTBOX, Outbox, Outgoing, RelayHandle};
@@ -112,6 +112,8 @@ pub struct ServerConfig {
     /// The folder that says which stories a phone can come back to (saves design §7),
     /// `~/.nat20/stories`; `None` keeps none past this server, as in a test.
     pub stories: Option<PathBuf>,
+    /// The player's account in the cloud, which every run's record names; `None` at home.
+    pub account: Option<String>,
 }
 
 /// A server that is running.
@@ -122,6 +124,55 @@ pub struct Running {
     pub stop: CancellationToken,
     /// Ends when the server has stopped.
     pub done: JoinHandle<io::Result<()>>,
+    /// Its tables, for the process it runs in.
+    pub tables: Tables,
+}
+
+/// A server's tables, as `/admin` has them, for the process the server runs in. They can be asked
+/// about after the server has stopped too.
+#[derive(Clone)]
+pub struct Tables(Arc<Shared>);
+
+/// How a table stands.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Standing {
+    /// What plays there: the adventure's title, or the next one's once another has followed it.
+    pub title: String,
+    /// A phone is at it now.
+    pub seated: bool,
+    /// The place the player's page is at.
+    pub place: Option<String>,
+    /// Its game is over.
+    pub over: bool,
+    /// Its story can be opened again.
+    pub waits: bool,
+}
+
+impl Tables {
+    /// Opens a table that plays `source`.
+    pub async fn open(&self, source: TableSource) -> Result<TableOpened, String> {
+        let opened = open_table(&self.0, source).await;
+        opened.map_err(|(_, Json(error))| error.message)
+    }
+
+    /// How table `id` stands; `None` when there is no such table.
+    pub async fn standing(&self, id: &str) -> Option<Standing> {
+        let (seat, title, over, waits) = {
+            let registry = self.0.tables.lock().expect("registry lock");
+            let table = registry.get(id)?;
+            let waits = number(id).is_some_and(|n| registry.stories.contains_key(&n));
+            let over = table.game.is_finished();
+            (table.seat.clone(), table.title.clone(), over, waits)
+        };
+        let SeatStatus { seated, place, .. } = seat.status().await;
+        Some(Standing {
+            title,
+            seated,
+            place,
+            over,
+            waits,
+        })
+    }
 }
 
 /// One table in the registry.
@@ -334,7 +385,7 @@ pub async fn start(config: ServerConfig) -> io::Result<Running> {
     tokio::spawn(awake::hold(move || phones(watched.clone()), stop.clone()));
     let away = endpoint.map(|endpoint| serve_remote(&shared, endpoint));
     let app = home_routes().with_state(shared.clone());
-    let shutdown = stop.clone();
+    let (shutdown, ending) = (stop.clone(), shared.clone());
     let done = tokio::spawn(async move {
         axum::serve(
             listener,
@@ -346,14 +397,20 @@ pub async fn start(config: ServerConfig) -> io::Result<Running> {
             let _ = away.await;
         }
         // Every table's token is a child of the server's, so each game is ending now.
-        let games = std::mem::take(&mut *shared.games.lock().expect("games lock"));
+        let games = std::mem::take(&mut *ending.games.lock().expect("games lock"));
         for game in games {
             let _ = tokio::time::timeout(GAMES_GRACE, game).await;
         }
         drop(kept);
         Ok(())
     });
-    Ok(Running { addr, stop, done })
+    let tables = Tables(shared);
+    Ok(Running {
+        addr,
+        stop,
+        done,
+        tables,
+    })
 }
 
 /// Which way a request came.
@@ -943,21 +1000,30 @@ async fn new_table(
             format!("Not a new-table request: {error}."),
         )
     })?;
+    let opened = open_table(&shared, request.source).await?;
+    Ok((StatusCode::CREATED, Json(opened)))
+}
+
+/// Opens a new table that plays `asked`, and keeps its story when a phone can come back to it.
+async fn open_table(
+    shared: &Arc<Shared>,
+    asked: TableSource,
+) -> Result<TableOpened, (StatusCode, Json<AdminError>)> {
     let stop = shared.stop.child_token();
     // Cancelled unless the table opens: a refusal, or a request dropped while the party is
     // checked, ends the relay with it.
     let unopened = stop.clone().drop_guard();
     let relay = RelayHandle::spawn(stop.clone());
-    let source = request.source.clone();
-    let opened_game = match request.source {
+    let source = asked.clone();
+    let opened_game = match asked {
         TableSource::Replay {
             tape,
             pace_ms,
             language,
         } => replay_game(&tape, pace_ms, language, &stop),
-        TableSource::Adventure { .. } => live_game(&shared, &source, None, &relay, &stop).await,
+        TableSource::Adventure { .. } => live_game(shared, &source, None, &relay, &stop).await,
         TableSource::Arrivals { language, clerk } => {
-            arrivals_game(&shared, language, clerk, &relay, &stop)
+            arrivals_game(shared, language, clerk, &relay, &stop)
         }
     };
     let game = opened_game?;
@@ -974,19 +1040,16 @@ async fn new_table(
         title: game.title.clone(),
         source,
     });
-    let (n, info, link) = register(&shared, None, tokens, game, relay, stop);
+    let (n, info, link) = register(shared, None, tokens, game, relay, stop);
     if let Some(story) = story
         && let Err(why) = shared.keep_story(Story { table: n, ..story })
     {
         eprintln!("nat20: t{n} will not outlive the server: {why}");
     }
-    Ok((
-        StatusCode::CREATED,
-        Json(TableOpened {
-            table: described(info, &seat, phone).await,
-            link,
-        }),
-    ))
+    Ok(TableOpened {
+        table: described(info, &seat, phone).await,
+        link,
+    })
 }
 
 /// Puts a started game at table `number`, or at the next free one, and gives that number with what
@@ -1629,6 +1692,7 @@ async fn start_live(
         reopen,
         again,
         own: own.as_ref().and(hero.clone()),
+        account: shared.config.account.clone(),
         ..live::LiveOptions::for_seat(phone)
     };
     let seated = if phone { "phone" } else { "ai" };
@@ -2243,6 +2307,7 @@ mod tests {
                 traces: None,
                 remote: None,
                 stories: Some(dir.clone()),
+                account: None,
             },
             port: 0,
             stop: stop.clone(),

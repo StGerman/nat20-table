@@ -10,7 +10,7 @@ use std::{
     sync::{Mutex, MutexGuard},
 };
 
-use nat20_seat_contract::{Language, StoryInfo};
+use nat20_seat_contract::{GameLeft, Language, StoryInfo};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 use sha2::{Digest, Sha256};
 
@@ -133,15 +133,6 @@ pub struct Table {
     pub story: Option<String>,
     /// Its link, once it is ready.
     pub link: Option<String>,
-}
-
-/// How a table left its story.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Left {
-    /// The name of the place it stopped at, when the table says it.
-    pub place: Option<String>,
-    /// Whether the story is over.
-    pub ended: bool,
 }
 
 /// Whether a table may start.
@@ -445,13 +436,13 @@ impl Book {
     }
 
     /// What `table` says of its story as it puts it away. A story that is over leaves the list.
-    pub fn left(&self, table: &str, left: &Left, now: i64) -> Said<()> {
+    pub fn left(&self, table: &str, left: &GameLeft, now: i64) -> Said<()> {
         self.change(|book| {
             book.execute(
-                "UPDATE stories SET place = coalesce(?2, place), ended = ended OR ?3,
-                     last_played = ?4
+                "UPDATE stories SET place = coalesce(?2, place), title = coalesce(?3, title),
+                     ended = ended OR ?4, last_played = ?5
                  WHERE id = (SELECT story FROM tables WHERE id = ?1)",
-                params![table, left.place, left.ended, now],
+                params![table, left.place, left.title, left.ended, now],
             )
         })
         .map(|_| ())
