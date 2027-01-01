@@ -1,0 +1,47 @@
+# The lobby (CON-73, CON-77; docs/design/cloud-host-fly-design.md §1): one small Machine in iad that
+# Fly starts on a request and stops when nobody asks, with its book on one volume. It makes the
+# games' Machines in the app nat20-tables, from the image it runs itself.
+# First time and every deploy: README.md.
+app = "nat20-lobby"
+primary_region = "iad"
+kill_signal = "SIGTERM"
+kill_timeout = "30s"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  NAT20_LOBBY_URL = "https://nat20-lobby.fly.dev"
+
+[mounts]
+  source = "lobby_book"
+  destination = "/data"
+  initial_size = "1gb"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 200
+    hard_limit = 250
+
+  # `POST /open` answers once the game's Machine is ready: up to 100 s, and as much again for the
+  # account's other story to be put away first.
+  [http_service.http_options]
+    idle_timeout = 240
+
+[checks.listens]
+  type = "tcp"
+  port = 8080
+  interval = "30s"
+  timeout = "5s"
+  grace_period = "10s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

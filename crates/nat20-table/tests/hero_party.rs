@@ -144,6 +144,7 @@ async fn a_made_hero_plays_their_own_saved_party() {
         traces: None,
         remote: None,
         stories: None,
+        account: None,
     })
     .await
     .unwrap();
