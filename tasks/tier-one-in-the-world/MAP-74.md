@@ -5,7 +5,7 @@ title: "The New trades wave: a caster for each of the about 25 spells that shape
 pri: P1
 dest: Ours
 size: M
-state: todo
+state: partial
 ---
 
 A spell on the clerk's list is met on a sheet, not in the valley.
@@ -16,10 +16,10 @@ Lowest layer (decision 0080): a test with no model (`pack load`, `pack deeds`, t
 
 ## Status
 
-todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 9 (table #906). Waits on: DAT-14, MON-27, DAT-9 to DAT-11, API-88; the class lists on AGT-191, API-87 and API-89.
+partial. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 9 (table #906). Waits on: DAT-14, MON-27, DAT-9 to DAT-11, API-88; the class lists on AGT-191, API-87 and API-89.
 
 2026-12-26: the arrivals book's new templates (API-87, `content.lock` 0a744936) put 18 of these spells on a trade's list, so their `waits_on` cells are cleared. 8 spells still wait on this task.
 
-2027-01-01: New trades and MON-27 are done. Gwyn and Magda are to cast Sleep, Charm Person, Silent Image and Invisibility, and are written next. What is left waits on core: Sanctuary, Dissonant Whispers, Dryad, Priest and Priest Acolyte on DAT-15, Spiritual Weapon on ENG-66; Web on the wave that brings it (Wings, by the recount).
+2027-01-01: New trades and MON-27 are done. Gwyn (Sleep) and Magda at Saltmouth's gate (Charm Person, Silent Image, Invisibility) stand in Wend, and their four `waits_on` cells are cleared. What is left waits on core: Sanctuary, Dissonant Whispers, Dryad, Priest and Priest Acolyte on DAT-15, Spiritual Weapon on ENG-66; Web on the wave that brings it (Wings, by the recount).
 
 2026-12-26: Dryad, Priest and Priest Acolyte moved here from MAP-70; they wait on DAT-15.
