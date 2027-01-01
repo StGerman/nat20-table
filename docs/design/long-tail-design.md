@@ -96,9 +96,9 @@ The question: it will come back beside one of you, so where do you stand in the 
 
 | | |
 | --- | --- |
-| I1 | Phantasmal Force is an Intelligence save. Failed, the phantasm is on its target while the caster concentrates, and deals 2d8 Psychic at the start of each of the caster's turns. |
+| I1 | Phantasmal Force is an Intelligence save. Failed, core keeps a 10-foot Cube where the target stands, for as long as the caster concentrates. The Cube does not move. At the start of each of the caster's turns it deals 2d8 Psychic if the target is inside it or within 5 feet of it; a target that has walked away takes nothing. |
 | I2 | The target's Study, an action, is Investigation against the caster's spell save DC; a success ends the spell. A scripted creature the phantasm has hurt studies it with its next action. |
-| I3 | A phantasm has no mark: only its target perceives it, so no map shows it. One that harms nobody, a wall or a bridge, is told. Until a mark for one viewer exists (0184, option 3B), no creature casts it at the party: the caster that MAP-78 brings for this spell uses it on a person of the scene. |
+| I3 | A phantasm has no mark: only its target perceives it, so no map shows it. The DM's view and the caster's own sheet say where it is. One that harms nobody, a wall or a bridge, is told. Until a mark for one viewer exists (0184, option 3B), no creature casts it at the party: the caster that MAP-78 brings for this spell uses it on a person of the scene. |
 | I4 | A card from the Deck is a Magic action. The table is rolled, and the illusion waits in `unplaced_illusions` under the row's name. The Narrator lays its mark within 30 feet of the thrower (decision 0171); another name is refused. |
 | I5 | One card stands for each thrower. A Magic action lets its mark be laid again within 30 feet of where the card fell. It goes when it is seen through, by the Narrator's check as in 0171, or when the scene changes. |
 
@@ -154,6 +154,7 @@ Goals: worn gear needs no new record; a player's type for a creature that is awa
 | Event `split` | `{from, into}`; the pieces are `<handle>_a`, `_b` | yes | yes | yes |
 | Roll kinds `table`, `item_start` | the card or patch drawn; a starting count | full | `table` as any roll; `item_start` no | as the owner |
 | Events `items_made`, `items_vanished` | `{actor, item, count}` | yes | yes | yes |
+| The caster's sheet: `phantasm` | `{target, position_ft}` while it is held | yes | yes | no |
 | `unplaced_illusions[].as`; roster `made` | the drawn name, and 0171's K1 takes a card's effect; `[{item, until}]` | yes | no | no |
 
 No view gains a creature's size: the step is a word. A worn thing's id is seen wherever a whole thing's id is seen now.

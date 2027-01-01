@@ -63,9 +63,9 @@ The creature leaves `creatures` and is listed under `away` with its handle, name
 - Con: the player knows where it will come back, which is the whole of this monster.
 
 ### 3A. A phantasm has no mark
-The engine keeps the save, the damage each turn and the Study that ends it. No map shows it. The caster's sheet names the spell they hold.
+The engine keeps the save, the place it was made, the damage each turn and the Study that ends it. No map shows it. The caster's sheet names the spell they hold.
 - Pro: "only the target perceives it" is met by there being nothing to see, with no new visibility rule.
-- Con: the caster's player does not see their phantasm on the map.
+- Con: the caster's player does not see their phantasm on the map. The caster's sheet says where it is, because it hurts only a target inside it or within 5 feet, and the engine keeps that place.
 
 ### 3B. A mark one viewer sees
 - Pro: the picture on the map, and a hero aimed at by a foe's phantasm would read it as real.
