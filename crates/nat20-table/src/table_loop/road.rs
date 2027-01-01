@@ -1516,6 +1516,7 @@ impl TableLoop {
                 let talk = SeatTalk {
                     words: w,
                     names: &s.names,
+                    down: &[],
                 };
                 let choices = level_up_choices(&choice, &picked, talk);
                 let label = s.names.level_up_label(&choice.label);
@@ -1812,6 +1813,7 @@ impl TableLoop {
             let talk = SeatTalk {
                 words,
                 names: &s.names,
+                down: &[],
             };
             road_choices(world, 1, Some(human), talk)
                 .into_iter()

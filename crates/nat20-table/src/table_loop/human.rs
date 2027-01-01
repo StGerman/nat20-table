@@ -490,6 +490,7 @@ impl TableLoop {
             let talk = SeatTalk {
                 words: w,
                 names: &s.names,
+                down: &[],
             };
             condition_refusal(reason, act, &sources, talk)
         });
@@ -1183,6 +1184,7 @@ impl TableLoop {
             let talk = SeatTalk {
                 words: w,
                 names: &s.names,
+                down: &[],
             };
             let shown_state = state.filter(|_| combat);
             let mut top = build_choices(
