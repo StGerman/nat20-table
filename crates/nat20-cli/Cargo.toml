@@ -9,12 +9,15 @@ publish.workspace = true
 
 [dependencies]
 clap = { workspace = true }
+jiff = { workspace = true }
+nat20-lobby = { workspace = true }
 nat20-seat-contract = { workspace = true }
 nat20-table = { workspace = true }
 reqwest = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }
+tokio-util = { workspace = true }
 
 [dev-dependencies]
 futures-util = { workspace = true }

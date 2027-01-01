@@ -65,12 +65,14 @@ pub struct SeatConfig {
 pub const SEAT_WIRE_JSONL: &str = "seat-wire.jsonl";
 
 /// Whether a window is at the seat now, and whether one ever sat.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SeatStatus {
     /// A window is connected now.
     pub seated: bool,
-    /// A window has connected at least once.
-    pub ever_seated: bool,
+    /// How many times a window has connected.
+    pub visits: u64,
+    /// The name of the place the page is at, once it was told one.
+    pub place: Option<String>,
 }
 
 /// The run folder's answers, each as it arrived: `{ask, intent}`. A story that closed before the
@@ -550,7 +552,9 @@ struct Seat {
     /// The window at the seat already resumed: one resume per connection, so a window that
     /// repeats it cannot queue the log again and again.
     resumed: bool,
-    ever_seated: bool,
+    visits: u64,
+    /// The name of the place the page is at.
+    place: Option<String>,
     waiting_for_seat: Vec<oneshot::Sender<()>>,
     /// Told at the first `resume`.
     waiting_for_page: Vec<oneshot::Sender<()>>,
@@ -585,7 +589,8 @@ impl Seat {
             told: Vec::new(),
             client: None,
             resumed: false,
-            ever_seated: false,
+            visits: 0,
+            place: None,
             waiting_for_seat: Vec::new(),
             waiting_for_page: Vec::new(),
             open: None,
@@ -631,6 +636,12 @@ impl Seat {
             SeatMsg::Show(event) => {
                 let seq = self.log.event(event.clone());
                 self.gate.see(&event);
+                if let TableEvent::Situation {
+                    place: Some(place), ..
+                } = &event
+                {
+                    self.place = Some(place.name.clone());
+                }
                 let line = TapeLine::Event {
                     seq,
                     seat: &self.config.handle,
@@ -684,14 +695,15 @@ impl Seat {
             SeatMsg::Status(reply) => {
                 let _ = reply.send(SeatStatus {
                     seated: self.client.is_some(),
-                    ever_seated: self.ever_seated,
+                    visits: self.visits,
+                    place: self.place.clone(),
                 });
             }
             SeatMsg::Settled(reply) => {
                 let _ = reply.send(self.unplayed.iter().cloned().collect());
             }
             SeatMsg::WhenSeated(reply) => {
-                if self.ever_seated {
+                if self.visits > 0 {
                     let _ = reply.send(());
                 } else {
                     self.waiting_for_seat.push(reply);
@@ -713,7 +725,7 @@ impl Seat {
         }
         self.client = Some((conn, out));
         self.resumed = false;
-        self.ever_seated = true;
+        self.visits += 1;
         for waiting in self.waiting_for_seat.drain(..) {
             let _ = waiting.send(());
         }

@@ -9,11 +9,15 @@
 //! - [`routes`]: the HTTP routes, with the wire types of `nat20-seat-contract`'s `lobby`.
 //!
 //! Where a table runs and where its record lies are behind two traits, [`Games`] and [`Records`]:
-//! Fly and S3 in the cloud, a pretended host in the tests.
+//! Fly ([`fly`]) and S3 in the cloud, a pretended host in the tests. [`machine`] is the other side:
+//! what runs on the Machine of one game.
 
 pub mod book;
+pub mod fly;
 mod limit;
+pub mod machine;
 pub mod open;
+pub mod pass;
 pub mod routes;
 pub mod sign_in;
 
@@ -24,7 +28,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use nat20_seat_contract::Language;
+use nat20_seat_contract::GameOrder;
 
 use book::Book;
 use sign_in::SignIns;
@@ -32,42 +36,16 @@ use sign_in::SignIns;
 /// What a [`Games`] or a [`Records`] promises.
 pub type Later<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send + 'a>>;
 
-/// A table to start: everything its host needs to know.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Game {
-    /// The table's id, new at every opening. Its record lies under it.
-    pub table: String,
-    /// Whose it is.
-    pub account: String,
-    /// What it plays.
-    pub play: Play,
-    /// The language it is told in.
-    pub language: Language,
-}
-
-/// What a table plays.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Play {
-    /// A story.
-    Story {
-        /// The story's id.
-        story: String,
-        /// The adventure's folder.
-        adventure: String,
-        /// The player's own hero, when they brought one.
-        hero: Option<String>,
-        /// The table that played it last, whose save it goes on from; `None` for a new story.
-        from: Option<String>,
-    },
-    /// A visit to the arrivals book.
-    Arrivals,
-}
-
 /// Where tables run.
 pub trait Games: Send + Sync {
     /// Starts `game` and gives its link once a phone can sit down at it. When it fails nothing is
     /// left running, or [`Games::stop`] finds it.
-    fn start<'a>(&'a self, game: &'a Game) -> Later<'a, String>;
+    fn start<'a>(&'a self, game: &'a GameOrder) -> Later<'a, String>;
+    /// `table` says that it is ready at `link`. False when nobody waits for it any more.
+    fn ready(&self, table: &str, link: String) -> bool {
+        let _ = (table, link);
+        false
+    }
     /// Whether `table` still runs.
     fn runs<'a>(&'a self, table: &'a str) -> Later<'a, bool>;
     /// Has `table` put its story away and waits until it is gone; one that is gone already is fine.
@@ -94,6 +72,8 @@ pub struct LobbyConfig {
     /// Whether every request comes through Fly's proxy, which says the caller's address in a
     /// header; without it the address is the connection's.
     pub behind_fly: bool,
+    /// How a table's Machine is known by.
+    pub passes: pass::Passes,
 }
 
 /// The lobby.

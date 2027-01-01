@@ -18,8 +18,8 @@ use axum::{
     routing::{delete, get, post},
 };
 use nat20_seat_contract::{
-    AccountDeleted, Language, LobbyError, LobbyErrorCode, OfferList, OpenStory, SignUp,
-    SignUpNonce, SignedUp, StoryDeleted, StoryList, StoryOpened,
+    AccountDeleted, GameHeard, GameLeft, GameReady, Language, LobbyError, LobbyErrorCode,
+    OfferList, OpenStory, SignUp, SignUpNonce, SignedUp, StoryDeleted, StoryList, StoryOpened,
 };
 use nat20_table::token;
 use serde::Deserialize;
@@ -79,8 +79,12 @@ pub fn routes(lobby: Arc<Lobby>) -> Router {
         .route("/stories/{id}", delete(delete_story))
         .route("/open", post(open))
         .route("/account", delete(delete_account))
-        .layer(DefaultBodyLimit::max(BODY))
         .layer(middleware::from_fn_with_state(lobby.clone(), limited))
+        // The tables' Machines may share one address, and a table that can't say how it left is a
+        // story lost: they are not counted.
+        .route("/games/{table}/ready", post(ready))
+        .route("/games/{table}/left", post(left))
+        .layer(DefaultBodyLimit::max(BODY))
         .with_state(lobby)
 }
 
@@ -133,11 +137,15 @@ fn read<T: for<'a> Deserialize<'a>>(body: &Bytes) -> Result<T, Refusal> {
     })
 }
 
+/// What the caller shows to be let in.
+fn bearer(headers: &HeaderMap) -> Option<&str> {
+    let given = headers.get(header::AUTHORIZATION)?;
+    given.to_str().ok()?.strip_prefix("Bearer ")
+}
+
 /// The account that asks.
 fn account(lobby: &Lobby, headers: &HeaderMap) -> Result<String, Refusal> {
-    let given = headers.get(header::AUTHORIZATION);
-    let given = given.and_then(|v| v.to_str().ok()?.strip_prefix("Bearer "));
-    let found = match given {
+    let found = match bearer(headers) {
         Some(token) => lobby.book.account(token, now())?,
         None => None,
     };
@@ -259,4 +267,43 @@ async fn delete_account(
     let account = account(&lobby, &headers)?;
     let done = whole(async move { lobby.delete_account(&account).await }).await??;
     Ok(Json(AccountDeleted { done }))
+}
+
+/// Refuses whoever is not the Machine of `table`.
+fn its_machine(lobby: &Lobby, table: &str, headers: &HeaderMap) -> Result<(), Refusal> {
+    let known = bearer(headers).is_some_and(|given| lobby.config.passes.is(table, given));
+    let why = "Not the Machine of this table.";
+    known
+        .then_some(())
+        .ok_or_else(|| refuse(LobbyErrorCode::NoAccount, why))
+}
+
+async fn ready(
+    State(lobby): State<Arc<Lobby>>,
+    Path(table): Path<String>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Answer<GameHeard> {
+    its_machine(&lobby, &table, &headers)?;
+    let GameReady { link } = read(&body)?;
+    let wanted = lobby.games.ready(&table, link);
+    Ok(Json(GameHeard { wanted }))
+}
+
+async fn left(
+    State(lobby): State<Arc<Lobby>>,
+    Path(table): Path<String>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Answer<GameHeard> {
+    its_machine(&lobby, &table, &headers)?;
+    let said: GameLeft = read(&body)?;
+    lobby.left(&table, &said)?;
+    // Its Machine goes once it is answered, and only then is its place free.
+    tokio::spawn(async move {
+        if let Err(why) = lobby.clear(&table).await {
+            eprintln!("nat20-lobby: table {table} is not gone yet: {why}");
+        }
+    });
+    Ok(Json(GameHeard { wanted: false }))
 }

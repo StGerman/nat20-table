@@ -8,6 +8,11 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - Recorded again: `tied_person.jsonl`, where a freed apprentice was credited with bringing himself home.
 - The seat wire is unchanged.
 
+## The lobby and a game's Machine, a new wire (CON-77, 2027-01-01)
+- Additive (protocol §10.2, `nat20-seat-contract::machine`): the order a cloud table's Machine is started with, and its two calls back, `POST /games/{table}/ready` and `POST /games/{table}/left`. Server to server: the app has none of it.
+- New fixture `contract/seat/lobby/machine.jsonl`.
+- `run.json` may name the `account` a cloud table played for. The engine contract and the hashes of the seat, relay and agent wires are unchanged.
+
 ## The lobby's routes, a new wire (CON-73, 2027-01-01)
 - Additive (protocol §10, `nat20-seat-contract::lobby`): what the app asks the lobby, the one server of the cloud it always finds (decisions 0139, 0141, 0175): `GET /nonce`, `POST /signup`, `GET /adventures`, `GET /stories`, `POST /open`, `DELETE /stories/{id}`, `DELETE /account`, with refusals of their own, `LobbyError`. `xtask gen` writes the app's types to `generated/Lobby.generated.swift`.
 - New fixtures `contract/seat/lobby/story.jsonl` and `refused.jsonl`, replayed by `crates/nat20-lobby/tests/lobby.rs`.
