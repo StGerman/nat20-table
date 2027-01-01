@@ -1,0 +1,58 @@
+{
+    "id": "captive_green",
+    "description": "A green whose people a goblin's faction calls enemies (API-126).",
+    "anchors": [
+        {
+            "id": "lane",
+            "name": "the lane",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        }
+    ],
+    "creatures": [
+        {
+            "handle": "miller",
+            "monster": "commoner",
+            "side": "neutral",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 20.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        }
+    ],
+    "party_start": [
+        "lane"
+    ],
+    "spawns": [
+        {
+            "id": "neighbour_comes",
+            "when": {
+                "kind": "dm"
+            },
+            "creatures": [
+                {
+                    "handle": "neighbour",
+                    "monster": "commoner",
+                    "side": "neutral",
+                    "control": "client",
+                    "at": {
+                        "kind": "point",
+                        "point": {
+                            "x_ft": 20.0,
+                            "y_ft": 10.0,
+                            "z_ft": 0.0
+                        }
+                    }
+                }
+            ]
+        }
+    ]
+}

@@ -5,6 +5,7 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 
 ## Engine contract unchanged, a captive may be led among its faction's enemies (API-126, 2027-01-01)
 - No wire type changes. Behaviour (protocol §2): `load_scene{party}` with a creature that is not of the party, a goblin that gave up or a boss tied up, into a scene whose people its faction calls enemies is served; the two go by their sides. Until now it was refused as `bad_scene` ("hostile to each other but not on opposing sides"), so no captive of the Mill could be brought to the green. The same pair both written in one scene file is refused as before.
+- New fixture `captive_green.jsonl`, with the scene `captive_green`.
 
 ## `/admin`, an adventure seated by role names no hero (MAP-58, 2027-01-01; no schema change)
 - Behaviour: `GET /admin/adventures` leaves `hero` out for an adventure seated by role, as it does for one on no world table. No character of the pack sits at the human's seat there, and the table opens it only with a made hero (`source.hero`); without one `POST /admin/tables` is refused as before. The first such adventure is *The Lodger's Birthday*, which the list now holds; `contract/seat/admin-lists.jsonl` shows it.

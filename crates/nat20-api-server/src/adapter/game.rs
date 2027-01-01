@@ -168,6 +168,9 @@ struct SceneCreature {
     /// What its stat block alone puts in its pack (a Priest's amulet). The block gives it again
     /// wherever the person is placed next, so it is never written back as theirs (MAP-74).
     block_pack: Vec<ItemId>,
+    /// It came into the running scene with `load_scene{party}`; the scene's own file, a spawn or
+    /// the DM placed every other.
+    carried: bool,
 }
 
 /// A target the monster policy weighs.
@@ -2386,6 +2389,7 @@ impl Game {
                     npc: def.npc.clone(),
                     stays: def.stays,
                     block_pack: goods::block_pack(&self.engine, entity, def),
+                    carried: false,
                 }),
                 Err(e) => {
                     failed = Some(e);

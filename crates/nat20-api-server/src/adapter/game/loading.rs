@@ -216,12 +216,11 @@ impl Game {
         party
             .iter()
             .map(|h| {
-                self.scene
-                    .creatures
-                    .iter()
-                    .find(|c| c.handle == h.0)
-                    .expect("the session checks party handles")
-                    .clone()
+                let found = self.scene.creatures.iter().find(|c| c.handle == h.0);
+                SceneCreature {
+                    carried: true,
+                    ..found.expect("the session checks party handles").clone()
+                }
             })
             .collect()
     }
@@ -263,10 +262,13 @@ impl Game {
 
     /// A goblin that gave up, or a boss led in tied, comes to people its faction calls enemies,
     /// and no scene file could have foreseen it (API-126): each of the `present` creatures that
-    /// is not of the party, and each of the `new` ones, go by their sides instead. The party and
-    /// the scene's own creatures are left to [`check_sides`].
+    /// was carried in and is not of the party, and each of the `new` ones, go by their sides
+    /// instead. The party and the scene's own creatures are left to [`check_sides`].
     pub(super) fn settle_captives(&mut self, present: &[SceneCreature], new: &[SceneCreature]) {
-        for captive in present.iter().filter(|c| c.side != Side::Party) {
+        for captive in present
+            .iter()
+            .filter(|c| c.carried && c.side != Side::Party)
+        {
             for other in new {
                 if !sides_agree(&self.engine, captive, other) {
                     self.align_attitudes(captive, other);
@@ -294,6 +296,7 @@ impl Game {
                     npc: def.npc.clone(),
                     stays: def.stays,
                     block_pack: goods::block_pack(&self.engine, entity, def),
+                    carried: false,
                 }),
                 Err(e) => {
                     self.remove_spawned(&spawned);
