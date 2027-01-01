@@ -100,7 +100,7 @@ The question: it will come back beside one of you, so where do you stand in the 
 | I2 | The target's Study, an action, is Investigation against the caster's spell save DC; a success ends the spell. A scripted creature the phantasm has hurt studies it with its next action. |
 | I3 | A phantasm has no mark: only its target perceives it, so no map shows it. The DM's view and the caster's own sheet say where it is. One that harms nobody, a wall or a bridge, is told. Until a mark for one viewer exists (0184, option 3B), no creature casts it at the party: the caster that MAP-78 brings for this spell uses it on a person of the scene. |
 | I4 | A card from the Deck is a Magic action. The table is rolled, and the illusion waits in `unplaced_illusions` under the row's name. The Narrator lays its mark within 30 feet of the thrower (decision 0171); another name is refused. |
-| I5 | One card stands for each thrower. A Magic action, by a thrower who sees it from within 120 feet, lets its mark be laid again within 30 feet of where the card fell. It goes when it is seen through, by the Narrator's check as in 0171, or when the scene changes. |
+| I5 | One card stands for each thrower. A Magic action, by a thrower who sees it from within 120 feet, lets its mark be laid again within 30 feet of where the card fell. Whoever studies it and passes DC 15, or touches it, sees through it; that is kept for each creature, as 0171 keeps who noticed a mark, and the illusion stands for the rest. It ends when its card is moved, when it is dispelled, or when the scene changes, and that card is spent. |
 
 ## 4. The seven clauses
 
