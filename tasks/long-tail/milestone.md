@@ -1,7 +1,7 @@
 ---
 type: Milestone
 title: "Long tail («Длинный хвост»)"
-description: "The small SRD tier 1 rules no other box carries: size change, create item, split, item damage, illusion, incorporeal, ethereal, engulf, possession, metamagic (KR B9); a v1.0 gate since 2026-12-24; no number until Stas gives one"
+description: "The small SRD tier 1 rules no other box carries: worn gear, split, engulf, ethereal, size change, made things, two illusions (KR B9); a v1.0 gate since 2026-12-24; no number until Stas gives one"
 state: open
 ---
 
@@ -9,16 +9,18 @@ state: open
 
 Each small rule that no other box carries works in the engine. Count of 2026-12-11 (<https://claude.ai/artifact/2wPSW5KQkWmdSDGCZH9jc5>):
 
-- **Rules:** size change, create item, split, item damage, illusion, incorporeal, ethereal, engulf, possession, metamagic; one task per rule.
+- **Rules left** (checked in the fork 2027-01-02): worn gear, split, engulf, the Ethereal Plane, one size up or down, made things, a rolled table, two illusions, and seven clauses core left out. Metamagic, possession and most of swallowing are built already.
+- **12 items land last with this box:** 6 monsters, 3 spells, 3 magic items. Ghost, Specter and Will-o'-Wisp, with incorporeal movement, are proposed for Wings.
 - **Climb and jump** went to Walls and cover (`tasks/walls-and-cover/`), with the 8 items that need only them (Stas, 2027-01-02).
-- **16 items land last with this box:** 9 monsters, 3 spells, 3 magic items, 1 class feature.
 - **Things that wait for this box** (`held` in core's item seeds; the A5E ones are ITM-15): the Deck of Illusions, the Potion of Growth, the Robe of Useful Items; seventeen A5E items, one small rule each or shared by two or three.
 - **From New trades** (`dropped` in core's `core/tests/data/classes/`): Enlarge/Reduce, Goodberry, Phantasmal Force; a Druid's change of a known form on a Long Rest, and gear dropped or worn in a form; a Monk's Dexterity for Grapple and Shove, and a deflected attack sent at someone other than the attacker; a Thief's spell from a magic item with Fast Hands.
-- **Waits on** nothing named.
+- **Waits on** the first core PR of Summons, for Split only.
+
+Scope `docs/scope/long-tail-scope.md`, design `docs/design/long-tail-design.md`, decision 0184: Proposed 2027-01-02, they wait for Stas.
 
 # Exit criterion
 
-Not written yet. It comes with the scope and the system design, each row naming its lowest layer (decision 0080).
+Proposed in the scope, §6, each row naming its lowest layer (decision 0080).
 
 # Tasks
 
