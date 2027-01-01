@@ -2,7 +2,9 @@
 //! end did in the TS table's `game/src/play/full.ts`: the roll audit and leak scan, Dina's digest and the upload.
 //! It runs its own table server in this process, so it needs no `nat20 serve`, and leaves any
 //! running one alone: the game writes into a folder of its own under `runs/`, moved into `runs/`
-//! once the server stops, so another table writing there is never taken for this one.
+//! once the server stops, so another table writing there is never taken for this one. A made
+//! hero's game may go on to the adventure that follows at the same table (CON-155): that is a
+//! second run folder, followed, checked and moved as the first.
 
 use std::fs;
 use std::io::{BufRead, Seek, SeekFrom};
@@ -28,6 +30,8 @@ use crate::{audit, digest};
 pub const STAY_OPEN: Duration = Duration::from_secs(30 * 60);
 /// How long a stopped game may take to write its run folder before the play says it is short.
 const WRITTEN_GRACE: Duration = Duration::from_secs(90);
+/// How long the time in a run folder's name is: `2026-12-30T17-42-40-273Z`.
+const RUN_TIME_LEN: usize = 24;
 /// Status looks that fail in a row before the play says so.
 const LOOKS_BEFORE_A_WORD: u32 = 5;
 
@@ -53,6 +57,9 @@ pub struct PlayOptions {
     pub party: Option<TableParty>,
     /// Who sits (MAP-47); the adventure's world's table when absent.
     pub table: Option<TableSeats>,
+    /// A made hero the arrivals book saved (CON-92), by id: the human's at a phone's seat, an
+    /// AI player's at an all-AI table.
+    pub hero: Option<String>,
     /// The run's language (CON-82); English when absent.
     pub language: Option<Language>,
     /// Listen on this machine only (an all-AI table always does: nobody needs to reach it).
@@ -73,7 +80,7 @@ pub struct PlayOptions {
 
 /// What the play printed, and whether its checks passed.
 pub struct Played {
-    /// The run folder.
+    /// The run folder; the last one, when the game went on to the adventure that follows.
     pub run: PathBuf,
     /// Whether the run ended without a crash and the audit and the digest passed.
     pub passed: bool,
@@ -108,18 +115,23 @@ async fn admin<T: DeserializeOwned>(
     serde_json::from_str(&text).map_err(|e| format!("the server's answer: {e}"))
 }
 
-/// The scenes a live run has opened so far, read from its transcript as it grows.
+/// The scenes a live run has opened so far, read from its transcript as it grows; the newest
+/// run's, once the game has gone on to the adventure that follows.
 struct Progress {
     started: Instant,
+    run: Option<PathBuf>,
     read: u64,
 }
 
 impl Progress {
     /// Says each scene the run opened since the last look, with the minutes since the play began.
     fn follow(&mut self, run_dir: &Path, say: &mut impl FnMut(&str)) {
-        let Some(run) = only_folder(run_dir) else {
+        let Some(run) = run_folders(run_dir).pop() else {
             return;
         };
+        if self.run.as_ref() != Some(&run) {
+            (self.run, self.read) = (Some(run.clone()), 0);
+        }
         let Ok(mut file) = fs::File::open(run.join("transcript.jsonl")) else {
             return;
         };
@@ -162,7 +174,7 @@ async fn drive(
             seat: Some(options.seat),
             party: options.party.clone(),
             table: options.table.clone(),
-            hero: None,
+            hero: options.hero.clone(),
             language: options.language,
         },
     };
@@ -178,6 +190,7 @@ async fn drive(
     let path = format!("/admin/tables/{id}");
     let mut progress = Progress {
         started: Instant::now(),
+        run: None,
         read: 0,
     };
     let mut failed = 0;
@@ -215,15 +228,25 @@ async fn drive(
     }
 }
 
-/// The one folder under `dir`, if there is exactly one.
-fn only_folder(dir: &Path) -> Option<PathBuf> {
-    let mut found = fs::read_dir(dir)
-        .ok()?
+/// The run folders under `dir`, oldest first: one for a game, and one more for each adventure
+/// the game went on to at the same table (CON-155).
+fn run_folders(dir: &Path) -> Vec<PathBuf> {
+    let Ok(read) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    // A run folder is `<adventure>-<time>`, the time as long in every name: by that time.
+    let time = |p: &PathBuf| {
+        let name = p.file_name().unwrap_or_default().to_string_lossy();
+        let from = name.len().saturating_sub(RUN_TIME_LEN);
+        name.get(from..).unwrap_or_default().to_owned()
+    };
+    let mut found: Vec<PathBuf> = read
         .filter_map(Result::ok)
         .map(|e| e.path())
-        .filter(|p| p.is_dir());
-    let one = found.next()?;
-    found.next().is_none().then_some(one)
+        .filter(|p| p.is_dir())
+        .collect();
+    found.sort_by_cached_key(|p| (time(p), p.clone()));
+    found
 }
 
 /// The run's record once it says the run ended, waiting up to `grace` for it.
@@ -336,10 +359,19 @@ async fn play_on(
         say,
     )
     .await;
-    let checked = match only_folder(&run_dir) {
-        Some(run) if drove.is_ok() => Some(check(options, &run, say).await),
-        _ => None,
-    };
+    let mut checked = None;
+    if drove.is_ok() {
+        for run in run_folders(&run_dir) {
+            let passed = check(options, &run, say).await;
+            // Every run is checked, and the first failure is the play's.
+            checked = match (checked, passed) {
+                (None, passed) => Some(passed),
+                (Some(Ok(before)), Ok(passed)) => Some(Ok(before && passed)),
+                (Some(Ok(_)), Err(why)) => Some(Err(why)),
+                (failed, _) => failed,
+            };
+        }
+    }
     // A phone's table stays open a while after its game ends, so its pages still draw.
     if options.seat == TableSeat::Phone && matches!(drove, Ok(true)) && !options.stay_open.is_zero()
     {
@@ -354,22 +386,21 @@ async fn play_on(
     }
     running.stop.cancel();
     let _ = done.await;
-    let found = only_folder(&run_dir);
-    // Into runs/ beside the others, under its own name.
-    let run = match &found {
-        Some(run) => {
-            let to = options
-                .runs
-                .join(run.file_name().ok_or("a run folder has a name")?);
-            fs::rename(run, &to).map_err(|e| format!("cannot move the run into runs/: {e}"))?;
-            Some(to)
-        }
-        None => None,
-    };
+    // Into runs/ beside the others, each under its own name.
+    let mut moved = Vec::new();
+    for run in run_folders(&run_dir) {
+        let to = options
+            .runs
+            .join(run.file_name().ok_or("a run folder has a name")?);
+        fs::rename(&run, &to).map_err(|e| format!("cannot move the run into runs/: {e}"))?;
+        moved.push(to);
+    }
     let _ = fs::remove_dir(&run_dir);
     drove?;
-    let run = run.ok_or("the game wrote no run folder")?;
-    say(&format!("Run folder: {}", run.display()));
+    for run in &moved {
+        say(&format!("Run folder: {}", run.display()));
+    }
+    let run = moved.pop().ok_or("the game wrote no run folder")?;
     let passed = checked.ok_or("the run was not checked")??;
     Ok(Played { run, passed })
 }
@@ -425,9 +456,11 @@ async fn check(
     if let Some(line) = party_line(&record) {
         say(&line);
     }
-    let pack = nat20_table::pack::studio()
-        .join("scenarios")
-        .join(&options.adventure);
+    // The pack this run played: the adventure's, or the one that follows it.
+    let pack = crate::pack_of(run, None).unwrap_or_else(|_| {
+        let scenarios = nat20_table::pack::studio().join("scenarios");
+        scenarios.join(&options.adventure)
+    });
     for outcome in [audit(Ok(&pack), run), digest(&pack, run)] {
         match outcome {
             Ok(outcome) => {
@@ -482,6 +515,7 @@ mod tests {
             seat,
             party: None,
             table: None,
+            hero: None,
             language: None,
             local: true,
             repo: Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
@@ -506,18 +540,23 @@ mod tests {
         assert!(!runs.exists());
     }
 
-    /// A run's own folder is the one folder under the play's: none, or two, is no run of its own.
+    /// The play's run folders are every folder under its own, the oldest first: a game that
+    /// went on to the adventure that follows has two.
     #[test]
-    fn the_run_is_the_only_folder_of_the_play() {
-        let dir = std::env::temp_dir().join(format!("nat20-devkit-only-{}", std::process::id()));
+    fn the_runs_are_the_folders_of_the_play_oldest_first() {
+        let dir = std::env::temp_dir().join(format!("nat20-devkit-runs-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
+        assert_eq!(run_folders(&dir), Vec::<PathBuf>::new());
         fs::create_dir_all(&dir).expect("dir");
-        assert_eq!(only_folder(&dir), None);
-        fs::create_dir_all(dir.join("the_silent_mill-1")).expect("run");
+        assert_eq!(run_folders(&dir), Vec::<PathBuf>::new());
+        let hour = dir.join("the_lodgers_birthday-2027-01-01T20-00-00-000Z");
+        fs::create_dir_all(&hour).expect("run");
         fs::write(dir.join("stray.txt"), "").expect("file");
-        assert_eq!(only_folder(&dir), Some(dir.join("the_silent_mill-1")));
-        fs::create_dir_all(dir.join("the_silent_mill-2")).expect("run");
-        assert_eq!(only_folder(&dir), None);
+        assert_eq!(run_folders(&dir), vec![hour.clone()]);
+        // The adventure that follows may sort before it by name: the time decides.
+        let next = dir.join("a_later_adventure-2027-01-01T21-10-00-000Z");
+        fs::create_dir_all(&next).expect("run");
+        assert_eq!(run_folders(&dir), vec![hour, next]);
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -559,6 +598,7 @@ mod tests {
         .expect("t");
         let mut progress = Progress {
             started: Instant::now(),
+            run: None,
             read: 0,
         };
         let mut said = Vec::new();
@@ -573,6 +613,18 @@ mod tests {
         progress.follow(&dir, &mut |l: &str| said.push(l.to_owned()));
         assert_eq!(said.len(), 2);
         assert!(said[1].ends_with("s2_mill_road"));
+        // The game went on to the adventure that follows: its run is read from its first line.
+        let next = dir.join("the_silent_mill-2");
+        fs::create_dir_all(&next).expect("the next run");
+        fs::write(
+            next.join("transcript.jsonl"),
+            line("scene s1_village_green"),
+        )
+        .expect("t");
+        progress.follow(&dir, &mut |l: &str| said.push(l.to_owned()));
+        progress.follow(&dir, &mut |l: &str| said.push(l.to_owned()));
+        assert_eq!(said.len(), 3);
+        assert!(said[2].ends_with("s1_village_green"), "{}", said[2]);
         let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -1526,7 +1526,7 @@ fn party_at(
         let rosters = shared.config.repo.join("rosters");
         return Some((rosters, asked.roster.clone(), PartyStarts::As(start, None)));
     }
-    let (hero, seat) = (hero.as_ref()?, cast.human.as_ref()?);
+    let (hero, seat) = (hero.as_ref()?, cast.hero_seat.as_ref()?);
     let (dir, by_role) = (hero_party::dir(hero), cast.seating.is_some());
     let saved = dir.join(format!("{}.json", hero_party::PARTY)).exists();
     if !saved && (back || !by_role) {
@@ -1621,12 +1621,15 @@ fn cast_of(shared: &Shared, source: &TableSource, dead: &[String]) -> Result<liv
     let dead = (dead, language.unwrap_or(Language::En));
     match hero {
         None => live::cast_without(repo, adventure, phone, table.as_ref(), dead),
-        // A made hero is the human's, in the world's table, and plays their own saved party
-        // when they have one (CON-92, CON-155).
-        Some(_) if table.is_some() || party.is_some() || !phone => Err(
-            "A made hero sits at a phone's seat in the world's table: not with a table, a saved party or an all-AI seat.".to_string(),
+        // A made hero sits in the world's table and plays their own saved party when they have
+        // one (CON-92, CON-155): the human's at a phone, an AI player's at an all-AI table.
+        Some(_) if table.is_some() || party.is_some() => Err(
+            "A made hero sits in the world's table with their own party: not with a table or a saved party.".to_string(),
         ),
-        Some(hero) => live::cast_hero_without(repo, adventure, hero, dead),
+        Some(hero) => {
+            let at = if phone { live::HeroAt::Phone } else { live::HeroAt::AiSeat };
+            live::cast_hero_without(repo, adventure, (hero, at), dead)
+        }
     }
 }
 
