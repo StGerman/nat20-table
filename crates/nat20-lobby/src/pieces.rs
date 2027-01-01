@@ -32,6 +32,9 @@ pub const RUNS: &str = "runs";
 /// The stories' folder in the Machine's home.
 pub const STORIES: &str = "stories";
 
+/// The made heroes' folder in the Machine's home: the story's party is saved beside its hero.
+pub const CHARACTERS: &str = "characters";
+
 /// One object in S3.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Piece {
@@ -48,7 +51,7 @@ pub struct Piece {
 /// What one file gained.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Gained {
-    /// The file, in the runs' folder: `<run>/<name>`.
+    /// The file: `runs/<run>/<name>`, or `characters/<hero>/<name>`.
     pub path: String,
     /// The length it had before; what it holds after that is `text`.
     pub from: u64,
@@ -139,9 +142,9 @@ impl Pieces {
 
     fn saves(&self) -> BTreeMap<String, Stamp> {
         let mut saves = BTreeMap::new();
-        for path in files(&self.home.join(RUNS)) {
+        for path in record(&self.home) {
             if path.ends_with(SAVE_JSON)
-                && let Some(stamp) = stamp(&self.home.join(RUNS).join(&path))
+                && let Some(stamp) = stamp(&self.home.join(&path))
             {
                 saves.insert(path, stamp);
             }
@@ -151,16 +154,15 @@ impl Pieces {
 
     /// The next piece, when there is anything to say.
     fn next(&self) -> Result<Option<(Piece, After)>, String> {
-        let runs = self.home.join(RUNS);
         let saves = self.saves();
         let story = kept(&self.home);
         // The saves first: each names how long the record's files were, and those only grow.
-        let mut paths = files(&runs);
+        let mut paths = record(&self.home);
         paths.sort_by_key(|path| !path.ends_with(SAVE_JSON));
         let (mut gained, mut sent) = (Vec::new(), BTreeMap::new());
         for path in paths {
             let before = self.sent.get(&path);
-            let file = runs.join(&path);
+            let file = self.home.join(&path);
             let now = stamp(&file);
             if let Some(before) = before.filter(|before| before.stamp == now) {
                 sent.insert(path, before.clone());
@@ -208,6 +210,17 @@ impl Pieces {
         };
         Ok(Some((piece, After { sent, story, saves })))
     }
+}
+
+/// The files of the story at `home`.
+fn record(home: &Path) -> Vec<String> {
+    let of = |folder: &str| {
+        let found = files(&home.join(folder)).into_iter();
+        let found = found.filter(|path| !path.ends_with(".lock"));
+        let found = found.map(|path| format!("{folder}/{path}"));
+        found.collect::<Vec<_>>()
+    };
+    [of(RUNS), of(CHARACTERS)].concat()
 }
 
 /// The files under `folder`, each by its path in it; one that is still being written beside its
@@ -314,15 +327,14 @@ pub async fn fetch(http: &reqwest::Client, links: &[String]) -> Result<Vec<Piece
 /// Lays `pieces` down in `home`, and gives whether a story is there to open again. An error when
 /// they don't follow one another: nothing is opened from half a record.
 pub fn lay(pieces: Vec<Piece>, home: &Path) -> Result<bool, String> {
-    let runs = home.join(RUNS);
     let mut story = None;
     for piece in pieces {
         for file in &piece.files {
-            let path = within(&runs, &file.path)?;
+            let path = within(home, &file.path)?;
             lay_one(&path, file).map_err(|e| format!("{}: {e}", file.path))?;
         }
         for gone in &piece.gone {
-            let path = within(&runs, gone)?;
+            let path = within(home, gone)?;
             fs::remove_file(path).map_err(|e| format!("{gone}: {e}"))?;
         }
         story = piece.story;
@@ -330,7 +342,7 @@ pub fn lay(pieces: Vec<Piece>, home: &Path) -> Result<bool, String> {
     let Some(story) = story else {
         return Ok(false);
     };
-    let run_dir = within(&runs, &story.run)?;
+    let run_dir = within(&home.join(RUNS), &story.run)?;
     Shelf::new(home.join(STORIES)).write(&Story {
         table: 1,
         seat_token: token::fresh(),
@@ -396,10 +408,10 @@ mod tests {
 
     fn all(home: &Path) -> Vec<(String, String)> {
         let read = |path: String| {
-            let text = fs::read_to_string(home.join(RUNS).join(&path)).unwrap();
+            let text = fs::read_to_string(home.join(&path)).unwrap();
             (path, text)
         };
-        files(&home.join(RUNS)).into_iter().map(read).collect()
+        record(home).into_iter().map(read).collect()
     }
 
     #[test]
@@ -409,8 +421,18 @@ mod tests {
         assert!(!pieces.due());
         write(&from, "engine-log.jsonl", "{\"a\":1}\n");
         write(&from, SAVE_JSON, "{\"beat\":1}");
+        let hero = from.join(CHARACTERS).join("wren");
+        fs::create_dir_all(&hero).unwrap();
+        fs::write(hero.join("party.json"), "{}").unwrap();
+        fs::write(hero.join("party.lock"), "").unwrap();
         assert!(pieces.due());
         let first = take(&mut pieces);
+        let names: Vec<&str> = first.files.iter().map(|f| f.path.as_str()).collect();
+        assert!(names.contains(&"characters/wren/party.json"), "{names:?}");
+        assert!(
+            !names.iter().any(|name| name.ends_with(".lock")),
+            "{names:?}"
+        );
         assert!(!pieces.due());
         assert!(pieces.next().unwrap().is_none());
 

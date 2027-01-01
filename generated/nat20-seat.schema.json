@@ -22,6 +22,9 @@
     "game_heard": {
       "$ref": "#/$defs/GameHeard"
     },
+    "game_hero": {
+      "$ref": "#/$defs/GameHero"
+    },
     "game_left": {
       "$ref": "#/$defs/GameLeft"
     },
@@ -51,6 +54,9 @@
     },
     "open_story": {
       "$ref": "#/$defs/OpenStory"
+    },
+    "own_hero_list": {
+      "$ref": "#/$defs/OwnHeroList"
     },
     "page": {
       "$ref": "#/$defs/PageMessage"
@@ -115,6 +121,7 @@
     "sign_up",
     "signed_up",
     "offer_list",
+    "own_hero_list",
     "story_list",
     "open_story",
     "story_opened",
@@ -124,6 +131,7 @@
     "game_order",
     "game_store",
     "game_ready",
+    "game_hero",
     "game_left",
     "game_heard"
   ],
@@ -698,7 +706,7 @@
       "description": "Who plays the clerk of the arrivals book.",
       "oneOf": [
         {
-          "description": "The model, with `prompts/clerk.md`; the phone at the table makes his calls (decision\n0105), so the table's link carries the relay's token.",
+          "description": "The model, with `prompts/clerk.md`: an agent of the table that thinks on the phone\n(decision 0140), so the table's link carries the relay's token.",
           "type": "string",
           "const": "model"
         },
@@ -6873,6 +6881,62 @@
         "wanted"
       ]
     },
+    "GameHero": {
+      "description": "A made hero, as the arrivals book wrote them or as their story, now over, leaves them.",
+      "type": "object",
+      "properties": {
+        "dead": {
+          "description": "Whether they died: they begin no other story.",
+          "type": "boolean",
+          "default": false
+        },
+        "doodle": {
+          "description": "Their pencil figure.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SeatThemed"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "files": {
+          "description": "Their folder.",
+          "$ref": "#/$defs/HeroFiles"
+        },
+        "level": {
+          "description": "The level they have reached.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "name": {
+          "description": "The hero's name.",
+          "type": "string"
+        },
+        "species": {
+          "description": "The species, in plain English (`hill dwarf`).",
+          "type": "string"
+        },
+        "trade": {
+          "description": "The trade, in plain English (`fighter`).",
+          "type": "string"
+        },
+        "travelled": {
+          "description": "Whether an adventure is behind them.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "name",
+        "species",
+        "trade",
+        "level",
+        "files"
+      ]
+    },
     "GameLeft": {
       "description": "The table has put its story away, and its Machine is about to go.",
       "type": "object",
@@ -6937,13 +7001,6 @@
               "description": "The adventure's folder.",
               "type": "string"
             },
-            "hero": {
-              "description": "The player's own hero, when they brought one.",
-              "type": [
-                "string",
-                "null"
-              ]
-            },
             "kind": {
               "type": "string",
               "const": "story"
@@ -6991,6 +7048,17 @@
       "description": "Where the story's record and its save lie, and the leave to add to them. Asked for before the\ntable opens, and again when the leave is over.",
       "type": "object",
       "properties": {
+        "hero": {
+          "description": "The player's own hero, when they brought one: as they were when this story began.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HeroFiles"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "read": {
           "description": "A link to each piece of the story's newest opening before this one, in their order; none for\na story that is new.",
           "type": "array",
@@ -7106,6 +7174,27 @@
       "required": [
         "agent",
         "session"
+      ]
+    },
+    "HeroFiles": {
+      "description": "A made hero's folder, as the table server keeps it in its characters folder.",
+      "type": "object",
+      "properties": {
+        "files": {
+          "description": "What each file holds, by its name.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "id": {
+          "description": "The folder's name, which is the hero's id at a table. Two heroes of one account may have\nthe same.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "files"
       ]
     },
     "HeroInfo": {
@@ -7951,9 +8040,14 @@
           "const": "no_story"
         },
         {
-          "description": "No such adventure is offered, or the account has no such hero (HTTP 404).",
+          "description": "No such adventure is offered, the account has no such hero, or the two don't go together; or\nno such picture (HTTP 404).",
           "type": "string",
           "const": "not_found"
+        },
+        {
+          "description": "The hero is in a story that has not ended (HTTP 409).",
+          "type": "string",
+          "const": "hero_busy"
         },
         {
           "description": "Too many requests from one address; a minute later it is fine (HTTP 429).",
@@ -8431,6 +8525,80 @@
     "OptionId": {
       "description": "An action option's id, derived from the action and its context (weapon, spell and level),\nnever from a list index, e.g. `melee_attack/longsword`. Stable for the life of a prompt.",
       "type": "string"
+    },
+    "OwnHero": {
+      "description": "One made hero, as their player sees them.",
+      "type": "object",
+      "properties": {
+        "doodle": {
+          "description": "Their pencil figure, as paths of `GET /art/`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SeatThemed"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "description": "What [`OpenStory::New`] takes.",
+          "type": "string"
+        },
+        "level": {
+          "description": "The level they have reached.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "name": {
+          "description": "The hero's name.",
+          "type": "string"
+        },
+        "species": {
+          "description": "The species, in plain English (`hill dwarf`).",
+          "type": "string"
+        },
+        "story": {
+          "description": "The story they are in, by id, while it has not ended: they begin no other until then.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "trade": {
+          "description": "The trade, in plain English (`fighter`).",
+          "type": "string"
+        },
+        "travelled": {
+          "description": "Whether an adventure is behind them. One that names no hero ([`Offer::hero`]) begins only\nwith a hero who has none.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "species",
+        "trade",
+        "level",
+        "travelled"
+      ]
+    },
+    "OwnHeroList": {
+      "description": "The heroes the account made in the arrivals book, the newest first; the dead are not among\nthem.",
+      "type": "object",
+      "properties": {
+        "heroes": {
+          "description": "The heroes.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OwnHero"
+          }
+        }
+      },
+      "required": [
+        "heroes"
+      ]
     },
     "Pace": {
       "description": "How fast the party travels (SRD 5.2.1, Travel Pace).",

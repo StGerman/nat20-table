@@ -146,6 +146,8 @@ pub struct Standing {
     pub over: bool,
     /// Its story can be opened again.
     pub waits: bool,
+    /// The hero its arrivals book made, by their id in the characters folder.
+    pub hero: Option<String>,
 }
 
 impl Tables {
@@ -182,12 +184,13 @@ impl Tables {
 
     /// How table `id` stands; `None` when there is no such table.
     pub async fn standing(&self, id: &str) -> Option<Standing> {
-        let (seat, title, over, waits) = {
+        let (seat, title, over, waits, hero) = {
             let registry = self.0.tables.lock().expect("registry lock");
             let table = registry.get(id)?;
             let waits = number(id).is_some_and(|n| registry.stories.contains_key(&n));
             let over = table.game.is_finished();
-            (table.seat.clone(), table.title.clone(), over, waits)
+            let hero = table.saved.get().cloned();
+            (table.seat.clone(), table.title.clone(), over, waits, hero)
         };
         let SeatStatus { seated, place, .. } = seat.status().await;
         Some(Standing {
@@ -196,6 +199,7 @@ impl Tables {
             place,
             over,
             waits,
+            hero,
         })
     }
 }

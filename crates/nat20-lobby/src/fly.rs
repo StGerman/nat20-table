@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use nat20_seat_contract::{GameOrder, GamePlay};
+use nat20_seat_contract::GameOrder;
 use reqwest::{Method, StatusCode};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -245,11 +245,6 @@ impl Fly {
 impl Games for Fly {
     fn start<'a>(&'a self, game: &'a GameOrder) -> Later<'a, String> {
         Box::pin(async move {
-            match &game.play {
-                // The clerk's calls go over the relay wire, which iroh does not carry (CON-129).
-                GamePlay::Arrivals {} => return Err("no arrivals book in the cloud yet".into()),
-                GamePlay::Story { .. } => {}
-            }
             let (ready, link) = oneshot::channel();
             let started = || self.started.lock().expect("started lock");
             started().insert(game.table.clone(), Started::Waiting(ready));

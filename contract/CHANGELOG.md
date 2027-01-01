@@ -3,6 +3,12 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## The player's own hero in the cloud, and agent wire 5 (CON-129, CON-144, 2027-01-01)
+- Agent wire 5 (protocol §10): the arrivals book's clerk is an agent of his table, `clerk`, woken with the new kind `book`; his prompt is in the table's pack. The wire's version and hash change, so the app needs the phone library of this table. His link now carries `peer`, `via` and `pass`, and the book is visited from any network; `contract/seat/arrivals.jsonl` is the book with no model and is unchanged.
+- Additive (protocol §10.1): `GET /heroes`, `GET /art/{path}` and the refusal `hero_busy` (409).
+- Additive (protocol §10.2): `POST /games/{table}/hero` with `GameHero`; `GameStore.hero`. Removed before any Machine ran: `GamePlay::Story.hero`, which `GameStore.hero` says.
+- New lines in `contract/seat/lobby/story.jsonl` and `machine.jsonl`. The hashes of the seat and relay wires are unchanged.
+
 ## The lobby and a game's Machine: where a story is kept (CON-76, CON-150, 2027-01-01)
 - Additive (protocol §10.2): `POST /games/{table}/store` gives the Machine what it writes its story with and where it reads it from, `GameStore` and `UploadForm`.
 - Removed before any Machine ran: `GamePlay::Story.from`. The lobby knows which opening is the newest, so the order names none.

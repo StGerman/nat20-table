@@ -1,11 +1,12 @@
 //! What runs on the Machine of one game (CON-77, CON-104): the table server with one table, which a
 //! phone reaches over iroh only. It tells the lobby when a phone can sit down, puts the story away
 //! when the player has gone, and tells the lobby where the story stopped. Then the Machine is gone.
+//! A visit to the arrivals book is such a table too, and leaves the hero it made.
 
 use std::{
     convert::Infallible,
     net::Ipv4Addr,
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::{Duration, Instant},
 };
 
@@ -15,6 +16,7 @@ use nat20_seat_contract::{
 };
 use nat20_table::{
     art::ArtRoots,
+    hero_files,
     remote::RemoteConfig,
     server::{self, ServerConfig, Standing, Tables},
     token,
@@ -44,7 +46,7 @@ const RELAY: Duration = Duration::from_secs(30);
 /// How long the Machine tries to reach the lobby.
 const CALLS: Duration = Duration::from_secs(40);
 
-/// How often the Machine looks whether the story was saved.
+/// How often the Machine looks whether the story was saved, or a hero made.
 const SAVES: Duration = Duration::from_secs(1);
 
 /// How long it tries to send the last piece of a story whose player has gone.
@@ -89,7 +91,6 @@ pub async fn run(
     http: reqwest::Client,
     stop: CancellationToken,
 ) -> Result<(), String> {
-    let source = source(&config.order)?;
     // A thread of its own, so a game that hangs costs no more than these hours.
     std::thread::spawn(|| {
         std::thread::sleep(AT_MOST);
@@ -102,8 +103,14 @@ pub async fn run(
         pass: config.pass,
     };
     // What the story left is laid down first: the table server knows it as it starts.
-    let GameStore { write, read } = lobby.call("store", &()).await?;
-    let again = pieces::lay(pieces::fetch(&http, &read).await?, &config.home)?;
+    let (mut keeper, again) = match &config.order.play {
+        GamePlay::Story { .. } => {
+            let (story, again) = Story::lay(&lobby, &config.home).await?;
+            (Keeper::Story(Box::new(story)), again)
+        }
+        GamePlay::Arrivals {} => (Keeper::Book(Made::new(&lobby, &config.home)), false),
+    };
+    let source = source(&config.order, keeper.hero());
     let running = server::start(ServerConfig {
         // No phone comes this way; the address is also where iroh listens, for a phone that can
         // be reached without the relay.
@@ -125,11 +132,6 @@ pub async fn run(
         .await
         .map_err(|e| format!("the table did not start: {e}"))?;
     let tables = running.tables.clone();
-    let mut keeper = Keeper {
-        pieces: Pieces::new(config.home),
-        form: write,
-        lobby: &lobby,
-    };
     let played = async {
         let opened = match again {
             true => tables.open_again().await?,
@@ -144,7 +146,7 @@ pub async fn run(
         let last = match wanted {
             true => tokio::select! {
                 last = watch(&tables, &id, config.idle, &stop) => last,
-                never = keeper.keep() => match never {},
+                never = keeper.keep(&tables, &id) => match never {},
             },
             false => None,
         };
@@ -158,26 +160,80 @@ pub async fn run(
     let Some(last) = last else {
         return Ok(());
     };
-    keeper.finish(&stop).await;
     let now = tables.standing(&id).await.unwrap_or_default();
+    // Before the lobby hears that the story is over: until then the hero is in it.
+    keeper.finish(&now, &stop).await?;
     let left = GameLeft {
         place: last.place,
         title: (last.title != title).then_some(last.title),
-        ended: now.over && !now.waits,
+        ended: ended(&now),
     };
     let GameHeard { .. } = lobby.call("left", &left).await?;
     Ok(())
 }
 
-/// Puts the story into S3 while it is played. The game never waits for it: what S3 does not take
-/// goes with the next piece, and a Machine that is lost costs what was played since the last one.
-struct Keeper<'a> {
-    pieces: Pieces,
-    form: UploadForm,
-    lobby: &'a Calls,
+/// What must outlive the Machine, and how it leaves.
+enum Keeper<'a> {
+    Story(Box<Story<'a>>),
+    Book(Made<'a>),
 }
 
 impl Keeper<'_> {
+    /// The player's own hero a story begins with, by their folder's name.
+    fn hero(&self) -> Option<String> {
+        match self {
+            Keeper::Story(story) => story.hero.clone(),
+            Keeper::Book(_) => None,
+        }
+    }
+
+    /// Sends it while the table plays.
+    async fn keep(&mut self, tables: &Tables, table: &str) -> Infallible {
+        match self {
+            Keeper::Story(story) => story.keep().await,
+            Keeper::Book(made) => made.keep(tables, table).await,
+        }
+    }
+
+    /// Sends what is not sent yet, once the game has ended and the table stands as `now`.
+    async fn finish(&mut self, now: &Standing, stop: &CancellationToken) -> Result<(), String> {
+        match self {
+            Keeper::Story(story) => story.finish(now, stop).await,
+            Keeper::Book(made) => made.send(now).await,
+        }
+    }
+}
+
+/// Puts the story into S3 while it is played. The game never waits for it: what S3 does not take
+/// goes with the next piece, and a Machine that is lost costs what was played since the last one.
+struct Story<'a> {
+    pieces: Pieces,
+    form: UploadForm,
+    hero: Option<String>,
+    characters: PathBuf,
+    lobby: &'a Calls,
+}
+
+impl<'a> Story<'a> {
+    /// Lays down what the lobby has of the story, and says whether it goes on from there.
+    async fn lay(lobby: &'a Calls, home: &Path) -> Result<(Self, bool), String> {
+        let GameStore { write, read, hero } = lobby.call("store", &()).await?;
+        let characters = home.join(pieces::CHARACTERS);
+        // The hero as the story found them; its pieces know them as it left them.
+        if let Some(hero) = &hero {
+            hero_files::lay(&characters, hero)?;
+        }
+        let again = pieces::lay(pieces::fetch(&lobby.http, &read).await?, home)?;
+        let story = Story {
+            pieces: Pieces::new(home.to_owned()),
+            form: write,
+            hero: hero.map(|hero| hero.id),
+            characters,
+            lobby,
+        };
+        Ok((story, again))
+    }
+
     /// Sends a piece after every save.
     async fn keep(&mut self) -> Infallible {
         let mut pause = SAVES;
@@ -193,9 +249,9 @@ impl Keeper<'_> {
         }
     }
 
-    /// Sends the last piece: for as long as [`LAST_PIECE`] says, or until Fly is about to take the
-    /// Machine.
-    async fn finish(&mut self, stop: &CancellationToken) {
+    /// Sends the last piece, for as long as [`LAST_PIECE`] says, or until Fly is about to take the
+    /// Machine; and the hero, when the story is over.
+    async fn finish(&mut self, now: &Standing, stop: &CancellationToken) -> Result<(), String> {
         let since = Instant::now();
         while !self.send().await {
             let limit = match stop.is_cancelled() {
@@ -204,9 +260,16 @@ impl Keeper<'_> {
             };
             if since.elapsed() > limit {
                 eprintln!("nat20 game: the last piece is lost with this Machine");
-                return;
+                break;
             }
             tokio::time::sleep(Duration::from_secs(5)).await;
+        }
+        match &self.hero {
+            Some(hero) if ended(now) => {
+                let hero = hero_files::read(&self.characters, hero)?;
+                self.lobby.call::<GameHeard>("hero", &hero).await.map(drop)
+            }
+            _ => Ok(()),
         }
     }
 
@@ -227,21 +290,67 @@ impl Keeper<'_> {
     }
 }
 
-/// What the table plays for `order`.
-fn source(order: &GameOrder) -> Result<TableSource, String> {
+/// Gives the lobby the hero the arrivals book makes, as soon as they are made: their player sees
+/// them on the list while the book's last page is still open.
+struct Made<'a> {
+    characters: PathBuf,
+    sent: bool,
+    lobby: &'a Calls,
+}
+
+impl<'a> Made<'a> {
+    fn new(lobby: &'a Calls, home: &Path) -> Self {
+        Self {
+            characters: home.join(pieces::CHARACTERS),
+            sent: false,
+            lobby,
+        }
+    }
+
+    async fn keep(&mut self, tables: &Tables, table: &str) -> Infallible {
+        loop {
+            tokio::time::sleep(SAVES).await;
+            if let Some(now) = tables.standing(table).await
+                && let Err(why) = self.send(&now).await
+            {
+                eprintln!("nat20 game: the hero waits: {why}");
+            }
+        }
+    }
+
+    /// Sends the hero, when there is one and the lobby does not have them yet.
+    async fn send(&mut self, now: &Standing) -> Result<(), String> {
+        if let Some(hero) = now.hero.as_ref().filter(|_| !self.sent) {
+            let hero = hero_files::read(&self.characters, hero)?;
+            let GameHeard { .. } = self.lobby.call("hero", &hero).await?;
+            self.sent = true;
+        }
+        Ok(())
+    }
+}
+
+/// What the table plays for `order`, with the player's own `hero` when they brought one.
+fn source(order: &GameOrder, hero: Option<String>) -> TableSource {
+    let language = Some(order.language);
     match &order.play {
-        GamePlay::Story {
-            adventure, hero, ..
-        } => Ok(TableSource::Adventure {
+        GamePlay::Story { adventure, .. } => TableSource::Adventure {
             adventure: adventure.clone(),
             seat: Some(TableSeat::Phone),
             party: None,
             table: None,
-            hero: hero.clone(),
-            language: Some(order.language),
-        }),
-        GamePlay::Arrivals {} => Err("no arrivals book in the cloud yet".into()),
+            hero,
+            language,
+        },
+        GamePlay::Arrivals {} => TableSource::Arrivals {
+            language,
+            clerk: None,
+        },
     }
+}
+
+/// Whether the story is over, and not only its game: one that failed opens again from its save.
+fn ended(table: &Standing) -> bool {
+    table.over && !table.waits
 }
 
 /// When a table's player is gone.
@@ -258,8 +367,8 @@ impl Alone {
     /// and its reader has left the last page, or never does.
     fn goes(&mut self, table: &Standing, now: Instant) -> bool {
         self.since = (!table.seated).then(|| self.since.unwrap_or(now));
-        // A game that failed waits for its phone like any other: it opens again from its save.
-        self.over = (table.over && !table.waits).then(|| self.over.unwrap_or(now));
+        // A game that failed waits for its phone like any other.
+        self.over = ended(table).then(|| self.over.unwrap_or(now));
         let past = |since: Option<Instant>, limit| {
             since.is_some_and(|since| now.duration_since(since) >= limit)
         };

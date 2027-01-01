@@ -12,25 +12,34 @@ use axum::{
     Json, Router,
     body::Bytes,
     extract::{ConnectInfo, DefaultBodyLimit, Path, Query, Request, State},
-    http::{HeaderMap, StatusCode, header},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{delete, get, post},
 };
 use nat20_seat_contract::{
-    AccountDeleted, GameHeard, GameLeft, GameReady, GameStore, Language, LobbyError,
-    LobbyErrorCode, OfferList, OpenStory, SignUp, SignUpNonce, SignedUp, StoryDeleted, StoryList,
-    StoryOpened,
+    AccountDeleted, GameHeard, GameHero, GameLeft, GameReady, GameStore, Language, LobbyError,
+    LobbyErrorCode, OfferList, OpenStory, OwnHeroList, SignUp, SignUpNonce, SignedUp, StoryDeleted,
+    StoryList, StoryOpened,
 };
-use nat20_table::token;
+use nat20_table::{art, token};
 use serde::Deserialize;
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 
-use crate::{Lobby, book::NONCE_LIFE, now, open::NotOpened, sign_in::NoSignIn};
+use crate::{
+    Lobby,
+    book::{Hero, NONCE_LIFE},
+    now,
+    open::NotOpened,
+    sign_in::NoSignIn,
+};
 
 /// The largest body: an ID token is a few KB.
 const BODY: usize = 32 * 1024;
+
+/// The same for a hero with their party, which a Machine of ours sends.
+const HERO: usize = 2 * 1024 * 1024;
 
 /// How often a lobby that is awake goes on with the deletions it could not finish and looks for
 /// tables that are nobody's.
@@ -49,6 +58,7 @@ impl IntoResponse for Refusal {
             LobbyErrorCode::BadRequest => StatusCode::BAD_REQUEST,
             LobbyErrorCode::BadSignIn | LobbyErrorCode::NoAccount => StatusCode::UNAUTHORIZED,
             LobbyErrorCode::NoStory | LobbyErrorCode::NotFound => StatusCode::NOT_FOUND,
+            LobbyErrorCode::HeroBusy => StatusCode::CONFLICT,
             LobbyErrorCode::TooMany => StatusCode::TOO_MANY_REQUESTS,
             LobbyErrorCode::HostBusy | LobbyErrorCode::Unavailable => {
                 StatusCode::SERVICE_UNAVAILABLE
@@ -77,6 +87,8 @@ pub fn routes(lobby: Arc<Lobby>) -> Router {
         .route("/nonce", get(nonce))
         .route("/signup", post(sign_up))
         .route("/adventures", get(adventures))
+        .route("/heroes", get(heroes))
+        .route("/art/{*path}", get(picture))
         .route("/stories", get(stories))
         .route("/stories/{id}", delete(delete_story))
         .route("/open", post(open))
@@ -88,6 +100,10 @@ pub fn routes(lobby: Arc<Lobby>) -> Router {
         .route("/games/{table}/ready", post(ready))
         .route("/games/{table}/left", post(left))
         .layer(DefaultBodyLimit::max(BODY))
+        .route(
+            "/games/{table}/hero",
+            post(hero).layer(DefaultBodyLimit::max(HERO)),
+        )
         .with_state(lobby)
 }
 
@@ -204,6 +220,44 @@ async fn adventures(
     Ok(Json(offers.await.map_err(|e| e.to_string())?))
 }
 
+async fn heroes(State(lobby): State<Arc<Lobby>>, headers: HeaderMap) -> Answer<OwnHeroList> {
+    let account = account(&lobby, &headers)?;
+    let heroes = lobby.book.heroes(&account)?;
+    Ok(Json(OwnHeroList {
+        heroes: heroes.into_iter().map(Hero::listed).collect(),
+    }))
+}
+
+/// A character's face or pencil figure, for a screen that has no table yet.
+async fn picture(
+    State(lobby): State<Arc<Lobby>>,
+    Path(path): Path<String>,
+    headers: HeaderMap,
+) -> Result<Response, Refusal> {
+    account(&lobby, &headers)?;
+    let (studio, asked) = (lobby.config.studio.clone(), path.clone());
+    let read = tokio::task::spawn_blocking(move || {
+        // A place's picture waits until its story has come there, at the table.
+        let of_someone = asked.starts_with("portraits/") || asked.starts_with("heroes/");
+        let file = art::file_of(&asked, &art::ArtRoots::of_studio(&studio));
+        std::fs::read(file.filter(|_| of_someone)?).ok()
+    });
+    let body = read.await.map_err(|e| e.to_string())?;
+    let body = body.ok_or_else(|| refuse(LobbyErrorCode::NotFound, "No such picture."))?;
+    let kind = match path.ends_with(".webp") {
+        true => "image/webp",
+        false => "image/jpeg",
+    };
+    let headers = [
+        (header::CONTENT_TYPE, HeaderValue::from_static(kind)),
+        (
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("private, max-age=86400"),
+        ),
+    ];
+    Ok((headers, body).into_response())
+}
+
 async fn stories(State(lobby): State<Arc<Lobby>>, headers: HeaderMap) -> Answer<StoryList> {
     let account = account(&lobby, &headers)?;
     let stories = lobby.book.stories(&account)?;
@@ -242,6 +296,10 @@ async fn open(
         NotOpened::NoStory => refuse(LobbyErrorCode::NoStory, "No such story goes on."),
         NotOpened::NotFound(what) => {
             Refusal(LobbyErrorCode::NotFound, format!("It can't begin: {what}."))
+        }
+        NotOpened::HeroBusy => {
+            let why = "The hero is in a story that has not ended.";
+            refuse(LobbyErrorCode::HeroBusy, why)
         }
         NotOpened::Busy => {
             let why = "As many tables run as may; try again later.";
@@ -292,7 +350,21 @@ async fn store(
     let opening = lobby.book.opening(&table)?;
     let opening =
         opening.ok_or_else(|| refuse(LobbyErrorCode::NoStory, "This table plays no story now."))?;
-    Ok(Json(lobby.records.store(&opening).await?))
+    let store = lobby.records.store(&opening).await?;
+    let hero = lobby.book.hero_at(&table)?;
+    Ok(Json(GameStore { hero, ..store }))
+}
+
+async fn hero(
+    State(lobby): State<Arc<Lobby>>,
+    Path(table): Path<String>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Answer<GameHeard> {
+    its_machine(&lobby, &table, &headers)?;
+    let hero: GameHero = read(&body)?;
+    lobby.book.keep_hero(&table, &hero)?;
+    Ok(Json(GameHeard { wanted: true }))
 }
 
 async fn ready(

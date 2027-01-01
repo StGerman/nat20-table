@@ -96,6 +96,7 @@ impl Records for Shelf {
             Ok(GameStore {
                 write,
                 read: read.collect(),
+                hero: None,
             })
         })
     }
@@ -316,6 +317,22 @@ impl House {
         let (status, _) = self.ask("POST", &path, &pass, Some(left)).await;
         assert_eq!(status, 200);
         self.lobby.clear(table).await.unwrap();
+    }
+
+    /// The Machine of `table` gives the lobby a hero called `name`.
+    async fn hero(&self, table: &str, name: &str, travelled: bool, dead: bool) {
+        let pass = Passes::new(KEY).unwrap().of(table);
+        let hero = json!({"name": name, "species": "human", "trade": "fighter", "level": 1,
+            "travelled": travelled, "dead": dead,
+            "files": {"id": "wren", "files": {"build.json": "{}"}}});
+        let path = format!("/games/{table}/hero");
+        let (status, _) = self.ask("POST", &path, &pass, Some(&hero)).await;
+        assert_eq!(status, 200);
+    }
+
+    async fn heroes(&self, token: &str) -> Vec<Value> {
+        let (_, body) = self.ask("GET", "/heroes", token, None).await;
+        body["heroes"].as_array().unwrap().clone()
     }
 
     async fn stories(&self, token: &str) -> Vec<Value> {
@@ -593,6 +610,80 @@ async fn what_is_nobodys_is_stopped_and_what_is_gone_gives_its_place_back() {
     for token in [&one, &two] {
         assert_eq!(house.stories(token).await.len(), 1);
     }
+}
+
+/// A made hero is the account's (CON-144): in one story at a time, as the last one that ended left
+/// them, and gone with the account.
+#[tokio::test]
+async fn a_hero_is_in_one_story_at_a_time() {
+    let house = House::open("heroes", 8).await;
+    let token = house.sign_up("reader").await;
+    let table = || {
+        house
+            .games
+            .games
+            .lock()
+            .unwrap()
+            .last()
+            .unwrap()
+            .table
+            .clone()
+    };
+    let open = async |request: &str, adventure: &str, hero: &Value| {
+        let body = json!({"kind": "new", "request": request, "adventure": adventure,
+            "hero": hero, "language": "en"});
+        house.ask("POST", "/open", &token, Some(&body)).await
+    };
+    let mut made = Vec::new();
+    for name in ["Wren", "Hale"] {
+        let visit = json!({"kind": "arrivals", "language": "en"});
+        let (status, _) = house.ask("POST", "/open", &token, Some(&visit)).await;
+        assert_eq!(status, 200);
+        // Said twice, as after an answer that got lost, it is one hero; two visits may make two
+        // of the same folder.
+        house.hero(&table(), name, false, false).await;
+        house.hero(&table(), name, false, false).await;
+        house.left(&table(), &json!({"ended": true})).await;
+        made.insert(0, house.heroes(&token).await[0]["id"].clone());
+    }
+    let listed = house.heroes(&token).await;
+    assert_eq!((&listed[0]["name"], listed.len()), (&json!("Hale"), 2));
+    assert!(house.stories(&token).await.is_empty());
+    let (hale, wren) = (&made[0], &made[1]);
+
+    // A table that did not open holds nobody.
+    house.games.fails.store(true, SeqCst);
+    assert_eq!(open("lost", "the_silent_mill", wren).await.0, 503);
+    house.games.fails.store(false, SeqCst);
+    let (status, opened) = open("one", "the_lodgers_birthday", wren).await;
+    assert_eq!(status, 200, "{opened}");
+    assert_eq!(house.heroes(&token).await[1]["story"], opened["story"]);
+    assert_eq!(house.stories(&token).await[0]["hero"], "Wren");
+    let pass = Passes::new(KEY).unwrap().of(&table());
+    let path = format!("/games/{}/store", table());
+    let (_, store) = house.ask("POST", &path, &pass, None).await;
+    assert_eq!(store["hero"]["files"]["build.json"], "{}");
+    let (status, refused) = open("two", "the_silent_mill", wren).await;
+    assert_eq!((status, &refused["code"]), (409, &json!("hero_busy")));
+
+    // The story over, the hero is as it left them: not for a first adventure any more.
+    house.hero(&table(), "Wren", true, false).await;
+    house.left(&table(), &json!({"ended": true})).await;
+    let (status, _) = open("three", "the_lodgers_birthday", wren).await;
+    assert_eq!(status, 404);
+    assert_eq!(open("four", "the_silent_mill", wren).await.0, 200);
+    house.hero(&table(), "Wren", true, true).await;
+    house.left(&table(), &json!({"ended": true})).await;
+    let living = house.heroes(&token).await;
+    assert_eq!((&living[0]["id"], living.len()), (hale, 1));
+
+    // Nobody else's, and nobody's once the account is gone.
+    let other = house.sign_up("another").await;
+    assert!(house.heroes(&other).await.is_empty());
+    let (_, done) = house.ask("DELETE", "/account", &token, None).await;
+    assert_eq!(done["done"], true);
+    let again = house.sign_up("reader").await;
+    assert!(house.heroes(&again).await.is_empty());
 }
 
 #[tokio::test]
