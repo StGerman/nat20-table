@@ -1,8 +1,8 @@
 # 0182. The Narrator decides, and the engine keeps the facts
 
-- **Status:** Proposed
-- **Date:** 2027-01-01
-- **Decided by:** the scope is Stas's (project thread, 2027-01-01: places 1 to 5 of the list let go, the SRD's Disadvantage against a Hostile creature kept; Advantage from "a roll that worked or a fact of the engine", joined into one ground the same hour). The way it is done is Claude's proposal and waits for his word.
+- **Status:** Accepted
+- **Date:** 2027-01-02
+- **Decided by:** the scope is Stas's (project thread, 2027-01-01: places 1 to 5 of the list let go, the SRD's Disadvantage against a Hostile creature kept; Advantage from "a roll that worked or a fact of the engine", joined into one ground the same hour). The way it is done was Claude's proposal, and Stas accepted the design on 2027-01-02 (same thread), leaving open only how it is decided that a foe runs (design F2).
 
 ## Context
 
@@ -34,11 +34,11 @@ C, as `docs/design/trust-the-narrator-design.md` has it.
 
 ## Consequences
 
-- Once accepted it supersedes D2 of the Milestone 3 spec, and in 0021 only the clause that `end_combat{surrender}` needs the written condition. The condition stays as a guarantee; 0134 and 0158 (the quiet round that offers a truce) stand.
+- It supersedes D2 of the Milestone 3 spec, and in 0021 only the clause that `end_combat{surrender}` needs the written condition. The condition stays as a guarantee; 0134 and 0158 (the quiet round that offers a truce) stand.
 - MAP-64's refusal goes when scenes are kept; a caravan's road still loads afresh.
 - A pack's list of creatures stops being the limit; the SRD's encounter budget is.
 - Old scenes get one line each and keep their text, except the Mill, which is rewritten.
-- Rows in a folder of their own after Stas's word. What foes do in a fight and what the world remembers are not touched.
+- Rows: `tasks/trust-the-narrator/`. What foes do in a fight and what the world remembers are not touched.
 
 ## Revisit when
 

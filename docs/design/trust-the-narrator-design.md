@@ -1,6 +1,6 @@
 # Trust the Narrator: design
 
-- **Status:** Proposed. Decision: [0182](../decisions/0182-the-narrator-decides-and-the-engine-keeps-the-facts.md). No rows and no code before Stas's word.
+- **Status:** Accepted by Stas (project thread, 2027-01-02, Jerusalem), but for F2: how it is decided that a foe runs is open, and he has the options. Decision: [0182](../decisions/0182-the-narrator-decides-and-the-engine-keeps-the-facts.md). Rows: `tasks/trust-the-narrator/`.
 - **Asked for by Stas** (2027-01-01): "Я бы в целом начал доверять рассказчику значительно чаще" ("on the whole I would start trusting the Narrator much more often"). Of seven places where the Narrator is held to written text or a fixed route he let go the first five the same evening ("Да давай 1-5"). What foes do in a fight (6) and what the world remembers (7) stay as they are.
 - **Changes:** decision D2 of the Milestone 3 spec (no Advantage granted), the gate of decision 0021 (a surrender needs a written condition), MAP-64 (a scene loads once), the closed creature list of AGT-24. Written conditions and decision 0134 stay.
 
@@ -65,7 +65,7 @@ The Narrator asks what the foe wants, as the SRD's Influence action does (SRD 5.
 | Rule | |
 | --- | --- |
 | F1 | **One foe, or several, may give up at any time**, and the rest fight on. Whoever gave up is out of the fight, `neutral`, and is a captive as now. |
-| F2 | **A foe may run at any time.** On its next turn it makes for the way out by its own Speed and Dash, and the blows it gives an opening for are struck. If it is still on its feet when that turn ends, it is gone. |
+| F2 | (Open, Stas chooses: by the Narrator's word as here, by a roll for courage, by a fact or a roll, or only through the players.) **A foe may run at any time.** On its next turn it makes for the way out by its own Speed and Dash, and the blows it gives an opening for are struck. If it is still on its feet when that turn ends, it is gone. |
 | F3 | **Both sides may agree to stop** at any time, without waiting for a quiet round: a deal, a parley, an exchange. |
 | F4 | The call says why: the successful roll, or in a few words what the foe wanted and got. That goes to the DM's log, where Dina and the run's review read it. No player's view has it. |
 | F5 | The human has the last word on F1 and F3. If they asked for it themselves, or the offer is theirs, that is their word; else the table asks, as it asks about a surrender now. When their character is down, the Narrator decides. F2 asks nobody. |
