@@ -5,12 +5,13 @@
 //! - `nat20-dev check <run> [--pack <dir>] [--batches]`: Dina's narration check. `--batches`
 //!   writes her questions (`narration-batches.md`); without it her answers (`judge-answers.json`)
 //!   are read back into `narration-check.jsonl`.
-//! - `nat20-dev play [<adventure>] [--seat ai|phone] [--roster <name> [--new-party |
+//! - `nat20-dev play [<adventure>] [--seat ai|phone] [--hero <id> | --roster <name> [--new-party |
 //!   --replay-journey]] [--local] [--upload <repo> | --no-upload]`: one
 //!   live game on the Rust table (The Silent Mill unless another is named), then the audit, the
 //!   digest and the upload of its run folder.
-//! - `nat20-dev clerk [--language en|ru] [--answers <file>] [--effort <effort>]`: one visit to
-//!   the arrivals book with the model's clerk and a fixed set of answers (CON-90 exit row 7).
+//! - `nat20-dev clerk [--language en|ru] [--answers <file>] [--effort <effort>] [--save]`: one
+//!   visit to the arrivals book with the model's clerk and a fixed set of answers (CON-90 exit
+//!   row 7); `--save` keeps the hero it made for `play --hero` (CON-92).
 //! - `nat20-dev suggestions <run>… [--replay [--prompt <file>]]`: the moves suggested to the human
 //!   beside what they sent; `--replay` asks the saved questions again with the old prompt and the
 //!   new (AGT-181).
@@ -95,6 +96,11 @@ enum Cmd {
         /// seats in order (`bren,torva,kit,ilsa`); the adventure's world's table when absent.
         #[arg(long, value_name = "HUMAN,AI…", value_parser = parse_table)]
         table: Option<TableSeats>,
+        /// A made hero the arrivals book saved (`nat20-dev clerk --save` prints the id), in the
+        /// seat of the companion who shares the hero's trade: the human's with `--seat phone`,
+        /// an AI player's otherwise. The hero plays their own saved party.
+        #[arg(long, value_name = "ID", conflicts_with_all = ["roster", "table"])]
+        hero: Option<String>,
         /// Start the saved party over with the adventure's own characters.
         #[arg(long, requires = "roster", conflicts_with = "replay_journey")]
         new_party: bool,
@@ -129,6 +135,10 @@ enum Cmd {
         /// His effort.
         #[arg(long, default_value = "medium")]
         effort: String,
+        /// Save the hero the book made in the characters folder (`NAT20_CHARACTERS_DIR`), as a
+        /// table's own book does, and print the id `play --hero` takes.
+        #[arg(long)]
+        save: bool,
     },
     /// The moves suggested to the human beside what they sent: the counts, then every question.
     Suggestions {
@@ -213,7 +223,8 @@ fn main() -> ExitCode {
             language,
             answers,
             effort,
-        } => return clerk(&repo, &language, answers.as_deref(), &effort),
+            save,
+        } => return clerk(&repo, &language, answers.as_deref(), (&effort, save)),
         Cmd::Suggestions {
             runs, scenes: true, ..
         } => each_run(&runs, moves_check::write_scenes),
@@ -241,6 +252,7 @@ fn main() -> ExitCode {
             seat,
             roster,
             table,
+            hero,
             new_party,
             replay_journey,
             lang,
@@ -257,6 +269,7 @@ fn main() -> ExitCode {
                     start: party_start(new_party, replay_journey),
                 }),
                 table,
+                hero,
                 language: lang,
                 local,
                 runs: repo.join("runs"),
@@ -430,7 +443,12 @@ fn upload(runs: Vec<PathBuf>, to: Option<String>, repo: &Path) -> ExitCode {
 
 /// `nat20-dev clerk`: plays the visit and prints it, then the entry, his build (exit row 11) and
 /// how many of his turns fell back to the book. Exits 1 when any did, 2 when it can't start.
-fn clerk(repo: &Path, language: &str, answers: Option<&Path>, effort: &str) -> ExitCode {
+fn clerk(
+    repo: &Path,
+    language: &str,
+    answers: Option<&Path>,
+    (effort, save): (&str, bool),
+) -> ExitCode {
     use nat20_devkit::clerk::{ANSWERS_EN, ANSWERS_RU, parse_answers, visit};
     use nat20_table::arrivals::Lang;
     let fail = |why: String| {
@@ -481,6 +499,20 @@ fn clerk(repo: &Path, language: &str, answers: Option<&Path>, effort: &str) -> E
                 println!("{line}");
             }
             println!("\n--- his turns that fell back to the book: {fell_back} ---");
+            if save {
+                match nat20_table::made_hero::save_made(&made) {
+                    Ok(saved) => println!(
+                        "\n{} is saved as {} ({}). Play them: nat20-dev play <adventure> --hero {}",
+                        made.name,
+                        saved.id,
+                        saved.dir.display(),
+                        saved.id
+                    ),
+                    Err(why) => {
+                        return fail(format!("the hero {} was not saved: {why}", made.name));
+                    }
+                }
+            }
             if fell_back == 0 {
                 ExitCode::SUCCESS
             } else {

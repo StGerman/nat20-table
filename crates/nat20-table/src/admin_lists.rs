@@ -29,7 +29,7 @@ pub fn adventures(repo: &Path) -> AdventureList {
                 return None;
             }
             let skeleton = pack::read::read_skeleton(&p).ok()?;
-            let hero = pack_hero(&p);
+            let hero = pack_hero(&pack::campaign::worlds(), &p);
             Some(AdventureInfo {
                 id,
                 title: skeleton.title,
@@ -42,13 +42,16 @@ pub fn adventures(repo: &Path) -> AdventureList {
 
 /// The character at the human's seat in the pack's world table. A pack seated by role has none:
 /// its scenes place no party, and only a made hero opens it (prologue party design S1).
-fn pack_hero(pack: &Path) -> Option<String> {
+pub(crate) fn pack_hero(worlds: &Path, pack: &Path) -> Option<String> {
     let seated = pack::read::read_text_scenes(pack)
         .is_ok_and(|scenes| pack::company::seated_by_role(&scenes));
     if seated {
         return None;
     }
-    characters::world_table(pack).ok().flatten()?.human
+    characters::world_table_among(worlds, pack)
+        .ok()
+        .flatten()?
+        .human
 }
 
 /// Every hero in the player's characters folder (`NAT20_CHARACTERS_DIR`) whose header and build

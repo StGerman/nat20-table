@@ -2,7 +2,7 @@
 type: Milestone
 title: "What never worked at the table"
 description: "Six things Stas's game of The Silent Mill showed were told and never done (fire, taking from the fallen, a deed before a fight, foes that stand still, experience after a truce, a captive's knot), and sparing a life; no number until Stas gives one"
-state: open
+state: done
 ---
 
 # Goal
@@ -26,7 +26,7 @@ Stas plays last, on the build that passed E15, with E14 and E20 already passed. 
 
 # Tasks
 
-15 rows (AGT-212 came out of the live rows, AGT-216 and ENG-110 out of Stas's game), 14 PRs planned (5 in the fork, 8 here, 1 in nat20-studio).
+19 rows (AGT-212 came out of the live rows; AGT-216, AGT-217, AGT-218, API-127, ENG-110 and MAP-96 out of Stas's game), 14 PRs planned (5 in the fork, 8 here, 1 in nat20-studio).
 
 1. Core, side by side: ENG-105, ENG-106, ENG-107, ENG-108; then the pin, inside ENG-108. ENG-109 waits on nothing and joins that pin if it is ready.
 2. API-116 and API-117 wait on nothing and run beside the core rows.
@@ -46,4 +46,14 @@ Stas: one Mill at the table (his game of 2026-12-13 took 52.8 minutes) and his `
 
 # Status
 
-open, no number. Opened 2026-12-29 with 10 rows; ENG-109 and API-119 joined the same night. Place in the order: `docs/roadmap.md`. The live rows E14, E15 and E20 passed on 2026-12-30; AGT-212 came out of them. AGT-216 and ENG-110 came out of his game of 2027-01-01. Open: Stas's game (E16).
+done 2027-01-01, no number. Opened 2026-12-29 with 10 rows; ENG-109 and API-119 joined the same night. The live rows E14, E15 and E20 passed on 2026-12-30.
+
+E16 is Stas's game of 2027-01-01, Scenes 1, 2, 5, 3 and 6 to the end, about an hour without the pauses. What it showed, by the engine's log:
+
+- Foes came to the party, a surrender and every knocked-out foe paid Experience Points in full (125 each for the cellar, 87 for the yard), the boss was bound with the rope he had been holding the miller's girl by, and six foes were left alive.
+- Oil and a torch strike were served and rolled; both strikes at the oiled boss missed, so nobody has burned at a table yet. That rests on the core tests (E1 to E3).
+- No purse was paid, so none came back, and neither fight left a beat to prepare in. The purse rests on E5, the blessing on E14.
+- Searching the fallen worked in the engine and broke the Narrator's turn both times: AGT-218.
+- Two captives could not be brought to the green: API-127.
+
+Also left open by the game: from the yard there is no way back to the cellar. A captive walks out with the party since MAP-96, so it is asked for less; no row.

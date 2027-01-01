@@ -477,10 +477,11 @@ public enum Admin {
         public struct AdventureBody: Equatable, Sendable, Codable {
             /// The adventure's folder under the checkout's `scenarios/`, e.g. `the_silent_mill`.
             public let adventure: String
-            /// A made hero at the human's seat (CON-92, own-hero design §6.2): the id of a hero the
-            /// arrivals book saved in the characters folder. The hero takes the seat of the companion
-            /// who shares the hero's trade in the world's default table, at a phone's seat; not with
-            /// `table`, `party` or `seat: ai`. A hero who has a saved party of their own plays it
+            /// A made hero (CON-92, own-hero design §6.2): the id of a hero the arrivals book saved
+            /// in the characters folder. The hero takes the seat of the companion who shares the
+            /// hero's trade in the world's default table; not with `table` or `party`. At a phone's
+            /// seat the hero is the human's; with `seat: ai` an AI player plays the hero from the
+            /// book's entry. A hero who has a saved party of their own plays it
             /// (CON-155, prologue party design H2): an adventure seated by role starts that party
             /// new, once for each hero, and any other goes on with it. A hero who died is refused.
             public let hero: String?

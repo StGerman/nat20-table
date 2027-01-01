@@ -1,0 +1,29 @@
+[package]
+name = "nat20-lobby"
+version = "0.1.0"
+description = "The lobby: the one server of the cloud that is always found, where a player signs up, sees their stories and is given a table (CON-73, decisions 0139, 0141 and 0175)."
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum = { workspace = true }
+data-encoding = { workspace = true }
+jiff = { workspace = true }
+nat20-seat-contract = { workspace = true }
+# The packs it offers, the HTTPS client and the tokens: one binary holds the lobby and the table.
+nat20-table = { workspace = true }
+reqwest = { workspace = true, features = ["rustls-no-provider"] }
+# The signature of an ID token; the provider our TLS already uses.
+ring = "0.17.14"
+# The accounts and the stories, in one file on the lobby's volume. SQLite is built in.
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = "0.10"
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+
+[lints]
+workspace = true
