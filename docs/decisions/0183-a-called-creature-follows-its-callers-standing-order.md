@@ -21,7 +21,7 @@ Facts checked on main 12744a10 and fork `master` 4eb1188a:
 ## Options
 
 ### A. A standing order, given as the caller's own option; the engine carries it out
-On the caller's turn, and out of a fight, the caller's list of options holds the orders of each creature they called: attack, help, go, heel, dismiss. Taking one costs what the entry says, mostly nothing. On the creature's turn the engine does what the order says and ends the turn. With no order the creature follows its entry's default: its nature (the bag), or guarding its caller (the rest).
+On the caller's turn, and out of a fight, the caller's list of options holds the orders of each creature they called: attack, help, go, heel, dismiss. Taking one costs what the entry says, mostly nothing. On the creature's turn the engine does what the order says and ends the turn. With no order the creature follows its entry's default: its nature (the bag), or keeping to its caller's side and defending itself (the rest).
 - Pro: one list and one turn for the player; the human's tap, the human's typed words and an AI player's tools work as they do today, because an order is an option.
 - Pro: no prompt and no model call on the creature's turn; Rule 3's binding is untouched, since the caller submits as themselves.
 - Pro: it is how the SRD words the python, the bag and the raven.
