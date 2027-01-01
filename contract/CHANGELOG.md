@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, a captive gets no credit for the walk home (MAP-94, 2027-01-01)
+- No wire type changes. Behaviour (protocol §2.1): an `on_load` deed is `by` those carried in who are of the party's side. Until now it named everyone in `load_scene{party}`, so a goblin led home captive was remembered as one of those who saved Wenna.
+- Recorded again: `tied_person.jsonl`, where a freed apprentice was credited with bringing himself home.
+- The seat wire is unchanged.
+
 ## The lobby and a game's Machine, a new wire (CON-77, 2027-01-01)
 - Additive (protocol §10.2, `nat20-seat-contract::machine`): the order a cloud table's Machine is started with, and its two calls back, `POST /games/{table}/ready` and `POST /games/{table}/left`. Server to server: the app has none of it.
 - New fixture `contract/seat/lobby/machine.jsonl`.
@@ -17,6 +22,11 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - Behaviour (protocol §10): `POST /admin/tables` with `source.hero` and `seat: ai` opens a table where an AI player plays the made hero, in the seat of the companion who shares the hero's trade. Until now it was refused (`bad_adventure`), so an adventure seated by role, which only a made hero opens, could not be played with no person at it. The player's card is the hero's `character.md` below its header, or the book's entry when the file holds the header alone; the table calls on it by the hero's own names, never by the seat's handle.
 - A `hero` with `table` or `party` is refused as before, in new words: "A made hero sits in the world's table with their own party: not with a table or a saved party." `contract/seat/adventure.jsonl` holds it.
 - No wire type and no hash changes: only the doc of `TableSource::Adventure.hero` says more.
+
+## 1.0.0-dev.133, a blow at a helpless enemy once the fight is over (API-133, 2027-01-01)
+- No wire type changes. Behaviour (protocol §4.4, §4.8): out of a fight, an attack on an enemy who is down and alive resolves as any other option when no enemy of the attacker's is left conscious in the scene. Until now it was `wrong_mode` ("call start_combat first"), and `start_combat` refused too, for want of a conscious foe, so nobody could strike a foe the party had knocked out.
+- New fixture `fallen_blow.jsonl`. `spare.jsonl` does not move: a goblin still stands there, so the blow starts a fight.
+- The seat wire is unchanged.
 
 ## 1.0.0-dev.132, a captive may be led among its faction's enemies (API-127, 2027-01-01)
 - No wire type changes. Behaviour (protocol §2): `load_scene{party}` with a creature that is not of the party, a goblin that gave up or a boss tied up, into a scene whose people its faction calls enemies is served; the two go by their sides. Until now it was refused as `bad_scene` ("hostile to each other but not on opposing sides"), so no captive of the Mill could be brought to the green. Two neutral creatures of enemy factions both written in one scene file are refused as before.
