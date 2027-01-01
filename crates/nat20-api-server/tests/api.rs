@@ -4161,3 +4161,110 @@ fn held_back() -> Value {
     json!({ "cmd": "submit", "actor": "bren", "option_id": "melee_attack/longsword",
         "targets": ["maren"], "spare": true })
 }
+
+/// A person hurt in a wagon fight is as hurt the next time they are met (API-125): their
+/// `<id>_hurt` is a deed for the cards, and the wound itself is the Hit Points the world keeps.
+#[test]
+fn a_person_hurt_in_a_wagon_fight_comes_back_hurt() {
+    let dir = std::env::temp_dir().join(format!("nat20_table_wagon_hurt_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    copy_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("data"), &dir);
+    // A tougher carter, so that a wolf can hurt him and leave him alive.
+    let path = dir.join("worlds/test_vale/npcs.json");
+    let mut npcs: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    npcs["npcs"][1]["monster"] = json!("guard");
+    std::fs::write(&path, npcs.to_string()).unwrap();
+    let hp = |api: &mut Api| -> Option<(u64, u64)> {
+        let state = api.call("dm", json!({ "cmd": "get_state" }));
+        let creatures = state["result"]["state"]["creatures"].as_array().unwrap();
+        let tobin = creatures.iter().find(|c| c["handle"] == "old_tobin")?;
+        Some((tobin["hp"].as_u64()?, tobin["hp_max"].as_u64()?))
+    };
+    let met_again = (1..=40).find_map(|seed| {
+        let mut api = Api::start(
+            Server::with_data_dir(dir.clone()),
+            json!({ "cmd": "new_session", "seed": seed }),
+        );
+        let (now, max) = tobin_after_the_wolves(&mut api).then(|| hp(&mut api))??;
+        if now == 0 || now == max {
+            return None;
+        }
+        let travel =
+            json!({ "cmd": "travel", "actor": "bren", "to": "old_tower", "pace": "normal" });
+        if api.call("bren", travel)["ok"] != true {
+            return None;
+        }
+        assert_eq!(
+            hp(&mut api),
+            None,
+            "the new scene has him only when he is named"
+        );
+        let named = api.call("dm", json!({ "cmd": "mention", "npcs": ["old_tobin"] }));
+        assert_eq!(named["ok"], true, "{named}");
+        Some(((now, max), hp(&mut api).expect("he stands by his wagon")))
+    });
+    let (left, back) = met_again.expect("one seed in forty hurts him and spares him");
+    assert_eq!(back, left);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Plays the test world up to the wolves at the wagon, and the fight with every turn passed;
+/// whether the party is still on its feet.
+fn tobin_after_the_wolves(api: &mut Api) -> bool {
+    let ok = |r: &Value| assert_eq!(r["ok"], true, "{r}");
+    let town = json!({ "cmd": "load_scene", "scene_id": "vale_town" });
+    ok(&api.call("dm", town));
+    let start = json!({ "cmd": "start_campaign", "party": ["bren", "maren"] });
+    ok(&api.call("dm", start));
+    let travel = json!({ "cmd": "travel", "actor": "bren", "to": "crossing_inn", "pace": "fast" });
+    ok(&api.call("bren", travel));
+    for choice in ["clear", "tree_fire", "stand_with_the_dog"] {
+        if choice != "clear" {
+            let night = json!({ "cmd": "rest_night", "actor": "bren", "where": "camp" });
+            ok(&api.call("bren", night));
+        }
+        for who in ["bren", "maren"] {
+            let vote = json!({ "cmd": "choose_card", "actor": who, "choice": choice });
+            ok(&api.call(who, vote));
+        }
+    }
+    fight_the_nearest(api)
+}
+
+/// The fight under way, the party striking whoever it reaches; whether the party won it.
+fn fight_the_nearest(api: &mut Api) -> bool {
+    for _ in 0..200 {
+        let state = api.call("dm", json!({ "cmd": "get_state" }));
+        let awaiting = &state["awaiting"];
+        let (actor, prompt) = (&awaiting["actor"], &awaiting["prompt_id"]);
+        let ask = match awaiting["kind"].as_str().unwrap() {
+            "action" => strike(api, actor, prompt).unwrap_or_else(
+                || json!({ "cmd": "end_turn", "actor": actor, "prompt_id": prompt }),
+            ),
+            "reaction" => {
+                json!({ "cmd": "react", "actor": actor, "prompt_id": prompt, "choice": null })
+            }
+            _ => return awaiting["winner"] == "party",
+        };
+        let answered = api.call("dm", ask);
+        assert_eq!(answered["ok"], true, "{answered}");
+    }
+    false
+}
+
+/// The first attack `actor` has on a foe in reach, as a `submit`; none when it has none left.
+fn strike(api: &mut Api, actor: &Value, prompt: &Value) -> Option<Value> {
+    let legal = api.call("dm", json!({ "cmd": "legal_actions", "actor": actor }));
+    let options = legal["result"]["options"].as_array()?;
+    options.iter().find_map(|o| {
+        let id = o["option_id"].as_str()?;
+        let foe = o["targets"]
+            .as_array()?
+            .iter()
+            .find(|t| t["side"] == "hostile" && t["in_range"] == true)?;
+        (id.starts_with("melee_attack/") || id.starts_with("ranged_attack/")).then(|| {
+            json!({ "cmd": "submit", "actor": actor, "prompt_id": prompt, "option_id": id,
+                    "targets": [foe["handle"]] })
+        })
+    })
+}

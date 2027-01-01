@@ -31,6 +31,8 @@ use super::{game::wire_kind, names};
 const BURNING: &str = "effect.burning";
 /// Core's id of a broken leg (API-124).
 const BROKEN_LEG: &str = "effect.injury.broken_leg";
+/// Our overlay's id of an illness (API-125).
+const SICK: &str = "effect.injury.sick";
 const BINDINGS: [(&str, Bond); 2] = [
     ("effect.item.bound_with_rope", Bond::Rope),
     ("effect.item.bound_with_manacles", Bond::Manacles),
@@ -83,13 +85,14 @@ impl EffectSnap {
 
 /// Whether the effect is one anybody sees on the creature, whoever laid it.
 fn in_sight(effect: &EffectId) -> bool {
-    [BURNING, BROKEN_LEG].contains(&effect.id())
+    [BURNING, BROKEN_LEG, SICK].contains(&effect.id())
 }
 
 /// Core's effect for an injury a scene gives.
 pub fn injury_effect(injury: Injury) -> EffectId {
     match injury {
         Injury::BrokenLeg => EffectId::new("nat20_core", BROKEN_LEG),
+        Injury::Sick => EffectId::new("nat20_demo", SICK),
     }
 }
 
@@ -115,7 +118,7 @@ pub fn conditions_of(engine: &EngineState, entity: Entity) -> Vec<Condition> {
 }
 
 /// What anyone who looks at the creature sees on it (API-118, API-124): that it burns, what it is
-/// tied with, then that its leg is broken.
+/// tied with, then that its leg is broken or that it is ill.
 pub fn in_plain_sight(
     engine: &EngineState,
     entity: Entity,
@@ -130,12 +133,16 @@ pub fn in_plain_sight(
         out.push(InPlainSight::Burning);
     }
     let broken_leg = effects.values().any(|i| i.effect_id.id() == BROKEN_LEG);
+    let sick = effects.values().any(|i| i.effect_id.id() == SICK);
     drop(effects);
     if let Some(Binding { by, with }) = binding(engine, entity, handles) {
         out.push(InPlainSight::Bound { by, with });
     }
     if broken_leg {
         out.push(InPlainSight::BrokenLeg);
+    }
+    if sick {
+        out.push(InPlainSight::Sick);
     }
     out
 }

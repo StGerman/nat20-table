@@ -329,6 +329,13 @@ pub struct StatBlock {
         skip_serializing_if = "Option::is_none"
     )]
     pub carries: Option<Carries>,
+    /// How hurt or ill each such creature already is, as a scene file's `hurt` (API-125).
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub hurt: Option<nat20_api_contract::Hurt>,
 }
 
 /// A side of a fight.
