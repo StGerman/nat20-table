@@ -245,7 +245,8 @@ fn the_test_pack_scenes_write_deeds() {
 /// The Mill's scenes write the deeds the Wendford cards read, and nothing else of the yard
 /// (design §4.1): the yard's two outcomes, the cellar's marker, the boss's death. The green's
 /// and the wrap-up's people stand in their scenes as creatures, so each one's death is a deed
-/// too (ENG-36): the reeve, the miller and Wenna.
+/// too (ENG-36): the reeve, the miller and Wenna. What the party chose is written too (MAP-94):
+/// Gritch fought or paid, the goblin who gave up, and the purse.
 #[test]
 fn the_mill_writes_its_deeds_into_the_wend_world() {
     let mill = studio().join("scenarios/the_silent_mill");
@@ -261,7 +262,16 @@ fn the_mill_writes_its_deeds_into_the_wend_world() {
                 "killed_gritch",
                 "killed_osric_hale",
                 "killed_bertil_pell",
-                "killed_wenna_thorne"
+                "killed_wenna_thorne",
+                "fought_gritch_for_wenna",
+                "bought_wenna_from_gritch",
+                "killed_snitt_after_he_yielded",
+                "left_snitt_to_wendford",
+                "let_snitt_go",
+                "settled_snitt_their_own_way",
+                "gave_coin_to_bertil",
+                "took_wendfords_pay",
+                "left_the_pay_with_osric",
             ]
             .map(String::from)
         )

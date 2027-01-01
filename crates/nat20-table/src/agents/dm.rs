@@ -1690,6 +1690,12 @@ mod tests {
         }
     }
 
+    /// A table of the pack `id`.
+    fn table_of(id: &str) -> TableCase {
+        let mut tables = every_table().into_iter();
+        tables.find(|t| t.id == id).expect("a table of the pack")
+    }
+
     /// A text scene with a written ending.
     fn quay() -> crate::pack::text_scene::TextScene {
         let text = "---\nplace: quay\ntitle: The quay\nendings:\n  - {id: signed, xp: 50, remember: signed_off}\n---\n\nThe quay.\n";
@@ -1787,7 +1793,7 @@ mod tests {
     #[test]
     fn a_pack_with_endings_gives_the_dm_end_scene() {
         let prompts = prompts();
-        let mut table = every_table().remove(0);
+        let mut table = table_of("fair_in_wend");
         let has = |dm: &ModelDm| dm.function_tools().iter().any(|t| t.name == "end_scene");
         let dm = dm_at(&table, &prompts);
         assert!(!has(&dm) && !dm.system_prompt().contains("end_scene"));
@@ -1796,13 +1802,12 @@ mod tests {
         assert!(has(&dm) && dm.system_prompt().contains("call end_scene"));
     }
 
-    /// A pack with no text scene, such as the Mill, lists its endings in the scene's file (MAP-94).
+    /// The Mill has no text scene: its endings are in its scenes' files (MAP-94).
     #[test]
     fn endings_in_a_scene_file_give_the_dm_end_scene() {
         let prompts = prompts();
-        let mut table = every_table().remove(0);
-        table.pack.text_scenes.clear();
-        table.pack.file_endings = true;
+        let table = table_of("the_silent_mill");
+        assert!(table.pack.text_scenes.is_empty());
         let dm = dm_at(&table, &prompts);
         assert!(dm.function_tools().iter().any(|t| t.name == "end_scene"));
         assert!(dm.system_prompt().contains("call end_scene"));

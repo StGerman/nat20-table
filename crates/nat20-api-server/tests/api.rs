@@ -1531,7 +1531,7 @@ fn every_caster_of_ours_has_its_spells_to_cast() {
         .into_iter()
         .filter(|id| id.starts_with("nat20_demo::"))
         .collect();
-    assert!(ours.len() >= 6, "{ours:?}");
+    assert!(ours.len() >= 8, "{ours:?}");
     for id in ours {
         let spells = registered(Registered::BlockSpells(&id));
         assert!((1..=3).contains(&spells.len()), "{id} casts {spells:?}");

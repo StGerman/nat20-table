@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, two more people who cast (MON-27, 2027-01-01)
+- No wire type changes. Two stat blocks of ours join the overlay, `nat20_demo::monster.sheep_counter` (Sleep) and `nat20_demo::monster.coat_minder` (Charm Person, Silent Image, Invisibility), for `place_creature`, a scene file and a world's people.
+
 ## 1.0.0-dev.128, the dice that take damage off are seen (ENG-102, 2026-12-31)
 - Additive (protocol §5, §6): `RollKind` gains `damage_reduction`, a public `roll` between the damage's own and the `damage_taken`, for Resistance, Deflect Attacks, Cutting Words and the Gloves of Missile Snaring. Its `roller` is the creature that took the damage off.
 - Behaviour: the damage's own roll shows what the dice came to before that. Until now Deflect Attacks stood in it as a negative modifier ("1d6 (1) -1 = 0"), and Resistance's 1d4 was seen nowhere, so the damage was less than its roll and had no `source_roll`; now it cites it.
