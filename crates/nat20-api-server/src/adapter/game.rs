@@ -2407,6 +2407,7 @@ impl Game {
                     }
                 }
             }
+            self.keep_neutral(&all);
             failed = check_sides(&self.engine, &all).err();
         }
         if failed.is_none() {
@@ -2536,6 +2537,7 @@ impl Game {
             npc: None,
             stays: false,
             hurt: None,
+            bound: None,
         };
         self.place_def(&def, monster, name)
     }
@@ -3055,6 +3057,21 @@ impl Game {
         self.attitude_overrides(eb, |o| {
             o.entities.insert(ea, attitude);
         });
+    }
+
+    /// A neutral creature is nobody's foe, whatever the factions say (API-126): a commoner tied up
+    /// among goblins is in nobody's fight.
+    fn keep_neutral(&mut self, creatures: &[SceneCreature]) {
+        for (i, a) in creatures.iter().enumerate() {
+            for b in &creatures[i + 1..] {
+                let hostile =
+                    systems::factions::mutual_attitude(&self.engine.world, a.entity, b.entity)
+                        == Attitude::Hostile;
+                if hostile && (a.side == Side::Neutral) != (b.side == Side::Neutral) {
+                    self.align_attitudes(a, b);
+                }
+            }
+        }
     }
 
     /// Changes `entity`'s attitude overrides in core, adding the component the first time.

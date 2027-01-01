@@ -351,7 +351,7 @@ async fn a_captive_nobody_asked_about_is_asked_about_once() {
         "goblin_1 gave up",
     );
     assert!(!asked.contains("goblin_2") && !asked.contains("goblin_3 gave"));
-    ok(dm.break_free("goblin_2", "slip").await);
+    ok(dm.break_free("goblin_2", "slip", None).await);
     ok(dm.leave_for("deeds_home", Some(&party), &freed).await);
     let left = logged(&dm, "left_behind").await;
     let how: Vec<&str> = left.iter().map(|e| str_of(&e["how"])).collect();
@@ -455,4 +455,19 @@ async fn a_wish_to_spare_reaches_a_reaction() {
         let after = s.spares.on(react(json!(0)), Some(&bren));
         assert_eq!(after["spare"], json!([]), "the word is taken back");
     });
+}
+
+/// API-126: whoever is not one of the heroes cuts a knot through `break_free`, with no roll.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_foe_unties_the_one_they_tied() {
+    let (_game, dm) = yard().await;
+    ok(dm.load_scene("tied_cellar", None).await);
+    for by in [None, Some("apprentice"), Some("maren")] {
+        let refused = dm.break_free("apprentice", "untied", by).await;
+        assert!(!refused.expect("answered").ok, "{by:?}");
+    }
+    let cut = ok(dm.break_free("apprentice", "untied", Some("boss")).await);
+    assert!(cut.text.contains("no longer restrained"), "{}", cut.text);
+    let again = dm.break_free("apprentice", "untied", Some("boss")).await;
+    assert!(!again.expect("answered").ok);
 }

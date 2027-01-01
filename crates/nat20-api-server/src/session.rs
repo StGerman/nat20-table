@@ -81,6 +81,9 @@ pub struct Session {
     rollers: HashMap<String, String>,
     /// Who dealt the last damage to each creature, by handle (ENG-36)
     last_blow: HashMap<String, String>,
+    /// The Hit Points each person of the story was left with, by npc id, while below their
+    /// maximum (API-126)
+    wounds: HashMap<String, u32>,
     /// The creature that took the last option (ENG-36): the blow's dealer when no roll is cited
     last_actor: Option<String>,
     /// Whose turn is not their own now, and whose were not in this fight (CON-124).
@@ -165,6 +168,7 @@ impl Session {
             arrival_due: None,
             rollers: HashMap::new(),
             last_blow: HashMap::new(),
+            wounds: HashMap::new(),
             last_actor: None,
             driven: Default::default(),
             site,
@@ -267,7 +271,7 @@ impl Session {
             Some(game) => game.fallen_left(party),
             None => Vec::new(),
         };
-        let standing = self.without_the_dead(&scene, &left_here);
+        let standing = self.without_the_dead(&scene, &left_here, &[]);
         if let Viewer::Creature(handle) = viewer
             && !standing.creatures.iter().any(|c| c.handle.0 == *handle)
             && !party.iter().any(|h| h.0 == *handle)
@@ -302,12 +306,15 @@ impl Session {
     /// before. So is a seat of the party's dead (API-122), the scene file's or a `join`'s:
     /// those in `left_here`, whom this load leaves where they fell, and those no scene has
     /// already. Somebody the scene places hurt whom the world remembers healed is whole
-    /// (API-124). The body a session left in the middle lies in the scene it goes on with
-    /// (`resume.dead`), so the first scene builds it.
+    /// (API-124). A person the party brings along is that person, with the Hit Points and the
+    /// knots they have, so the scene places no second one (API-126). The body a session left in
+    /// the middle lies in the scene it goes on with (`resume.dead`), so the first scene builds
+    /// it.
     fn without_the_dead<'a>(
         &self,
         scene: &'a SceneFile,
         left_here: &[nat20_api_contract::RosterCharacter],
+        party: &[Handle],
     ) -> std::borrow::Cow<'a, SceneFile> {
         let fights = |handle: &str| {
             let fighters = scene.encounters.iter().flat_map(|e| &e.participants);
@@ -331,7 +338,12 @@ impl Session {
             let mut gone = self.fallen.iter().chain(left_here);
             c.pregen.is_some() && gone.any(|f| f.handle == c.handle) && !lies_here(&c.handle)
         };
-        let dead = |c: &nat20_api_contract::SceneCreature| of_the_story(c) || fallen(c);
+        let comes_along = |c: &nat20_api_contract::SceneCreature| {
+            let same = c.npc.is_some() && self.card_npcs.get(&c.handle.0) == c.npc.as_ref();
+            same && party.contains(&c.handle)
+        };
+        let dead =
+            |c: &nat20_api_contract::SceneCreature| of_the_story(c) || fallen(c) || comes_along(c);
         let healed = |c: &nat20_api_contract::SceneCreature| {
             c.hurt.is_some() && self.was_healed(c.npc.as_deref())
         };
@@ -374,6 +386,38 @@ impl Session {
         }
     }
 
+    /// The Hit Points of every person of the story as the party leaves the scene (API-126), on
+    /// top of those left in earlier ones.
+    fn wounds_now(&self) -> HashMap<String, u32> {
+        let mut wounds = self.wounds.clone();
+        let Some(game) = &self.game else {
+            return wounds;
+        };
+        for (handle, npc) in &self.card_npcs {
+            match game.npc_now(handle).filter(|now| now.alive) {
+                Some(now) if now.hp < now.max_hp => wounds.insert(npc.clone(), now.hp),
+                Some(_) => wounds.remove(npc),
+                None => None,
+            };
+        }
+        wounds
+    }
+
+    /// Gives each person the new scene places the Hit Points they were left with. Whoever came
+    /// with the `party` has them already.
+    fn keep_wounds(&mut self, party: &[Handle]) {
+        let Some(game) = self.game.as_mut() else {
+            return;
+        };
+        for (handle, npc) in &self.card_npcs {
+            if let Some(&hp) = self.wounds.get(npc)
+                && !party.iter().any(|p| p.0 == *handle)
+            {
+                game.left_with(handle, hp);
+            }
+        }
+    }
+
     /// `enter_scene`, with the captives in `released` let go first. Every captive the party
     /// does not take along gets its `left_behind` (API-118).
     fn leave_for(
@@ -392,7 +436,8 @@ impl Session {
             Some(game) => game.fallen_left(party),
             None => Vec::new(),
         };
-        let scene = self.without_the_dead(scene, &left_here);
+        let scene = self.without_the_dead(scene, &left_here, party);
+        let wounds = self.wounds_now();
         let scene = scene.as_ref();
         // The place NPCs stay as the party leaves them (API-48); a refused load puts the
         // campaign back as it was.
@@ -442,6 +487,8 @@ impl Session {
                 .filter_map(|c| c.npc.clone().map(|npc| (c.handle.0.clone(), npc))),
         );
         self.last_blow.clear();
+        self.wounds = wounds;
+        self.keep_wounds(party);
         self.last_actor = None;
         self.driven = Default::default();
         self.decided = true;
@@ -457,7 +504,8 @@ impl Session {
         // What every way into the scene shares, by the party carried in, after the people here
         // have arrived so they are the ones who saw it.
         let by: Vec<String> = party.iter().map(|h| h.0.clone()).collect();
-        for deed in &scene.on_load {
+        let withheld = scene.on_load_unless.iter().any(|d| self.remembers(d));
+        for deed in scene.on_load.iter().filter(|_| !withheld) {
             self.remember(deed, by.clone());
         }
         // The days since the party's last session at a site pass once, with its first scene.
@@ -822,6 +870,7 @@ impl Session {
             ));
             // The contract starts in the morning of the day after the trip.
             self.game_mut()?.dawn(carried.days + 1);
+            self.wounds.clear();
             self.push_entries();
         }
         Ok(())
@@ -948,6 +997,8 @@ impl Session {
         let minutes = next.world.night_minutes();
         next.world.pass_night(minutes);
         let price = campaign.inn_here().unwrap_or(0);
+        // A night heals the people left in earlier scenes as it heals the party (API-126).
+        self.wounds.clear();
         if lodging == Lodging::Inn {
             // One payment at a time, each logged before the next, so the coin trial balance
             // (AGT-78) holds after every entry.
@@ -1819,6 +1870,7 @@ impl Session {
             npc: None,
             stays: false,
             hurt: hurt.clone().filter(|_| !self.was_healed(npc.as_deref())),
+            bound: None,
         };
         let result = self.game_mut()?.place_def(&def, monster, name.as_deref());
         // Like a spawn, placing is not a decision: a pending prompt keeps its id.
@@ -1831,7 +1883,12 @@ impl Session {
         // placed as nobody is not the person who once stood under its handle and fled.
         match npc {
             Some(npc) => {
-                self.game_mut()?.name_person(&handle.0, npc);
+                let left_with = self.wounds.get(npc).copied();
+                let game = self.game_mut()?;
+                game.name_person(&handle.0, npc);
+                if let Some(hp) = left_with {
+                    game.left_with(&handle.0, hp);
+                }
                 self.card_npcs.insert(handle.0.clone(), npc.clone())
             }
             None => self.card_npcs.remove(&handle.0),
@@ -2526,6 +2583,7 @@ fn join_party(scene: &mut SceneFile, party: &[Handle], join: &[CastSeat]) -> Res
             npc: None,
             stays: false,
             hurt: None,
+            bound: None,
         });
     }
     scene.creatures.splice(0..0, joined);

@@ -4268,3 +4268,39 @@ fn strike(api: &mut Api, actor: &Value, prompt: &Value) -> Option<Value> {
         })
     })
 }
+
+/// Nobody aims at somebody tied up who is no part of the fight (API-126), so only the party can
+/// hurt them, and the knot holds through it.
+#[test]
+fn foes_leave_the_one_they_tied_up_alone() {
+    for seed in 1..=5 {
+        let mut api = Api::start(Server::new(), json!({ "cmd": "new_session", "seed": seed }));
+        let scene = api.call(
+            "dm",
+            json!({ "cmd": "load_scene", "scene_id": "tied_cellar" }),
+        );
+        assert_eq!(scene["ok"], true, "{scene}");
+        let fight = json!({ "cmd": "start_combat", "encounter_id": "cellar" });
+        let mut last = api.call("dm", fight);
+        assert_eq!(last["ok"], true, "{last}");
+        for _ in 0..200 {
+            if last["awaiting"]["kind"] != "action" {
+                break;
+            }
+            let (actor, prompt) = (&last["awaiting"]["actor"], &last["awaiting"]["prompt_id"]);
+            let pass = json!({ "cmd": "end_turn", "actor": actor, "prompt_id": prompt });
+            last = api.call("dm", pass);
+            assert_eq!(last["ok"], true, "{last}");
+        }
+        let log = api.call("dm", json!({ "cmd": "events", "since": 0 }));
+        let events = log["result"]["events"].as_array().unwrap();
+        assert!(events.iter().any(|e| e["kind"] == "combat_over"), "{seed}");
+        let hit = |e: &&Value| e["kind"] == "damage_taken" && e["target"] == "apprentice";
+        assert_eq!(events.iter().find(hit), None, "seed {seed}");
+        let state = api.call("bren", json!({ "cmd": "get_state" }));
+        let others = state["result"]["state"]["others"].as_array().unwrap();
+        let tied = others.iter().find(|c| c["handle"] == "apprentice").unwrap();
+        assert_eq!(tied["health"], "unhurt");
+        assert_eq!(tied["in_plain_sight"][0]["by"], "boss");
+    }
+}
