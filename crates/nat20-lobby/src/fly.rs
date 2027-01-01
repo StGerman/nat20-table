@@ -37,7 +37,7 @@ pub struct FlyConfig {
     pub app: String,
     /// The leave to make and stop Machines in that app, and in no other.
     pub token: String,
-    /// The image of a new game, by digest. Games that run keep theirs.
+    /// The image of a new game. Games that run keep theirs.
     pub image: String,
     /// Where they run.
     pub region: String,

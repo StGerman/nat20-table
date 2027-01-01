@@ -93,7 +93,8 @@ pub async fn lobby(port: u16, max_tables: u32) -> Result<(), String> {
         api: or("NAT20_FLY_API", fly::API),
         app: or("NAT20_GAMES_APP", "nat20-tables"),
         token: need("NAT20_FLY_TOKEN")?,
-        image: need("NAT20_GAME_IMAGE")?,
+        // The image the lobby itself runs: every deploy makes one, under a label of its own.
+        image: need("NAT20_GAME_IMAGE").or_else(|_| need("FLY_IMAGE_REF"))?,
         region: or("FLY_REGION", "iad"),
         memory_mb: 512,
         lobby: need(LOBBY_VAR)?,

@@ -177,8 +177,20 @@ impl RunRecord {
     }
 }
 
-/// The checkout `repo` is: its commit, and whether tracked files had changes (TS `checkout`).
+/// The commit a copy without `.git` (the cloud's image, CON-77) says it is of, in its `COMMIT` file.
+fn copied_commit(copy: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(copy.join("COMMIT")).ok()?;
+    Some(text.trim().to_owned())
+}
+
+/// The checkout `repo` is: its commit, and whether tracked files had changes (TS `checkout`). A
+/// copy without `.git` is clean at the commit it names.
 pub fn checkout(repo: &Path) -> (String, bool) {
+    if !repo.join(".git").exists()
+        && let Some(commit) = copied_commit(repo)
+    {
+        return (commit, false);
+    }
     let git = |args: &[&str]| {
         Command::new("git")
             .args(args)
@@ -223,9 +235,9 @@ pub fn studio_checkout(studio: &Path) -> (String, bool) {
         let dirty = git(&["status", "--porcelain"]).is_none_or(|status| !status.is_empty());
         return (commit, dirty);
     }
-    match std::fs::read_to_string(studio.join("COMMIT")) {
-        Ok(text) => (text.trim().to_string(), false),
-        Err(_) => ("unknown".into(), true),
+    match copied_commit(studio) {
+        Some(commit) => (commit, false),
+        None => ("unknown".into(), true),
     }
 }
 
@@ -347,6 +359,7 @@ mod tests {
         assert_eq!(studio_checkout(&dir), ("unknown".to_string(), true));
         std::fs::write(dir.join("COMMIT"), "0123abc\n").expect("COMMIT");
         assert_eq!(studio_checkout(&dir), ("0123abc".to_string(), false));
+        assert_eq!(checkout(&dir), ("0123abc".to_string(), false));
         std::fs::remove_dir_all(&dir).expect("clean up");
     }
 
