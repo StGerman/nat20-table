@@ -8,6 +8,11 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - New fixtures `contract/seat/lobby/story.jsonl` and `refused.jsonl`, replayed by `crates/nat20-lobby/tests/lobby.rs`.
 - The engine contract and the hashes of the seat, relay and agent wires are unchanged.
 
+## `/admin`, a made hero at an all-AI table (CON-92, 2027-01-01; no schema change)
+- Behaviour (protocol §10): `POST /admin/tables` with `source.hero` and `seat: ai` opens a table where an AI player plays the made hero, in the seat of the companion who shares the hero's trade. Until now it was refused (`bad_adventure`), so an adventure seated by role, which only a made hero opens, could not be played with no person at it. The player's card is the hero's `character.md` below its header, or the book's entry when the file holds the header alone; the table calls on it by the hero's own names, never by the seat's handle.
+- A `hero` with `table` or `party` is refused as before, in new words: "A made hero sits in the world's table with their own party: not with a table or a saved party." `contract/seat/adventure.jsonl` holds it.
+- No wire type and no hash changes: only the doc of `TableSource::Adventure.hero` says more.
+
 ## 1.0.0-dev.132, a captive may be led among its faction's enemies (API-127, 2027-01-01)
 - No wire type changes. Behaviour (protocol §2): `load_scene{party}` with a creature that is not of the party, a goblin that gave up or a boss tied up, into a scene whose people its faction calls enemies is served; the two go by their sides. Until now it was refused as `bad_scene` ("hostile to each other but not on opposing sides"), so no captive of the Mill could be brought to the green. Two neutral creatures of enemy factions both written in one scene file are refused as before.
 - New fixture `captive_green.jsonl`, with the scene `captive_green`.
