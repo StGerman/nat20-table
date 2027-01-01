@@ -18,7 +18,7 @@ use std::{
 
 use nat20_seat_contract::{TableSource, UploadForm};
 use nat20_table::{
-    save::{SAVE_JSON, SCENE_SAVE_JSON},
+    save::SAVE_JSON,
     secrets,
     stories::{Shelf, Story},
     token,
@@ -375,6 +375,7 @@ fn lay_one(path: &Path, gained: &Gained) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nat20_table::save::SCENE_SAVE_JSON;
 
     fn home(name: &str) -> PathBuf {
         let home = std::env::temp_dir().join(format!("nat20-pieces-{name}-{}", std::process::id()));
