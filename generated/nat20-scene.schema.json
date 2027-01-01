@@ -108,7 +108,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.129"
+    "version": "1.0.0-dev.130"
   },
   "$defs": {
     "Ability": {
@@ -681,7 +681,7 @@
           "minimum": 0
         },
         "injury": {
-          "description": "The injury it has with them, until it is healed to its maximum. Everyone sees it.",
+          "description": "What is wrong with it. Everyone sees it.",
           "$ref": "#/$defs/Injury"
         }
       },
@@ -695,9 +695,14 @@
       "description": "An injury a scene can give a creature it places. Nothing in the rules lays one.",
       "oneOf": [
         {
-          "description": "A broken leg: its Speed is halved.",
+          "description": "A broken leg, until it is healed to its maximum: its Speed is halved.",
           "type": "string",
           "const": "broken_leg"
+        },
+        {
+          "description": "An illness: it has the Poisoned condition until something ends that (Lay On Hands' cure, a\nLesser Restoration). Hit Points alone don't cure it (API-125).",
+          "type": "string",
+          "const": "sick"
         }
       ]
     },

@@ -1,0 +1,11 @@
+{
+    "id": "nat20_demo::effect.injury.sick",
+    "kind": "debuff",
+    "description": "Ill: the creature has the Poisoned condition until something ends that condition.",
+    "_comment": "Ours, not SRD: an illness a scene gives somebody the party meets (API-125). Poisoned is what the SRD's own illnesses lay, and what Lay On Hands and Lesser Restoration end; whatever ends it, ends the illness.",
+    "requires_children": true,
+    "children": [
+        "nat20_core::effect.condition.poisoned"
+    ],
+    "lasts_until_ended": true
+}

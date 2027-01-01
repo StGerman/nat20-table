@@ -1759,10 +1759,20 @@ impl Session {
             carries,
             npc,
             stays,
+            hurt,
         } = command
         else {
             unreachable!("the server dispatches place_creature here");
         };
+        if hurt.is_some() && *side == nat20_api_contract::Side::Party {
+            return Err(error(
+                ErrorCode::BadRequest,
+                format!(
+                    "{} is on the party's side, so it can't be placed hurt.",
+                    handle.0
+                ),
+            ));
+        }
         // A person of the story (API-65): the id is checked as a scene creature's is, and the
         // dead are not placed again, as `load_scene` leaves them out.
         if let Some(npc) = npc {
@@ -1793,14 +1803,19 @@ impl Session {
                 ));
             }
         }
-        let result = self.game_mut()?.place_creature(
-            handle,
-            monster,
-            *side,
-            at,
-            name.as_deref(),
-            carries.as_ref(),
-        );
+        let def = nat20_api_contract::SceneCreature {
+            handle: handle.clone(),
+            pregen: None,
+            monster: Some(monster.clone()),
+            side: *side,
+            control: nat20_api_contract::Control::Scripted,
+            at: at.clone(),
+            carries: carries.clone(),
+            npc: None,
+            stays: false,
+            hurt: hurt.clone(),
+        };
+        let result = self.game_mut()?.place_def(&def, monster, name.as_deref());
         // Like a spawn, placing is not a decision: a pending prompt keeps its id.
         self.push_entries();
         result?;

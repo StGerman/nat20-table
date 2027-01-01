@@ -375,6 +375,7 @@ fn seen_ru(seen: &[InPlainSight]) -> String {
                 ..
             } => ", в кандалах",
             InPlainSight::BrokenLeg => ", со сломанной ногой",
+            InPlainSight::Sick => ", болезнь",
         })
         .collect()
 }
@@ -706,8 +707,10 @@ mod tests {
                 with: Bond::Rope,
             },
             InPlainSight::Burning,
+            InPlainSight::Sick,
         ];
-        assert_eq!(seen_ru(&seen), ", со сломанной ногой, в верёвках, в огне");
+        let words = ", со сломанной ногой, в верёвках, в огне, болезнь";
+        assert_eq!(seen_ru(&seen), words);
         assert_eq!(seen_ru(&[]), "");
     }
 }

@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.130, somebody ill, and somebody placed hurt (API-125, 2027-01-01)
+- Additive (protocol §2.1, §4.10): `hurt` gains the injury `sick`, with the Poisoned condition until something ends it, `in_plain_sight` a kind `sick`, and `place_creature` an optional `hurt`, from the pack's `stat_blocks` entry. Until now somebody the text calls sick was placed as a healthy commoner, so curing them did nothing.
+- New fixture `sick_person.jsonl`.
+- The seat wire is unchanged.
+
 ## 1.0.0-dev.129, somebody already hurt when the party meets them (API-124, 2027-01-01)
 - Additive (protocol §2.1, §5): a scene creature gains an optional `hurt{hp, injury}`, and `in_plain_sight` a kind `broken_leg`. Until now a person with a broken leg in a scene's text was whole in the engine, so healing them did nothing.
 - Behaviour: a person healed whole writes the deed `healed_<npc>`, and a later scene that places them hurt places them whole. The injury's end is a public `effect_ended`.
