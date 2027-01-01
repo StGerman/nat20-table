@@ -474,6 +474,7 @@ mod tests {
             let talk = SeatTalk {
                 words: Seat(self.language),
                 names: &names,
+                down: &[],
             };
             let kinds = kinds.iter().map(|(id, k)| (id.to_string(), *k)).collect();
             go_choice(&listing, state, Some(&kinds), talk)
