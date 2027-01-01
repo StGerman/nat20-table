@@ -98,6 +98,8 @@ pub struct Pieces {
     saves: BTreeMap<String, Stamp>,
     /// The number of the last piece.
     last: u32,
+    /// The piece after it, as it was sent, while S3 has not said that it has it.
+    unsure: Option<(Vec<u8>, After)>,
 }
 
 /// What a piece that arrived leaves S3 with.
@@ -116,6 +118,7 @@ impl Pieces {
             story: None,
             saves: BTreeMap::new(),
             last: 0,
+            unsure: None,
         }
     }
 
@@ -124,16 +127,29 @@ impl Pieces {
         self.saves() != self.saves
     }
 
-    /// Uploads what the files gained with `form`. Whatever is not taken goes with the next piece.
+    /// Uploads what the files gained with `form`.
+    ///
+    /// An upload that failed or was cut short may still arrive, so the piece under its name never
+    /// changes: it goes again as it was, and what the files gained since is the piece after it.
     pub async fn send(&mut self, http: &reqwest::Client, form: &UploadForm) -> Result<(), String> {
-        let Some((piece, after)) = self.next()? else {
+        self.put(http, form).await?;
+        if let Some((piece, after)) = self.next()? {
+            let piece = serde_json::to_vec(&piece).map_err(|e| e.to_string())?;
+            self.unsure = Some((piece, after));
+        }
+        self.put(http, form).await
+    }
+
+    async fn put(&mut self, http: &reqwest::Client, form: &UploadForm) -> Result<(), String> {
+        let Some((piece, _)) = &self.unsure else {
             return Ok(());
         };
-        let piece = serde_json::to_vec(&piece).map_err(|e| e.to_string())?;
         let name = format!("{}{:05}.json", form.folder, self.last + 1);
-        upload(http, form, &name, &piece).await?;
+        upload(http, form, &name, piece).await?;
         self.last += 1;
-        (self.sent, self.story, self.saves) = (after.sent, after.story, after.saves);
+        if let Some((_, after)) = self.unsure.take() {
+            (self.sent, self.story, self.saves) = (after.sent, after.story, after.saves);
+        }
         Ok(())
     }
 
@@ -437,6 +453,52 @@ mod tests {
         // One that is missing in the middle opens nothing.
         let to = home("hole");
         assert!(lay(vec![first, third], &to).is_err());
+    }
+
+    /// S3 that takes what is sent to it, and answers the first upload with an error all the same.
+    async fn forgetful(taken: std::sync::Arc<std::sync::Mutex<Vec<String>>>) -> String {
+        let line = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let at = format!("http://{}", line.local_addr().unwrap());
+        let app = axum::Router::new().fallback(move |body: String| {
+            let mut taken = taken.lock().unwrap();
+            // Without the edge, which is another each time.
+            let edge = body.lines().next().unwrap().to_owned();
+            taken.push(body.replace(&edge, ""));
+            let first = taken.len() == 1;
+            async move {
+                match first {
+                    true => axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                    false => axum::http::StatusCode::NO_CONTENT,
+                }
+            }
+        });
+        tokio::spawn(async move { axum::serve(line, app).await });
+        at
+    }
+
+    #[tokio::test]
+    async fn a_piece_that_may_have_arrived_goes_again_as_it_was() {
+        let from = home("unsure");
+        let taken = std::sync::Arc::default();
+        let form = UploadForm {
+            url: forgetful(std::sync::Arc::clone(&taken)).await,
+            folder: "accounts/a/s/00001/".into(),
+            fields: BTreeMap::new(),
+        };
+        let (http, mut pieces) = (
+            nat20_table::http::client().unwrap(),
+            Pieces::new(from.clone()),
+        );
+        write(&from, SAVE_JSON, "{\"beat\":1}");
+        assert!(pieces.send(&http, &form).await.is_err());
+        write(&from, SAVE_JSON, "{\"beat\":2, \"more\":true}");
+        pieces.send(&http, &form).await.unwrap();
+        assert!(!pieces.due());
+        let taken = taken.lock().unwrap();
+        assert_eq!(taken.len(), 3);
+        assert_eq!(taken[0], taken[1]);
+        assert!(taken[1].contains("/00001.json") && !taken[1].contains("more"));
+        assert!(taken[2].contains("/00002.json") && taken[2].contains("more"));
     }
 
     #[test]

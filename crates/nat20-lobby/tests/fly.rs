@@ -559,7 +559,10 @@ async fn a_story_goes_on_on_another_machine() {
 
     let folder = format!("accounts/{reader}/{story}");
     let names = || -> Vec<String> { world.objects.lock().unwrap().keys().cloned().collect() };
-    assert_eq!(names(), [format!("{folder}/000001/00001.json")]);
+    // One piece, or two when the end of the game met the first on its way.
+    let sent = names();
+    assert!((1..=2).contains(&sent.len()), "{sent:?}");
+    assert_eq!(sent[0], format!("{folder}/000001/00001.json"));
     let first: Piece = {
         let objects = world.objects.lock().unwrap();
         serde_json::from_str(objects.values().next().unwrap()).unwrap()
@@ -590,7 +593,7 @@ async fn a_story_goes_on_on_another_machine() {
         ..first
     };
     let second = serde_json::to_string(&second).unwrap();
-    let name = format!("{folder}/000001/00002.json");
+    let name = format!("{folder}/000001/{:05}.json", sent.len() + 1);
     world.objects.lock().unwrap().insert(name, second);
 
     let again = || OpenStory::Continue {

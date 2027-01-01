@@ -23,6 +23,8 @@ pub const NONCE_LIFE: u32 = 15 * 60;
 /// Devices that stay signed up to one account; the oldest gives way.
 const DEVICES: u32 = 8;
 
+/// The book as it first was. A table that is new since stands here too; a change to one that was
+/// here goes into [`CHANGES`].
 const TABLES: &str = "
 CREATE TABLE IF NOT EXISTS nonces (
     nonce   TEXT PRIMARY KEY,
@@ -55,7 +57,6 @@ CREATE TABLE IF NOT EXISTS stories (
     place       TEXT,
     last_played INTEGER NOT NULL,
     last_table  TEXT,
-    openings    INTEGER NOT NULL DEFAULT 0,
     ended       INTEGER NOT NULL DEFAULT 0,
     deleting    INTEGER NOT NULL DEFAULT 0,
     UNIQUE (account, request)
@@ -73,6 +74,21 @@ CREATE TABLE IF NOT EXISTS tables (
     opened  INTEGER NOT NULL
 ) STRICT;
 ";
+
+/// What changed in the book's tables since, in order. SQLite's `user_version` says how many of them
+/// a book has.
+const CHANGES: &[&str] = &["ALTER TABLE stories ADD COLUMN openings INTEGER NOT NULL DEFAULT 0"];
+
+fn bring_up(book: &Connection) -> rusqlite::Result<()> {
+    book.execute_batch(TABLES)?;
+    let has: u32 = book.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    for (now, change) in (1..).zip(CHANGES).skip(has as usize) {
+        book.execute_batch(&format!(
+            "BEGIN; {change}; PRAGMA user_version = {now}; COMMIT;"
+        ))?;
+    }
+    Ok(())
+}
 
 /// The book. Every call is one short transaction.
 pub struct Book(Mutex<Connection>);
@@ -200,7 +216,7 @@ impl Book {
             .and_then(|()| book.pragma_update(None, "foreign_keys", true))
             // What is deleted is written over, not only let go.
             .and_then(|()| book.pragma_update(None, "secure_delete", true))
-            .and_then(|()| book.execute_batch(TABLES))
+            .and_then(|()| bring_up(&book))
             .map_err(told)?;
         Ok(Self(Mutex::new(book)))
     }
@@ -563,4 +579,25 @@ fn table_of(row: &Row) -> rusqlite::Result<Table> {
         story: row.get(2)?,
         link: row.get(3)?,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_older_book_is_brought_up_once() {
+        let file = std::env::temp_dir().join(format!("nat20-book-{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        Connection::open(&file)
+            .unwrap()
+            .execute_batch(TABLES)
+            .unwrap();
+        for _ in 0..2 {
+            let book = Book::open(&file).unwrap();
+            let asked = "SELECT COUNT(openings) FROM stories";
+            let stories = book.lock().query_row(asked, (), |row| row.get::<_, u32>(0));
+            assert_eq!(stories, Ok(0));
+        }
+    }
 }
