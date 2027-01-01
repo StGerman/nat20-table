@@ -18,4 +18,4 @@ Lowest layer (decision 0080): a test with no model (the registry loads, each blo
 
 partial, 2026-12-26. The first six blocks are in `content/registries/monsters/`, for the people pass (MAP-70): `bog_wife` (Mother Sedge), `tooth_puller` (Zeb), `council_surveyor` (Vilma), `clause_debtor` (Paula), `soup_sister` (Pia), `firework_mage` (Niko); Zoya chose who casts what. The coverage check counts a spell a placed block casts. Tests: every listed spell is there to cast, and Hellish Rebuke and Divine Smite are played in a fight.
 
-Left: the second batch, for the scenes of MAP-74; it waits on DAT-9 to DAT-11 and API-88.
+Left: the second batch, for the scenes of MAP-74. It waits on nothing since 2027-01-01 (New trades is done).

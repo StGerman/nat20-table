@@ -2,7 +2,7 @@
 type: Milestone
 title: "New trades («Новые ремёсла»)"
 description: "The eight SRD 5.2.1 classes we lack, to level 3 with their one SRD subclass and their spells, Weapon Mastery, Wild Shape, and level 4 for every class, the SRD tier 1 slice for classes (KR B9); no number until Stas gives one"
-state: open
+state: done
 ---
 
 # Goal
@@ -45,4 +45,18 @@ Scope `docs/scope/new-trades-scope.md`, design `docs/design/new-trades-design.md
 
 # Status
 
-open, no number. Opened 2026-12-11 at Stas's ask («Давай каждый из этих слайсов найдет свой домик в roadmap - новый или уже существующий milestone»; «1. Новых ремёслах»; names approved: «Названия новых коробок - Ок»). Scope, design and decision 0153 accepted 2026-12-24 on Stas's `/lgtm` (table #905); rows filed the same day. Place in the order: `docs/roadmap.md`.
+done 2027-01-01, no number: the last row, API-83, closed on Stas's word on the bench («Да пойдет»). The nine exit rows, from Yan's sweep of the same day on table 84f4b9d1 and core 8e9e9689:
+
+1. Holds: core's `srd_trades_seed.rs` (`every_class_feature_is_accounted_for`, `class_tables_match_the_srd`). That each clause has a test is read, not counted by a machine.
+2. Landed 120, held 21: Wings 9, Summons 5, the long tail 3, climb and jump 2, The Godmother 2 (DAT-15).
+3. Holds with core #303: the sweep found Wild Shape's Concentration (W5) and its end at death (W7) right but untested.
+4. Holds: 12 templates, every species, to level 4.
+5. Holds: API-84, table #1000.
+6. Holds: 240 fights in table #1004's body; Stas read it.
+7. Holds: T1 to T4 and the fixtures are in the suite.
+8. Holds on the answers quoted in the PRs. Vera did not read the final wording of table #999, #1003 and #1004 again.
+9. Holds: two short all-AI games in place of three scenes, API-89. Hunter's Lore was not seen live; CON-113's tests carry it.
+
+What a class still owes is the `dropped` list of its file in core's `core/tests/data/classes/`, each with the box that takes it. Not done: Stas's own hero of a new trade on his iPhone (recommended, not a row).
+
+Opened 2026-12-11 at Stas's ask («Давай каждый из этих слайсов найдет свой домик в roadmap - новый или уже существующий milestone»; «1. Новых ремёслах»; names approved: «Названия новых коробок - Ок»). Scope, design and decision 0153 accepted 2026-12-24 on Stas's `/lgtm` (table #905); rows filed the same day. Place in the order: `docs/roadmap.md`.
