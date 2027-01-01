@@ -128,7 +128,7 @@
     "game_heard"
   ],
   "x-nat20-wires": {
-    "agent": 4,
+    "agent": 5,
     "relay": 1,
     "seat": 1
   },
@@ -449,7 +449,7 @@
       "type": "object",
       "properties": {
         "agents": {
-          "description": "The table's agents: the Narrator, the AI players, and at a table with a human the suggester.",
+          "description": "The table's agents: the Narrator, the AI players, and at a table with a human the suggester;\nat the arrivals book, its clerk alone.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/PackAgent"
@@ -8457,7 +8457,7 @@
       "type": "object",
       "properties": {
         "agent": {
-          "description": "Who: `dm` for the Narrator, an AI player's handle, or `suggest:` and the human's handle.",
+          "description": "Who: `dm` for the Narrator, an AI player's handle, `suggest:` and the human's handle, or\n`clerk`.",
           "type": "string"
         },
         "effort": {
@@ -8486,7 +8486,7 @@
           }
         },
         "role": {
-          "description": "What it is, for the run's records: `dm`, `player` or `suggest`.",
+          "description": "What it is, for the run's records: `dm`, `player`, `suggest` or `clerk`.",
           "type": "string"
         },
         "tools": {
@@ -9197,7 +9197,7 @@
           "type": "object",
           "properties": {
             "agent": {
-              "description": "Who: `dm` for the Narrator, else the AI player's handle.",
+              "description": "Who: `dm` for the Narrator, `clerk` for the clerk of the arrivals book, else the AI\nplayer's handle.",
               "type": "string"
             },
             "budget": {
@@ -13941,6 +13941,11 @@
           "description": "The scene's summary, the Narrator's or a player's.",
           "type": "string",
           "const": "summary"
+        },
+        {
+          "description": "The clerk of the arrivals book: his turn at the book (CON-129).",
+          "type": "string",
+          "const": "book"
         }
       ]
     },
