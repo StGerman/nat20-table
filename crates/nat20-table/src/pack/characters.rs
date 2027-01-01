@@ -247,7 +247,8 @@ mod tests {
             let (_, name) = c.build.clone().expect("a build");
             assert_eq!(c.header.name, name, "{id}");
             assert!(c.card.starts_with(&format!("# {name}")), "{id}");
-            assert_eq!(c.header.pronouns.is_none(), id == "bren", "{id}");
+            // Each is played as a person on the route where they left (party design O1).
+            assert!(c.header.pronouns.is_some(), "{id}");
         }
     }
 }

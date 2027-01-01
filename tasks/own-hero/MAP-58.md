@@ -5,7 +5,7 @@ title: "The prologue as a pack: seven text scenes, from the outer quay to Wendfo
 pri: P1
 dest: Ours
 size: L
-state: todo
+state: partial
 area: "7. Maps and scenario (E7)"
 ---
 
@@ -21,7 +21,9 @@ Done: exit row 6. Lowest layer: a test with no model (`pack load` walks the four
 
 ## Status
 
-todo. Lane D. Waits on API-79 (story XP), CON-92 (the hero and the party seated), MAP-57 and MAP-59 (the paper and the companions). The longest content row; split by stop in the PR if it grows. Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`, so it reaches main only with that scope on his `/lgtm`.
+partial. 2027-01-01: the prologue is a pack in the game. *The Lodger's Birthday* (`scenarios/the_lodgers_birthday/`, seven scenes, seated by role, `then: the_silent_mill`) and its five people merged as studio #77, which carries what was reviewed as studio #58 and studio #67 (Zoya's two reads and Vera's reads are quoted there), and `content.lock` names it. `pack load` walks the four routes and finds 300 XP on each way to the Mill. With the lock, the book saves the made hero at level 1 (`made_hero::save_made`, H1 of the hand-off design, taken literally: a hero made before this stays at level 2), `/admin/adventures` names no hero for a pack seated by role, and the tests that read the studio's cards set aside the route notes the cards now hold. Bren's card says `he/him`, since a pack seated by role needs a pronoun for each of the four (design O1), so the Narrator's brief names it at every table. Design rule S8 is narrowed to a paper written before the scene opens: the carters' paper is written at the table and is on no card. The wording of S8 is Stas's to confirm. Left: the prologue's half of exit row g, the live run of scenes 2 to 4 on two routes, which waits for a table free to play it. Not built, in the studio PRs for later: papers in the run's language (MAP-98), Hannah's stop in *The Way Back* (MAP-99), Vera's points on the openings.
+
+Was: todo. Lane D. Waits on API-79 (story XP), CON-92 (the hero and the party seated), MAP-57 and MAP-59 (the paper and the companions). The longest content row; split by stop in the PR if it grows. Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`, so it reaches main only with that scope on his `/lgtm`.
 
 2026-12-14: API-79 built story XP as a scene's `endings[]` and the DM command `end_scene{ending}` (protocol §4.14). This row also adds `endings` to the text-scene header (`crates/nat20-table/src/pack/text_scene.rs`, expanded into the scene file) and the Narrator's `end_scene` tool (`agents/dm.rs`, `tools.rs`, the text-scene check's tool list).
 

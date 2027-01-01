@@ -75,13 +75,15 @@ impl Small {
     }
 
     /// Copies one companion's folder, gives the header a pronoun where it has none, and writes
-    /// both notes for each other route; Kit's notes until the green hold the paper.
+    /// both notes for each other route in place of the card's own (a real card keeps the notes
+    /// of the pack that is played); Kit's notes until the green hold the paper.
     fn companion(&self, studio: &Path, id: &str) {
         let to = self.characters().join(id);
         std::fs::create_dir_all(&to).expect("the companion's folder");
         let from = studio.join("characters").join(id);
         std::fs::copy(from.join("build.json"), to.join("build.json")).expect("the build");
-        let mut card = std::fs::read_to_string(from.join("character.md")).expect("the card");
+        let written = std::fs::read_to_string(from.join("character.md")).expect("the card");
+        let mut card = without_route_notes(&written);
         if !card.contains("\npronouns:") {
             card = card.replacen("\nlook:", "\npronouns: he/him\nlook:", 1);
         }
@@ -480,12 +482,17 @@ fn a_players_card_has_no_route_notes() {
         Some("The new hand has bren's place.")
     );
 
+    // The card the writers keep holds the notes of the pack that is played, and a player's
+    // prompt at a table with no made hero none of them.
     let studio = crate::pack::studio().join("characters/kit/character.md");
     let written = std::fs::read_to_string(studio).expect("Kit's card");
-    let (_, body) = crate::pack::text_scene::split(&written).expect("a header");
+    let given = crate::pack::characters::card_of(&written);
+    assert!(!given.contains("## Route"), "{given}");
+    assert!(given.contains("## What I play for"), "{given}");
+    let plain = "---\nname: A\n---\n\n# A\n\n## What I play for\n\nBody.\n";
     assert_eq!(
-        crate::pack::characters::card_of(&written),
-        body.trim_start()
+        crate::pack::characters::card_of(plain),
+        "# A\n\n## What I play for\n\nBody.\n"
     );
 }
 

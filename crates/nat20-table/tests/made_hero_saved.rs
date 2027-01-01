@@ -1,5 +1,5 @@
 //! CON-92: a closed arrivals book saves the hero it made, no model. The book's own clerk runs a
-//! whole visit, `save_made` writes `characters/<id>/` (build and header) at level 2, the hero is
+//! whole visit, `save_made` writes `characters/<id>/` (build and header) at level 1, the hero is
 //! found by the same scan as the companions, a second hero of the same name gets `_2`, and
 //! four saved at once take four folders. `/admin/heroes` lists it (CON-106).
 //!
@@ -12,7 +12,7 @@ use nat20_table::made_hero;
 use serde_json::Value;
 
 #[tokio::test]
-async fn a_closed_book_saves_its_hero_at_level_two() {
+async fn a_closed_book_saves_its_hero_at_level_one() {
     let dir = std::env::temp_dir().join(format!("made-hero-saved-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     // SAFETY: the only test in this binary, so no other thread reads the environment.
@@ -31,7 +31,7 @@ async fn a_closed_book_saves_its_hero_at_level_two() {
     let build: Value =
         serde_json::from_str(&std::fs::read_to_string(saved.dir.join("build.json")).unwrap())
             .unwrap();
-    assert_eq!(build["level"], 2, "{build}");
+    assert_eq!(build["level"], 1, "{build}");
     let card = std::fs::read_to_string(saved.dir.join("character.md")).unwrap();
     assert!(card.contains(&made.name), "{card}");
     assert!(
@@ -47,7 +47,7 @@ async fn a_closed_book_saves_its_hero_at_level_two() {
     let listed = heroes.iter().find(|h| h.id == saved.id).expect("listed");
     assert_eq!(listed.name, made.name);
     assert_eq!(listed.trade, made.trade, "{listed:?}");
-    assert_eq!(listed.level, 2);
+    assert_eq!(listed.level, 1);
     assert!(!listed.face && !listed.species.is_empty(), "{listed:?}");
     assert!(nat20_table::admin_lists::face(&saved.id, &roots).is_none());
     assert!(
