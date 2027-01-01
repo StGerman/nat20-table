@@ -12,6 +12,12 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - Behaviour: an attack or a damaging spell at a creature under Sanctuary logs its `action` and the attacker's Wisdom save first; on a failure it goes on against another target or ends there, with no attack roll.
 - Recorded again: `level_four.jsonl`, `level_up.jsonl`, `morning_spells.jsonl`, `rest_hour.jsonl`, `roster.jsonl` and `spell_swap.jsonl`, where the Cleric may now choose Sanctuary.
 
+## 1.0.0-dev.129, somebody already hurt when the party meets them (API-124, 2027-01-01)
+- Additive (protocol §2.1, §5): a scene creature gains an optional `hurt{hp, injury}`, and `in_plain_sight` a kind `broken_leg`. Until now a person with a broken leg in a scene's text was whole in the engine, so healing them did nothing.
+- Behaviour: a person healed whole writes the deed `healed_<npc>`, and a later scene that places them hurt places them whole. The injury's end is a public `effect_ended`.
+- Core: `nat20_core::effect.injury.broken_leg` (core #309). New fixture `hurt_person.jsonl`.
+- The seat wire is unchanged.
+
 ## Engine contract unchanged, two more people who cast (MON-27, 2027-01-01)
 - No wire type changes. Two stat blocks of ours join the overlay, `nat20_demo::monster.sheep_counter` (Sleep) and `nat20_demo::monster.coat_minder` (Charm Person, Silent Image, Invisibility), for `place_creature`, a scene file and a world's people.
 

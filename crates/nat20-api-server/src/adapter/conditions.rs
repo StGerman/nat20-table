@@ -6,6 +6,7 @@ use std::collections::HashMap;
 
 use nat20_api_contract::{
     Binding, Bond, Compelled, Condition, ConditionSource, EffectLine, Form, Handle, InPlainSight,
+    Injury,
 };
 use nat20_core::hecs::Entity;
 use nat20_core::{
@@ -28,6 +29,8 @@ use super::{game::wire_kind, names};
 
 /// Core's effects anyone sees on a creature, with what ties it for the bound ones.
 const BURNING: &str = "effect.burning";
+/// Core's id of a broken leg (API-124).
+const BROKEN_LEG: &str = "effect.injury.broken_leg";
 const BINDINGS: [(&str, Bond); 2] = [
     ("effect.item.bound_with_rope", Bond::Rope),
     ("effect.item.bound_with_manacles", Bond::Manacles),
@@ -71,9 +74,22 @@ pub struct EffectSnap {
 }
 
 impl EffectSnap {
-    /// Whether everyone sees it begin and end: it compels the creature, or the creature burns.
+    /// Whether everyone sees it begin and end: it compels the creature, or the creature burns or
+    /// has an injury.
     pub fn seen_by_all(&self) -> bool {
-        self.line.compelled.is_some() || self.effect.id() == BURNING
+        self.line.compelled.is_some() || in_sight(&self.effect)
+    }
+}
+
+/// Whether the effect is one anybody sees on the creature, whoever laid it.
+fn in_sight(effect: &EffectId) -> bool {
+    [BURNING, BROKEN_LEG].contains(&effect.id())
+}
+
+/// Core's effect for an injury a scene gives.
+pub fn injury_effect(injury: Injury) -> EffectId {
+    match injury {
+        Injury::BrokenLeg => EffectId::new("nat20_core", BROKEN_LEG),
     }
 }
 
@@ -98,8 +114,8 @@ pub fn conditions_of(engine: &EngineState, entity: Entity) -> Vec<Condition> {
     out
 }
 
-/// What anyone who looks at the creature sees on it (API-118): that it burns, then what it is
-/// tied with.
+/// What anyone who looks at the creature sees on it (API-118, API-124): that it burns, what it is
+/// tied with, then that its leg is broken.
 pub fn in_plain_sight(
     engine: &EngineState,
     entity: Entity,
@@ -113,9 +129,13 @@ pub fn in_plain_sight(
     if effects.values().any(|i| i.effect_id.id() == BURNING) {
         out.push(InPlainSight::Burning);
     }
+    let broken_leg = effects.values().any(|i| i.effect_id.id() == BROKEN_LEG);
     drop(effects);
     if let Some(Binding { by, with }) = binding(engine, entity, handles) {
         out.push(InPlainSight::Bound { by, with });
+    }
+    if broken_leg {
+        out.push(InPlainSight::BrokenLeg);
     }
     out
 }
@@ -218,7 +238,7 @@ pub fn effects_of(
             !matches!(i.lifetime, EffectLifetime::Permanent)
                 || matches!(i.source, ModifierSource::Action(_))
                 || i.effect().compelled.is_some()
-                || i.effect_id.id() == BURNING
+                || in_sight(&i.effect_id)
         })
         .map(|i| {
             let id = effect_id(i);

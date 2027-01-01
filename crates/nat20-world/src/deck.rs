@@ -486,6 +486,11 @@ impl Monster {
     }
 }
 
+/// The deed written when somebody a scene placed hurt is healed (API-124).
+pub fn healed_deed(npc: &str) -> String {
+    format!("healed_{npc}")
+}
+
 /// The deed a named NPC's death writes (ENG-36).
 pub fn killed_deed(npc: &str) -> String {
     format!("killed_{npc}")

@@ -1254,7 +1254,7 @@ fn you_or_name(ctx: &SeatContext, actor: &Handle) -> String {
     }
 }
 
-/// What a weapon's own way or fire did to a creature, in plain words, and how it ended: spent on a
+/// What a weapon's own way, fire or an injury did to a creature, in plain words, and how it ended: spent on a
 /// roll or simply over (CON-112). `None`: another effect, told by its name.
 fn mastery_line(event: &Event, ctx: &SeatContext) -> Option<String> {
     match &event.kind {
@@ -1281,6 +1281,8 @@ fn mastery_laid(effect: &str, on: &Handle, by: &Handle, ctx: &SeatContext) -> Op
     Some(match (effect, ctx.names.ru()) {
         ("burning", true) => format!("{who} горит."),
         ("burning", false) => format!("{who} is on fire."),
+        ("injury/broken_leg", true) => format!("{who}: нога сломана."),
+        ("injury/broken_leg", false) => format!("{who} has a broken leg."),
         ("mastery/sap", true) => format!("{who} теряет равновесие и в следующий раз бьёт неточно."),
         ("mastery/sap", false) => {
             format!("{who} is knocked off balance and likelier to miss with the next attack.")
@@ -1310,6 +1312,8 @@ fn mastery_over(effect: &str, on: &Handle, spent: bool, ctx: &SeatContext) -> Op
     Some(match (effect, ctx.names.ru(), spent) {
         ("burning", true, _) => format!("{who} больше не горит."),
         ("burning", false, _) => format!("{who} is no longer on fire."),
+        ("injury/broken_leg", true, _) => format!("{who}: нога срослась."),
+        ("injury/broken_leg", false, _) => format!("{who}'s broken leg is whole again."),
         ("mastery/sap", true, true) => format!("{who} бьёт, ещё не поймав равновесие."),
         ("mastery/sap", false, true) => format!("{who} was still off balance for that strike."),
         ("mastery/sap", true, false) => format!("{who} снова держит равновесие."),
