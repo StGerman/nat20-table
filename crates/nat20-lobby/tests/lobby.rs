@@ -509,6 +509,11 @@ async fn a_full_host_says_so_until_a_table_is_put_away() {
         "no_story"
     );
     assert_eq!(house.begin(&two, "b").await.1["code"], "no_story");
+
+    // Nor does a deleted one, though nothing of it is left: a late copy of its request.
+    let path = format!("/stories/{}", story.as_str().unwrap());
+    assert_eq!(house.ask("DELETE", &path, &one, None).await.0, 200);
+    assert_eq!(house.begin(&one, "a").await.1["code"], "no_story");
 }
 
 /// A table that did not start takes no place and no story; the same request begins the story later.

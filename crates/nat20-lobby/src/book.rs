@@ -59,6 +59,11 @@ CREATE TABLE IF NOT EXISTS stories (
     deleting    INTEGER NOT NULL DEFAULT 0,
     UNIQUE (account, request)
 ) STRICT;
+CREATE TABLE IF NOT EXISTS spent_requests (
+    account TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    request TEXT NOT NULL,
+    PRIMARY KEY (account, request)
+) STRICT;
 CREATE TABLE IF NOT EXISTS tables (
     account TEXT PRIMARY KEY REFERENCES accounts (id),
     id      TEXT NOT NULL UNIQUE,
@@ -357,13 +362,16 @@ impl Book {
             .map_err(told)
     }
 
-    /// Writes down a story to begin. Asked again with its request, it is the same story.
+    /// Writes down a story to begin. Asked again with its request, it is the same story, and none
+    /// once that story is over or deleted.
     pub fn begin(&self, account: &str, new: &NewStory, now: i64) -> Said<Option<Story>> {
         self.change(|book| {
             book.execute(
                 "INSERT INTO stories
                      (id, account, request, adventure, own_hero, title, hero, language, last_played)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+                 SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9
+                 WHERE NOT EXISTS
+                     (SELECT 1 FROM spent_requests WHERE account = ?2 AND request = ?3)
                  ON CONFLICT (account, request) DO NOTHING",
                 params![
                     nat20_table::token::fresh(),
@@ -472,9 +480,15 @@ impl Book {
         })
     }
 
-    /// Takes a deleted story out of the book, once nothing is kept for it.
+    /// Takes a deleted story out of the book, once nothing is kept for it. The request that began
+    /// it stays spent, so a late copy of it begins nothing.
     pub fn forget_story(&self, story: &str) -> Said<()> {
         self.change(|book| {
+            book.execute(
+                "INSERT OR IGNORE INTO spent_requests (account, request)
+                 SELECT account, request FROM stories WHERE id = ?1 AND deleting = 1",
+                [story],
+            )?;
             book.execute(
                 "DELETE FROM stories WHERE id = ?1 AND deleting = 1",
                 [story],
