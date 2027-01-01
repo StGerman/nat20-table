@@ -21,6 +21,7 @@
 //!   and the server file it finds them by.
 //! - [`lobby`]: the lobby's routes (CON-73): sign-up, the account's stories and the way to a table
 //!   in the cloud.
+//! - [`machine`]: what the lobby and the Machine of one game say to each other (CON-77).
 //!
 //! Ordering, tokens, close codes and who may reach which route are in `contract/protocol.md`
 //! §Table server.
@@ -31,6 +32,7 @@ pub mod admin;
 pub mod agent;
 pub mod briefing;
 pub mod lobby;
+pub mod machine;
 pub mod model;
 pub mod pack;
 pub mod relay;
@@ -42,6 +44,7 @@ pub use admin::*;
 pub use agent::*;
 pub use briefing::*;
 pub use lobby::*;
+pub use machine::*;
 pub use model::*;
 pub use pack::*;
 pub use relay::*;
@@ -78,4 +81,8 @@ pub struct Nat20Seat {
     pub story_deleted: StoryDeleted,
     pub account_deleted: AccountDeleted,
     pub lobby_error: LobbyError,
+    pub game_order: GameOrder,
+    pub game_ready: GameReady,
+    pub game_left: GameLeft,
+    pub game_heard: GameHeard,
 }

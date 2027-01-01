@@ -807,3 +807,12 @@ The lobby is the one server of the cloud the app can always find (decisions 0139
 - **When it does not open** nothing is lost: 503 `host_busy` when as many tables run as may, over all accounts, and 503 `unavailable` when something the lobby needs did not answer. A story asked for the first time is then not on the list, and the same `request` begins it later. 404 `no_story` means that the story ended or was deleted; 404 `not_found`, that no such adventure is offered, or no such hero.
 - **Deleting.** `DELETE /stories/{id}` takes a story off the list for good, with its table, its save and its records. `DELETE /account` closes the account at once: its tokens open nothing, and the lobby forgets who it was, so the same person may sign up anew. Then its table goes, then everything kept for it, and its row last. `done: false` says that a step did not work yet; the lobby takes it again by itself.
 - **Too often.** An address that asks more than 60 times in a minute gets 429 `too_many` until the next.
+
+### 10.2 The lobby and a game's Machine (`nat20-seat-contract::machine`, CON-77, CON-104)
+
+A cloud table runs on a Machine of its own (decision 0141). The lobby starts it, and it calls the lobby; nothing calls it. A phone reaches it over iroh only (decision 0142), by the key in the link. Fixture `contract/seat/lobby/machine.jsonl`.
+
+- **The order.** The lobby starts the Machine with a `GameOrder` in `NAT20_ORDER`: the table's id, the account's id, the language, and what it plays. It names nobody: our own id for the account is all it has of the player. With it come the lobby's address (`NAT20_LOBBY_URL`) and the Machine's pass (`NAT20_GAME_PASS`), which is good for this one table and tells nothing of another's.
+- **`POST /games/{table}/ready`** comes once the relay knows the Machine, so the link in it works at once; only then does `/open` answer the phone. `wanted: false` says that nobody waits for this table: the Machine puts its story away and goes.
+- **`POST /games/{table}/left`** comes once the story is written down: when no phone was at the table for 30 minutes on end, when the story is over, or when Fly stops the Machine. It carries the place the story stopped at, and `ended`, which takes the story off the player's list. The Machine then goes, and the lobby counts its place as free once Fly says it is gone.
+- **Refused:** 401 `no_account` for any other pass, whatever the table. Both bodies are passed over where the lobby doesn't know a field, since a game keeps its build while the lobby is deployed again.
