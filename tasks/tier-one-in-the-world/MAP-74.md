@@ -20,6 +20,6 @@ partial. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §1
 
 2026-12-26: the arrivals book's new templates (API-87, `content.lock` 0a744936) put 18 of these spells on a trade's list, so their `waits_on` cells are cleared. 8 spells still wait on this task.
 
-2027-01-01: New trades and MON-27 are done. Gwyn (Sleep) and Magda at Saltmouth's gate (Charm Person, Silent Image, Invisibility) stand in Wend, and their four `waits_on` cells are cleared. What is left waits on core: Sanctuary, Dissonant Whispers, Dryad, Priest and Priest Acolyte on DAT-15, Spiritual Weapon on ENG-66; Web on the wave that brings it (Wings, by the recount).
+2027-01-01: New trades and MON-27 are done. Gwyn (Sleep) and Magda at Saltmouth's gate (Charm Person, Silent Image, Invisibility) stand in Wend, and their four `waits_on` cells are cleared. Since the same day core has Sanctuary and Dissonant Whispers, which a hero's trade may choose, so their cells are cleared too, and Dryad, Priest and Priest Acolyte (DAT-15), which are written next. What is left waits on core: Spiritual Weapon on ENG-66; Web on the wave that brings it (Wings, by the recount).
 
-2026-12-26: Dryad, Priest and Priest Acolyte moved here from MAP-70; they wait on DAT-15.
+2026-12-26: Dryad, Priest and Priest Acolyte moved here from MAP-70.

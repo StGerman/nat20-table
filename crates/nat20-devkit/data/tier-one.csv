@@ -250,7 +250,7 @@ spell,nat20_core::spell.detect_magic,Detect Magic,yes,
 spell,nat20_core::spell.detect_poison_and_disease,Detect Poison and Disease,,
 spell,nat20_core::spell.detect_thoughts,Detect Thoughts,,
 spell,nat20_core::spell.disguise_self,Disguise Self,yes,MAP-84
-spell,nat20_core::spell.dissonant_whispers,Dissonant Whispers,,MAP-74
+spell,nat20_core::spell.dissonant_whispers,Dissonant Whispers,,
 spell,nat20_core::spell.divine_favor,Divine Favor,,
 spell,nat20_core::spell.divine_smite,Divine Smite,yes,
 spell,nat20_core::spell.dragons_breath,Dragon's Breath,,
@@ -328,7 +328,7 @@ spell,nat20_core::spell.ray_of_sickness,Ray of Sickness,,
 spell,nat20_core::spell.resistance,Resistance,,
 spell,nat20_core::spell.rope_trick,Rope Trick,,
 spell,nat20_core::spell.sacred_flame,Sacred Flame,,
-spell,nat20_core::spell.sanctuary,Sanctuary,,MAP-74
+spell,nat20_core::spell.sanctuary,Sanctuary,,
 spell,nat20_core::spell.scorching_ray,Scorching Ray,yes,
 spell,nat20_core::spell.searing_smite,Searing Smite,,
 spell,nat20_core::spell.see_invisibility,See Invisibility,,
