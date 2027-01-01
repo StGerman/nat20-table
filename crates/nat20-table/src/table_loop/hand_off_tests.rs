@@ -700,6 +700,8 @@ async fn an_ai_players_hero_takes_the_owed_level_before_the_mill_opens() {
     let xp = hero.xp.as_ref().expect("experience");
     assert!(!xp.can_level_up, "the level is taken: {xp:?}");
     assert!(hero.hp_max > before.hp_max, "{} Hit Points", hero.hp_max);
+    // The player was never woken for it, so it is no fallback of theirs.
+    assert_eq!(report.fallbacks, 0, "no player left a choice open");
     // Nobody was asked for it at a seat, and the scene opened after it.
     let order = order.lock().unwrap().clone();
     assert!(!order.is_empty(), "the scene opened");

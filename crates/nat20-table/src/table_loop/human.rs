@@ -227,8 +227,9 @@ impl TableLoop {
     }
 
     /// At a table with no human the made hero is an AI player's (CON-92), and no turn is theirs
-    /// before the scene opens: a level the hero is owed is taken there on the recommended picks,
-    /// as an AI player's open level-up is anywhere else.
+    /// before the scene opens: a level the hero is owed is taken there on the recommended picks.
+    /// The player was never asked, so no fallback is counted, as one is for a level-up a woken
+    /// player left open.
     async fn heros_level_owed(&self) -> Result<(), WakeError> {
         let Some(hero) = self.hero_seat.clone() else {
             return Ok(());
@@ -252,7 +253,7 @@ impl TableLoop {
             if actor != hero || self.ended() {
                 break;
             }
-            self.recommended_level_up(&actor, &prompt_id.0).await?;
+            self.takes_recommended(&actor, &prompt_id.0).await?;
         }
         Ok(())
     }
