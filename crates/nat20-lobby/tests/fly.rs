@@ -11,22 +11,25 @@ use std::{
 
 use axum::{
     Json, Router,
-    extract::{Path as UrlPath, Query, State},
+    extract::{DefaultBodyLimit, Path as UrlPath, Query, State},
     http::{HeaderMap, StatusCode},
     routing::{get, post},
 };
+use data_encoding::BASE64;
 use iroh_relay::server as relay_server;
 use nat20_lobby::{
-    Later, Lobby, LobbyConfig, Records,
+    Lobby, LobbyConfig,
     book::Book,
     fly::{Fly, FlyConfig},
     machine::{self, LOBBY_VAR, MachineConfig, ORDER_VAR, PASS_VAR},
     open::NotOpened,
     pass::Passes,
+    pieces::{Gained, Piece},
     routes,
+    s3::{Bucket, Kept},
     sign_in::SignedIn,
 };
-use nat20_runtime::{Heard, TableAddress, TableLine, Ways};
+use nat20_runtime::{Heard, TableAddress, TableLine, TableWindow, Ways};
 use nat20_seat_contract::{Language, OpenStory};
 use nat20_table::{art::ArtRoots, remote::RemoteConfig};
 use serde_json::{Value, json};
@@ -162,13 +165,43 @@ async fn stop(State(cloud): Fake, UrlPath(id): UrlPath<String>, Json(how): Json<
     cloud.made.lock().unwrap()[&id].stop.cancel();
 }
 
-/// Keeps nothing.
-struct NoRecords;
+/// The pretended S3: what lies there, by name.
+type Objects = Arc<Mutex<BTreeMap<String, String>>>;
 
-impl Records for NoRecords {
-    fn delete<'a>(&'a self, _: &'a str, _: Option<&'a str>) -> Later<'a, ()> {
-        Box::pin(async { Ok(()) })
-    }
+fn between<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
+    let (_, rest) = text.split_once(start).unwrap();
+    rest.split_once(end).unwrap().0
+}
+
+/// Takes an upload whose name the form's own policy allows.
+async fn put(State(objects): State<Objects>, body: String) -> StatusCode {
+    let field = |name: &str| between(&body, &format!("name=\"{name}\"\r\n\r\n"), "\r\n--");
+    let policy = BASE64.decode(field("policy").as_bytes()).unwrap();
+    let policy: Value = serde_json::from_slice(&policy).unwrap();
+    let folder = policy["conditions"][1][2].as_str().unwrap();
+    assert!(field("key").starts_with(folder), "{}", field("key"));
+    let piece = between(&body, "application/json\r\n\r\n", "\r\n--").to_owned();
+    objects.lock().unwrap().insert(field("key").to_owned(), piece);
+    StatusCode::NO_CONTENT
+}
+
+async fn names(State(objects): State<Objects>, Query(by): Query<HashMap<String, String>>) -> String {
+    let objects = objects.lock().unwrap();
+    let under = objects.keys().filter(|name| name.starts_with(&by["prefix"]));
+    under.map(|name| format!("<Key>{name}</Key>")).collect()
+}
+
+async fn get_one(
+    State(objects): State<Objects>,
+    UrlPath(name): UrlPath<String>,
+) -> Result<String, StatusCode> {
+    let object = objects.lock().unwrap().get(&name).cloned();
+    object.ok_or(StatusCode::NOT_FOUND)
+}
+
+async fn delete_one(State(objects): State<Objects>, UrlPath(name): UrlPath<String>) -> StatusCode {
+    objects.lock().unwrap().remove(&name);
+    StatusCode::NO_CONTENT
 }
 
 /// The whole cloud on this machine.
@@ -177,6 +210,8 @@ struct World {
     cloud: Arc<Cloud>,
     lobby_at: String,
     fly_at: String,
+    objects: Objects,
+    s3_at: String,
     _relay: relay_server::Server,
 }
 
@@ -198,6 +233,14 @@ async fn relay() -> (relay_server::Server, iroh::RelayUrl) {
     (relay_server::Server::spawn(config).await.unwrap(), url)
 }
 
+/// Serves `app` on this machine and gives its address.
+async fn serve(app: Router) -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let at = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    at
+}
+
 impl World {
     async fn new(name: &str, broken: bool, idle_s: u64) -> Self {
         let dir = std::env::temp_dir().join(format!("nat20-fly-{name}-{}", std::process::id()));
@@ -216,14 +259,19 @@ impl World {
             .route("/v1/apps/tables/machines/{id}/wait", get(wait))
             .route("/v1/apps/tables/machines/{id}/stop", post(stop))
             .with_state(cloud.clone());
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let fly_at = format!("http://{}", listener.local_addr().unwrap());
-        tokio::spawn(async move { axum::serve(listener, api).await.unwrap() });
+        let objects = Objects::default();
+        let s3 = Router::new()
+            .route("/", get(names).post(put))
+            .route("/{*name}", get(get_one).delete(delete_one))
+            .layer(DefaultBodyLimit::disable())
+            .with_state(objects.clone());
         World {
             dir,
             cloud,
             lobby_at: String::new(),
-            fly_at,
+            fly_at: serve(api).await,
+            objects,
+            s3_at: serve(s3).await,
             _relay: relay,
         }
     }
@@ -254,7 +302,17 @@ impl World {
             passes,
         };
         let fly = Arc::new(Fly::new(fly, http()));
-        let lobby = Lobby::new(config, fly, Arc::new(NoRecords)).unwrap();
+        let kept = Kept {
+            bucket: Bucket {
+                at: self.s3_at.clone(),
+                name: "stories".into(),
+                region: "us-east-1".into(),
+                key: "the-key".into(),
+                secret: "the-secret".into(),
+            },
+            http: http(),
+        };
+        let lobby = Lobby::new(config, fly, Arc::new(kept)).unwrap();
         let app = routes::serve(lobby.clone(), listener, CancellationToken::new());
         tokio::spawn(app);
         lobby
@@ -319,16 +377,9 @@ async fn until(what: &str, mut done: impl FnMut() -> bool) {
     panic!("{what}: not in half a minute");
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_phone_plays_on_its_own_machine_until_it_is_gone() {
-    let mut world = World::new("plays", false, 4).await;
-    let lobby = world.lobby("registry.fly.io/tables@sha256:one").await;
-    let reader = account(lobby.book(), "reader-subject");
-    let opened = lobby.open(&reader, new("one")).await.unwrap();
-    let story = opened.story.clone().unwrap();
-
-    // The link names the Machine's own key, and the phone needs nothing but it and the relay.
-    let link: url::Url = opened.link.parse().unwrap();
+/// A phone at the seat of `link`, once the table has said hello.
+async fn sit_down(link: &str) -> (TableLine, TableWindow) {
+    let link: url::Url = link.parse().unwrap();
     let said: HashMap<_, _> = link.query_pairs().into_owned().collect();
     let port = said["port"].parse().unwrap();
     let address = TableAddress::new(
@@ -343,11 +394,28 @@ async fn a_phone_plays_on_its_own_machine_until_it_is_gone() {
         .await
         .unwrap();
     let mut window = phone.window(&seat).await.unwrap();
-    let Heard::Text(hello) = window.hear.recv().await.unwrap() else {
+    let hello = heard(&mut window).await;
+    assert_eq!(hello["type"], "hello", "{hello}");
+    (phone, window)
+}
+
+async fn heard(window: &mut TableWindow) -> Value {
+    let Heard::Text(text) = window.hear.recv().await.unwrap() else {
         panic!("the table closed")
     };
-    let hello: Value = serde_json::from_str(&hello).unwrap();
-    assert_eq!(hello["type"], "hello", "{hello}");
+    serde_json::from_str(&text).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_plays_on_its_own_machine_until_it_is_gone() {
+    let mut world = World::new("plays", false, 4).await;
+    let lobby = world.lobby("registry.fly.io/tables@sha256:one").await;
+    let reader = account(lobby.book(), "reader-subject");
+    let opened = lobby.open(&reader, new("one")).await.unwrap();
+    let story = opened.story.clone().unwrap();
+
+    // The link names the Machine's own key, and the phone needs nothing but it and the relay.
+    let (phone, _seat) = sit_down(&opened.link).await;
 
     // Asked again, it is the same table; a player who has one is given no second Machine.
     let same = OpenStory::Continue {
@@ -448,4 +516,83 @@ async fn a_table_is_stopped_to_make_room_for_another_story() {
     }
     let listed = lobby.book().stories(&reader).unwrap();
     assert_eq!(listed[0].place.as_deref(), Some("the yard"));
+}
+
+/// The player leaves, and comes back to a new Machine that knows the story by its pieces alone
+/// (CON-76, CON-150).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_story_goes_on_on_another_machine() {
+    let mut world = World::new("again", false, 1).await;
+    let lobby = world.lobby("registry.fly.io/tables@sha256:one").await;
+    let reader = account(lobby.book(), "reader");
+    let opened = lobby.open(&reader, new("one")).await.unwrap();
+    let story = opened.story.unwrap();
+    let gone = || lobby.book().tables().unwrap().is_empty();
+    until("the first Machine goes", gone).await;
+
+    let folder = format!("accounts/{reader}/{story}");
+    let names = || -> Vec<String> { world.objects.lock().unwrap().keys().cloned().collect() };
+    assert_eq!(names(), [format!("{folder}/000001/00001.json")]);
+    let first: Piece = {
+        let objects = world.objects.lock().unwrap();
+        serde_json::from_str(objects.values().next().unwrap()).unwrap()
+    };
+    let run = first.story.as_ref().unwrap().run.clone();
+    let record = first.files.iter().find(|f| f.path == format!("{run}/run.json"));
+    assert!(record.unwrap().text.contains(&reader));
+
+    // As if the party had reached the cellar before the player left: no model plays here.
+    let save = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../nat20-table/tests/fixtures/scene-save.json"
+    );
+    let second = Piece {
+        files: vec![Gained {
+            path: format!("{run}/scene-save.json"),
+            from: 0,
+            text: std::fs::read_to_string(save).unwrap(),
+        }],
+        ..first
+    };
+    let second = serde_json::to_string(&second).unwrap();
+    let mut objects = world.objects.lock().unwrap();
+    objects.insert(format!("{folder}/000001/00002.json"), second);
+    drop(objects);
+
+    let again = || OpenStory::Continue {
+        story: story.clone(),
+    };
+    let opened = lobby.open(&reader, again()).await.unwrap();
+    let (phone, mut seat) = sit_down(&opened.link).await;
+    // The page begins at the scene the save is of.
+    let page = async {
+        loop {
+            let said = heard(&mut seat).await.to_string();
+            if said.contains("This scene starts again") {
+                return;
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(30), page)
+        .await
+        .expect("the scene starts again");
+    phone.close().await;
+    until("the second Machine goes", gone).await;
+    // Its folder has all of the story, so the next one reads no other.
+    let objects = world.objects.lock().unwrap().clone();
+    let own: Vec<_> = objects.iter().filter(|(name, _)| name.contains("/000002/")).collect();
+    assert!(!own.is_empty());
+    let whole: Piece = serde_json::from_str(own[0].1).unwrap();
+    assert!(whole.files.iter().any(|f| f.path.ends_with("/scene-save.json") && f.from == 0));
+    // No piece has a way into a table.
+    let token = between(&opened.link, "token=", "&");
+    assert!(objects.values().all(|piece| !piece.contains(token)));
+
+    // Deleted, nothing of it is left.
+    assert!(lobby.delete_story(&reader, &story).await.unwrap());
+    assert_eq!(names(), Vec::<String>::new());
+    assert!(matches!(
+        lobby.open(&reader, again()).await,
+        Err(NotOpened::NoStory)
+    ));
 }

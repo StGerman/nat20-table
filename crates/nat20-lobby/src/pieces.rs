@@ -1,0 +1,438 @@
+//! A cloud story off its Machine, piece by piece (CON-76, CON-150; saves design §6). After every
+//! beat the Machine puts one object into the story's folder in S3: what its files have gained since
+//! the piece before. The pieces of one opening, laid down in their order, are the run's folder as
+//! it was, so the next Machine opens the story as a Mac's server opens one of its own.
+//!
+//! - The first piece of an opening holds everything, so an opening needs no other.
+//! - A piece S3 did not take is no piece: the next one holds what it held.
+//! - A credential in a file is masked before it leaves ([`nat20_table::secrets`], spec R8). The
+//!   story's own tokens are in no piece; each opening gives new ones (R9).
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs::{self, File},
+    io::{Seek, SeekFrom, Write},
+    path::{Component, Path, PathBuf},
+    time::SystemTime,
+};
+
+use nat20_seat_contract::{TableSource, UploadForm};
+use nat20_table::{
+    save::{SAVE_JSON, SCENE_SAVE_JSON},
+    secrets,
+    stories::{Shelf, Story},
+    token,
+};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+/// The runs' folder in the Machine's home.
+pub const RUNS: &str = "runs";
+
+/// The stories' folder in the Machine's home.
+pub const STORIES: &str = "stories";
+
+/// One object in S3.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Piece {
+    /// What the files gained.
+    pub files: Vec<Gained>,
+    /// The files that are gone.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub gone: BTreeSet<String>,
+    /// The story, while it can be opened again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub story: Option<Kept>,
+}
+
+/// What one file gained.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Gained {
+    /// The file, in the runs' folder: `<run>/<name>`.
+    pub path: String,
+    /// The length it had before; what it holds after that is `text`.
+    pub from: u64,
+    /// The rest of it.
+    pub text: String,
+}
+
+/// A story as the table server keeps it ([`Story`]), without its tokens and the Machine's paths.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Kept {
+    /// The run's folder, in the runs' folder.
+    pub run: String,
+    /// [`Story::openings`].
+    pub openings: u64,
+    /// [`Story::outdated`].
+    pub outdated: bool,
+    /// [`Story::title`].
+    pub title: String,
+    /// [`Story::source`].
+    pub source: TableSource,
+}
+
+/// How a file was when it was last looked at.
+type Stamp = (u64, Option<SystemTime>);
+
+fn stamp(path: &Path) -> Option<Stamp> {
+    let file = fs::metadata(path).ok()?;
+    Some((file.len(), file.modified().ok()))
+}
+
+/// What S3 has of a file.
+#[derive(Debug, Clone)]
+struct Sent {
+    stamp: Option<Stamp>,
+    length: usize,
+    hash: [u8; 32],
+}
+
+/// The pieces of this opening.
+pub struct Pieces {
+    home: PathBuf,
+    /// What S3 has, by path.
+    sent: BTreeMap<String, Sent>,
+    /// The story it has.
+    story: Option<Kept>,
+    /// The saves as they were at the last piece.
+    saves: BTreeMap<String, Stamp>,
+    /// The number of the last piece.
+    last: u32,
+}
+
+/// What a piece that arrived leaves S3 with.
+struct After {
+    sent: BTreeMap<String, Sent>,
+    story: Option<Kept>,
+    saves: BTreeMap<String, Stamp>,
+}
+
+impl Pieces {
+    /// Of the table server whose home is `home`; S3 has none yet.
+    pub fn new(home: PathBuf) -> Self {
+        Self {
+            home,
+            sent: BTreeMap::new(),
+            story: None,
+            saves: BTreeMap::new(),
+            last: 0,
+        }
+    }
+
+    /// Whether a save was written since the last piece: another beat is played, or a scene opened.
+    pub fn due(&self) -> bool {
+        self.saves() != self.saves
+    }
+
+    /// Uploads what the files gained with `form`. Whatever is not taken goes with the next piece.
+    pub async fn send(&mut self, http: &reqwest::Client, form: &UploadForm) -> Result<(), String> {
+        let Some((piece, after)) = self.next()? else {
+            return Ok(());
+        };
+        let piece = serde_json::to_vec(&piece).map_err(|e| e.to_string())?;
+        let name = format!("{}{:05}.json", form.folder, self.last + 1);
+        upload(http, form, &name, &piece).await?;
+        self.last += 1;
+        (self.sent, self.story, self.saves) = (after.sent, after.story, after.saves);
+        Ok(())
+    }
+
+    fn saves(&self) -> BTreeMap<String, Stamp> {
+        let mut saves = BTreeMap::new();
+        for path in files(&self.home.join(RUNS)) {
+            if path.ends_with(SAVE_JSON)
+                && let Some(stamp) = stamp(&self.home.join(RUNS).join(&path))
+            {
+                saves.insert(path, stamp);
+            }
+        }
+        saves
+    }
+
+    /// The next piece, when there is anything to say.
+    fn next(&self) -> Result<Option<(Piece, After)>, String> {
+        let runs = self.home.join(RUNS);
+        let saves = self.saves();
+        let story = kept(&self.home);
+        // The saves first: each names how long the record's files were, and those only grow.
+        let mut paths = files(&runs);
+        paths.sort_by_key(|path| !path.ends_with(SAVE_JSON));
+        let (mut gained, mut sent) = (Vec::new(), BTreeMap::new());
+        for path in paths {
+            let before = self.sent.get(&path);
+            let file = runs.join(&path);
+            let now = stamp(&file);
+            if let Some(before) = before.filter(|before| before.stamp == now) {
+                sent.insert(path, before.clone());
+                continue;
+            }
+            let mut bytes = fs::read(&file).map_err(|e| format!("{path}: {e}"))?;
+            if path.ends_with(".jsonl") {
+                // A line that is being written goes with the next piece.
+                let whole = bytes.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
+                bytes.truncate(whole);
+            }
+            let from = before.map_or(0, |before| {
+                let same = bytes.get(..before.length);
+                let same = same.is_some_and(|same| <[u8; 32]>::from(Sha256::digest(same)) == before.hash);
+                if same { before.length } else { 0 }
+            });
+            let text = std::str::from_utf8(&bytes[from..]).map_err(|e| format!("{path}: {e}"))?;
+            if before.is_none_or(|before| before.length != bytes.len() || from == 0) {
+                gained.push(Gained {
+                    path: path.clone(),
+                    from: from as u64,
+                    text: secrets::mask(text).into_owned(),
+                });
+            }
+            let (length, hash) = (bytes.len(), Sha256::digest(&bytes).into());
+            sent.insert(
+                path,
+                Sent {
+                    stamp: now,
+                    length,
+                    hash,
+                },
+            );
+        }
+        let gone: BTreeSet<String> = self.sent.keys().cloned().collect();
+        let gone: BTreeSet<String> = gone.into_iter().filter(|p| !sent.contains_key(p)).collect();
+        if gained.is_empty() && gone.is_empty() && story == self.story {
+            return Ok(None);
+        }
+        let piece = Piece {
+            files: gained,
+            gone,
+            story: story.clone(),
+        };
+        Ok(Some((piece, After { sent, story, saves })))
+    }
+}
+
+/// The files under `folder`, each by its path in it; one that is still being written beside its
+/// place is none.
+fn files(folder: &Path) -> Vec<String> {
+    fn walk(folder: &Path, under: &str, found: &mut Vec<String>) {
+        let Ok(entries) = fs::read_dir(folder) else {
+            return;
+        };
+        for entry in entries.filter_map(Result::ok) {
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else { continue };
+            let path = format!("{under}{name}");
+            if entry.path().is_dir() {
+                walk(&entry.path(), &format!("{path}/"), found);
+            } else if !name.ends_with(".new") {
+                found.push(path);
+            }
+        }
+    }
+    let mut found = Vec::new();
+    walk(folder, "", &mut found);
+    found.sort();
+    found
+}
+
+/// The one story of the table server at `home`.
+fn kept(home: &Path) -> Option<Kept> {
+    let story = Shelf::new(home.join(STORIES)).stories().pop()?;
+    Some(Kept {
+        run: story.name().to_owned(),
+        openings: story.openings,
+        outdated: story.outdated,
+        title: story.title,
+        source: story.source,
+    })
+}
+
+/// Sends `piece` as `name` with `form`.
+async fn upload(
+    http: &reqwest::Client,
+    form: &UploadForm,
+    name: &str,
+    piece: &[u8],
+) -> Result<(), String> {
+    let edge = token::fresh();
+    let mut body = Vec::with_capacity(piece.len() + 4096);
+    let fields = form.fields.iter().map(|(name, value)| (name.as_str(), value.as_str()));
+    for (field, value) in std::iter::once(("key", name)).chain(fields) {
+        let part = format!(
+            "--{edge}\r\nContent-Disposition: form-data; name=\"{field}\"\r\n\r\n{value}\r\n"
+        );
+        body.extend(part.bytes());
+    }
+    // The file is the form's last field, or S3 passes over what comes after it.
+    let head = format!(
+        "--{edge}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"piece\"\r\n\
+         Content-Type: application/json\r\n\r\n"
+    );
+    body.extend(head.bytes());
+    body.extend(piece);
+    body.extend(format!("\r\n--{edge}--\r\n").bytes());
+    let asked = http
+        .post(&form.url)
+        .header("Content-Type", format!("multipart/form-data; boundary={edge}"))
+        .timeout(std::time::Duration::from_secs(30))
+        .body(body);
+    let silent = |e: reqwest::Error| format!("S3 does not answer: {}", e.without_url());
+    let answer = asked.send().await.map_err(silent)?;
+    let status = answer.status();
+    status
+        .is_success()
+        .then_some(())
+        .ok_or_else(|| format!("S3 did not take {name}: {status}"))
+}
+
+/// Reads the pieces behind `links`, in their order.
+pub async fn fetch(http: &reqwest::Client, links: &[String]) -> Result<Vec<Piece>, String> {
+    let mut pieces = Vec::with_capacity(links.len());
+    for some in links.chunks(16) {
+        let mut going = Vec::new();
+        for link in some {
+            let asked = http.get(link).timeout(std::time::Duration::from_secs(30));
+            going.push(tokio::spawn(async move {
+                let answer = asked.send().await?.error_for_status()?;
+                answer.json::<Piece>().await
+            }));
+        }
+        for piece in going {
+            let piece = piece.await.map_err(|e| e.to_string())?;
+            let piece = piece.map_err(|e| format!("a piece did not come: {}", e.without_url()));
+            pieces.push(piece?);
+        }
+    }
+    Ok(pieces)
+}
+
+/// Lays `pieces` down in `home`, and gives whether a story is there to open again. An error when
+/// they don't follow one another: nothing is opened from half a record.
+pub fn lay(pieces: Vec<Piece>, home: &Path) -> Result<bool, String> {
+    let runs = home.join(RUNS);
+    let mut story = None;
+    for piece in pieces {
+        for file in &piece.files {
+            let path = within(&runs, &file.path)?;
+            lay_one(&path, file).map_err(|e| format!("{}: {e}", file.path))?;
+        }
+        for gone in &piece.gone {
+            let path = within(&runs, gone)?;
+            fs::remove_file(path).map_err(|e| format!("{gone}: {e}"))?;
+        }
+        story = piece.story;
+    }
+    let Some(story) = story else {
+        return Ok(false);
+    };
+    let run_dir = within(&runs, &story.run)?;
+    Shelf::new(home.join(STORIES)).write(&Story {
+        table: 1,
+        seat_token: token::fresh(),
+        relay_token: token::fresh(),
+        run_dir: std::path::absolute(run_dir).map_err(|e| e.to_string())?,
+        openings: story.openings,
+        outdated: story.outdated,
+        title: story.title,
+        source: story.source,
+    })?;
+    Ok(true)
+}
+
+/// `path` in `folder`, and nowhere else.
+fn within(folder: &Path, path: &str) -> Result<PathBuf, String> {
+    let path = Path::new(path);
+    let plain = path.components().all(|part| matches!(part, Component::Normal(_)));
+    plain
+        .then(|| folder.join(path))
+        .ok_or_else(|| format!("{} is no place in a record", path.display()))
+}
+
+fn lay_one(path: &Path, gained: &Gained) -> std::io::Result<()> {
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    let mut file = File::options().create(true).truncate(false).write(true).open(path)?;
+    if file.metadata()?.len() < gained.from {
+        return Err(std::io::Error::other("a piece before this one is missing"));
+    }
+    file.set_len(gained.from)?;
+    file.seek(SeekFrom::Start(gained.from))?;
+    file.write_all(gained.text.as_bytes())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn home(name: &str) -> PathBuf {
+        let home = std::env::temp_dir().join(format!("nat20-pieces-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&home);
+        fs::create_dir_all(home.join(RUNS).join("mill-1")).unwrap();
+        home
+    }
+
+    fn write(home: &Path, name: &str, text: &str) {
+        fs::write(home.join(RUNS).join("mill-1").join(name), text).unwrap();
+    }
+
+    fn take(pieces: &mut Pieces) -> Piece {
+        let (piece, after) = pieces.next().unwrap().unwrap();
+        (pieces.sent, pieces.story, pieces.saves) = (after.sent, after.story, after.saves);
+        piece
+    }
+
+    fn all(home: &Path) -> Vec<(String, String)> {
+        let read = |path: String| {
+            let text = fs::read_to_string(home.join(RUNS).join(&path)).unwrap();
+            (path, text)
+        };
+        files(&home.join(RUNS)).into_iter().map(read).collect()
+    }
+
+    #[test]
+    fn the_pieces_laid_down_are_the_folder() {
+        let from = home("from");
+        let mut pieces = Pieces::new(from.clone());
+        assert!(!pieces.due());
+        write(&from, "engine-log.jsonl", "{\"a\":1}\n");
+        write(&from, SAVE_JSON, "{\"beat\":1}");
+        assert!(pieces.due());
+        let first = take(&mut pieces);
+        assert!(!pieces.due());
+        assert!(pieces.next().unwrap().is_none());
+
+        // The log grows, half a line of it unfinished; the save is another; a file goes.
+        write(&from, "engine-log.jsonl", "{\"a\":1}\n{\"b\":2}\n{\"c\"");
+        write(&from, SAVE_JSON, "{\"beat\":2, \"more\":true}");
+        write(&from, SCENE_SAVE_JSON, "{}");
+        let second = take(&mut pieces);
+        let log = second.files.iter().find(|f| f.path.ends_with("log.jsonl"));
+        let log = log.unwrap();
+        assert_eq!((log.from, log.text.as_str()), (8, "{\"b\":2}\n"));
+        fs::remove_file(from.join(RUNS).join("mill-1").join(SCENE_SAVE_JSON)).unwrap();
+        write(&from, "engine-log.jsonl", "{\"a\":1}\n{\"b\":2}\n{\"c\":3}\n");
+        let third = take(&mut pieces);
+        assert_eq!(third.gone.len(), 1);
+
+        let to = home("to");
+        assert!(!lay(vec![first.clone(), second, third.clone()], &to).unwrap());
+        assert_eq!(all(&to), all(&from));
+        // One that is missing in the middle opens nothing.
+        let to = home("hole");
+        assert!(lay(vec![first, third], &to).is_err());
+    }
+
+    #[test]
+    fn a_piece_writes_in_its_folder_only() {
+        for path in ["../x", "/etc/x", "a/../../x"] {
+            let piece = Piece {
+                files: vec![Gained {
+                    path: path.into(),
+                    from: 0,
+                    text: String::new(),
+                }],
+                ..Piece::default()
+            };
+            assert!(lay(vec![piece], &home("out")).is_err(), "{path}");
+        }
+    }
+}

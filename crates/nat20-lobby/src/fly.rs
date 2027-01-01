@@ -231,10 +231,6 @@ impl Games for Fly {
             match &game.play {
                 // The clerk's calls go over the relay wire, which iroh does not carry (CON-129).
                 GamePlay::Arrivals {} => return Err("no arrivals book in the cloud yet".into()),
-                // Its save is on a Machine that is gone (CON-150).
-                GamePlay::Story { from: Some(_), .. } => {
-                    return Err("no story goes on in the cloud yet".into());
-                }
                 GamePlay::Story { .. } => {}
             }
             let (ready, link) = oneshot::channel();

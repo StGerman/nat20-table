@@ -19,11 +19,11 @@ use axum::{Json, Router, routing::get};
 use data_encoding::BASE64URL_NOPAD;
 use nat20_lobby::{
     Games, Later, Lobby, LobbyConfig, Records,
-    book::{Claim, Table},
+    book::{Claim, Opening, Table},
     pass::Passes,
     routes,
 };
-use nat20_seat_contract::{GameOrder, GamePlay};
+use nat20_seat_contract::{GameOrder, GameStore, UploadForm};
 use ring::signature::{RSA_PKCS1_SHA256, RsaKeyPair, RsaPublicKeyComponents};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
@@ -80,6 +80,22 @@ struct Shelf {
 }
 
 impl Records for Shelf {
+    fn store<'a>(&'a self, opening: &'a Opening) -> Later<'a, GameStore> {
+        let number = opening.number;
+        Box::pin(async move {
+            let write = UploadForm {
+                url: "https://store.example/".into(),
+                folder: format!("accounts/a/s/{number}/"),
+                fields: [("policy".into(), "signed".into())].into(),
+            };
+            let read = (1..number).map(|n| format!("https://store.example/{n}"));
+            Ok(GameStore {
+                write,
+                read: read.collect(),
+            })
+        })
+    }
+
     fn delete<'a>(&'a self, _: &'a str, story: Option<&'a str>) -> Later<'a, ()> {
         Box::pin(async move {
             if self.fails.load(SeqCst) {
@@ -469,14 +485,13 @@ async fn two_devices_leave_one_table_running() {
     };
     assert_eq!(house.resume(&tablet, &rests["story"]).await.0, 200);
     assert_eq!(house.games.running.lock().unwrap().len(), 1);
-    let games = house.games.games.lock().unwrap().clone();
-    let first = games
-        .iter()
-        .find(|g| matches!(&g.play, GamePlay::Story { story, .. } if rests["story"] == **story));
-    let GamePlay::Story { from, .. } = &games[2].play else {
-        panic!("a story")
-    };
-    assert_eq!(from.as_ref(), Some(&first.unwrap().table));
+    // Opened the second time, it writes apart from the first and reads what that left.
+    let table = house.lobby.book().tables().unwrap().remove(0).id;
+    let pass = Passes::new(KEY).unwrap().of(&table);
+    let path = format!("/games/{table}/store");
+    let (_, store) = house.ask("POST", &path, &pass, Some(&Value::Null)).await;
+    assert_eq!(store["write"]["folder"], "accounts/a/s/2/");
+    assert_eq!(store["read"], json!(["https://store.example/1"]));
 
     let account = house.lobby.book().accounts().unwrap().remove(0);
     assert_eq!(account.tables_opened, 3);

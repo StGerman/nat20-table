@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS stories (
     place       TEXT,
     last_played INTEGER NOT NULL,
     last_table  TEXT,
+    openings    INTEGER NOT NULL DEFAULT 0,
     ended       INTEGER NOT NULL DEFAULT 0,
     deleting    INTEGER NOT NULL DEFAULT 0,
     UNIQUE (account, request)
@@ -123,8 +124,17 @@ pub struct Story {
     pub own_hero: Option<String>,
     /// The language it is told in.
     pub language: Language,
-    /// The table that played it last.
-    pub last_table: Option<String>,
+}
+
+/// One opening of a story: the account has one table at a time, so nobody else writes as it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Opening {
+    /// Whose story it is.
+    pub account: String,
+    /// The story.
+    pub story: String,
+    /// Which opening it is, from 1.
+    pub number: u32,
 }
 
 /// A table that runs, or that was about to when the lobby went down.
@@ -335,7 +345,7 @@ impl Book {
 
     fn find_story(&self, by: &'static str, account: &str, value: &str) -> Said<Option<Story>> {
         let sql = format!(
-            "SELECT id, adventure, own_hero, language, last_table FROM stories
+            "SELECT id, adventure, own_hero, language FROM stories
              WHERE account = ?1 AND {by} = ?2 AND ended = 0 AND deleting = 0"
         );
         let read = |row: &Row| {
@@ -344,7 +354,6 @@ impl Book {
                 adventure: row.get(1)?,
                 own_hero: row.get(2)?,
                 language: language(&row.get::<_, String>(3)?),
-                last_table: row.get(4)?,
             })
         };
         let book = self.lock();
@@ -413,8 +422,33 @@ impl Book {
                  SELECT ?1, ?2, ?3, ?4 WHERE (SELECT count(*) FROM tables) < ?5",
                 params![table.account, table.id, table.story, now, most],
             )?;
-            Ok(if put == 0 { Claim::Full } else { Claim::Yours })
+            if put == 0 {
+                return Ok(Claim::Full);
+            }
+            // A number of its own each time, whatever becomes of the table: what it writes lies
+            // apart from every other opening's.
+            book.execute(
+                "UPDATE stories SET openings = openings + 1 WHERE id = ?1",
+                [&table.story],
+            )?;
+            Ok(Claim::Yours)
         })
+    }
+
+    /// Which opening of which story `table` is; `None` for a table that is not in the book any
+    /// more, or plays no story.
+    pub fn opening(&self, table: &str) -> Said<Option<Opening>> {
+        let sql = "SELECT stories.account, stories.id, stories.openings
+                   FROM tables JOIN stories ON stories.id = tables.story WHERE tables.id = ?1";
+        let read = |row: &Row| {
+            Ok(Opening {
+                account: row.get(0)?,
+                story: row.get(1)?,
+                number: row.get(2)?,
+            })
+        };
+        let book = self.lock();
+        book.query_row(sql, [table], read).optional().map_err(told)
     }
 
     /// The table is ready at `link`: its story was played last by it. False when its account is

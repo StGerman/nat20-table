@@ -146,7 +146,6 @@ impl Lobby {
                 story: story.id,
                 adventure: story.adventure,
                 hero: story.own_hero,
-                from: story.last_table,
             }),
             language,
         };

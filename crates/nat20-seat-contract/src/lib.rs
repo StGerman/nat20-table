@@ -80,6 +80,7 @@ pub struct Nat20Seat {
     pub account_deleted: AccountDeleted,
     pub lobby_error: LobbyError,
     pub game_order: GameOrder,
+    pub game_store: GameStore,
     pub game_ready: GameReady,
     pub game_left: GameLeft,
     pub game_heard: GameHeard,

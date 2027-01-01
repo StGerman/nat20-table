@@ -18,7 +18,7 @@ use axum::{
     routing::{delete, get, post},
 };
 use nat20_seat_contract::{
-    AccountDeleted, GameHeard, GameLeft, GameReady, Language, LobbyError, LobbyErrorCode,
+    AccountDeleted, GameHeard, GameLeft, GameReady, GameStore, Language, LobbyError, LobbyErrorCode,
     OfferList, OpenStory, SignUp, SignUpNonce, SignedUp, StoryDeleted, StoryList, StoryOpened,
 };
 use nat20_table::token;
@@ -82,6 +82,7 @@ pub fn routes(lobby: Arc<Lobby>) -> Router {
         .layer(middleware::from_fn_with_state(lobby.clone(), limited))
         // The tables' Machines may share one address, and a table that can't say how it left is a
         // story lost: they are not counted.
+        .route("/games/{table}/store", post(store))
         .route("/games/{table}/ready", post(ready))
         .route("/games/{table}/left", post(left))
         .layer(DefaultBodyLimit::max(BODY))
@@ -276,6 +277,18 @@ fn its_machine(lobby: &Lobby, table: &str, headers: &HeaderMap) -> Result<(), Re
     known
         .then_some(())
         .ok_or_else(|| refuse(LobbyErrorCode::NoAccount, why))
+}
+
+async fn store(
+    State(lobby): State<Arc<Lobby>>,
+    Path(table): Path<String>,
+    headers: HeaderMap,
+) -> Answer<GameStore> {
+    its_machine(&lobby, &table, &headers)?;
+    let opening = lobby.book.opening(&table)?;
+    let opening =
+        opening.ok_or_else(|| refuse(LobbyErrorCode::NoStory, "This table plays no story now."))?;
+    Ok(Json(lobby.records.store(&opening).await?))
 }
 
 async fn ready(
