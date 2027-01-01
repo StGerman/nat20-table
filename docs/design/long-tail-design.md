@@ -1,6 +1,6 @@
 # The long tail («Мелкие правила»): design
 
-Status: Proposed. Drafted by Lev 2027-01-02 on main 3e9ba2d and fork `master` 4eb1188. Scope: `docs/scope/long-tail-scope.md`. Decision: 0184. Zoya's board check and Vera's read are quoted in §5.
+Status: Proposed. Drafted by Lev 2027-01-02 on main 3e9ba2d and fork `master` 4eb1188. Scope: `docs/scope/long-tail-scope.md`. Decision: 0185. Zoya's board check and Vera's read are quoted in §5.
 
 ## 1. Summary
 
@@ -98,7 +98,7 @@ The question: it will come back beside one of you, so where do you stand in the 
 | --- | --- |
 | I1 | Phantasmal Force is an Intelligence save. Failed, core keeps a 10-foot Cube where the target stands, for as long as the caster concentrates. The Cube does not move. Once on each of the caster's turns, as it is made and then at the start of each later turn, it deals 2d8 Psychic if the target is inside it or within 5 feet of it; a target that has walked away takes nothing. |
 | I2 | The target's Study, an action, is Investigation against the caster's spell save DC; a success ends the spell. A scripted creature the phantasm has hurt studies it with its next action. |
-| I3 | A phantasm has no mark: only its target perceives it, so no map shows it. The DM's view and the caster's own sheet say where it is. One that harms nobody, a wall or a bridge, is told. Until a mark for one viewer exists (0184, option 3B), no creature casts it at the party: the caster that MAP-78 brings for this spell uses it on a person of the scene. |
+| I3 | A phantasm has no mark: only its target perceives it, so no map shows it. The DM's view and the caster's own sheet say where it is. One that harms nobody, a wall or a bridge, is told. Until a mark for one viewer exists (0185, option 3B), no creature casts it at the party: the caster that MAP-78 brings for this spell uses it on a person of the scene. |
 | I4 | A card from the Deck is a Magic action. The table is rolled, and the illusion waits in `unplaced_illusions` under the row's name. The Narrator lays its mark within 30 feet of the thrower (decision 0171); another name is refused. |
 | I5 | One card stands for each thrower. A Magic action, by a thrower who sees it from within 120 feet, lets its mark be laid again within 30 feet of where the card fell. Whoever studies it and passes DC 15, or touches it, sees through it; that is kept for each creature, as 0171 keeps who noticed a mark, and the illusion stands for the rest. It ends when its card is moved, when it is dispelled, or when the scene changes, and that card is spent. |
 

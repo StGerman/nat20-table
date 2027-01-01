@@ -1,6 +1,6 @@
 # The long tail («Мелкие правила»): scope
 
-Status: Proposed. Drafted 2027-01-02 on main 3e9ba2d at Stas's word (2027-01-01, 22:26Z: «Призыв и мелкие правила» first among the rule-bound boxes). The system design is `docs/design/long-tail-design.md`, with decision 0184, in the same PR. No task rows and no code before Stas accepts both. No number (decision 0085).
+Status: Proposed. Drafted 2027-01-02 on main 3e9ba2d at Stas's word (2027-01-01, 22:26Z: «Призыв и мелкие правила» first among the rule-bound boxes). The system design is `docs/design/long-tail-design.md`, with decision 0185, in the same PR. No task rows and no code before Stas accepts both. No number (decision 0085).
 Inputs: `tasks/long-tail/milestone.md`; what core itself says it leaves out, `held` and `dropped` in `core/tests/data/` of the fork at 4eb1188; the SRD 5.2.1 pages of each entry; `tasks/backlog/ITM-15.md`; `tasks/tier-one-in-the-world/MAP-78.md`.
 
 ## 1. Goal
@@ -86,7 +86,7 @@ Agreed between the two threads on 2027-01-01 and 02:
 - Summons brings whoever is called and directed, and the kit for a creature that enters a fight with an owner. Its first core PR also carries what Split needs: a creature that enters a running fight with no caller, at a named creature's place in the order, with given Hit Points and size, and one that leaves without dying. Split uses it and builds nothing of its own there.
 - Each core PR is its own branch off `master`; nothing stacks across the boxes. One table pin PR is open at a time across both, and who opens it tells the other. Whoever merges second renumbers the contract version.
 - The table the engine rolls on is one piece in core, built by whoever gets there first.
-- Decision numbers: 0183 Summons, 0184 here.
+- Decision numbers: 0183 Summons, 0185 here.
 
 ## 8. Cost
 

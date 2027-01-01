@@ -1,4 +1,4 @@
-# 0184. A worn thing is an item of its own, and a creature that is away has no place in a player's view
+# 0185. A worn thing is an item of its own, and a creature that is away has no place in a player's view
 
 - **Status:** Proposed
 - **Date:** 2027-01-02

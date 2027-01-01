@@ -16,7 +16,7 @@ Each small rule that no other box carries works in the engine. Count of 2026-12-
 - **From New trades** (`dropped` in core's `core/tests/data/classes/`): Enlarge/Reduce, Goodberry, Phantasmal Force; a Druid's change of a known form on a Long Rest, and gear dropped or worn in a form; a Monk's Dexterity for Grapple and Shove, and a deflected attack sent at someone other than the attacker; a Thief's spell from a magic item with Fast Hands.
 - **Waits on** the first core PR of Summons, for Split only.
 
-Scope `docs/scope/long-tail-scope.md`, design `docs/design/long-tail-design.md`, decision 0184: Proposed 2027-01-02, they wait for Stas.
+Scope `docs/scope/long-tail-scope.md`, design `docs/design/long-tail-design.md`, decision 0185: Proposed 2027-01-02, they wait for Stas.
 
 # Exit criterion
 
