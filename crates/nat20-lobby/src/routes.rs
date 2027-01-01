@@ -1,0 +1,262 @@
+//! The lobby's routes (`nat20-seat-contract::lobby`; `contract/protocol.md` §10). There is no
+//! `/admin` among them: what Stas asks is asked on the lobby's own machine.
+
+use std::{
+    io,
+    net::{IpAddr, SocketAddr},
+    sync::Arc,
+    time::Duration,
+};
+
+use axum::{
+    Json, Router,
+    body::Bytes,
+    extract::{ConnectInfo, DefaultBodyLimit, Path, Query, Request, State},
+    http::{HeaderMap, StatusCode, header},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
+    routing::{delete, get, post},
+};
+use nat20_seat_contract::{
+    AccountDeleted, Language, LobbyError, LobbyErrorCode, OfferList, OpenStory, SignUp,
+    SignUpNonce, SignedUp, StoryDeleted, StoryList, StoryOpened,
+};
+use nat20_table::token;
+use serde::Deserialize;
+use tokio::net::TcpListener;
+use tokio_util::sync::CancellationToken;
+
+use crate::{Lobby, book::NONCE_LIFE, now, open::NotOpened, sign_in::NoSignIn};
+
+/// The largest body: an ID token is a few KB.
+const BODY: usize = 32 * 1024;
+
+/// How often a lobby that is awake goes on with the deletions it could not finish.
+const FINISH: Duration = Duration::from_secs(10 * 60);
+
+/// A refusal, as it is answered.
+#[derive(Debug)]
+struct Refusal(LobbyErrorCode, String);
+
+type Answer<T> = Result<Json<T>, Refusal>;
+
+impl IntoResponse for Refusal {
+    fn into_response(self) -> Response {
+        let Refusal(code, message) = self;
+        let status = match code {
+            LobbyErrorCode::BadRequest => StatusCode::BAD_REQUEST,
+            LobbyErrorCode::BadSignIn | LobbyErrorCode::NoAccount => StatusCode::UNAUTHORIZED,
+            LobbyErrorCode::NoStory | LobbyErrorCode::NotFound => StatusCode::NOT_FOUND,
+            LobbyErrorCode::TooMany => StatusCode::TOO_MANY_REQUESTS,
+            LobbyErrorCode::HostBusy | LobbyErrorCode::Unavailable => {
+                StatusCode::SERVICE_UNAVAILABLE
+            }
+        };
+        (status, Json(LobbyError { code, message })).into_response()
+    }
+}
+
+/// Something of ours failed: why is for the log, and the caller hears only that it did.
+impl From<String> for Refusal {
+    fn from(why: String) -> Self {
+        eprintln!("nat20-lobby: {why}");
+        let message = "The lobby could not do that just now; try again in a few minutes.";
+        Refusal(LobbyErrorCode::Unavailable, message.into())
+    }
+}
+
+fn refuse(code: LobbyErrorCode, message: &str) -> Refusal {
+    Refusal(code, message.to_owned())
+}
+
+/// The lobby's routes.
+pub fn routes(lobby: Arc<Lobby>) -> Router {
+    Router::new()
+        .route("/nonce", get(nonce))
+        .route("/signup", post(sign_up))
+        .route("/adventures", get(adventures))
+        .route("/stories", get(stories))
+        .route("/stories/{id}", delete(delete_story))
+        .route("/open", post(open))
+        .route("/account", delete(delete_account))
+        .layer(DefaultBodyLimit::max(BODY))
+        .layer(middleware::from_fn_with_state(lobby.clone(), limited))
+        .with_state(lobby)
+}
+
+/// Serves the lobby on `listener` until `stop`.
+pub async fn serve(
+    lobby: Arc<Lobby>,
+    listener: TcpListener,
+    stop: CancellationToken,
+) -> io::Result<()> {
+    let (finishing, ended) = (lobby.clone(), stop.clone());
+    tokio::spawn(ended.run_until_cancelled_owned(async move {
+        loop {
+            if let Err(why) = finishing.finish_deletions().await {
+                eprintln!("nat20-lobby: {why}");
+            }
+            tokio::time::sleep(FINISH).await;
+        }
+    }));
+    let service = routes(lobby).into_make_service_with_connect_info::<SocketAddr>();
+    axum::serve(listener, service)
+        .with_graceful_shutdown(stop.cancelled_owned())
+        .await
+}
+
+/// Refuses an address that asks too often.
+async fn limited(
+    State(lobby): State<Arc<Lobby>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    request: Request,
+    next: Next,
+) -> Response {
+    // Fly's proxy writes this header itself, over any the caller sent.
+    let told = request.headers().get("fly-client-ip");
+    let told = told.and_then(|v| v.to_str().ok()?.parse::<IpAddr>().ok());
+    let from = told.filter(|_| lobby.config.behind_fly);
+    if lobby.limit.lets(from.unwrap_or(peer.ip()), now()) {
+        next.run(request).await
+    } else {
+        refuse(LobbyErrorCode::TooMany, "Too many requests; wait a minute.").into_response()
+    }
+}
+
+/// The body as `T`. Its faults are said without its words, which may be a token's.
+fn read<T: for<'a> Deserialize<'a>>(body: &Bytes) -> Result<T, Refusal> {
+    serde_json::from_slice(body).map_err(|_| {
+        refuse(
+            LobbyErrorCode::BadRequest,
+            "Not a request this lobby reads.",
+        )
+    })
+}
+
+/// The account that asks.
+fn account(lobby: &Lobby, headers: &HeaderMap) -> Result<String, Refusal> {
+    let given = headers.get(header::AUTHORIZATION);
+    let given = given.and_then(|v| v.to_str().ok()?.strip_prefix("Bearer "));
+    let found = match given {
+        Some(token) => lobby.book.account(token, now())?,
+        None => None,
+    };
+    found.ok_or_else(|| refuse(LobbyErrorCode::NoAccount, "No account has this token."))
+}
+
+async fn nonce(State(lobby): State<Arc<Lobby>>) -> Answer<SignUpNonce> {
+    let nonce = token::fresh();
+    lobby.book.keep_nonce(&nonce, now())?;
+    Ok(Json(SignUpNonce {
+        nonce,
+        expires_in_s: NONCE_LIFE,
+    }))
+}
+
+async fn sign_up(State(lobby): State<Arc<Lobby>>, body: Bytes) -> Answer<SignedUp> {
+    let asked: SignUp = read(&body)?;
+    let bad = |why: &str| {
+        let message = format!("This sign-in is not good here: {why}.");
+        Refusal(LobbyErrorCode::BadSignIn, message)
+    };
+    let who = lobby
+        .sign_ins
+        .read(&asked.id_token, &asked.client_id, now());
+    let who = who.await.map_err(|no| match no {
+        NoSignIn::Bad(why) => bad(why),
+        NoSignIn::NoKeys(why) => why.into(),
+    })?;
+    let account_token = token::fresh();
+    if !lobby.book.sign_up(&who, &account_token, now())? {
+        return Err(bad("its nonce is not ours, or is spent"));
+    }
+    Ok(Json(SignedUp { account_token }))
+}
+
+#[derive(Deserialize)]
+struct InLanguage {
+    language: Option<Language>,
+}
+
+async fn adventures(
+    State(lobby): State<Arc<Lobby>>,
+    Query(asked): Query<InLanguage>,
+    headers: HeaderMap,
+) -> Answer<OfferList> {
+    account(&lobby, &headers)?;
+    let studio = lobby.config.studio.clone();
+    let language = asked.language.unwrap_or(Language::En);
+    let offers =
+        tokio::task::spawn_blocking(move || nat20_table::offers::offers(&studio, language));
+    Ok(Json(offers.await.map_err(|e| e.to_string())?))
+}
+
+async fn stories(State(lobby): State<Arc<Lobby>>, headers: HeaderMap) -> Answer<StoryList> {
+    let account = account(&lobby, &headers)?;
+    let stories = lobby.book.stories(&account)?;
+    Ok(Json(StoryList { stories }))
+}
+
+/// Whether the app may have made up `request`.
+fn well_formed(request: &str) -> bool {
+    let plain = |c: u8| c.is_ascii_alphanumeric() || c == b'-';
+    (1..=64).contains(&request.len()) && request.bytes().all(plain)
+}
+
+/// Runs `what` to its end, also when the phone that asked is gone meanwhile.
+async fn whole<T: Send + 'static>(
+    what: impl Future<Output = T> + Send + 'static,
+) -> Result<T, String> {
+    tokio::spawn(what).await.map_err(|e| e.to_string())
+}
+
+async fn open(
+    State(lobby): State<Arc<Lobby>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Answer<StoryOpened> {
+    let account = account(&lobby, &headers)?;
+    let ask: OpenStory = read(&body)?;
+    if let OpenStory::New { request, .. } = &ask
+        && !well_formed(request)
+    {
+        let why = "A request's id is 1 to 64 letters, digits and dashes.";
+        return Err(refuse(LobbyErrorCode::BadRequest, why));
+    }
+    let opened = whole(async move { lobby.open(&account, ask).await }).await?;
+    opened.map(Json).map_err(|why| match why {
+        NotOpened::NoAccount => refuse(LobbyErrorCode::NoAccount, "No account has this token."),
+        NotOpened::NoStory => refuse(LobbyErrorCode::NoStory, "No such story goes on."),
+        NotOpened::NotFound(what) => {
+            Refusal(LobbyErrorCode::NotFound, format!("It can't begin: {what}."))
+        }
+        NotOpened::Busy => {
+            let why = "As many tables run as may; try again later.";
+            refuse(LobbyErrorCode::HostBusy, why)
+        }
+        NotOpened::Failed(why) => format!("a table did not open: {why}").into(),
+    })
+}
+
+async fn delete_story(
+    State(lobby): State<Arc<Lobby>>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Answer<StoryDeleted> {
+    let account = account(&lobby, &headers)?;
+    let story = id.clone();
+    if whole(async move { lobby.delete_story(&account, &story).await }).await?? {
+        Ok(Json(StoryDeleted { id }))
+    } else {
+        Err(refuse(LobbyErrorCode::NoStory, "No such story."))
+    }
+}
+
+async fn delete_account(
+    State(lobby): State<Arc<Lobby>>,
+    headers: HeaderMap,
+) -> Answer<AccountDeleted> {
+    let account = account(&lobby, &headers)?;
+    let done = whole(async move { lobby.delete_account(&account).await }).await??;
+    Ok(Json(AccountDeleted { done }))
+}

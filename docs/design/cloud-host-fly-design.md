@@ -15,7 +15,7 @@ iPhone ──TLS──► lobby (Fly app nat20-lobby: nat20 serve --lobby, scale
                                                                           journal ──► S3  s3://<bucket>/accounts/<account>/<run>/
 ```
 
-- **The lobby** ("the front" until 2026-12-29, decision 0175) is the table server in a lobby mode: accounts, sign-up (0139), `/open`, deletion, and routing. Fly starts it on a request and stops it when idle. Accounts live in SQLite on its one volume. A conditional insert enforces one open game per account (R3). No second store is needed while there is one lobby.
+- **The lobby** ("the front" until 2026-12-29, decision 0175) is a server of its own in the same binary (crate `nat20-lobby`, CON-73, 2027-01-01; this page first called it the table server in a lobby mode): accounts, sign-up (0139), `/open`, deletion, and routing. Fly starts it on a request and stops it when idle. Accounts live in SQLite on its one volume. A conditional insert enforces one open game per account (R3). No second store is needed while there is one lobby.
 - **A game Machine** runs one table: the engine, the loop and the tools (0140). It is created from the image of the commit that is current at `/open`, pinned **by digest**, in a separate Fly app, `nat20-tables`, that no `fly deploy` ever touches. A merge deploys only the lobby and publishes a new image. Games in play keep their Machines and their build until they end (R7, no generations).
 - **Routing.** The phone connects to the lobby; the lobby answers `fly-replay` to the game's Machine. The link and every reconnect name the table id, and the lobby maps it to the Machine id.
 - **Size.** 512 MB to start (shared CPU). The peak memory of a full adventure decides the size (CON-76 measures it).

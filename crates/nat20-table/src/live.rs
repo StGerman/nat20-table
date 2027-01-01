@@ -2136,7 +2136,11 @@ mod tests {
         assert_eq!(page, [osric, wenna]);
 
         opens(met, names, "s5_mill_cellar");
-        let page = listed(met, names, &[("boss", "unhurt")]);
+        let page = listed(
+            met,
+            names,
+            &[("boss", "unhurt"), ("wenna_thorne", "unhurt")],
+        );
         assert!(
             page.iter().all(|p| p.0 != "Гритч"),
             "a name nobody told: {page:?}"
@@ -2146,7 +2150,7 @@ mod tests {
             &names.people,
             "Венна дёргает верёвку. «Гритч!» — кричит гоблин.",
         );
-        let page = listed(met, names, &[("boss", "down")]);
+        let page = listed(met, names, &[("boss", "down"), ("wenna_thorne", "unhurt")]);
         let green = names.people.places["s1_village_green"].clone();
         let cellar = names.people.places["s5_mill_cellar"].clone();
         let osric = person("Осрик Хейл", PersonState::Elsewhere, Some(&green));
