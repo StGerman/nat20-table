@@ -140,6 +140,8 @@ pub struct Standing {
     pub title: String,
     /// A phone is at it now.
     pub seated: bool,
+    /// How many times one has come.
+    pub visits: u64,
     /// The place the player's page is at.
     pub place: Option<String>,
     /// Its game is over.
@@ -173,10 +175,15 @@ impl Tables {
             let over = table.game.is_finished();
             (table.seat.clone(), table.title.clone(), over, waits)
         };
-        let SeatStatus { seated, place, .. } = seat.status().await;
+        let SeatStatus {
+            seated,
+            visits,
+            place,
+        } = seat.status().await;
         Some(Standing {
             title,
             seated,
+            visits,
             place,
             over,
             waits,
@@ -491,7 +498,7 @@ async fn phones(shared: Arc<Shared>) -> Vec<bool> {
     let mut there = Vec::new();
     for seat in seats {
         let status = seat.status().await;
-        if status.ever_seated {
+        if status.visits > 0 {
             there.push(status.seated);
         }
     }
@@ -956,7 +963,7 @@ async fn described(info: TableInfo, seat: &SeatHandle, phone: bool) -> TableInfo
         seated: status.seated,
         state: match info.state {
             TableState::Ended => TableState::Ended,
-            _ if status.ever_seated || !phone => TableState::Playing,
+            _ if status.visits > 0 || !phone => TableState::Playing,
             _ => TableState::Waiting,
         },
         ..info

@@ -149,6 +149,8 @@ struct Alone {
     idle: Duration,
     /// Since when no phone is there.
     since: Option<Instant>,
+    /// How many times one had come by the last look: it may come and go between two.
+    visits: u64,
     /// Since when the story is over.
     over: Option<Instant>,
 }
@@ -157,7 +159,9 @@ impl Alone {
     /// Whether the table may go: nobody was there for the whole idle limit, or the story is over
     /// and its reader has left the last page, or never does.
     fn goes(&mut self, table: &Standing, now: Instant) -> bool {
-        self.since = (!table.seated).then(|| self.since.unwrap_or(now));
+        let since = self.since.filter(|_| table.visits == self.visits);
+        self.since = (!table.seated).then(|| since.unwrap_or(now));
+        self.visits = table.visits;
         // A game that failed waits for its phone like any other: it opens again from its save.
         self.over = (table.over && !table.waits).then(|| self.over.unwrap_or(now));
         let past = |since: Option<Instant>, limit| {
@@ -177,7 +181,13 @@ async fn watch(
     stop: &CancellationToken,
 ) -> Option<Standing> {
     let (since, over) = (None, None);
-    let mut alone = Alone { idle, since, over };
+    let visits = 0;
+    let mut alone = Alone {
+        idle,
+        since,
+        visits,
+        over,
+    };
     loop {
         let table = tables.standing(id).await?;
         if stop.is_cancelled() || alone.goes(&table, Instant::now()) {
@@ -207,12 +217,16 @@ impl Calls {
             let asked = self.http.post(format!("{}/{what}", self.at));
             let asked = asked.bearer_auth(&self.pass).json(said);
             let why = match asked.timeout(Duration::from_secs(20)).send().await {
-                Ok(answer) if answer.status().is_success() => {
-                    let heard = answer.json::<GameHeard>().await;
-                    return heard
-                        .map(|heard| heard.wanted)
-                        .map_err(|e| format!("the lobby's answer: {e}"));
-                }
+                Ok(answer) if answer.status().is_success() => match answer.bytes().await {
+                    Ok(said) => {
+                        let heard = serde_json::from_slice::<GameHeard>(&said);
+                        return heard
+                            .map(|heard| heard.wanted)
+                            .map_err(|e| format!("the lobby's answer: {e}"));
+                    }
+                    // It may have heard, and hears the same again.
+                    Err(e) => format!("the lobby's answer broke off: {e}"),
+                },
                 Ok(answer) if answer.status() == StatusCode::UNAUTHORIZED => {
                     return Err("the lobby does not know this Machine".into());
                 }
@@ -245,6 +259,7 @@ mod tests {
         let new = || Alone {
             idle: Duration::from_secs(1800),
             since: None,
+            visits: 0,
             over: None,
         };
         // Locked for a while and back again, then gone.
@@ -254,6 +269,16 @@ mod tests {
         assert!(!alone.goes(&table(true, false, true), after(1800)));
         assert!(!alone.goes(&table(false, false, true), after(1801)));
         assert!(alone.goes(&table(false, false, true), after(3601)));
+        // Here for a moment between two looks.
+        let mut alone = new();
+        assert!(!alone.goes(&table(false, false, true), after(0)));
+        let came = Standing {
+            visits: 1,
+            ..table(false, false, true)
+        };
+        assert!(!alone.goes(&came, after(1800)));
+        assert!(!alone.goes(&came, after(3599)));
+        assert!(alone.goes(&came, after(3600)));
         // The story is over: its last page may be read, for as long.
         let mut alone = new();
         assert!(!alone.goes(&table(true, true, false), after(0)));
