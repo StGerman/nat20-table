@@ -160,6 +160,9 @@ struct SceneCreature {
     npc: Option<String>,
     /// It holds its place: the monster policy never walks it to an enemy (rule W3).
     stays: bool,
+    /// What its stat block alone puts in its pack (a Priest's amulet). The block gives it again
+    /// wherever the person is placed next, so it is never written back as theirs (MAP-74).
+    block_pack: Vec<ItemId>,
 }
 
 /// A target the monster policy weighs.
@@ -2372,6 +2375,7 @@ impl Game {
                     monster: def.monster.clone(),
                     npc: def.npc.clone(),
                     stays: def.stays,
+                    block_pack: goods::block_pack(&self.engine, entity, def),
                 }),
                 Err(e) => {
                     failed = Some(e);
