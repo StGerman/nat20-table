@@ -2946,10 +2946,13 @@ impl DmTools {
             .await
     }
 
-    /// Out of combat: a captive tries to get out of what ties it; the engine rolls (rule C3).
-    pub async fn break_free(&self, actor: &str, how: &str) -> Outcome {
-        if let Some(missing) = self.in_scene(actor).await? {
-            return Ok(missing);
+    /// Out of combat: a captive tries to get out of what ties it, and the engine rolls (rule C3);
+    /// or, `untied`, somebody who is not of the party's side sets them loose (`by`, API-126).
+    pub async fn break_free(&self, actor: &str, how: &str, by: Option<&str>) -> Outcome {
+        for handle in std::iter::once(actor).chain(by) {
+            if let Some(missing) = self.in_scene(handle).await? {
+                return Ok(missing);
+            }
         }
         let state = self.dm_state_value().await?.unwrap_or_default();
         let with = creatures(&state)
@@ -2960,8 +2963,18 @@ impl DmTools {
         let Some(with) = with else {
             return Ok(not_now(&format!("nothing ties {actor} up")));
         };
-        let option = format!("{}_{with}", if how == "burst" { "burst" } else { "slip" });
-        let cmd = json!({"cmd": "submit", "actor": actor, "option_id": option});
+        let cmd = if how == "untied" {
+            let Some(by) = by.filter(|by| *by != actor) else {
+                return Ok(not_now("untied needs by: who sets them loose"));
+            };
+            if creatures(&state).any(|c| c["handle"] == by && c["side"] == "party") {
+                return Ok(not_now(&format!("{by} unties them by their own option")));
+            }
+            json!({"cmd": "submit", "actor": by, "option_id": "untie", "targets": [actor]})
+        } else {
+            let option = format!("{}_{with}", if how == "burst" { "burst" } else { "slip" });
+            json!({"cmd": "submit", "actor": actor, "option_id": option})
+        };
         self.send(cmd, |r| {
             let told: Vec<String> = r.events.iter().map(told_line).collect();
             told.join("\n")
