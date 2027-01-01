@@ -52,7 +52,7 @@ monster,nat20_core::monster.doppelganger,Doppelganger,,
 monster,nat20_core::monster.draft_horse,Draft Horse,,
 monster,nat20_core::monster.dretch,Dretch,,
 monster,nat20_core::monster.druid,Druid,,MAP-82
-monster,nat20_core::monster.dryad,Dryad,,MAP-74
+monster,nat20_core::monster.dryad,Dryad,,
 monster,nat20_core::monster.dust_mephit,Dust Mephit,,MAP-75
 monster,nat20_core::monster.eagle,Eagle,,MAP-75
 monster,nat20_core::monster.elephant,Elephant,,
@@ -154,8 +154,8 @@ monster,nat20_core::monster.pirate,Pirate,,MAP-80
 monster,nat20_core::monster.plesiosaurus,Plesiosaurus,,
 monster,nat20_core::monster.polar_bear,Polar Bear,,
 monster,nat20_core::monster.pony,Pony,,MAP-69
-monster,nat20_core::monster.priest,Priest,,MAP-74
-monster,nat20_core::monster.priest_acolyte,Priest Acolyte,,MAP-74
+monster,nat20_core::monster.priest,Priest,,
+monster,nat20_core::monster.priest_acolyte,Priest Acolyte,,
 monster,nat20_core::monster.pseudodragon,Pseudodragon,,MAP-75
 monster,nat20_core::monster.pteranodon,Pteranodon,,MAP-75
 monster,nat20_core::monster.quasit,Quasit,,
