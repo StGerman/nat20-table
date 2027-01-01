@@ -19,6 +19,8 @@
 //! - [`pack`]: the prompt pack (CON-97): what the device's runtime writes its requests from.
 //! - [`admin`]: the `/admin` routes the `nat20` command line calls on `127.0.0.1` (design §5.4),
 //!   and the server file it finds them by.
+//! - [`lobby`]: the lobby's routes (CON-73): sign-up, the account's stories and the way to a table
+//!   in the cloud.
 //!
 //! Ordering, tokens, close codes and who may reach which route are in `contract/protocol.md`
 //! §Table server.
@@ -28,6 +30,7 @@ use schemars::JsonSchema;
 pub mod admin;
 pub mod agent;
 pub mod briefing;
+pub mod lobby;
 pub mod pack;
 pub mod relay;
 pub mod seat;
@@ -37,13 +40,14 @@ pub mod usage;
 pub use admin::*;
 pub use agent::*;
 pub use briefing::*;
+pub use lobby::*;
 pub use pack::*;
 pub use relay::*;
 pub use seat::*;
 pub use table::*;
 pub use usage::*;
 
-/// Schema root: every message of the four wires. Exported by `xtask gen`; not itself sent.
+/// Schema root: every message of the wires. Exported by `xtask gen`; not itself sent.
 #[derive(JsonSchema)]
 #[allow(dead_code, missing_docs)]
 pub struct Nat20Seat {
@@ -62,4 +66,14 @@ pub struct Nat20Seat {
     pub server_file: ServerFile,
     pub adventure_list: AdventureList,
     pub hero_list: HeroList,
+    pub sign_up_nonce: SignUpNonce,
+    pub sign_up: SignUp,
+    pub signed_up: SignedUp,
+    pub offer_list: OfferList,
+    pub story_list: StoryList,
+    pub open_story: OpenStory,
+    pub story_opened: StoryOpened,
+    pub story_deleted: StoryDeleted,
+    pub account_deleted: AccountDeleted,
+    pub lobby_error: LobbyError,
 }

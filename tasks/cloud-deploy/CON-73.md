@@ -5,7 +5,7 @@ title: "Sign-up with ChatGPT, accounts and the open-table route"
 pri: P1
 dest: Ours
 size: L
-state: todo
+state: partial
 area: "8. Agents, game loop, interface (all new)"
 ---
 
@@ -13,4 +13,6 @@ Done: Decision 0139 and `docs/design/cloud-host-fly-design.md` §1 to §2, contr
 
 ## Status
 
-todo. Written 2026-12-12 from `docs/scope/cloud-deploy-scope.md` §9 (CON-a); rewritten 2026-12-15 for decisions 0139 (ChatGPT sign-in only, replacing Sign in with Apple) and 0141 (a Fly lobby server with SQLite, no generations, no Langfuse for strangers). Exit rows 1 and 5. Builds on the Rust table after the cutover (CON-55, CON-56). Row 1's `ru` table also needs CON-82. Widened 2026-12-29 for Your stories (decision 0175): two devices asking for two stories leave one table running and both on the list; the heroes are CON-144.
+partial. 2027-01-01, the first PR: the wire (`nat20-seat-contract`'s `lobby`, with refusals of its own, `LobbyError`, where this row said `AdminErrorCode`: the Mac's launcher reads that one and never meets the lobby), fixtures in `contract/seat/lobby/`, and the lobby itself as the crate `nat20-lobby`: nonce, sign-up, stories, adventures, `/open`, both deletions, the cap. Where tables run and where records lie are two traits, pretended in its tests. An adventure is offered by `offer` in its skeleton (order, one line in English and Russian); the studio has none yet, so the three lines are still to be written there (Zoya, then Vera). Left, with CON-77, which gives the lobby something to run on: the command that serves it and `nat20 accounts`, the account id in `run.json`, the cloud profile that refuses `NAT20_CHATGPT_TOKEN_FILE`, and the scan of a run's record and log for the sign-in's id, address and name. A hero of one's own in `/open` is CON-144.
+
+Written 2026-12-12 from `docs/scope/cloud-deploy-scope.md` §9 (CON-a); rewritten 2026-12-15 for decisions 0139 (ChatGPT sign-in only, replacing Sign in with Apple) and 0141 (a Fly lobby server with SQLite, no generations, no Langfuse for strangers). Exit rows 1 and 5. Builds on the Rust table after the cutover (CON-55, CON-56). Row 1's `ru` table also needs CON-82. Widened 2026-12-29 for Your stories (decision 0175): two devices asking for two stories leave one table running and both on the list; the heroes are CON-144.

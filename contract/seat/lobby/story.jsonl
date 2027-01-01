@@ -1,0 +1,17 @@
+{"lobby":{"method":"GET","path":"/stories"},"answer":{"status":401,"body":{"code":"no_account","message":"No account has this token."}}}
+{"lobby":{"method":"GET","path":"/nonce"},"answer":{"status":200,"body":{"nonce":"$NONCE","expires_in_s":900}}}
+{"lobby":{"method":"POST","path":"/signup","body":{"id_token":"$ID_TOKEN","client_id":"oaiapp_another"}},"answer":{"status":401,"body":{"code":"bad_sign_in","message":"This sign-in is not good here: made for another client."}}}
+{"lobby":{"method":"POST","path":"/signup","body":{"id_token":"$ID_TOKEN","client_id":"oaiapp_phone"}},"answer":{"status":200,"body":{"account_token":"$ACCOUNT"}}}
+{"lobby":{"method":"POST","path":"/signup","body":{"id_token":"$ID_TOKEN","client_id":"oaiapp_phone"}},"answer":{"status":401,"body":{"code":"bad_sign_in","message":"This sign-in is not good here: its nonce is not ours, or is spent."}}}
+{"lobby":{"method":"GET","path":"/stories","token":"$ACCOUNT"},"answer":{"status":200,"body":{"stories":[]}}}
+{"lobby":{"method":"GET","path":"/adventures?language=en","token":"$ACCOUNT"},"answer":{"status":200,"body":{"adventures":[{"id":"the_silent_mill","title":"The Silent Mill","line":"The mill has stopped.","hero":{"id":"bren","name":"Bren"}},{"id":"the_lodgers_birthday","title":"The Lodger's Birthday","line":"A first hour."}]}}}
+{"lobby":{"method":"POST","path":"/open","token":"$ACCOUNT","body":{"kind":"new","request":"1f0c","adventure":"full_board","language":"en"}},"answer":{"status":404,"body":{"code":"not_found","message":"It can't begin: no such adventure."}}}
+{"lobby":{"method":"POST","path":"/open","token":"$ACCOUNT","body":{"kind":"new","request":"1f0c","adventure":"the_silent_mill","language":"en"}},"answer":{"status":200,"body":{"story":"$MILL","link":"fineprint://table?token=1"}}}
+{"lobby":{"method":"POST","path":"/open","token":"$ACCOUNT","body":{"kind":"new","request":"1f0c","adventure":"the_silent_mill","language":"en"}},"answer":{"status":200,"body":{"story":"$MILL","link":"fineprint://table?token=1"}}}
+{"lobby":{"method":"GET","path":"/stories","token":"$ACCOUNT"},"answer":{"status":200,"body":{"stories":[{"id":"$MILL","title":"The Silent Mill","hero":"Bren","language":"en","last_played":"$BEGUN"}]}}}
+{"lobby":{"method":"POST","path":"/open","token":"$ACCOUNT","body":{"kind":"arrivals","language":"en"}},"answer":{"status":200,"body":{"link":"fineprint://table?token=2"}}}
+{"lobby":{"method":"POST","path":"/open","token":"$ACCOUNT","body":{"kind":"continue","story":"$MILL"}},"answer":{"status":200,"body":{"story":"$MILL","link":"fineprint://table?token=3"}}}
+{"lobby":{"method":"DELETE","path":"/stories/$MILL","token":"$ACCOUNT"},"answer":{"status":200,"body":{"id":"$MILL"}}}
+{"lobby":{"method":"POST","path":"/open","token":"$ACCOUNT","body":{"kind":"continue","story":"$MILL"}},"answer":{"status":404,"body":{"code":"no_story","message":"No such story goes on."}}}
+{"lobby":{"method":"DELETE","path":"/account","token":"$ACCOUNT"},"answer":{"status":200,"body":{"done":true}}}
+{"lobby":{"method":"GET","path":"/stories","token":"$ACCOUNT"},"answer":{"status":401,"body":{"code":"no_account","message":"No account has this token."}}}

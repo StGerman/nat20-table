@@ -1,0 +1,235 @@
+//! How a table is opened, put away and deleted. Everything done for one account is done in turn, so
+//! two devices that ask at once leave one table running (decision 0141), and every step is in the
+//! book before the next, so a lobby that goes down in the middle goes on from there.
+
+use std::sync::Arc;
+
+use nat20_seat_contract::{OpenStory, StoryOpened};
+use tokio::sync::OwnedMutexGuard;
+
+use crate::{
+    Game, Lobby, Play,
+    book::{Claim, Left, NewStory, Story, Table},
+    now,
+};
+
+/// Why a table did not open.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotOpened {
+    /// The account is being deleted.
+    NoAccount,
+    /// The account has no such story any more.
+    NoStory,
+    /// No such adventure or hero.
+    NotFound(&'static str),
+    /// As many tables run as may.
+    Busy,
+    /// Something did not answer; for the log only.
+    Failed(String),
+}
+
+impl From<String> for NotOpened {
+    fn from(why: String) -> Self {
+        NotOpened::Failed(why)
+    }
+}
+
+impl Lobby {
+    /// Waits until nothing else is done for `account`.
+    async fn turn(&self, account: &str) -> OwnedMutexGuard<()> {
+        let lock = {
+            let mut turns = self.turns.lock().expect("turns lock");
+            turns.retain(|_, lock| Arc::strong_count(lock) > 1);
+            turns.entry(account.to_owned()).or_default().clone()
+        };
+        lock.lock_owned().await
+    }
+
+    /// Opens what `account` asks for and gives the table's link. The table it had goes on when it is
+    /// the one asked for, and is put away first when it is another.
+    pub async fn open(&self, account: &str, ask: OpenStory) -> Result<StoryOpened, NotOpened> {
+        let _turn = self.turn(account).await;
+        let (mut story, language) = match ask {
+            OpenStory::Arrivals { language } => (None, language),
+            OpenStory::Continue { story } => {
+                let story = self.book.story(account, &story)?;
+                let story = story.ok_or(NotOpened::NoStory)?;
+                let language = story.language;
+                (Some(story), language)
+            }
+            OpenStory::New { .. } => {
+                let story = self.begin(account, ask).await?;
+                let language = story.language;
+                (Some(story), language)
+            }
+        };
+        let id = story.as_ref().map(|story| story.id.clone());
+        if let Some(held) = self.book.table(account)? {
+            if held.story == id
+                && let Some(link) = held.link
+                && self.games.runs(&held.id).await?
+            {
+                return Ok(StoryOpened { story: id, link });
+            }
+            self.put_away(&held.id).await?;
+            // It may have said that its story is over, or that another table played it last.
+            if let Some(id) = &id {
+                let again = self.book.story(account, id)?;
+                story = Some(again.ok_or(NotOpened::NoStory)?);
+            }
+        }
+        let link = self.start(account, story, language).await?;
+        Ok(StoryOpened { story: id, link })
+    }
+
+    /// The story `ask` begins: the one it began before, when it comes a second time.
+    async fn begin(&self, account: &str, ask: OpenStory) -> Result<Story, NotOpened> {
+        let OpenStory::New {
+            request,
+            adventure,
+            hero,
+            language,
+        } = ask
+        else {
+            return Err(NotOpened::NoStory);
+        };
+        if let Some(story) = self.book.story_asked_as(account, &request)? {
+            return Ok(story);
+        }
+        // An account's own heroes come with CON-144.
+        if hero.is_some() {
+            return Err(NotOpened::NotFound("no such hero"));
+        }
+        let studio = self.config.studio.clone();
+        let offers =
+            tokio::task::spawn_blocking(move || nat20_table::offers::offers(&studio, language));
+        let offers = offers.await.map_err(|e| e.to_string())?.adventures;
+        let offer = offers.into_iter().find(|offer| offer.id == adventure);
+        let offer = offer.ok_or(NotOpened::NotFound("no such adventure"))?;
+        let hero = offer.hero;
+        let hero = hero.ok_or(NotOpened::NotFound("only a hero of your own begins it"))?;
+        let new = NewStory {
+            request,
+            adventure,
+            own_hero: None,
+            title: offer.title,
+            hero: hero.name,
+            language,
+        };
+        let begun = self.book.begin(account, &new, now())?;
+        // The request began a story that is over, or was deleted.
+        begun.ok_or(NotOpened::NoStory)
+    }
+
+    /// Starts a table for `account`, which has none, and waits until it is ready.
+    async fn start(
+        &self,
+        account: &str,
+        story: Option<Story>,
+        language: nat20_seat_contract::Language,
+    ) -> Result<String, NotOpened> {
+        let table = Table {
+            id: nat20_table::token::fresh(),
+            account: account.to_owned(),
+            story: story.as_ref().map(|story| story.id.clone()),
+            link: None,
+        };
+        match self.book.claim(&table, self.config.max_tables, now())? {
+            Claim::Yours => {}
+            Claim::Full => return Err(NotOpened::Busy),
+            Claim::Refused => return Err(NotOpened::NoAccount),
+        }
+        let game = Game {
+            table: table.id.clone(),
+            account: table.account,
+            play: story.map_or(Play::Arrivals, |story| Play::Story {
+                story: story.id,
+                adventure: story.adventure,
+                hero: story.own_hero,
+                from: story.last_table,
+            }),
+            language,
+        };
+        let refused = match self.games.start(&game).await {
+            Ok(link) if self.book.ready(&table.id, &link, now())? => return Ok(link),
+            Ok(_) => NotOpened::NoAccount,
+            Err(why) => NotOpened::Failed(why),
+        };
+        // What can't be stopped now stays in the book, and is stopped before the next one starts.
+        if let Err(why) = self.put_away(&table.id).await {
+            eprintln!("nat20-lobby: table {} did not start: {why}", table.id);
+        }
+        Err(refused)
+    }
+
+    /// Has `table` put its story away, and takes it out of the book once it is gone.
+    async fn put_away(&self, table: &str) -> Result<(), String> {
+        self.games.stop(table).await?;
+        self.book.gone(table)
+    }
+
+    /// A table says how it leaves its story, because the player stopped, or came no more: it is put
+    /// away, and its place is free for another.
+    pub async fn left(&self, table: &str, left: &Left) -> Result<(), String> {
+        self.book.left(table, left, now())?;
+        let held = self.book.tables()?.into_iter().find(|t| t.id == table);
+        let Some(held) = held else {
+            return Ok(());
+        };
+        let _turn = self.turn(&held.account).await;
+        self.put_away(table).await
+    }
+
+    /// Takes a story off the account's list for good. False when it has no such story. What is kept
+    /// for it goes now, or with [`Lobby::finish_deletions`].
+    pub async fn delete_story(&self, account: &str, story: &str) -> Result<bool, String> {
+        let _turn = self.turn(account).await;
+        if !self.book.delete_story(account, story)? {
+            return Ok(false);
+        }
+        if let Err(why) = self.purge(account, Some(story)).await {
+            eprintln!("nat20-lobby: story {story} is not all deleted yet: {why}");
+        }
+        Ok(true)
+    }
+
+    /// Deletes an account in decision 0141's order: first nobody gets in any more, then its table
+    /// goes, then what is kept, and its row last. True when all of it is gone; if not,
+    /// [`Lobby::finish_deletions`] goes on.
+    pub async fn delete_account(&self, account: &str) -> Result<bool, String> {
+        // Before its turn: a table that is starting for it is not kept.
+        self.book.delete_account(account)?;
+        let _turn = self.turn(account).await;
+        let purged = self.purge(account, None).await;
+        if let Err(why) = &purged {
+            eprintln!("nat20-lobby: account {account} is not all deleted yet: {why}");
+        }
+        Ok(purged.is_ok())
+    }
+
+    /// Everything of a story or an account that is marked for deletion; whoever calls has the turn.
+    async fn purge(&self, account: &str, story: Option<&str>) -> Result<(), String> {
+        if let Some(held) = self.book.table(account)?
+            && (story.is_none() || held.story.as_deref() == story)
+        {
+            self.put_away(&held.id).await?;
+        }
+        self.records.delete(account, story).await?;
+        match story {
+            Some(story) => self.book.forget_story(story),
+            None => self.book.forget_account(account),
+        }
+    }
+
+    /// Goes on with every deletion that could not be finished. One that fails again waits for the
+    /// next time.
+    pub async fn finish_deletions(&self) -> Result<(), String> {
+        for (account, story) in self.book.deleting()? {
+            let _turn = self.turn(&account).await;
+            if let Err(why) = self.purge(&account, story.as_deref()).await {
+                eprintln!("nat20-lobby: account {account} is not all deleted yet: {why}");
+            }
+        }
+        Ok(())
+    }
+}

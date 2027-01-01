@@ -40,11 +40,25 @@ pub const ADMIN_ROOTS: [&str; 8] = [
     "HeroList",
 ];
 
+/// The lobby's roots, for the app's sign-up and its stories in the cloud (CON-73, CON-80).
+pub const LOBBY_ROOTS: [&str; 10] = [
+    "SignUpNonce",
+    "SignUp",
+    "SignedUp",
+    "OfferList",
+    "StoryList",
+    "OpenStory",
+    "StoryOpened",
+    "StoryDeleted",
+    "AccountDeleted",
+    "LobbyError",
+];
+
 /// One Swift file: the roots its types are reached from, and the `public enum` that holds them.
 pub struct Target<'a> {
     /// The definitions whose types, and every type they reach, are emitted.
     pub roots: &'a [&'a str],
-    /// The enum's name: `Wire`, `Admin`.
+    /// The enum's name: `Wire`, `Admin`, `Lobby`.
     pub name: &'a str,
     /// The enum's doc line.
     pub doc: &'a str,
