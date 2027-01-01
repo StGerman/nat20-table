@@ -16,7 +16,7 @@ The retelling: "Kit was inside the cube. I put my arms in to the elbows and got 
 | Who is inside the cube | Core, on a failed save | The cube's move and acid, Escape, Pull out | "Inside the cube" on the token |
 | That a creature is away | Core, on the jaunt | Targeting, areas, the turn order | The Away list; its turn still comes |
 | A size step | Core, while the spell lasts | Strength rolls, weapon damage, size limits | "Enlarged" or "reduced" on the token |
-| Uses left in a thing; when made things end | Core, by item id, as charges are (decision 0154) | The thing's options, the clock | The sheet; the berries leave the pack |
+| Uses left in a thing; when made things end | Core: uses by item id, as charges are (decision 0154); ends by making | The thing's options, the clock | The sheet; the berries leave the pack |
 
 None of these writes a deed. This box places nothing in Wend. Zoya read the board (`worlds/wend/deeds.md` in nat20-studio): no row is broken, and none of the nine owed deeds is paid here.
 
@@ -87,7 +87,7 @@ The question: it will come back beside one of you, so where do you stand in the 
 | | |
 | --- | --- |
 | M1 | An action can make items into its actor's pack: Goodberry makes ten. Eating one is the eater's own Bonus Action: 1 Hit Point, and that night counts the creature as fed. |
-| M2 | A made thing can have a lifetime, one end per item id: 24 hours after the latest cast. When the clock passes it, every copy leaves every pack and the ground. The roster saves it beside the charges. |
+| M2 | A made thing can have a lifetime, kept for each making apart: how many are left and when they end. Goodberry's is 24 hours after its own cast, and a later cast does not lengthen it. The oldest are eaten first. When the clock passes a making's end, what is left of it leaves the packs and the ground, its maker's pack first. The roster saves it beside the charges. |
 | M3 | An option of a thing can have a number of uses, and a thing can start with a rolled count, both by item id. The Robe: six named patches, twice each, and 4d4 unnamed ones. The Deck: 34 cards less 1d20 − 1. |
 | T1 | A table is registry data: a die and its rows. The engine rolls once, with a roll id, and the action applies the row. |
 | T2 | A row makes items or coin, or is told: the door, the pit, the window, the rowboat, the scroll of the wearer's choice, and the horse and mastiffs until Summons. |
@@ -155,7 +155,7 @@ Goals: worn gear needs no new record; a player's type for a creature that is awa
 | Roll kinds `table`, `item_start` | the card or patch drawn; a starting count | full | `table` as any roll; `item_start` no | as the owner |
 | Events `items_made`, `items_vanished` | `{actor, item, count}` | yes | yes | yes |
 | The caster's sheet: `phantasm` | `{target, position_ft}` while it is held | yes | yes | no |
-| `unplaced_illusions[].as`; roster `made` | the drawn name, and 0171's K1 takes a card's effect; `[{item, until}]` | yes | no | no |
+| `unplaced_illusions[].as`; roster `made` | the drawn name, and 0171's K1 takes a card's effect; `[{item, maker, left, until}]` | yes | no | no |
 
 No view gains a creature's size: the step is a word. A worn thing's id is seen wherever a whole thing's id is seen now.
 
