@@ -255,6 +255,7 @@ impl Game {
         let trial = self.spawn_all(scene.spawns.iter().flat_map(|s| &s.creatures), pregens)?;
         self.settle_captives(creatures, &trial);
         let all: Vec<SceneCreature> = creatures.iter().chain(&trial).cloned().collect();
+        self.keep_neutral(&all);
         let sides = check_sides(&self.engine, &all);
         self.remove_spawned(&trial);
         sides
@@ -441,16 +442,84 @@ impl Game {
         self.spawn_round = 0;
         // Spawning, despawning and ending a fight write nothing the log shows; skip them.
         self.global_seen = self.engine.event_log.events.len();
-        let hurt = scene.creatures.iter().filter(|c| c.hurt.is_some());
-        for handle in hurt.map(|c| &c.handle.0) {
-            if let Ok(entity) = self.entity(handle) {
+        for c in &scene.creatures {
+            if let Some(bound) = &c.bound {
+                self.tie_up(&c.handle.0, bound);
+            }
+        }
+        let known = |c: &&nat20_api_contract::SceneCreature| c.hurt.is_some() || c.bound.is_some();
+        for c in scene.creatures.iter().filter(known) {
+            if let Ok(entity) = self.entity(&c.handle.0) {
                 self.known_hurt(entity);
             }
         }
     }
 
-    /// What is wrong with somebody who comes hurt or ill (API-124, API-125) is how the party
-    /// finds them, not news, so its beginning is not logged.
+    /// Ties `handle` up as its scene says somebody already did (API-126). Whoever tied it may be
+    /// gone from the scene: then nobody is named for it.
+    fn tie_up(&mut self, handle: &str, bound: &nat20_api_contract::Binding) {
+        let Ok(entity) = self.entity(handle) else {
+            return;
+        };
+        let by = bound.by.as_ref().and_then(|by| self.entity(&by.0).ok());
+        systems::effects::add_effect_template(
+            &mut self.engine,
+            by.unwrap_or(entity),
+            entity,
+            ModifierSource::Custom("Bound".into()),
+            &EffectInstanceTemplate {
+                effect_id: conditions::binding_effect(bound.with),
+                lifetime: EffectLifetimeTemplate::Permanent,
+                end_condition: None,
+                grapple: None,
+            },
+            None,
+            ActionConditionResolution::Unconditional,
+        );
+    }
+
+    /// The Hit Points people were left with, by npc id, for whoever this scene places from now
+    /// on, its spawns included.
+    pub fn remember_wounds(&mut self, wounds: HashMap<String, u32>) {
+        self.wounds = wounds;
+    }
+
+    /// A person comes back with the Hit Points they were last left with (API-126), where the
+    /// scene has them with more.
+    pub fn keep_wound(&mut self, handle: &str, npc: Option<&str>) {
+        let (Some(&hp), Ok(entity)) = (
+            npc.and_then(|npc| self.wounds.get(npc)),
+            self.entity(handle),
+        ) else {
+            return;
+        };
+        if hp < hit_points(&self.engine, entity).0 {
+            systems::health::restore(&mut self.engine.world, entity, hp);
+            self.hp.insert(entity, hit_points(&self.engine, entity));
+        }
+    }
+
+    /// A night's sleep brings a wounded person back to their maximum (API-126). It knits no
+    /// broken leg and cures no illness, so somebody with an injury stays as they are, and so
+    /// does somebody down.
+    pub fn sleep_wound_off(&mut self, handle: &str) {
+        let Ok(entity) = self.entity(handle) else {
+            return;
+        };
+        let world = &self.engine.world;
+        let up = matches!(
+            world.get::<&LifeState>(entity).as_deref(),
+            Ok(LifeState::Normal)
+        );
+        if up && !conditions::injured(&self.engine, entity) {
+            let (_, max, _) = hit_points(&self.engine, entity);
+            systems::health::restore(&mut self.engine.world, entity, max);
+            self.hp.insert(entity, hit_points(&self.engine, entity));
+        }
+    }
+
+    /// What is wrong with somebody who comes hurt, ill or tied up (API-124 to API-126) is how the
+    /// party finds them, not news, so its beginning is not logged.
     pub(super) fn known_hurt(&mut self, entity: Entity) {
         self.shown.insert(entity, self.snapshot(entity));
     }
