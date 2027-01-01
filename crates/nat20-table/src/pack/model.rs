@@ -388,14 +388,23 @@ fn depth(solid: &SeatSolid, at: Feet) -> Option<f64> {
             if inside { edge } else { 0.0 }
         }
         SeatSolid::Line { thick_ft, .. } | SeatSolid::Board { thick_ft, .. } => {
-            let nearest = foot
-                .windows(2)
-                .map(|piece| to_outline(at, piece).1)
-                .fold(f64::INFINITY, f64::min);
-            thick_ft.max(CARD_FT) / 2.0 - nearest
+            let half = thick_ft.max(CARD_FT) / 2.0;
+            foot.windows(2)
+                .map(|piece| in_piece(at, piece[0], piece[1], half))
+                .fold(0.0, f64::max)
         }
     };
     (deep > 0.0).then_some(deep)
+}
+
+/// How deep a point lies in one straight piece of a line or a board, which ends square where its
+/// points do; 0 or less when it stands clear of it.
+fn in_piece(at: Feet, (ax, ay): (f64, f64), (bx, by): (f64, f64), half: f64) -> f64 {
+    let long = (bx - ax).hypot(by - ay).max(f64::MIN_POSITIVE);
+    let (dx, dy) = ((bx - ax) / long, (by - ay) / long);
+    let (x, y) = (at.x_ft - ax, at.y_ft - ay);
+    let (along, across) = (x * dx + y * dy, x * dy - y * dx);
+    (half - across.abs()).min(along).min(long - along)
 }
 
 /// What is wrong with a solid's own numbers.
@@ -648,6 +657,8 @@ mod tests {
             // A leaf stands at its gate, a sign hangs over the stone's point.
             r#"{"shape":"board","anchor":"gate","from_ft":[-4,0],"to_ft":[4,0],"height_ft":4,"thick_ft":0.3,"skin":"planks"}"#,
             r#"{"shape":"board","from_ft":[8,20],"to_ft":[12,20],"base_ft":7,"height_ft":2,"thick_ft":0.3,"skin":"planks"}"#,
+            // It ends a foot short of the stone, however thick it is.
+            r#"{"shape":"board","from_ft":[8,20],"to_ft":[9,20],"height_ft":2,"thick_ft":3,"skin":"planks"}"#,
         ]
         .join(",");
         let model = model(&yard).expect("a model");
@@ -660,7 +671,7 @@ mod tests {
         .expect("skins");
         let seat = model.seat("wend", &anchors(), &skins);
         assert_eq!(seat.ground, "ground/wend/mill-yard.webp");
-        assert_eq!(seat.solids.len(), 5);
+        assert_eq!(seat.solids.len(), 6);
         assert_eq!(
             seat.solids[1],
             SeatSolid::Box {
