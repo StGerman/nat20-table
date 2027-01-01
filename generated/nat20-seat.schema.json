@@ -19,6 +19,18 @@
     "device": {
       "$ref": "#/$defs/DeviceMessage"
     },
+    "game_heard": {
+      "$ref": "#/$defs/GameHeard"
+    },
+    "game_left": {
+      "$ref": "#/$defs/GameLeft"
+    },
+    "game_order": {
+      "$ref": "#/$defs/GameOrder"
+    },
+    "game_ready": {
+      "$ref": "#/$defs/GameReady"
+    },
     "hero_list": {
       "$ref": "#/$defs/HeroList"
     },
@@ -105,7 +117,11 @@
     "story_opened",
     "story_deleted",
     "account_deleted",
-    "lobby_error"
+    "lobby_error",
+    "game_order",
+    "game_ready",
+    "game_left",
+    "game_heard"
   ],
   "x-nat20-wires": {
     "agent": 4,
@@ -6838,6 +6854,140 @@
           "type": "string",
           "const": "dropped"
         }
+      ]
+    },
+    "GameHeard": {
+      "description": "The lobby heard it.",
+      "type": "object",
+      "properties": {
+        "wanted": {
+          "description": "Whether the lobby still wants this table. When not, its Machine puts the story away and goes.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "wanted"
+      ]
+    },
+    "GameLeft": {
+      "description": "The table has put its story away, and its Machine is about to go.",
+      "type": "object",
+      "properties": {
+        "ended": {
+          "description": "Whether the story is over, and leaves the player's list.",
+          "type": "boolean",
+          "default": false
+        },
+        "place": {
+          "description": "The name of the place the story stopped at, as the player's page has it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "description": "The title of the adventure it stopped in, when another followed the one it began with.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "GameOrder": {
+      "description": "One table to start: everything its host needs to know. It says nothing of who the player is but\nour own id for the account.",
+      "type": "object",
+      "properties": {
+        "account": {
+          "description": "The account's id, which goes into the run's record.",
+          "type": "string"
+        },
+        "language": {
+          "description": "The language it is told in.",
+          "$ref": "#/$defs/Language"
+        },
+        "play": {
+          "description": "What it plays.",
+          "$ref": "#/$defs/GamePlay"
+        },
+        "table": {
+          "description": "The table's id at the lobby, new at every opening. Its record lies under it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "table",
+        "account",
+        "play",
+        "language"
+      ]
+    },
+    "GamePlay": {
+      "description": "What a table in the cloud plays.",
+      "oneOf": [
+        {
+          "description": "A story.",
+          "type": "object",
+          "properties": {
+            "adventure": {
+              "description": "The adventure's folder.",
+              "type": "string"
+            },
+            "from": {
+              "description": "The table that played it last, whose save it goes on from; absent for a new story.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "hero": {
+              "description": "The player's own hero, when they brought one.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "const": "story"
+            },
+            "story": {
+              "description": "The story's id.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "story",
+            "adventure"
+          ]
+        },
+        {
+          "description": "A visit to the arrivals book.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "arrivals"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    "GameReady": {
+      "description": "A phone can sit down at the table now.",
+      "type": "object",
+      "properties": {
+        "link": {
+          "description": "The table's link.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "link"
       ]
     },
     "GoPurpose": {
