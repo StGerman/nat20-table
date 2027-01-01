@@ -19,4 +19,4 @@ Lowest layer (decision 0080): tests with no model for the tool, the rule and the
 
 ## Status
 
-partial. 2026-12-31: the table's half. A scene file's `endings` give the Narrator `end_scene` and its rule, the deed index reads them, and a scene may give more than one list of ways out, one call each. Left: the scenes and the lines people remember, in nat20-studio; the `content.lock` move; the live runs.
+partial. 2026-12-31: the table's half. A scene file's `endings` give the Narrator `end_scene` and its rule, the deed index reads them, and a scene may give more than one list of ways out, one call each. 2027-01-01: the scenes, the lines Osric and Wenna remember and the two cards' conditions are in nat20-studio (studio #70), and `content.lock` names them. Left: the live runs of one scene alone: the cellar bought, the cellar fought, the green with a prisoner and a purse, and Osric's page on a return to Wendford.
