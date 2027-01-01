@@ -115,3 +115,20 @@ fn the_gold_piece_paid_to_the_boss_is_found_on_its_body_and_taken_back() {
     assert_eq!(left["coins"], coins(0), "{left}");
     assert_eq!(left["items"], json!([]), "{left}");
 }
+
+/// A rope in the pack beside a weapon on the floor stopped the engine: the rope asked the weapon
+/// which effects are on it (ENG-110).
+#[test]
+fn a_rope_beside_a_dropped_weapon_lists_moves() {
+    let mut cellar = Cellar::new();
+    cellar.ok(
+        json!({ "cmd": "place_item", "item": "rope", "handle": "rope",
+        "at": "back_door" }),
+    );
+    cellar.step_up_to_the_boss();
+    cellar.ok(json!({ "cmd": "pick_up", "actor": "bren", "item": "rope" }));
+    cellar.ok(json!({ "cmd": "drop", "actor": BOSS, "item": "scimitar" }));
+    let listed = cellar.ok(json!({ "cmd": "legal_actions", "actor": "bren" }));
+    let options = listed["result"]["options"].as_array().unwrap();
+    assert!(!options.is_empty(), "{listed}");
+}
