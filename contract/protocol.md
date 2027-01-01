@@ -590,6 +590,7 @@ A spell the engine leaves to the Narrator's words (`narrated`) may put something
 | `reach` on each road out of here, and `world.trip` (the route's legs over discovered places only, §4.11) | no (the DM reads `route` and the roads) | yes | yes |
 | `world.drives` (whether this player may call `travel`) | n/a | yes | yes, for themselves |
 | `world.card.id`, `world.card.zone`, the deck, the draw roll | yes | no | no |
+| A pack scene's `matters` (the one line that says what matters in it, AGT-219; the engine never has it, the table gives it to the Narrator alone) | yes | no | no |
 | `world.offered`, `world.card.note`, `cards_offered`, `card_picked`, `card_shown` (the cards a draw offered, the pick and its reason, a card's note, the card on the table with the deeds it reads and its forewarned choice) | yes | no | no |
 | a choice's `keeps` and `breaks` in `world.card.choices`, `world.offered` and `cards_offered` (the customs it keeps or breaks, API-55) | yes | no | no |
 | `world.deeds`, `site_deeds`, `deed_remembered` (deeds, who did them, the day and the contract) | yes | no | no |

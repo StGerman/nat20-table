@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2027-01-02
-- **Decided by:** the scope is Stas's (project thread, 2027-01-01: places 1 to 5 of the list let go, the SRD's Disadvantage against a Hostile creature kept; Advantage from "a roll that worked or a fact of the engine", joined into one ground the same hour). The way it is done was Claude's proposal, and Stas accepted the design on 2027-01-02 (same thread). A foe runs on the Narrator's word, with no roll for courage, since the SRD has none (design F2).
+- **Decided by:** the scope is Stas's (project thread, 2027-01-01: places 1 to 5 of the list let go, the SRD's Disadvantage against a Hostile creature kept; Advantage from "a roll that worked or a fact of the engine", joined into one ground the same hour). The way it is done was Claude's proposal, and Stas accepted the design on 2027-01-02 (same thread), leaving open only how it is decided that a foe runs (design F2).
 
 ## Context
 
