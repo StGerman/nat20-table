@@ -168,6 +168,9 @@ struct SceneCreature {
     /// What its stat block alone puts in its pack (a Priest's amulet). The block gives it again
     /// wherever the person is placed next, so it is never written back as theirs (MAP-74).
     block_pack: Vec<ItemId>,
+    /// It came into the running scene with `load_scene{party}`; the scene's own file, a spawn or
+    /// the DM placed every other.
+    carried: bool,
 }
 
 /// A target the monster policy weighs.
@@ -407,6 +410,9 @@ pub struct Game {
     pending: Vec<Pending>,
     /// Hit Points per creature as of the last logged event.
     hp: HpTracker,
+    /// The Hit Points people of the story were left with, by npc id, for those this scene places
+    /// (API-126).
+    wounds: HashMap<String, u32>,
     keys: RollKeys,
     global_seen: usize,
     /// Set when combat ended by itself: the side left standing, if any.
@@ -536,6 +542,7 @@ impl Game {
             shoves: Vec::new(),
             provokers: None,
             spawn_round: 0,
+            wounds: HashMap::new(),
             yielded: HashSet::new(),
             paid: level_up::Paid::default(),
             blow_round: 0,
@@ -2349,6 +2356,9 @@ impl Game {
             .flat_map(|s| s.creatures.iter().cloned())
             .collect();
         let entities = self.place_defs(&defs, false)?;
+        for def in &defs {
+            self.keep_wound(&def.handle.0, def.npc.as_deref());
+        }
         for spawn in spawns {
             self.scene.placed.insert(spawn.id.clone());
             self.pending.push(Pending {
@@ -2386,6 +2396,7 @@ impl Game {
                     npc: def.npc.clone(),
                     stays: def.stays,
                     block_pack: goods::block_pack(&self.engine, entity, def),
+                    carried: false,
                 }),
                 Err(e) => {
                     failed = Some(e);
@@ -2406,7 +2417,11 @@ impl Game {
                         }
                     }
                 }
+            } else {
+                let present = self.scene.creatures.clone();
+                self.settle_captives(&present, &new);
             }
+            self.keep_neutral(&all);
             failed = check_sides(&self.engine, &all).err();
         }
         if failed.is_none() {
@@ -2536,6 +2551,7 @@ impl Game {
             npc: None,
             stays: false,
             hurt: None,
+            bound: None,
         };
         self.place_def(&def, monster, name)
     }
@@ -3055,6 +3071,21 @@ impl Game {
         self.attitude_overrides(eb, |o| {
             o.entities.insert(ea, attitude);
         });
+    }
+
+    /// A neutral creature is nobody's foe, whatever the factions say (API-126): a commoner tied up
+    /// among goblins is in nobody's fight.
+    fn keep_neutral(&mut self, creatures: &[SceneCreature]) {
+        for (i, a) in creatures.iter().enumerate() {
+            for b in &creatures[i + 1..] {
+                let hostile =
+                    systems::factions::mutual_attitude(&self.engine.world, a.entity, b.entity)
+                        == Attitude::Hostile;
+                if hostile && (a.side == Side::Neutral) != (b.side == Side::Neutral) {
+                    self.align_attitudes(a, b);
+                }
+            }
+        }
     }
 
     /// Changes `entity`'s attitude overrides in core, adding the component the first time.
@@ -5041,32 +5072,42 @@ fn spawn_bare(
     }
 }
 
+/// Whether core's attitude between two creatures is the one their sides ask for.
+fn sides_agree(engine: &EngineState, a: &SceneCreature, b: &SceneCreature) -> bool {
+    let hostile =
+        systems::factions::mutual_attitude(&engine.world, a.entity, b.entity) == Attitude::Hostile;
+    let opposing = matches!(
+        (a.side, b.side),
+        (Side::Party, Side::Hostile) | (Side::Hostile, Side::Party)
+    );
+    hostile == opposing
+}
+
+/// Refuses creatures whose attitudes are not those of their sides: one of them hostile to a
+/// creature it does not oppose, or an opponent nobody is hostile to.
 fn check_sides(engine: &EngineState, creatures: &[SceneCreature]) -> Result<(), ApiError> {
     for (i, a) in creatures.iter().enumerate() {
         for b in &creatures[i + 1..] {
+            if sides_agree(engine, a, b) {
+                continue;
+            }
             let hostile = systems::factions::mutual_attitude(&engine.world, a.entity, b.entity)
                 == Attitude::Hostile;
-            let should_be = matches!(
-                (a.side, b.side),
-                (Side::Party, Side::Hostile) | (Side::Hostile, Side::Party)
-            );
-            if hostile != should_be {
-                return Err(error(
-                    ErrorCode::BadScene,
-                    format!(
-                        "{} ({}) and {} ({}) are {}, so the fight could never end.",
-                        a.handle,
-                        side_word(a.side),
-                        b.handle,
-                        side_word(b.side),
-                        if hostile {
-                            "hostile to each other but not on opposing sides"
-                        } else {
-                            "on opposing sides but not hostile"
-                        }
-                    ),
-                ));
-            }
+            return Err(error(
+                ErrorCode::BadScene,
+                format!(
+                    "{} ({}) and {} ({}) are {}, so the fight could never end.",
+                    a.handle,
+                    side_word(a.side),
+                    b.handle,
+                    side_word(b.side),
+                    if hostile {
+                        "hostile to each other but not on opposing sides"
+                    } else {
+                        "on opposing sides but not hostile"
+                    }
+                ),
+            ));
         }
     }
     Ok(())

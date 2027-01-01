@@ -1,0 +1,41 @@
+{
+    "id": "tied_home",
+    "description": "The scene after tied_cellar (API-126): the apprentice stands here with the Hit Points they were left with, the one who came along or the one the scene places. Dead, they are not here, and `apprentice_home` is not written.",
+    "anchors": [
+        {
+            "id": "way_in",
+            "name": "the way in",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        }
+    ],
+    "creatures": [
+        {
+            "handle": "apprentice",
+            "monster": "commoner",
+            "side": "neutral",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 20.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            },
+            "npc": "test_apprentice"
+        }
+    ],
+    "party_start": [
+        "way_in"
+    ],
+    "on_load": [
+        "apprentice_home"
+    ],
+    "on_load_unless": [
+        "killed_test_apprentice"
+    ]
+}
