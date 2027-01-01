@@ -24,6 +24,8 @@ const WEBP: &str = "<name>.webp: lower-case letters, digits and -";
 const DOOR_IN_WALL_FT: f64 = 2.0;
 /// How much room a person takes upward, in feet: what hangs higher stands on nobody's point.
 const HEADROOM_FT: f64 = 6.0;
+/// What a board with no thickness of its own counts as when it crosses a point, in feet.
+const CARD_FT: f64 = 0.1;
 
 /// Points on the ground in order, (x, y) in feet.
 type Outline = Vec<(f64, f64)>;
@@ -337,6 +339,31 @@ fn foot(solid: &SeatSolid) -> Outline {
     points.iter().map(|&[x, y]| (x, y)).collect()
 }
 
+/// The outermost points of the ground a solid covers: a thing along a line reaches half its
+/// thickness to each side of it, and ends where the line does.
+fn reach(solid: &SeatSolid) -> Outline {
+    let foot = foot(solid);
+    let (SeatSolid::Line { thick_ft, .. } | SeatSolid::Board { thick_ft, .. }) = solid else {
+        return foot;
+    };
+    foot.windows(2)
+        .flat_map(|piece| {
+            let ((ax, ay), (bx, by)) = (piece[0], piece[1]);
+            let long = (bx - ax).hypot(by - ay).max(f64::MIN_POSITIVE);
+            let (x, y) = (
+                (ay - by) / long * thick_ft / 2.0,
+                (bx - ax) / long * thick_ft / 2.0,
+            );
+            [
+                (ax + x, ay + y),
+                (ax - x, ay - y),
+                (bx + x, by + y),
+                (bx - x, by - y),
+            ]
+        })
+        .collect()
+}
+
 /// From where to where a solid stands, upward, in feet.
 fn upward(solid: &SeatSolid) -> (f64, f64) {
     match solid {
@@ -365,7 +392,7 @@ fn depth(solid: &SeatSolid, at: Feet) -> Option<f64> {
                 .windows(2)
                 .map(|piece| to_outline(at, piece).1)
                 .fold(f64::INFINITY, f64::min);
-            thick_ft / 2.0 - nearest
+            thick_ft.max(CARD_FT) / 2.0 - nearest
         }
     };
     (deep > 0.0).then_some(deep)
@@ -467,7 +494,7 @@ impl Model {
             Err(fault) => return vec![fault],
         };
         let mut out: Vec<String> = shape_problems(&made).into_iter().map(Into::into).collect();
-        if !foot(&made).iter().all(|&(x, y)| self.frame_ft.holds(x, y)) {
+        if !reach(&made).iter().all(|&(x, y)| self.frame_ft.holds(x, y)) {
             out.push("stands inside the frame".into());
         }
         for a in anchors.iter().filter(|a| Some(&a.id) != solid.anchor()) {
@@ -665,6 +692,16 @@ mod tests {
             (
                 r#"{"shape":"line","points_ft":[[-60,-10],[-6,-10]],"height_ft":4,"thick_ft":3,"skin":"hedge"}"#,
                 "stands inside the frame",
+            ),
+            // Its foot runs along the edge, so half of it lies past.
+            (
+                r#"{"shape":"line","points_ft":[[-55,10],[-55,40]],"height_ft":4,"thick_ft":3,"skin":"hedge"}"#,
+                "stands inside the frame",
+            ),
+            // A thing as thin as paper still crosses a point.
+            (
+                r#"{"shape":"board","from_ft":[8,20],"to_ft":[12,20],"height_ft":2,"skin":"planks"}"#,
+                "stands on anchor stone's point",
             ),
             (
                 r#"{"shape":"box","footprint_ft":[[8,18],[12,18],[12,22],[8,22]],"height_ft":2,"skin":"logs"}"#,
