@@ -220,6 +220,20 @@ impl Hour {
         (made.lo, writer)
     }
 
+    /// [`Hour::table`] at a table nobody sits at: an AI player plays the hero (CON-92).
+    fn table_of_ais(
+        &self,
+        dm: Arc<dyn DmAgent>,
+        finale: &str,
+    ) -> (LoopOptions, tokio::task::JoinHandle<Result<(), String>>) {
+        let (engine, seat) = (self.engine.clone(), None);
+        let sat = Sat { engine, dm, seat };
+        let mut made = self.studio.options_played("fighter", sat, false);
+        made.lo.finale = Some(finale.into());
+        let writer = tokio::spawn(write_out(made.emits, None, None, None));
+        (made.lo, writer)
+    }
+
     /// The hook a live game gives its loop: the party saved; `fails` refuses instead.
     fn then(&self, fails: Option<NoNext>, asked: &Arc<AtomicUsize>) -> Then {
         let (party, engine, asked) = (self.party.clone(), self.engine.clone(), asked.clone());
@@ -592,6 +606,65 @@ async fn the_mill_opens_on_what_the_first_hour_gave() {
     for deed in ["signed_the_paper", "yard_won"] {
         assert!(brief.contains(deed), "{deed}: {brief}");
     }
+}
+
+/// CON-92's last part, the hour's end: at a table nobody sits at, the adventure that follows
+/// opens on the made hero an AI player plays, as it does on the human's. The scripted prologue
+/// runs to its last scene, the party is saved once and the run names the Mill; a run the hero
+/// did not live through, or one that was stopped, names nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_next_adventure_follows_an_ai_players_hero() {
+    let hour = Hour::new("ais").await;
+    let asked = Arc::new(AtomicUsize::new(0));
+    let (mut lo, writer) = hour.table_of_ais(Walks::the_pack(false), "p3_yard");
+    lo.then = Some(hour.then(None, &asked));
+    let table = TableLoop::new(lo);
+    assert_eq!(table.human().ok(), None, "nobody sits at this table");
+    let report = table.run("p1_quay", None).await.expect("the run");
+    assert_eq!(report.stop, None);
+    assert_eq!(report.then.as_deref(), Some("The Silent Mill"));
+    assert_eq!(asked.load(Ordering::SeqCst), 1, "asked once");
+    drop(table);
+    writer.await.expect("the writer").expect("the record");
+    let saved = hour.party.as_saved().expect("the party file");
+    assert!(saved.loaded.is_some(), "the party is saved");
+
+    // Stopped by its operator: the run was cut, and nothing follows.
+    let hour = Hour::new("ais-stopped").await;
+    let (lo, _writer) = hour.table_of_ais(Arc::new(Opens::quiet()), "p3_yard");
+    let table = TableLoop::new(lo);
+    for (scene, _) in WON {
+        table.loads(scene, None).await;
+    }
+    table.dm_tools.start_wake();
+    assert!(!table.follows_on().await, "the run is not over");
+    table.end("stopped", Some(StopKind::Operator));
+    assert!(!table.follows_on().await);
+
+    // The hero died in the yard: whatever the run's last line says, nothing follows.
+    let mut died = None;
+    for seed in 1..=20 {
+        let hour = Hour::seeded(&format!("ais-died-{seed}"), seed).await;
+        let (lo, _writer) = hour.table_of_ais(Arc::new(Opens::quiet()), "p3_yard");
+        let table = TableLoop::new(lo);
+        for (scene, _) in WON {
+            table.loads(scene, None).await;
+        }
+        table.dm_tools.start_wake();
+        let hero = table.dm_tools.hero_seat().expect("the hero's seat").0;
+        let dead = |party: &[CreatureFull]| {
+            let hero = party.iter().find(|c| c.handle.0 == hero);
+            hero.is_some_and(|c| c.life_state == LifeState::Dead)
+        };
+        table.beaten(&[&hero], dead).await;
+        if dead(&table.party_now().await) {
+            died = Some((hour, table));
+            break;
+        }
+    }
+    let (_hour, table) = died.expect("on one seed of twenty the hero dies in the yard");
+    table.ends_after("yard_won").await;
+    assert!(!table.follows_on().await);
 }
 
 /// CON-92's last part: at a table nobody sits at, the made hero is an AI player's, and no turn

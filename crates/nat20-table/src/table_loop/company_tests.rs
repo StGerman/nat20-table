@@ -133,14 +133,24 @@ impl Studio {
 
     /// What [`Studio::table`]'s loop is made with, on `sat`'s engine, Narrator and seat.
     pub(super) fn options(&self, trade: &str, sat: Sat) -> Made {
+        self.options_played(trade, sat, true)
+    }
+
+    /// [`Studio::options`] with the person at the hero's seat (`human`), or with an AI player
+    /// there, at a table nobody sits at (CON-92): then the hero's player is the first counted.
+    pub(super) fn options_played(&self, trade: &str, sat: Sat, human: bool) -> Made {
         let dir = self.small.pack();
         let scenes = read_text_scenes(&dir).expect("the scenes");
         let mut adventure = read_skeleton(&dir).expect("the skeleton");
         let seating = self.seating(trade);
-        let ais: Vec<Handle> = seating.companions().map(|h| Handle(h.into())).to_vec();
+        let mut ais: Vec<Handle> = seating.companions().map(|h| Handle(h.into())).to_vec();
         let left = seating.route.left;
-        let mut options = TableOptions::new(sat.engine, Some(Handle(left.into())), ais.clone());
-        options.seated = true;
+        if !human {
+            ais.insert(0, Handle(left.into()));
+        }
+        let hero = human.then(|| Handle(left.into()));
+        let mut options = TableOptions::new(sat.engine, hero, ais.clone());
+        options.seated = human;
         let (game, emits) = GameState::new(options);
         let counted: Vec<Arc<Counted>> = ais
             .into_iter()
@@ -150,10 +160,10 @@ impl Studio {
             .iter()
             .map(|c| c.clone() as Arc<dyn PlayerAgent>)
             .collect();
-        let seat = sat.seat.unwrap_or_else(|| {
-            Arc::new(ScriptedSeat::new(left, vec![], SeatPolicy::Pass, &[])) as Arc<dyn Seat>
-        });
-        let mut lo = LoopOptions::new(game, sat.dm, players, Some(seat));
+        let passes =
+            || Arc::new(ScriptedSeat::new(left, vec![], SeatPolicy::Pass, &[])) as Arc<dyn Seat>;
+        let seat = human.then(|| sat.seat.unwrap_or_else(passes));
+        let mut lo = LoopOptions::new(game, sat.dm, players, seat);
         let characters = self.small.characters();
         let gone = read_character_in(&characters, left).expect("the card of the one who left");
         name_the_one_who_left(&mut adventure, &gone.header);

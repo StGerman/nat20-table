@@ -852,16 +852,12 @@ impl TableLoop {
             stat_blocks: options.stat_blocks,
             text_scenes: options.text_scenes,
         };
-        // In a pack seated by role the hero joins in the seat of the one who left; anywhere
-        // else the hero's seat is the one every load recasts.
-        let by_role = options.seating.as_ref().map(|s| s.route.left.to_owned());
-        let recast = options.cast.first().map(|seat| seat.handle.0.clone());
-        let hero_seat = by_role.or(recast).map(Handle);
         let dm_tools = Arc::new(
             DmTools::new(game.clone(), Some(passes))
                 .with_cast(options.cast)
                 .with_seating(options.seating),
         );
+        let hero_seat = dm_tools.hero_seat();
         Arc::new(TableLoop {
             game,
             dm: options.dm,

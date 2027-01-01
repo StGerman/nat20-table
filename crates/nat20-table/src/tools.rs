@@ -1854,6 +1854,15 @@ impl DmTools {
         self.game.with(|s| s.human.clone())
     }
 
+    /// The seat a made hero sits in (CON-92), whoever plays them: in a pack seated by role the
+    /// seat of the one who left, anywhere else the seat every load recasts. None at a table
+    /// with no made hero.
+    pub(crate) fn hero_seat(&self) -> Option<Handle> {
+        let by_role = self.seating.as_ref().map(|s| s.route.left.to_owned());
+        let recast = self.cast.first().map(|seat| seat.handle.0.clone());
+        by_role.or(recast).map(Handle)
+    }
+
     fn human_name(&self) -> String {
         self.human().map_or_else(|| "undefined".into(), |h| h.0)
     }
@@ -3871,13 +3880,15 @@ impl DmTools {
 
     /// Whether the adventure ended as the one that follows it asks (rule H3 of
     /// `docs/design/prologue-party-and-handoff-design.md`): in play, by its last exit and not
-    /// turned down, with the human's character alive, after its last scene or with the whole
-    /// party down after an ending its scene's header lists under `closes`.
+    /// turned down, with the hero alive, after its last scene or with the whole party down
+    /// after an ending its scene's header lists under `closes`. The hero is the human's
+    /// character, or at a table nobody sits at the made hero an AI player plays (CON-92).
     pub(crate) async fn goes_on(&self) -> Result<bool, String> {
         let over = self
             .game
             .with(|s| s.stop.is_none() && s.ended.as_deref() == Some(OVER));
-        let Some(human) = self.human().filter(|_| over) else {
+        let hero = self.human().or_else(|| self.hero_seat());
+        let Some(human) = hero.filter(|_| over) else {
             return Ok(false);
         };
         let r = self.game.engine.request("dm", Command::GetState {}).await?;
