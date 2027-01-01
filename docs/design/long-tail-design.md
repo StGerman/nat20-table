@@ -57,7 +57,7 @@ The question: do you spend your action and half your blood to get a friend out n
 | --- | --- |
 | G1 | Engulf is a move through the spaces of Large or smaller creatures with no Opportunity Attacks, on the charge core has, while the cube has room: one Large creature or four smaller. |
 | G2 | Each creature entered, once a move, makes a DC 12 Dexterity save. Failed: 3d6 Acid, and it is inside. Passed: half, and it is put on a free spot within 5 feet; with none, it fails. |
-| G3 | Inside, it is Restrained, casts nothing with words, takes 3d6 Acid at the start of each of the cube's turns, is suffocating, and has Total Cover both ways, as a swallowed creature has. It moves when the cube moves: that is new in core. |
+| G3 | Inside, it is Restrained, casts nothing with words, takes 3d6 Acid at the start of each of the cube's turns, is suffocating, and has Total Cover against everything outside the cube, and everything outside has it against the one within, as with a swallowed creature. The cube itself is no cover from its captive: whoever is inside can strike it. It moves when the cube moves: that is new in core. |
 | G4 | It gets out by Escape, its own action and a DC 12 Athletics check, or by Pull out: the action of a creature within 5 feet of the cube, the same check, and 3d6 Acid to the puller whether it works or not (SRD 5.1: "the creature making the attempt"; 5.2.1 is unclear). It lands on the nearest free spot. The cube's death frees everyone. |
 | G5 | Suffocating is one Exhaustion level at the end of each of its turns; all of them go when the hold ends (SRD 5.2.1, Suffocation). The Rug's Smother takes the same flag. |
 
