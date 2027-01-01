@@ -57,8 +57,16 @@ pub struct FlyConfig {
 pub struct Fly {
     config: FlyConfig,
     http: reqwest::Client,
-    /// Who waits for a table to be ready, by its id.
-    waiting: Mutex<HashMap<String, oneshot::Sender<String>>>,
+    /// The tables started here, by their id.
+    started: Mutex<HashMap<String, Started>>,
+}
+
+/// A table that starts, or runs.
+enum Started {
+    /// Who waits for it to be ready.
+    Waiting(oneshot::Sender<String>),
+    /// It was ready at this link.
+    At(String),
 }
 
 /// A Machine as Fly lists it.
@@ -114,7 +122,7 @@ impl Fly {
         Self {
             config,
             http,
-            waiting: Mutex::new(HashMap::new()),
+            started: Mutex::new(HashMap::new()),
         }
     }
 
@@ -243,17 +251,34 @@ impl Games for Fly {
                 GamePlay::Story { .. } => {}
             }
             let (ready, link) = oneshot::channel();
-            let waiting = || self.waiting.lock().expect("waiting lock");
-            waiting().insert(game.table.clone(), ready);
+            let started = || self.started.lock().expect("started lock");
+            started().insert(game.table.clone(), Started::Waiting(ready));
             let made = self.make(game, link).await;
-            waiting().remove(&game.table);
+            if made.is_err() {
+                started().remove(&game.table);
+            }
             made
         })
     }
 
     fn ready(&self, table: &str, link: String) -> bool {
-        let waiting = self.waiting.lock().expect("waiting lock").remove(table);
-        waiting.is_some_and(|waiting| waiting.send(link).is_ok())
+        let mut started = self.started.lock().expect("started lock");
+        match started.remove(table) {
+            Some(Started::Waiting(waiting)) => {
+                let heard = waiting.send(link.clone()).is_ok();
+                if heard {
+                    started.insert(table.into(), Started::At(link));
+                }
+                heard
+            }
+            // Said again: the answer to the first time was lost on its way.
+            Some(Started::At(at)) => {
+                let same = at == link;
+                started.insert(table.into(), Started::At(at));
+                same
+            }
+            None => false,
+        }
     }
 
     fn runs<'a>(&'a self, table: &'a str) -> Later<'a, bool> {
@@ -270,6 +295,10 @@ impl Games for Fly {
     }
 
     fn stop<'a>(&'a self, table: &'a str) -> Later<'a, ()> {
-        Box::pin(self.end(table))
+        Box::pin(async move {
+            self.end(table).await?;
+            self.started.lock().expect("started lock").remove(table);
+            Ok(())
+        })
     }
 }
