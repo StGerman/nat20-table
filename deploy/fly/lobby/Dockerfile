@@ -31,4 +31,6 @@ COPY --from=build /image /
 # The lobby's volume; on a game's Machine, its own disk, which goes with it.
 ENV NAT20_HOME=/data
 WORKDIR /app
-CMD ["nat20", "lobby"]
+# A game's Machine is asked for with `game` in the place of `lobby` (`crates/nat20-lobby/src/fly.rs`).
+ENTRYPOINT ["nat20"]
+CMD ["lobby"]
