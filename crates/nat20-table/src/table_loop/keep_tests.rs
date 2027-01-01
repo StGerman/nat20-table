@@ -428,7 +428,7 @@ async fn a_story_opened_again_ends_as_if_nobody_left() {
 async fn every_scene_of(adventure: &str, beats: u64) -> Vec<SceneSave> {
     let mut story = Story::new(adventure, "scenes");
     // The Mill's party lives through both fights.
-    story.seed = 4;
+    story.seed = 83;
     let at = story.sit(50_000).await;
     let first = live::first_scene(&story.cast).expect("a scene");
     at.table.begin(first, None).await.expect("it begins");
