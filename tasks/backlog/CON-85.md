@@ -16,3 +16,5 @@ Done, recommended: the app keeps the last name the panel gave each handle and na
 ## Status
 
 todo. Found in CON-55 row 5.
+
+CON-161 draws the page anew and closes this with it.
