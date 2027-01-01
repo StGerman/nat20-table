@@ -18,15 +18,18 @@ use std::{
 use axum::{Json, Router, routing::get};
 use data_encoding::BASE64URL_NOPAD;
 use nat20_lobby::{
-    Game, Games, Later, Lobby, LobbyConfig, Play, Records,
-    book::{Claim, Left, Table},
+    Games, Later, Lobby, LobbyConfig, Records,
+    book::{Claim, Table},
+    pass::Passes,
     routes,
 };
+use nat20_seat_contract::{GameOrder, GamePlay};
 use ring::signature::{RSA_PKCS1_SHA256, RsaKeyPair, RsaPublicKeyComponents};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 const CLIENT: &str = "oaiapp_phone";
+const KEY: &str = "0123456789abcdef0123456789abcdef";
 
 /// What happened, in order.
 type Told = Arc<Mutex<Vec<String>>>;
@@ -37,12 +40,12 @@ struct Pretend {
     told: Told,
     started: AtomicU32,
     running: Mutex<Vec<String>>,
-    games: Mutex<Vec<Game>>,
+    games: Mutex<Vec<GameOrder>>,
     fails: AtomicBool,
 }
 
 impl Games for Pretend {
-    fn start<'a>(&'a self, game: &'a Game) -> Later<'a, String> {
+    fn start<'a>(&'a self, game: &'a GameOrder) -> Later<'a, String> {
         Box::pin(async move {
             tokio::task::yield_now().await;
             if self.fails.load(SeqCst) {
@@ -222,6 +225,7 @@ impl House {
             max_tables,
             keys: format!("{keys}/keys"),
             behind_fly: false,
+            passes: Passes::new(KEY).unwrap(),
         };
         let lobby = Lobby::new(config, games.clone(), records.clone()).unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -285,6 +289,15 @@ impl House {
         self.ask("POST", "/open", token, Some(&body)).await
     }
 
+    /// The Machine of `table` says how it leaves, and its place is free.
+    async fn left(&self, table: &str, left: &Value) {
+        let pass = Passes::new(KEY).unwrap().of(table);
+        let path = format!("/games/{table}/left");
+        let (status, _) = self.ask("POST", &path, &pass, Some(left)).await;
+        assert_eq!(status, 200);
+        self.lobby.clear(table).await.unwrap();
+    }
+
     async fn stories(&self, token: &str) -> Vec<Value> {
         let (_, body) = self.ask("GET", "/stories", token, None).await;
         body["stories"].as_array().unwrap().clone()
@@ -322,7 +335,9 @@ fn same(want: &Value, got: &Value, known: &mut HashMap<String, String>) -> bool 
 async fn replay(path: &Path) {
     let name = path.file_stem().unwrap().to_string_lossy().into_owned();
     let house = House::open(&format!("fixture-{name}"), 1).await;
-    let mut known = HashMap::new();
+    // What the Machine of table `t1` shows.
+    let pass = Passes::new(KEY).unwrap().of("t1");
+    let mut known = HashMap::from([("$PASS".to_owned(), pass)]);
     for (index, line) in std::fs::read_to_string(path).unwrap().lines().enumerate() {
         let at = format!("{name}:{}", index + 1);
         let step: Value = serde_json::from_str(line).unwrap();
@@ -457,8 +472,8 @@ async fn two_devices_leave_one_table_running() {
     let games = house.games.games.lock().unwrap().clone();
     let first = games
         .iter()
-        .find(|g| matches!(&g.play, Play::Story { story, .. } if rests["story"] == **story));
-    let Play::Story { from, .. } = &games[2].play else {
+        .find(|g| matches!(&g.play, GamePlay::Story { story, .. } if rests["story"] == **story));
+    let GamePlay::Story { from, .. } = &games[2].play else {
         panic!("a story")
     };
     assert_eq!(from.as_ref(), Some(&first.unwrap().table));
@@ -480,11 +495,7 @@ async fn a_full_host_says_so_until_a_table_is_put_away() {
     assert_eq!(house.resume(&one, &story).await.0, 200);
 
     let table = house.lobby.book().tables().unwrap().remove(0).id;
-    let left = Left {
-        place: Some("the mill yard".into()),
-        ended: false,
-    };
-    house.lobby.left(&table, &left).await.unwrap();
+    house.left(&table, &json!({"place": "the mill yard"})).await;
     let listed = house.stories(&one).await;
     let listed = listed.iter().find(|s| s["id"] == story).unwrap();
     assert_eq!(listed["place"], "the mill yard");
@@ -492,17 +503,7 @@ async fn a_full_host_says_so_until_a_table_is_put_away() {
 
     // A story that is over leaves the list, and does not open again.
     let table = house.lobby.book().tables().unwrap().remove(0);
-    house
-        .lobby
-        .left(
-            &table.id,
-            &Left {
-                place: None,
-                ended: true,
-            },
-        )
-        .await
-        .unwrap();
+    house.left(&table.id, &json!({"ended": true})).await;
     assert_eq!(house.stories(&two).await, Vec::<Value>::new());
     assert_eq!(
         house.resume(&two, &json!(table.story)).await.1["code"],

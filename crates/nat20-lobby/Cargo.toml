@@ -25,5 +25,12 @@ sha2 = "0.10"
 tokio = { workspace = true }
 tokio-util = { workspace = true }
 
+[dev-dependencies]
+# One game's Machine, reached by a phone through a relay of our own on 127.0.0.1 (tests/fly.rs).
+iroh = { workspace = true }
+iroh-relay = { version = "1.7.0", default-features = false, features = ["server", "tls-ring-ml-kem"] }
+nat20-runtime = { workspace = true }
+url = "2"
+
 [lints]
 workspace = true

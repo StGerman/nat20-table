@@ -4,12 +4,12 @@
 
 use std::sync::Arc;
 
-use nat20_seat_contract::{OpenStory, StoryOpened};
+use nat20_seat_contract::{GameLeft, GameOrder, GamePlay, OpenStory, StoryOpened};
 use tokio::sync::OwnedMutexGuard;
 
 use crate::{
-    Game, Lobby, Play,
-    book::{Claim, Left, NewStory, Story, Table},
+    Lobby,
+    book::{Claim, NewStory, Story, Table},
     now,
 };
 
@@ -139,10 +139,10 @@ impl Lobby {
             Claim::Full => return Err(NotOpened::Busy),
             Claim::Refused => return Err(NotOpened::NoAccount),
         }
-        let game = Game {
+        let game = GameOrder {
             table: table.id.clone(),
             account: table.account,
-            play: story.map_or(Play::Arrivals, |story| Play::Story {
+            play: story.map_or(GamePlay::Arrivals {}, |story| GamePlay::Story {
                 story: story.id,
                 adventure: story.adventure,
                 hero: story.own_hero,
@@ -168,16 +168,21 @@ impl Lobby {
         self.book.gone(table)
     }
 
-    /// A table says how it leaves its story, because the player stopped, or came no more: it is put
-    /// away, and its place is free for another.
-    pub async fn left(&self, table: &str, left: &Left) -> Result<(), String> {
-        self.book.left(table, left, now())?;
+    /// A table said how it leaves its story, because the player stopped, or came no more: it is put
+    /// away, and its place is free for another. What it said is in the book already
+    /// ([`crate::book::Book::left`]).
+    pub async fn clear(&self, table: &str) -> Result<(), String> {
         let held = self.book.tables()?.into_iter().find(|t| t.id == table);
         let Some(held) = held else {
             return Ok(());
         };
         let _turn = self.turn(&held.account).await;
         self.put_away(table).await
+    }
+
+    /// What `table` says as it leaves its story.
+    pub fn left(&self, table: &str, left: &GameLeft) -> Result<(), String> {
+        self.book.left(table, left, now())
     }
 
     /// Takes a story off the account's list for good. False when it has no such story. What is kept
