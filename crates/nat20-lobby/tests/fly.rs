@@ -516,6 +516,20 @@ async fn a_table_is_stopped_to_make_room_for_another_story() {
     assert_eq!(world.cloud.seen()[1].0, "started", "a live table is kept");
     assert_eq!(lobby.book().stories(&reader).unwrap().len(), 2);
 
+    // A Machine that did not hear the answer says it is ready again.
+    let held = lobby.book().tables().unwrap().remove(0);
+    for (link, wanted) in [
+        (held.link.unwrap(), true),
+        ("nat20://cloud/other".into(), false),
+    ] {
+        let asked = http()
+            .post(format!("{}/games/{}/ready", world.lobby_at, held.id))
+            .bearer_auth(Passes::new(KEY).unwrap().of(&held.id))
+            .json(&json!({"link": link}));
+        let heard: Value = asked.send().await.unwrap().json().await.unwrap();
+        assert_eq!(heard["wanted"], wanted);
+    }
+
     // Nobody else speaks for a table.
     let table = lobby.book().tables().unwrap().remove(0).id;
     let passes = Passes::new(KEY).unwrap();
