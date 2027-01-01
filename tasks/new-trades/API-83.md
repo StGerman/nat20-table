@@ -5,7 +5,7 @@ title: "Pin after the rules, the monster policy rule T1, and the bench of the Mi
 pri: P1
 dest: Ours
 size: M
-state: partial
+state: done
 ---
 
 The table's core pin must reach the rules (ENG-50 core half to ENG-83) before any trade opens.
@@ -16,7 +16,7 @@ Lowest layer (decision 0080): a test with no model (table), then a person (Stas 
 
 ## Status
 
-partial 2026-12-26: built, and the bench waits for Stas to read it (exit row 6). The pin moved in table #922 and the pins after it. T1 is the bestiary's test in `adapter/conditions.rs`, which reads every condition of the pinned core. The bench of the Mill's two fights is in this task's PR, 240 fights with no model: the party comes out of the yard with 5 more Hit Points of 75 and falls less often, and the fights stay as long. Push and Cleave have names a player can read, a Push is offered only in a fight, and an attack with any SRD weapon reads in Russian (six did).
+done 2027-01-01: Stas read the bench and lets the numbers stand («Да пойдет», project thread, 2027-01-01 12:57Z; exit row 6). The pin moved in table #922 and the pins after it. T1 is the bestiary's test in `adapter/conditions.rs`, which reads every condition of the pinned core. The bench of the Mill's two fights is in this task's PR, 240 fights with no model: the party comes out of the yard with 5 more Hit Points of 75 and falls less often, and the fights stay as long. Push and Cleave have names a player can read, a Push is offered only in a fight, and an attack with any SRD weapon reads in Russian (six did).
 
 Earlier note:
 

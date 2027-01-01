@@ -20,4 +20,6 @@ todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 P
 
 2026-12-26: the arrivals book's new templates (API-87, `content.lock` 0a744936) put 18 of these spells on a trade's list, so their `waits_on` cells are cleared. 8 spells still wait on this task.
 
+2027-01-01: New trades is done, so of the waits above only MON-27 is left.
+
 2026-12-26: Dryad, Priest and Priest Acolyte moved here from MAP-70; they wait on DAT-15.
