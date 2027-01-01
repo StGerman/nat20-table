@@ -563,6 +563,14 @@ pub struct Scene {
         skip_serializing_if = "Option::is_none"
     )]
     pub target_minutes: Option<i64>,
+    /// What in the scene is worth having, and for whom (AGT-219): the Narrator's alone, one
+    /// sentence.
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub matters: Option<String>,
     /// Its prose file.
     pub prose: String,
     /// NPCs present, by id.
@@ -802,6 +810,7 @@ impl Faults {
         self.id(format!("{at}.id"), &s.id);
         self.some(format!("{at}.title"), &s.title);
         self.maybe(format!("{at}.title_ru"), &s.title_ru);
+        self.maybe(format!("{at}.matters"), &s.matters);
         if s.target_minutes.is_some_and(|m| m < 1) {
             self.fault(format!("{at}.target_minutes"), "a whole number from 1");
         }
@@ -857,7 +866,7 @@ mod tests {
         let empties: Json = serde_json::from_value(serde_json::json!({
             "format_version": 2, "id": "p", "title": "P", "licence": "CC-BY-4.0", "credit": "us",
             "prose": ["a.md"], "lore": [""], "party": [{"handle": "bren", "seat": "human", "name_ru": ""}],
-            "scenes": [{"id": "s1", "title": "S", "beat": "social", "prose": "s.md", "target_minutes": 10,
+            "scenes": [{"id": "s1", "title": "S", "beat": "social", "prose": "s.md", "target_minutes": 10, "matters": "",
                         "checks": [{"check": "c", "intent": ""}], "exits": []}]
         }))
         .unwrap();
@@ -866,6 +875,7 @@ mod tests {
             [
                 "lore.0: empty",
                 "party.0.name_ru: empty",
+                "scenes.0.matters: empty",
                 "scenes.0.checks.0.intent: empty"
             ]
         );
