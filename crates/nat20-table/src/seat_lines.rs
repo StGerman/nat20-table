@@ -20,12 +20,13 @@ use nat20_api_contract::{
     Ability, ArrivalPurse, AttunementEnd, Bond, CardTarget, CarriedItem, Coins,
     ConcentrationEndReason, Condition, DamagePart, DamageType, DiceRolled, Event, EventKind,
     Handle, LedgerGoods, LedgerReason, LeftHow, LifeState, Lodging, MarkKind, NightView, RestKind,
-    RollKind, RollOutcome, RollView, Side, Skill, Watch, WorldPosition,
+    RollKind, RollOutcome, RollView, Side, Skill, State, Watch, WorldPosition,
 };
 use nat20_seat_contract::Language;
 use serde::{Deserialize, Serialize};
 
 use crate::arrivals::Pronoun;
+use crate::people::{PeopleMet, Stand};
 use crate::words::{plural, skill_ru, titled};
 
 /// The table's Russian words for engine ids (`ru/options.json`, beside this file).
@@ -197,10 +198,16 @@ pub struct PartyPerson {
 /// One of the pack's own people a scene places as a creature (`npc` on a scene creature).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct PackPerson {
-    /// Their id, which is the creature's handle.
+    /// Their id, which is the creature's handle unless `stands` names another.
     pub id: String,
     /// Every form of their name.
     pub names: Vec<String>,
+    /// How they look, in the run's language.
+    #[serde(default)]
+    pub look: Option<String>,
+    /// The scenes that have them.
+    #[serde(default)]
+    pub stands: Vec<Stand>,
 }
 
 /// What the seat knows of people beyond the engine's view (AGT-107): the run-language lines the
@@ -214,6 +221,9 @@ pub struct PeopleBook {
     pub party: Vec<PartyPerson>,
     /// The pack's own people.
     pub npcs: Vec<PackPerson>,
+    /// Each scene's place, as the run's language names it.
+    #[serde(default)]
+    pub places: HashMap<String, String>,
 }
 
 /// The key of a person's line in the people book: the person and the engine's English line.
@@ -231,6 +241,9 @@ pub struct SeatNames {
     ru: IndexMap<String, String>,
     /// The people book.
     pub people: PeopleBook,
+    /// Whom of the pack's people the human has met.
+    #[serde(default)]
+    pub met: PeopleMet,
     /// The creatures standing in the seat's sight now, set each time its options are listed.
     standing: HashSet<String>,
 }
@@ -286,6 +299,7 @@ impl SeatNames {
             language,
             ru: ru.into_iter().collect(),
             people,
+            met: PeopleMet::default(),
             standing: HashSet::new(),
         }
     }
@@ -299,6 +313,23 @@ impl SeatNames {
     /// 2026-12-05).
     pub fn seeing(&mut self, handles: &[Handle]) {
         self.standing = handles.iter().map(|h| h.0.clone()).collect();
+    }
+
+    /// What the human has just been told (AGT-217).
+    pub fn told(&mut self, text: &str) {
+        self.met.told(&self.people, text);
+    }
+
+    /// A public event of the play.
+    pub fn happened(&mut self, kind: &EventKind) {
+        self.met.happened(&self.people, kind);
+    }
+
+    /// The human's own view of the scene.
+    pub fn sees(&mut self, state: &State) {
+        if let State::Player { others, .. } = state {
+            self.met.sees(&self.people, others);
+        }
     }
 
     /// Whether `id` is the only standing creature of its kind.

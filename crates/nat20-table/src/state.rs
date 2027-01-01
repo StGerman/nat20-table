@@ -1536,6 +1536,7 @@ impl TableState {
             }
             self.note_loot(&e.kind);
             self.note_left(&e.kind);
+            self.names.happened(&e.kind);
             self.dm_lines.push(e.clone());
         }
         let mut limit = self.flush_limit.map_or(i64::MAX, seq_of);
@@ -1845,6 +1846,7 @@ impl TableState {
             self.wake_narrated = true;
             self.unspoken.clear();
             self.narrated_to_human = self.dm_shown_to;
+            self.names.told(text);
         }
         if self.in_combat() {
             self.narrations.clear();

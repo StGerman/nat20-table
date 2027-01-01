@@ -209,8 +209,8 @@ pub fn people_of(state: &State, names: &SeatNames, book: &PeopleBook) -> Vec<Per
         out.extend(known.met(world));
     }
     let listed: HashSet<String> = out.iter().map(|p| p.id.clone()).collect();
-    out.extend(known.placed(&listed));
     if let Some(world) = world {
+        out.extend(known.placed(&listed));
         out.extend(world.heard.iter().map(|n| {
             Person {
                 name: known.name(&n.id, &n.names, Some(&n.name)),
@@ -223,6 +223,9 @@ pub fn people_of(state: &State, names: &SeatNames, book: &PeopleBook) -> Vec<Per
                 ..nobody(&n.id, PersonState::Heard)
             }
         }));
+    } else {
+        // No world keeps whom the party met, so the table's own record does.
+        out.extend(names.met.listed(names, others));
     }
     out
 }
