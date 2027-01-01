@@ -82,7 +82,8 @@ impl Game {
         })
     }
 
-    /// A place NPC as core holds them now; none when they aren't in the scene.
+    /// A place NPC as core holds them now; none when they aren't in the scene. Their items are
+    /// what they carry beside what their stat block gives.
     pub fn npc_now(&self, handle: &str) -> Option<NpcNow> {
         let entity = self.entity(handle).ok()?;
         let world = &self.engine.world;
@@ -95,7 +96,12 @@ impl Game {
             .map_or(hp > 0, |l| !matches!(*l, LifeState::Dead));
         let mut items: Vec<CarriedItem> = Vec::new();
         if let Ok(inventory) = world.get::<&Inventory>(entity) {
-            for id in inventory.items().iter() {
+            let mut pack = inventory.items().to_vec();
+            let here = self.scene.creatures.iter().find(|c| c.entity == entity);
+            for id in here.iter().flat_map(|c| &c.block_pack) {
+                goods::take_one(&mut pack, id);
+            }
+            for id in &pack {
                 let item = goods::short_item_id(id);
                 match items.iter_mut().find(|i| i.item == item) {
                     Some(line) => line.quantity += 1,
@@ -203,5 +209,44 @@ mod tests {
         .unwrap();
         let ada = game.npc_now("ada").unwrap();
         assert_eq!(ada.hp, ada.max_hp);
+    }
+
+    /// What the stat block puts in a pack stays the block's: a priest left and met again has one
+    /// amulet, not one more each time (MAP-74).
+    #[test]
+    fn a_place_npc_does_not_come_back_with_their_blocks_pack_twice() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let scene = scene::read(&data, "vale_town").unwrap();
+        crate::adapter::seed_dice(1);
+        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+            panic!("vale_town loads");
+        };
+        let carries = Carries {
+            coins: Coins::default(),
+            items: vec![CarriedItem {
+                item: "holy_symbol_amulet".to_owned(),
+                quantity: 1,
+            }],
+        };
+        game.place_npc(
+            "ada",
+            "priest_acolyte",
+            Side::Neutral,
+            "wagon",
+            "Ada",
+            &carries,
+            None,
+        )
+        .unwrap();
+        let entity = game.entity("ada").unwrap();
+        let pack = game
+            .engine
+            .world
+            .get::<&Inventory>(entity)
+            .unwrap()
+            .items()
+            .len();
+        assert_eq!(pack, 2, "the block's amulet and her own");
+        assert_eq!(game.npc_now("ada").unwrap().items, carries.items);
     }
 }
