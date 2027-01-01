@@ -1,8 +1,7 @@
 //! Creatures shoved out of their place: a Push weapon's blow, Thunderwave, a hooves' kick
 //! (CON-127). Core moves them over the next ticks and logs nothing, so the adapter watches the
 //! ticks and logs a `moved` itself. A creature that vanishes here to appear there (Misty Step,
-//! API-101) is logged the same way, as a move of its own. So the ticks also show who a spell
-//! sets walking (Dissonant Whispers, DAT-15), whose walk is logged as any other.
+//! API-101) is logged the same way, as a move of its own.
 
 use super::*;
 
@@ -19,7 +18,7 @@ pub(super) struct Shove {
 }
 
 impl Game {
-    /// One engine tick, noting who starts to fly in it and who a spell sets walking.
+    /// One engine tick, noting who starts to fly in it.
     pub(super) fn tick(&mut self) {
         let before: Vec<Shove> = self
             .scene
@@ -38,7 +37,6 @@ impl Game {
             })
             .collect();
         self.engine.update(TICK_SECONDS);
-        self.note_flights(&before);
         let engine = &self.engine;
         self.shoves.extend(before.into_iter().filter_map(|shove| {
             let state = engine.world.get::<&ActivityState>(shove.entity).ok()?;
@@ -47,29 +45,6 @@ impl Game {
                 _ => None,
             }
         }));
-    }
-
-    /// A creature that walks though no command, script or option of its own sent it: one that
-    /// flees from Dissonant Whispers. Its walk is logged after what the spell did to it.
-    fn note_flights(&mut self, before: &[Shove]) {
-        let mover = self.provokers.as_ref().map(|(mover, _)| *mover);
-        for stood in before {
-            let walking = self
-                .engine
-                .world
-                .get::<&ActivityState>(stood.entity)
-                .is_ok_and(|state| matches!(*state, ActivityState::Moving { .. }));
-            let sent = mover == Some(stood.entity)
-                || self.walks.iter().any(|walk| walk.entity == stood.entity);
-            if walking && !sent {
-                self.walks.push(Walk {
-                    entity: stood.entity,
-                    from: stood.from,
-                    after_reaction: true,
-                    anchor: None,
-                });
-            }
-        }
     }
 
     /// `entity` about to take an option that carries it to a free space, from where it stands;

@@ -16,7 +16,7 @@ Lowest layer (decision 0080): a test with no model (core).
 
 ## Status
 
-done, 2027-01-01. Sanctuary and Dissonant Whispers are core #305, what a stat block may change in its spells is core #306, and Green Hag, Lamia, Druid, Dryad, Priest and Priest Acolyte are core #308; the pin that holds them is this row's PR, where a creature's flight from Dissonant Whispers also reaches the log (`contract/fixtures/whispers.jsonl`).
+done, 2027-01-01. Sanctuary and Dissonant Whispers are core #305, what a stat block may change in its spells is core #306, and Green Hag, Lamia, Druid, Dryad, Priest and Priest Acolyte are core #308; the pin that holds them is this row's PR. The PR after it puts a creature's flight from Dissonant Whispers in the log, with the fixture `whispers.jsonl`.
 
 Dropped by name, each with its box in `core/tests/data/monsters/<id>.test.json`: the Green Hag's Coven Magic, Amphibious, swimming and Mimicry; the Lamia's Leap, Geas, Major Image and Scrying; the Druid's and the Dryad's Entangle, the Druid's Moonbeam, the Dryad's Tree Stride; the Priest's Spirit Guardians and Dispel Magic. For writers: `docs/bestiary-use-with-care.md`. Of the two spells nothing is dropped.
 

@@ -4498,6 +4498,7 @@ impl Game {
             return;
         };
         let end = *route.full_path.points.last().unwrap_or(&here);
+        let round = self.round();
         if self
             .engine
             .submit_activity(Activity::Move {
@@ -4508,13 +4509,21 @@ impl Game {
         {
             return;
         }
-        self.walks.push(Walk {
-            entity: actor,
-            from: here,
-            after_reaction: false,
-            anchor: None,
-        });
         self.settle();
+        let landed = systems::geometry::get_foot_position(&self.engine.world, actor)
+            .expect("scene creatures have a position");
+        self.pending.push(Pending::public(
+            round,
+            EventKind::Moved {
+                actor: Handle(self.handle_of(actor)),
+                from: from_core_point(here),
+                to: from_core_point(landed),
+                anchor: None,
+                mark: None,
+                forced: None,
+                pulled: None,
+            },
+        ));
         self.drain();
     }
 
