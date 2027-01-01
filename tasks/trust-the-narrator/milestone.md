@@ -30,7 +30,7 @@ The design's §11, rows T1 to T13, as written there. By lowest layer (decision 0
 2. Side by side: API-128, then API-129, then AGT-220.
 3. Side by side: ENG-111, then API-130, then AGT-221.
 4. Side by side: ENG-112, then API-132, then AGT-223.
-5. API-131, after Stas's answer on F2; then AGT-222 and MAP-106.
+5. Side by side: API-131, then AGT-222 and MAP-106.
 6. MAP-107, after AGT-220, AGT-222 and AGT-223.
 7. AGT-224.
 8. His Mac and phone updated once, then Stas's Mill (T13).

@@ -72,6 +72,14 @@ pub struct Header {
         skip_serializing_if = "Option::is_none"
     )]
     pub target_minutes: Option<i64>,
+    /// What in the scene is worth having, and for whom (AGT-219): the Narrator's alone, one
+    /// sentence.
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub matters: Option<String>,
     /// The Narrator offers a Short Rest here.
     #[serde(
         default,
@@ -286,6 +294,9 @@ fn problems(h: &Header) -> Vec<String> {
     if h.title_ru.as_deref() == Some("") {
         out.push("title_ru: empty".into());
     }
+    if h.matters.as_deref().is_some_and(|m| m.trim().is_empty()) {
+        out.push("matters: empty".into());
+    }
     if h.target_minutes.is_some_and(|m| m < 1) {
         out.push("target_minutes: a whole number from 1".into());
     }
@@ -473,6 +484,9 @@ fn entry_of(scene: &TextScene) -> Json {
     entry.insert("beat".into(), json!(h.beat));
     if let Some(minutes) = h.target_minutes {
         entry.insert("target_minutes".into(), json!(minutes));
+    }
+    if let Some(matters) = &h.matters {
+        entry.insert("matters".into(), json!(matters));
     }
     entry.insert("prose".into(), json!(file_of(&scene.id)));
     let npcs: Vec<&String> = h.here.iter().chain(&h.later).collect();
@@ -692,6 +706,19 @@ mod tests {
         assert_eq!(
             serde_json::to_value(end_rules(&scene.header)).unwrap(),
             json!([{"when": {"kind": "surrender"}, "remember": "snitt_yielded"}])
+        );
+    }
+
+    #[test]
+    fn a_header_says_what_matters_and_the_narrator_reads_it() {
+        let quay = "---\nplace: quay\ntitle: T\nmatters: A debt paid late.\n---\n";
+        let scene = parse("s1", quay).unwrap();
+        assert_eq!(super::told(quay), quay);
+        let entry = serde_json::to_value(entry_of(&scene)).unwrap();
+        assert_eq!(entry["matters"], "A debt paid late.");
+        assert_eq!(
+            parse("s1", &quay.replace("A debt paid late.", "' '")).unwrap_err(),
+            ["scenes/s1.md matters: empty"]
         );
     }
 
