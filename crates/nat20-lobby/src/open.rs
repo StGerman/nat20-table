@@ -55,6 +55,7 @@ impl Lobby {
             OpenStory::Arrivals { language } => (None, language),
             OpenStory::Continue { story } => {
                 let story = self.book.story(account, &story)?;
+                let story = story.filter(|story| story.opened);
                 let story = story.ok_or(NotOpened::NoStory)?;
                 let language = story.language;
                 (Some(story), language)
@@ -84,7 +85,8 @@ impl Lobby {
         Ok(StoryOpened { story: id, link })
     }
 
-    /// The story `ask` begins: the one it began before, when it comes a second time.
+    /// The story `ask` begins: the one it began before, when it comes a second time. One that did not
+    /// open then held nobody, so its hero is looked at again: they may be in another by now.
     async fn begin(&self, account: &str, ask: OpenStory) -> Result<Story, NotOpened> {
         let OpenStory::New {
             request,
@@ -95,9 +97,11 @@ impl Lobby {
         else {
             return Err(NotOpened::NoStory);
         };
-        if let Some(story) = self.book.story_asked_as(account, &request)? {
-            return Ok(story);
-        }
+        let (adventure, hero) = match self.book.story_asked_as(account, &request)? {
+            Some(story) if story.opened => return Ok(story),
+            Some(story) => (story.adventure, story.own_hero),
+            None => (adventure, hero),
+        };
         let own = match hero {
             Some(id) => Some(self.free_hero(account, &id)?),
             None => None,

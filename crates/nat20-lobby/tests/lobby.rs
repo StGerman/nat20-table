@@ -665,6 +665,10 @@ async fn a_hero_is_in_one_story_at_a_time() {
     assert_eq!(store["hero"]["files"]["build.json"], "{}");
     let (status, refused) = open("two", "the_silent_mill", wren).await;
     assert_eq!((status, &refused["code"]), (409, &json!("hero_busy")));
+    // Nor does it come back for a hero who has gone into another story since.
+    let (status, refused) = open("lost", "the_silent_mill", wren).await;
+    assert_eq!((status, &refused["code"]), (409, &json!("hero_busy")));
+    assert_eq!(house.stories(&token).await.len(), 1);
 
     // The story over, the hero is as it left them: not for a first adventure any more.
     house.hero(&table(), "Wren", true, false).await;

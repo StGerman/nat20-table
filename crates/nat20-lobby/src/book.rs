@@ -175,6 +175,8 @@ pub struct Story {
     pub own_hero: Option<String>,
     /// The language it is told in.
     pub language: Language,
+    /// A table of it has opened: one that never did is on no list, and holds no hero.
+    pub opened: bool,
 }
 
 /// One opening of a story: the account has one table at a time, so nobody else writes as it.
@@ -396,7 +398,7 @@ impl Book {
 
     fn find_story(&self, by: &'static str, account: &str, value: &str) -> Said<Option<Story>> {
         let sql = format!(
-            "SELECT id, adventure, own_hero, language FROM stories
+            "SELECT id, adventure, own_hero, language, last_table IS NOT NULL FROM stories
              WHERE account = ?1 AND {by} = ?2 AND ended = 0 AND deleting = 0"
         );
         let read = |row: &Row| {
@@ -405,6 +407,7 @@ impl Book {
                 adventure: row.get(1)?,
                 own_hero: row.get(2)?,
                 language: language(&row.get::<_, String>(3)?),
+                opened: row.get(4)?,
             })
         };
         let book = self.lock();
