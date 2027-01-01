@@ -100,10 +100,21 @@ fn config_of(relay: &RelayUrl, repo: PathBuf, art: ArtRoots, root: &Path) -> ser
     }
 }
 
+/// A UDP port held on this machine whose TCP twin is free. Below the ports the system hands out
+/// by itself, so no other test's connection can take the TCP one in between.
+fn taken_for_udp() -> std::net::UdpSocket {
+    let held = |port: u16| {
+        let udp = std::net::UdpSocket::bind(("127.0.0.1", port)).ok()?;
+        std::net::TcpListener::bind(("127.0.0.1", port)).ok()?;
+        Some(udp)
+    };
+    (20_000..30_000).find_map(held).expect("a free port")
+}
+
 #[tokio::test]
 async fn a_server_that_cannot_open_the_way_from_outside_frees_its_port_for_the_home_network() {
     // `nat20 serve` starts again without the endpoint then, on the port it was given.
-    let taken = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let taken = taken_for_udp();
     let root = scratch("taken");
     let relay = "http://127.0.0.1:9".parse().unwrap();
     let mut config = config_of(&relay, root.clone(), ArtRoots::of_studio(&root), &root);
