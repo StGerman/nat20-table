@@ -2525,6 +2525,30 @@ impl Game {
         name: Option<&str>,
         carries: Option<&nat20_api_contract::Carries>,
     ) -> Result<(), ApiError> {
+        let def = nat20_api_contract::SceneCreature {
+            handle: handle.clone(),
+            pregen: None,
+            monster: Some(monster.to_owned()),
+            side,
+            control: Control::Scripted,
+            at: at.clone(),
+            carries: carries.cloned(),
+            npc: None,
+            stays: false,
+            hurt: None,
+        };
+        self.place_def(&def, monster, name)
+    }
+
+    /// `place_creature` for a creature described as a scene file describes one, its stat block
+    /// `monster`.
+    pub fn place_def(
+        &mut self,
+        def: &nat20_api_contract::SceneCreature,
+        monster: &str,
+        name: Option<&str>,
+    ) -> Result<(), ApiError> {
+        let handle = &def.handle;
         if !scene::is_creature_handle(&handle.0) || self.handle_taken(&handle.0) {
             return Err(error(
                 ErrorCode::BadRequest,
@@ -2546,7 +2570,7 @@ impl Game {
                 "A display name is one line of at most 40 characters.",
             ));
         }
-        if let Placement::Anchor { anchor } = at
+        if let Placement::Anchor { anchor } = &def.at
             && !self.scene.anchors.iter().any(|a| a.id == *anchor)
         {
             let mut e = error(
@@ -2566,24 +2590,12 @@ impl Game {
                 format!("There is no stat block {monster}."),
             ));
         }
-        let def = nat20_api_contract::SceneCreature {
-            handle: handle.clone(),
-            pregen: None,
-            monster: Some(monster.to_owned()),
-            side,
-            control: Control::Scripted,
-            at: at.clone(),
-            carries: carries.cloned(),
-            npc: None,
-            stays: false,
-            hurt: None,
-        };
         // A fight that ended by itself is closed before anything new is placed.
         self.drain();
         self.close_finished_fight();
         // A creature the scene file doesn't list is the caller's request, not a bad scene.
         let placed = self
-            .place_defs(std::slice::from_ref(&def), true)
+            .place_defs(std::slice::from_ref(def), true)
             .map_err(|mut e| {
                 if e.code == ErrorCode::BadScene {
                     e.code = ErrorCode::BadRequest;
@@ -2595,6 +2607,9 @@ impl Game {
                 .engine
                 .world
                 .insert_one(placed[0], Name::new(name.trim()));
+        }
+        if def.hurt.is_some() {
+            self.known_hurt(placed[0]);
         }
         self.pending.push(Pending {
             round: self.round(),

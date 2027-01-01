@@ -372,6 +372,12 @@ fn effect_text(kind: &EventKind) -> String {
         EventKind::EffectEnded { target, effect, .. } if effect == "injury/broken_leg" => {
             format!("{}'s broken leg is whole again.", target.0)
         }
+        EventKind::EffectStarted { target, effect, .. } if effect == "injury/sick" => {
+            format!("{} is ill.", target.0)
+        }
+        EventKind::EffectEnded { target, effect, .. } if effect == "injury/sick" => {
+            format!("{} is well again.", target.0)
+        }
         EventKind::EffectStarted {
             target,
             name,

@@ -455,6 +455,10 @@ pub enum Command {
         /// carries it.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         stays: bool,
+        /// How hurt or ill it already is, as a scene creature's `hurt` (API-125), from the
+        /// pack's `stat_blocks` entry. Never on the party's side.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hurt: Option<crate::Hurt>,
     },
     /// Starts a fight no authored encounter fits, among creatures present (API-34, decision
     /// 0035; protocol §4.4). The DM's command, and the one exception to "participants come from

@@ -21,7 +21,7 @@ The design's §10, each row with its lowest layer there:
 
 # Tasks
 
-In order: CON-158 (spike), CON-159 (wire), MAP-100 (the yard), CON-160 (geometry), CON-161 (the page), MAP-101 (the Mill's other four), MAP-102 (the prologue's four), MAP-103 (the other six): all fifteen places before v1 (Stas, 2027-01-01).
+In order: CON-158 (spike), CON-159 (wire), MAP-100 (the yard), CON-160 (geometry), CON-161 (the page), MAP-101 (the Mill's other four), MAP-102 (the prologue's four), MAP-103 (the other six): all fifteen places before v1 (Stas, 2027-01-01). MAP-104 adds the six places the unwritten tier 1 quests open at: models at once, no painted plan first (Stas, 2027-01-01).
 
 CON-123, the fight followed on this page with one caption, comes after it.
 

@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.129"
+    "version": "1.0.0-dev.130"
   },
   "$defs": {
     "Ability": {
@@ -6254,6 +6254,27 @@
         "amount"
       ]
     },
+    "Hurt": {
+      "description": "How hurt a creature is when a scene places it.",
+      "type": "object",
+      "properties": {
+        "hp": {
+          "description": "Its Hit Points, at least 1 and below its maximum.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "injury": {
+          "description": "What is wrong with it. Everyone sees it.",
+          "$ref": "#/$defs/Injury"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "hp",
+        "injury"
+      ]
+    },
     "InPlainSight": {
       "description": "What anyone who looks at a creature sees on it (protocol §5): a fire, a knot and a broken leg\nare never hidden from anyone at the table (API-118, API-124).",
       "oneOf": [
@@ -6311,6 +6332,34 @@
           "required": [
             "kind"
           ]
+        },
+        {
+          "description": "It is ill, and has the Poisoned condition for it, until something ends that (API-125).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "sick"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    "Injury": {
+      "description": "An injury a scene can give a creature it places. Nothing in the rules lays one.",
+      "oneOf": [
+        {
+          "description": "A broken leg, until it is healed to its maximum: its Speed is halved.",
+          "type": "string",
+          "const": "broken_leg"
+        },
+        {
+          "description": "An illness: it has the Poisoned condition until something ends that (Lay On Hands' cure, a\nLesser Restoration). Hit Points alone don't cure it (API-125).",
+          "type": "string",
+          "const": "sick"
         }
       ]
     },
@@ -9299,6 +9348,17 @@
             "handle": {
               "description": "A new handle, unique in the session and the scene's spawns: a plain name, not `dm`.",
               "$ref": "#/$defs/Handle"
+            },
+            "hurt": {
+              "description": "How hurt or ill it already is, as a scene creature's `hurt` (API-125), from the\npack's `stat_blocks` entry. Never on the party's side.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Hurt"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "monster": {
               "description": "A stat block id, as in a scene file's `monster` (`bandit`, or a namespaced id).",

@@ -145,7 +145,7 @@ pub struct SceneCreature {
 pub struct Hurt {
     /// Its Hit Points, at least 1 and below its maximum.
     pub hp: u32,
-    /// The injury it has with them, until it is healed to its maximum. Everyone sees it.
+    /// What is wrong with it. Everyone sees it.
     pub injury: Injury,
 }
 
@@ -153,8 +153,11 @@ pub struct Hurt {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Injury {
-    /// A broken leg: its Speed is halved.
+    /// A broken leg, until it is healed to its maximum: its Speed is halved.
     BrokenLeg,
+    /// An illness: it has the Poisoned condition until something ends that (Lay On Hands' cure, a
+    /// Lesser Restoration). Hit Points alone don't cure it (API-125).
+    Sick,
 }
 
 /// What a creature carries for `loot`.

@@ -323,6 +323,7 @@ fn seen_tail(seen: &[InPlainSight]) -> String {
             format!(", tied up with {}{by}", wire(with))
         }
         InPlainSight::BrokenLeg => ", with a broken leg".to_owned(),
+        InPlainSight::Sick => ", ill".to_owned(),
     });
     words.collect()
 }
