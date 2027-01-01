@@ -289,6 +289,12 @@ impl Session {
         self.leave_for(scene, party, &[])
     }
 
+    /// Whether the party healed this person whole, so they are placed whole wherever they are
+    /// met again (`healed_<npc>`, API-124).
+    fn was_healed(&self, npc: Option<&str>) -> bool {
+        npc.is_some_and(|npc| self.remembers(&world::healed_deed(npc)))
+    }
+
     /// `scene` without those who are not there. A person of the story the world remembers dead
     /// (their `killed_<npc>` deed, or a roster person dead to the campaign's world) is left
     /// out: a later scene that places them again (the Silent Mill's reeve, on the green and at
@@ -327,8 +333,7 @@ impl Session {
         };
         let dead = |c: &nat20_api_contract::SceneCreature| of_the_story(c) || fallen(c);
         let healed = |c: &nat20_api_contract::SceneCreature| {
-            let npc = c.npc.as_deref().filter(|_| c.hurt.is_some());
-            npc.is_some_and(|npc| self.remembers(&world::healed_deed(npc)))
+            c.hurt.is_some() && self.was_healed(c.npc.as_deref())
         };
         let spawned = scene.spawns.iter().flat_map(|s| &s.creatures);
         if !scene
@@ -1813,7 +1818,7 @@ impl Session {
             carries: carries.clone(),
             npc: None,
             stays: false,
-            hurt: hurt.clone(),
+            hurt: hurt.clone().filter(|_| !self.was_healed(npc.as_deref())),
         };
         let result = self.game_mut()?.place_def(&def, monster, name.as_deref());
         // Like a spawn, placing is not a decision: a pending prompt keeps its id.
