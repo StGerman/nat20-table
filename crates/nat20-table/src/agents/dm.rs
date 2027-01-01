@@ -527,7 +527,7 @@ fn goods_tools() -> Vec<ToolDef> {
         ),
         tool(
             "pick_up",
-            "Out of combat, a character picks up an item lying on the ground within 5 feet (move there first), by its handle in the state's ground_items. It goes into their pack. The human's character picks something up only when their player says so.",
+            "Out of combat, a character walks up to an item lying on the ground and picks it up, by its handle in the state's ground_items. It goes into their pack. The human's character picks something up only when their player says so.",
             Shape::new(vec![
                 ("actor", handle_prop().describe("Who picks it up.")),
                 ("item", string().describe("The item's handle on the ground, such as scimitar_1.")),
@@ -558,15 +558,18 @@ fn body_tools() -> Vec<ToolDef> {
     vec![
         tool(
             "search",
-            "Out of combat, a character searches a fallen, knocked out or surrendered creature within 5 feet (move there first). The engine names to the whole table every coin and thing in its pack, and moves nothing. What it doesn't name isn't there.",
+            "Out of combat, a character searches the fallen, the knocked out or the surrendered: all of them in one call when they search everyone. They walk up by themselves, so no move for it. The engine names to the whole table every coin and thing in each pack, and moves nothing. What it doesn't name isn't there.",
             Shape::new(vec![
                 ("actor", handle_prop().describe("Who searches.")),
-                ("from", handle_prop().describe("Whom they search.")),
+                (
+                    "from",
+                    array(handle_prop()).describe("Whom they search, each of them."),
+                ),
             ]),
         ),
         tool(
             "loot",
-            "Out of combat, a character takes from a fallen, knocked out or surrendered creature within 5 feet: the coins or the one item you name, or everything in its pack when you name neither.",
+            "Out of combat, a character takes from a fallen, knocked out or surrendered creature, walking up to it: the coins or the one item you name, or everything in its pack when you name neither.",
             Shape::new(vec![
                 ("actor", handle_prop().describe("Who takes.")),
                 ("from", handle_prop().describe("Whom they take it from.")),
@@ -1110,7 +1113,7 @@ impl DmSeat {
         let str_of = |key: &str| text(a, key);
         match name {
             "give" | "steal" => hand_over(t, name, a).await,
-            "search" => t.search(str_of("actor"), str_of("from")).await,
+            "search" => t.search(str_of("actor"), &strings(&a["from"])).await,
             "loot" => take_from(t, a).await,
             "break_free" => {
                 let by = a["by"].as_str().filter(|by| !by.is_empty());
