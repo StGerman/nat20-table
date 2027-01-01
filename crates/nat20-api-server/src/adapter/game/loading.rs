@@ -235,6 +235,7 @@ impl Game {
         pregens: &HashMap<String, PregenFile>,
     ) -> Result<Vec<SceneCreature>, ApiError> {
         let spawned = self.spawn_all(&scene.creatures, pregens)?;
+        self.settle_captives(&carried, &spawned);
         let creatures: Vec<SceneCreature> =
             carried.into_iter().chain(spawned.iter().cloned()).collect();
         if let Err(e) = self.try_spawns(scene, &creatures, pregens) {
@@ -253,10 +254,25 @@ impl Game {
         pregens: &HashMap<String, PregenFile>,
     ) -> Result<(), ApiError> {
         let trial = self.spawn_all(scene.spawns.iter().flat_map(|s| &s.creatures), pregens)?;
+        self.settle_captives(creatures, &trial);
         let all: Vec<SceneCreature> = creatures.iter().chain(&trial).cloned().collect();
         let sides = check_sides(&self.engine, &all);
         self.remove_spawned(&trial);
         sides
+    }
+
+    /// A goblin that gave up, or a boss led in tied, comes to people its faction calls enemies,
+    /// and no scene file could have foreseen it (API-126): each of the `present` creatures that
+    /// is not of the party, and each of the `new` ones, go by their sides instead. The party and
+    /// the scene's own creatures are left to [`check_sides`].
+    pub(super) fn settle_captives(&mut self, present: &[SceneCreature], new: &[SceneCreature]) {
+        for captive in present.iter().filter(|c| c.side != Side::Party) {
+            for other in new {
+                if !sides_agree(&self.engine, captive, other) {
+                    self.align_attitudes(captive, other);
+                }
+            }
+        }
     }
 
     /// Spawns each of `defs`, or none: a failure removes those before it.
