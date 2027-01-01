@@ -10902,7 +10902,7 @@
           "type": "boolean"
         },
         "span_ft": {
-          "description": "How many feet one copy of it covers, for a picture that repeats; absent, it is stretched\nover each face once.",
+          "description": "How many feet across one copy of it covers, for a picture that repeats. It repeats both\nways in its own proportions, from the face's lower west or south corner; along a `line` it\nrepeats lengthwise only and is stretched to the height. Absent, it is stretched over each\nface once, a gabled wall counting as the box around it.",
           "type": [
             "number",
             "null"

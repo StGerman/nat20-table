@@ -94,8 +94,10 @@ pub enum SeatSolid {
 pub struct SeatSkin {
     /// Its art path.
     pub art: String,
-    /// How many feet one copy of it covers, for a picture that repeats; absent, it is stretched
-    /// over each face once.
+    /// How many feet across one copy of it covers, for a picture that repeats. It repeats both
+    /// ways in its own proportions, from the face's lower west or south corner; along a `line` it
+    /// repeats lengthwise only and is stretched to the height. Absent, it is stretched over each
+    /// face once, a gabled wall counting as the box around it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub span_ft: Option<f64>,
     /// Whether its clear parts are cut away, so that the shadow follows the drawing's outline.

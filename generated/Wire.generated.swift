@@ -7013,8 +7013,10 @@ public enum Wire {
         public let art: String
         /// Whether its clear parts are cut away, so that the shadow follows the drawing's outline.
         public let cut: Bool
-        /// How many feet one copy of it covers, for a picture that repeats; absent, it is stretched
-        /// over each face once.
+        /// How many feet across one copy of it covers, for a picture that repeats. It repeats both
+        /// ways in its own proportions, from the face's lower west or south corner; along a `line` it
+        /// repeats lengthwise only and is stretched to the height. Absent, it is stretched over each
+        /// face once, a gabled wall counting as the box around it.
         public let spanFt: Double?
 
         public init(art: String, cut: Bool, spanFt: Double? = nil) {

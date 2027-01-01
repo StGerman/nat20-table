@@ -165,7 +165,7 @@ pub struct Run {
 pub struct Skin {
     /// The picture in `places/skins/`.
     pub file: String,
-    /// How many feet one copy of it covers; absent, it is stretched once.
+    /// How many feet across one copy of it covers; absent, it is stretched over each face once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub span_ft: Option<f64>,
     /// Whether its clear parts are cut away.
