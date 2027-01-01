@@ -101,7 +101,7 @@ monster,nat20_core::monster.gold_dragon_wyrmling,Gold Dragon Wyrmling,,MAP-75
 monster,nat20_core::monster.gray_ooze,Gray Ooze,,MAP-78
 monster,nat20_core::monster.green_dragon_wyrmling,Green Dragon Wyrmling,,MAP-75
 monster,nat20_core::monster.green_hag,Green Hag,,MAP-86
-monster,nat20_core::monster.grick,Grick,,MAP-69
+monster,nat20_core::monster.grick,Grick,,
 monster,nat20_core::monster.griffon,Griffon,,MAP-81
 monster,nat20_core::monster.grimlock,Grimlock,,MAP-69
 monster,nat20_core::monster.guard,Guard,,
