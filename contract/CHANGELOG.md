@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, Sanctuary, Dissonant Whispers and six stat blocks (DAT-15, 2027-01-01)
+- No wire type changes: the core pin brings the spells `sanctuary` and `dissonant_whispers`, and the blocks `green_hag`, `lamia`, `druid`, `dryad`, `priest` and `priest_acolyte` for `place_creature`, a scene file and a world's people.
+- Behaviour (protocol §4.1): a creature that flees from Dissonant Whispers logs a `moved` of its own, on the caster's turn. An attack or a damaging spell at a creature under Sanctuary logs its `action` and the attacker's Wisdom save first; on a failure it goes on against another target or ends there, with no attack roll.
+- New fixture `whispers.jsonl`, with the Bard Linnet (`characters/linnet`) and the scene `whisper_yard`. Recorded again: `level_four.jsonl`, `level_up.jsonl`, `morning_spells.jsonl`, `rest_hour.jsonl`, `roster.jsonl` and `spell_swap.jsonl`, where the Cleric may now choose Sanctuary, and the refusals of `cast.jsonl` and `join.jsonl`, whose lists of known pregens gain Linnet's.
+
 ## Engine contract unchanged, two more people who cast (MON-27, 2027-01-01)
 - No wire type changes. Two stat blocks of ours join the overlay, `nat20_demo::monster.sheep_counter` (Sleep) and `nat20_demo::monster.coat_minder` (Charm Person, Silent Image, Invisibility), for `place_creature`, a scene file and a world's people.
 
