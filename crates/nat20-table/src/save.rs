@@ -79,6 +79,20 @@ pub(crate) fn take<T: DeserializeOwned>(
     Ok(())
 }
 
+/// [`take`] for a field added since [`SCENE_FORMAT`] was last raised: an older save has none, and
+/// its story goes on without it.
+pub(crate) fn take_if_there<T: DeserializeOwned>(
+    kept: &mut Map<String, Value>,
+    name: &str,
+    into: &mut T,
+) -> Result<(), String> {
+    if kept.contains_key(name) {
+        take(kept, name, into)
+    } else {
+        Ok(())
+    }
+}
+
 /// Nothing of the save may be left over: a field this build does not know is another build's.
 pub(crate) fn nothing_left(kept: &Map<String, Value>) -> Result<(), String> {
     match kept.keys().next() {
@@ -92,24 +106,27 @@ pub(crate) fn nothing_left(kept: &Map<String, Value>) -> Result<(), String> {
 macro_rules! keeps {
     ($part:ident {
         story: [$($story:ident),* $(,)?],
+        $(story_since: [$($since:ident),* $(,)?],)?
         scene: [$($scene:ident),* $(,)?],
         not_saved: [$($left:ident),* $(,)?] $(,)?
     }) => {
         impl $part {
             /// What a save keeps of it.
             pub(crate) fn kept(&self) -> Result<$crate::save::Kept, String> {
-                let $part { $($story,)* $($scene,)* $($left: _,)* } = self;
+                let $part { $($story,)* $($($since,)*)? $($scene,)* $($left: _,)* } = self;
                 #[allow(unused_mut)]
                 let mut kept = $crate::save::Kept::default();
                 $($crate::save::put(&mut kept.story, stringify!($story), $story)?;)*
+                $($($crate::save::put(&mut kept.story, stringify!($since), $since)?;)*)?
                 $($crate::save::put(&mut kept.scene, stringify!($scene), $scene)?;)*
                 Ok(kept)
             }
 
             /// Puts back what a save kept of it.
             pub(crate) fn take_back(&mut self, mut kept: $crate::save::Kept) -> Result<(), String> {
-                let $part { $($story,)* $($scene,)* $($left: _,)* } = self;
+                let $part { $($story,)* $($($since,)*)? $($scene,)* $($left: _,)* } = self;
                 $($crate::save::take(&mut kept.story, stringify!($story), $story)?;)*
+                $($($crate::save::take_if_there(&mut kept.story, stringify!($since), $since)?;)*)?
                 $($crate::save::take(&mut kept.scene, stringify!($scene), $scene)?;)*
                 $crate::save::nothing_left(&kept.story)?;
                 $crate::save::nothing_left(&kept.scene)
@@ -120,8 +137,9 @@ macro_rules! keeps {
                 &mut self,
                 mut story: serde_json::Map<String, serde_json::Value>,
             ) -> Result<(), String> {
-                let $part { $($story,)* $($scene: _,)* $($left: _,)* } = self;
+                let $part { $($story,)* $($($since,)*)? $($scene: _,)* $($left: _,)* } = self;
                 $($crate::save::take(&mut story, stringify!($story), $story)?;)*
+                $($($crate::save::take_if_there(&mut story, stringify!($since), $since)?;)*)?
                 $crate::save::nothing_left(&story)
             }
         }

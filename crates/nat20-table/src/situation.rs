@@ -15,6 +15,7 @@ use nat20_seat_contract::{
 };
 
 use crate::beasts;
+use crate::people::PeopleMet;
 use crate::seat_lines::{PeopleBook, SeatNames, line_key};
 use crate::view::{MapForm, caravan_at, day_line, feet, map_lines};
 
@@ -40,6 +41,7 @@ pub fn situation_of(
     turn: Option<&Handle>,
     options: Option<&[ActionOption]>,
     names: &SeatNames,
+    met: &PeopleMet,
 ) -> Option<Situation> {
     let State::Player {
         mode,
@@ -122,7 +124,7 @@ pub fn situation_of(
             .as_ref()
             .map(|c| names.thing(&c.spell, &c.spell));
     }
-    let people = people_of(state, names, &names.people);
+    let people = people_of(state, names, met);
     if !people.is_empty() {
         situation.people = Some(people);
     }
@@ -189,7 +191,7 @@ fn road_of(world: &WorldPlayer, me: &Handle, creatures: &[SituationCreature]) ->
 /// Everyone the viewer knows, in the order the `/кто` lists show them: companions, then the
 /// people met and heard of in the world file's order (TS `peopleOf`; `book` is the one `names`
 /// carries).
-pub fn people_of(state: &State, names: &SeatNames, book: &PeopleBook) -> Vec<Person> {
+pub fn people_of(state: &State, names: &SeatNames, met: &PeopleMet) -> Vec<Person> {
     let State::Player {
         me, others, world, ..
     } = state
@@ -198,7 +200,7 @@ pub fn people_of(state: &State, names: &SeatNames, book: &PeopleBook) -> Vec<Per
     };
     let known = Known {
         names,
-        book,
+        book: &names.people,
         in_scene: others
             .iter()
             .map(|c| (c.handle.0.as_str(), c.health))
@@ -209,8 +211,8 @@ pub fn people_of(state: &State, names: &SeatNames, book: &PeopleBook) -> Vec<Per
         out.extend(known.met(world));
     }
     let listed: HashSet<String> = out.iter().map(|p| p.id.clone()).collect();
-    out.extend(known.placed(&listed));
     if let Some(world) = world {
+        out.extend(known.placed(&listed));
         out.extend(world.heard.iter().map(|n| {
             Person {
                 name: known.name(&n.id, &n.names, Some(&n.name)),
@@ -223,6 +225,9 @@ pub fn people_of(state: &State, names: &SeatNames, book: &PeopleBook) -> Vec<Per
                 ..nobody(&n.id, PersonState::Heard)
             }
         }));
+    } else {
+        // No world keeps whom the party met, so the table's own record does.
+        out.extend(met.listed(names, others));
     }
     out
 }

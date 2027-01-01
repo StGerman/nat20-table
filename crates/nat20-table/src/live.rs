@@ -28,11 +28,12 @@ use crate::agents::player::{Human, ModelPlayer, ModelPlayerConfig, Speech, card_
 use crate::agents::{PlayerAgent, Seat};
 use crate::engine::GameEngine;
 use crate::guards;
-use crate::pack::adventure::{Adventure, SeatKind};
+use crate::pack::adventure::{Adventure, Npc, Scene, SeatKind};
 use crate::pack::campaign::{CampaignPack, read_campaign};
 use crate::pack::characters;
 use crate::pack::read::{PackText, read_pack_seated, skeleton_file};
 use crate::pack::read_json;
+use crate::people::Stand;
 use crate::prompts::{PromptName, Prompts};
 use crate::roster::{Party, RosterRecord};
 use crate::run_record::{
@@ -885,8 +886,16 @@ impl Drop for AbortOnDrop {
 /// The seat's people book from the pack (TS `peopleBook`, AGT-107): the party's forms and looks,
 /// and the pack's own people who have names, so the People page lists the companions and whoever
 /// a scene places. No Russian lines: the live game plays English.
-fn people_book(adventure: &Adventure) -> PeopleBook {
-    PeopleBook {
+fn people_book(cast: &Cast, language: Language) -> Result<PeopleBook, String> {
+    let adventure = &cast.pack.adventure;
+    let records = crate::pack::read::world_people(&cast.dir, adventure)?;
+    let look = |n: &Npc| {
+        let record = records.get(n.person.as_ref()?)?;
+        let ru = record.look_ru.clone().filter(|_| language == Language::Ru);
+        ru.or_else(|| record.look.clone())
+    };
+    let places = cast.pictures_in(language)?;
+    Ok(PeopleBook {
         lines: HashMap::new(),
         party: adventure
             .party
@@ -907,10 +916,48 @@ fn people_book(adventure: &Adventure) -> PeopleBook {
                 Some(PackPerson {
                     id: n.id.clone(),
                     names,
+                    look: look(n),
+                    stands: stands_of(adventure, n),
                 })
             })
             .collect(),
-    }
+        places: places.into_iter().map(|(id, p)| (id, p.name)).collect(),
+        own: own_creatures(&cast.dir, adventure)?,
+    })
+}
+
+/// The handles each scene's file gives its creatures and its spawns (AGT-217).
+fn own_creatures(
+    dir: &Path,
+    adventure: &Adventure,
+) -> Result<HashMap<String, Vec<String>>, String> {
+    let of = |id: &String| {
+        let file: Value = read_json(&dir.join("scenes").join(format!("{id}.json")))?;
+        let list = |of: &Value| of["creatures"].as_array().cloned().unwrap_or_default();
+        let spawns = file["spawns"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(list);
+        let all = list(&file).into_iter().chain(spawns);
+        let handles = all.filter_map(|c| c["handle"].as_str().map(str::to_owned));
+        Ok((id.clone(), handles.collect()))
+    };
+    adventure.scenes.iter().map(|s| of(&s.id)).collect()
+}
+
+/// The scenes of the pack that have `npc`, as one present or as a creature (AGT-217).
+fn stands_of(adventure: &Adventure, npc: &Npc) -> Vec<Stand> {
+    let creatures = npc.creatures.as_deref().unwrap_or_default();
+    let stand = |scene: &Scene| {
+        let own = creatures.iter().filter(|c| c.scene == scene.id);
+        let handles: Vec<String> = own.map(|c| c.handle.clone()).collect();
+        (scene.npcs.contains(&npc.id) || !handles.is_empty()).then(|| Stand {
+            scene: scene.id.clone(),
+            handles,
+        })
+    };
+    adventure.scenes.iter().filter_map(stand).collect()
 }
 
 /// The pack's site as `new_session.site` takes it (ENG-44).
@@ -1167,7 +1214,7 @@ pub(crate) fn table_options(
     table.names = Some(SeatNames::new(
         language,
         cast.seat_ru_names(language)?,
-        people_book(&cast.pack.adventure),
+        people_book(cast, language)?,
     ));
     let ids = guards::pack_ids(&cast.dir)?;
     let rolls = engine.clone();
@@ -1796,9 +1843,12 @@ fn scene_records(adventure: &Adventure, times: &[SceneTime]) -> Vec<SceneRecord>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::people::PeopleMet;
     use crate::responses::{FakeTransport, ScriptedAnswer};
     use crate::roster::PartyChoice;
+    use nat20_api_contract::CreatureObserved;
     use nat20_runtime::CallItem;
+    use nat20_seat_contract::PersonState;
 
     fn repo() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -1925,7 +1975,7 @@ mod tests {
     #[test]
     fn the_mill_has_a_people_book() {
         let mill = cast(&repo(), "the_silent_mill", true).expect("the cast");
-        let book = people_book(&mill.pack.adventure);
+        let book = people_book(&mill, Language::En).expect("the book");
         let kit = book.party.iter().find(|p| p.handle == "kit").expect("kit");
         assert_eq!(kit.names.first().map(String::as_str), Some("Kit"));
         assert!(kit.look.as_deref().is_some_and(|l| !l.is_empty()));
@@ -1938,6 +1988,168 @@ mod tests {
         assert!(!reeve.names.is_empty());
         let names = SeatNames::new(Language::En, Vec::new(), book);
         assert_eq!(names.person("kit"), "Kit");
+    }
+
+    /// The People page as `names` has it, with `others` in the human's sight: each name, state and
+    /// last place.
+    fn listed(
+        met: &mut PeopleMet,
+        names: &SeatNames,
+        others: &[(&str, &str)],
+    ) -> Vec<(String, PersonState, Option<String>)> {
+        let seen: Vec<CreatureObserved> = others
+            .iter()
+            .map(|(handle, health)| {
+                serde_json::from_value(serde_json::json!({
+                    "handle": handle, "name": "Goblin", "side": "hostile", "conditions": [],
+                    "position_ft": {"x_ft": 0.0, "y_ft": 0.0, "z_ft": 0.0}, "distance_ft": 5.0,
+                    "health": health,
+                }))
+                .expect("a creature")
+            })
+            .collect();
+        met.sees_creatures(&names.people, &seen);
+        let page = met.listed(names, &seen).into_iter();
+        page.map(|p| (p.name, p.state, p.last_seen)).collect()
+    }
+
+    fn happens(met: &mut PeopleMet, names: &SeatNames, event: Value) {
+        met.happened(
+            &names.people,
+            &serde_json::from_value(event).expect("an event"),
+        );
+    }
+
+    fn opens(met: &mut PeopleMet, names: &SeatNames, scene: &str) {
+        let event =
+            serde_json::json!({"kind": "scene_loaded", "scene_id": scene, "mode": "explore"});
+        happens(met, names, event);
+    }
+
+    fn mill_names() -> SeatNames {
+        let mill = cast(&repo(), "the_silent_mill", true).expect("the cast");
+        let ru = mill.seat_ru_names(Language::Ru).expect("the names");
+        let book = people_book(&mill, Language::Ru).expect("the book");
+        SeatNames::new(Language::Ru, ru, book)
+    }
+
+    fn person(
+        name: &str,
+        state: PersonState,
+        last: Option<&str>,
+    ) -> (String, PersonState, Option<String>) {
+        (name.to_owned(), state, last.map(str::to_owned))
+    }
+
+    /// Stas's game of 2027-01-01 (AGT-217): the page listed neither Wenna nor Gritch nor Snitt,
+    /// for the Mill has no world that keeps whom the party met.
+    #[test]
+    fn the_mill_keeps_whom_the_party_met() {
+        let (names, mut met) = (mill_names(), PeopleMet::default());
+        let (names, met) = (&names, &mut met);
+
+        opens(met, names, "s1_village_green");
+        assert!(listed(met, names, &[]).is_empty(), "nobody is met yet");
+        met.told(
+            &names.people,
+            "Осрик говорит, что Венна не вернулась с мельницы.",
+        );
+        let page = listed(met, names, &[("osric_hale", "unhurt")]);
+        let osric = person("Осрик Хейл", PersonState::Here, None);
+        let wenna = person("Венна Торн", PersonState::Heard, None);
+        assert_eq!(page, [osric, wenna]);
+
+        opens(met, names, "s5_mill_cellar");
+        let page = listed(met, names, &[("boss", "unhurt")]);
+        assert!(
+            page.iter().all(|p| p.0 != "Гритч"),
+            "a name nobody told: {page:?}"
+        );
+        assert_eq!(page.len(), 3, "{page:?}");
+        met.told(
+            &names.people,
+            "Венна дёргает верёвку. «Гритч!» — кричит гоблин.",
+        );
+        let page = listed(met, names, &[("boss", "down")]);
+        let green = names.people.places["s1_village_green"].clone();
+        let cellar = names.people.places["s5_mill_cellar"].clone();
+        let osric = person("Осрик Хейл", PersonState::Elsewhere, Some(&green));
+        let wenna = person("Венна Торн", PersonState::Here, None);
+        let gritch = person("Гритч", PersonState::Unconscious, None);
+        assert_eq!(page, [osric.clone(), wenna, gritch]);
+
+        opens(met, names, "s3_mill_yard");
+        let gave_up = serde_json::json!({"kind": "surrendered", "handles": ["goblin_2"]});
+        happens(met, names, gave_up);
+        met.told(&names.people, "— Снитт, — называет он себя.");
+        let page = listed(met, names, &[("goblin_1", "down"), ("goblin_2", "unhurt")]);
+        let wenna = person("Венна Торн", PersonState::Elsewhere, Some(&cellar));
+        let gritch = person("Гритч", PersonState::Elsewhere, Some(&cellar));
+        let snitt = person("Снитт", PersonState::Here, None);
+        assert_eq!(page, [osric.clone(), wenna.clone(), snitt, gritch.clone()]);
+
+        let dies = serde_json::json!({"kind": "life_state", "target": "goblin_2", "state": "dead"});
+        happens(met, names, dies);
+        let page = listed(met, names, &[("goblin_2", "down")]);
+        let snitt = person("Снитт", PersonState::Dead, None);
+        assert_eq!(page, [osric, wenna, snitt, gritch]);
+    }
+
+    /// A goblin knocked out and spared gives no surrender: Snitt is only a name until he is the
+    /// one goblin left. The party takes him along, and a creature that another scene gives his
+    /// handle to is not him.
+    #[test]
+    fn the_mill_knows_a_spared_goblin_by_who_is_left() {
+        let (mut names, mut met) = (mill_names(), PeopleMet::default());
+        opens(&mut met, &names, "s3_mill_yard");
+        met.told(&names.people, "— Снитт, — называет он себя.");
+        let two = [("goblin_1", "down"), ("goblin_2", "bloodied")];
+        let snitt = |state| person("Снитт", state, None);
+        let heard = listed(&mut met, &names, &two);
+        assert_eq!(heard, [snitt(PersonState::Heard)]);
+        let dies = serde_json::json!({"kind": "life_state", "target": "goblin_1", "state": "dead"});
+        happens(&mut met, &names, dies.clone());
+        assert_eq!(listed(&mut met, &names, &two), [snitt(PersonState::Here)]);
+
+        opens(&mut met, &names, "s4_captured_goblin");
+        let along = listed(&mut met, &names, &[("goblin_2", "bloodied")]);
+        assert_eq!(along, [snitt(PersonState::Here)]);
+
+        let own = names.people.own.get_mut("s6_wrap_up").expect("the scene");
+        own.push("goblin_2".into());
+        opens(&mut met, &names, "s6_wrap_up");
+        let other =
+            serde_json::json!({"kind": "life_state", "target": "goblin_2", "state": "dead"});
+        happens(&mut met, &names, other);
+        let page = listed(&mut met, &names, &[("goblin_2", "down")]);
+        let storeroom = names.people.places["s4_captured_goblin"].clone();
+        assert_eq!(
+            page,
+            [person("Снитт", PersonState::Elsewhere, Some(&storeroom))]
+        );
+    }
+
+    /// A goblin who gave up and named himself to nobody stays a goblin on the page, also when a
+    /// later scene gives his handle to another.
+    #[test]
+    fn a_person_nobody_named_stays_the_creature_they_looked_like() {
+        let (mut names, mut met) = (mill_names(), PeopleMet::default());
+        opens(&mut met, &names, "s3_mill_yard");
+        let gave_up = serde_json::json!({"kind": "surrendered", "handles": ["goblin_2"]});
+        happens(&mut met, &names, gave_up);
+        let here = listed(&mut met, &names, &[("goblin_2", "bloodied")]);
+        let goblin = names.person("goblin_2");
+        assert_eq!(here, [person(&goblin, PersonState::Here, None)]);
+
+        let own = names.people.own.get_mut("s6_wrap_up").expect("the scene");
+        own.push("goblin_2".into());
+        opens(&mut met, &names, "s6_wrap_up");
+        listed(&mut met, &names, &[("goblin_2", "unhurt")]);
+        let page = met.listed(&names, &[]);
+        assert_eq!(page.len(), 1, "{page:?}");
+        assert_eq!(page[0].state, PersonState::Elsewhere);
+        assert_eq!((&*page[0].id, &page[0].name), ("goblin_2", &goblin));
+        assert!(page[0].forms.is_empty(), "{page:?}");
     }
 
     fn seats(party: &[&str], human: Option<&str>) -> TableSeats {

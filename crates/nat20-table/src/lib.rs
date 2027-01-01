@@ -80,6 +80,7 @@ pub mod made_hero;
 pub mod marks;
 pub mod mentions;
 pub mod pack;
+pub mod people;
 pub mod prompts;
 pub mod qr;
 pub mod reactions;
