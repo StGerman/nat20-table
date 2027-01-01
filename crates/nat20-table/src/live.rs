@@ -919,6 +919,7 @@ pub async fn check_party(cast: &Cast, party: &Party) -> Result<Vec<String>, Stri
     let loaded = engine.request("dm", load).await.map_err(named)?;
     let Some(CommandResult::LoadScene {
         state: State::Dm { creatures, .. },
+        ..
     }) = loaded.result
     else {
         let why = loaded.error.map_or_else(String::new, |e| e.message);

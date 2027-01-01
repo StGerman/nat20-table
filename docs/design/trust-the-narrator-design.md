@@ -119,7 +119,7 @@ Would Vera get through this alone? Yes: there is nothing new to learn or press. 
 
 | Piece | Shape | Seen by |
 | --- | --- | --- |
-| `load_scene` of a scene left in this session | **meaning changes:** as left, no longer afresh; not in a session with a campaign. `scene_loaded` gains `again?` | all |
+| `load_scene` of a scene left in this session | **meaning changes:** as left, no longer afresh; not in a session with a campaign. Its result gains `again?` | all |
 | `resume.scenes` | the scenes as left, for a save | DM |
 | `request_check` in a fight | served on the actor's own turn, takes the action | as now |
 | check kind `influence` | `target`, `skill`, `much_to_lose?`, `because?`; the DC is never in the answer to a player | DM |

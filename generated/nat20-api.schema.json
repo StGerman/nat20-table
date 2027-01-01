@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.132"
+    "version": "1.0.0-dev.133"
   },
   "$defs": {
     "Ability": {
@@ -793,6 +793,28 @@
           "type": "string",
           "const": "manacles"
         }
+      ]
+    },
+    "CameTo": {
+      "description": "The people of the story who came with the party into a scene (API-128). A new session builds\nnobody but the party, so a scene that depends on who came along (`on_load_with`, `with`) asks\nthis.",
+      "type": "object",
+      "properties": {
+        "people": {
+          "description": "Their `npc` ids, sorted.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "scene_id": {
+          "description": "The scene they came into.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "scene_id",
+        "people"
       ]
     },
     "CaravanView": {
@@ -1573,6 +1595,10 @@
           "description": "The state after the scene loaded.",
           "type": "object",
           "properties": {
+            "again": {
+              "description": "The party was here before, in this session or in the one it goes on with, and the\nscene stands as they left it (API-128). Left out otherwise.",
+              "type": "boolean"
+            },
             "cmd": {
               "type": "string",
               "const": "load_scene"
@@ -2231,6 +2257,17 @@
           "description": "The saved party.",
           "type": "object",
           "properties": {
+            "came_to": {
+              "description": "Who came with the party into the scene now loaded, for the same. Absent when nobody\ndid.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CameTo"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "cmd": {
               "type": "string",
               "const": "save_roster"
@@ -2238,6 +2275,13 @@
             "roster": {
               "description": "Write it to a file as is; `new_session{roster}` reads it back.",
               "$ref": "#/$defs/Roster"
+            },
+            "scenes": {
+              "description": "The scenes of this session as the party left them, for `new_session{resume}` of a\nsession that goes on with this one (API-128), by scene id. Empty with a campaign.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/LeftScene"
+              }
             }
           },
           "required": [
@@ -2666,6 +2710,21 @@
       "required": [
         "condition",
         "by"
+      ]
+    },
+    "Control": {
+      "description": "Who decides for a creature.",
+      "oneOf": [
+        {
+          "description": "The API client decides: an agent or the human.",
+          "type": "string",
+          "const": "client"
+        },
+        {
+          "description": "The engine's scripted monster policy decides.",
+          "type": "string",
+          "const": "scripted"
+        }
       ]
     },
     "CreatureFull": {
@@ -6572,6 +6631,92 @@
         }
       ]
     },
+    "LeftCreature": {
+      "description": "One creature as the party left it.",
+      "type": "object",
+      "properties": {
+        "character": {
+          "description": "The character, for one built from a pregen.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RosterCharacter"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "equipment": {
+          "description": "What it wears, wields and carries now, by full item id. All of it: what its stat block\ngives and is not here was taken.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PregenItem"
+          }
+        },
+        "hp": {
+          "description": "Its Hit Points; absent at its maximum.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "injury": {
+          "description": "The injury a scene gave it, while it lasts.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Injury"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "life": {
+          "description": "Whether it is on its feet.",
+          "$ref": "#/$defs/LeftLife"
+        },
+        "name": {
+          "description": "The display name it was placed with, when that is not its stat block's.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "placed": {
+          "description": "Who it is, whose side it is on, where it stands and what ties it, as a scene file would\nsay it. Its `hurt` and `carries` are always absent: the fields below say more.",
+          "$ref": "#/$defs/SceneCreature"
+        },
+        "purse": {
+          "description": "Its coins.",
+          "$ref": "#/$defs/Coins",
+          "default": {
+            "cp": 0,
+            "ep": 0,
+            "gp": 0,
+            "pp": 0,
+            "sp": 0
+          }
+        },
+        "xp_paid": {
+          "description": "The Experience Points it has already paid (protocol §4.14).",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
+        "yielded": {
+          "description": "It gave up, so its things may be taken.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "placed",
+        "life"
+      ]
+    },
     "LeftHow": {
       "description": "How a captive was left behind.",
       "oneOf": [
@@ -6590,6 +6735,105 @@
           "type": "string",
           "const": "released"
         }
+      ]
+    },
+    "LeftItem": {
+      "description": "One item lying on the ground of a scene that was left.",
+      "type": "object",
+      "properties": {
+        "at": {
+          "description": "Where it lies.",
+          "$ref": "#/$defs/PointFt"
+        },
+        "handle": {
+          "description": "The handle it lies under.",
+          "$ref": "#/$defs/Handle"
+        },
+        "item": {
+          "description": "The item's id, as on a sheet.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "handle",
+        "item",
+        "at"
+      ]
+    },
+    "LeftLife": {
+      "description": "Whether a creature left behind is on its feet.",
+      "oneOf": [
+        {
+          "description": "On its feet.",
+          "type": "string",
+          "const": "up"
+        },
+        {
+          "description": "Knocked out, at 1 Hit Point.",
+          "type": "string",
+          "const": "knocked_out"
+        },
+        {
+          "description": "Down at 0 Hit Points, and stable.",
+          "type": "string",
+          "const": "down"
+        },
+        {
+          "description": "Dead.",
+          "type": "string",
+          "const": "dead"
+        }
+      ]
+    },
+    "LeftScene": {
+      "description": "A scene as the party left it (API-128, trust-the-narrator design R2): what a `load_scene` of\nit builds in place of what its file says. Everything that can't change (the anchors, the\nchecks, the fights, the endings) stays in the file. DM-only.",
+      "type": "object",
+      "properties": {
+        "checks": {
+          "description": "The scenario checks rolled there, by id, sorted.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "creatures": {
+          "description": "Everyone who stayed there, the dead too, in scene order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LeftCreature"
+          }
+        },
+        "fights": {
+          "description": "The scene's own encounters started there, by id, sorted.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ground": {
+          "description": "What lies on the ground, in the order it came there.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LeftItem"
+          }
+        },
+        "scene_id": {
+          "description": "The scene's id.",
+          "type": "string"
+        },
+        "spawns": {
+          "description": "The spawns placed there, by id, sorted.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "scene_id",
+        "creatures"
       ]
     },
     "LegView": {
@@ -9935,6 +10179,17 @@
       "description": "What a session left in the middle hands to the one that goes on with it, beside its roster\n(CON-149).",
       "type": "object",
       "properties": {
+        "came_to": {
+          "description": "Who came with the party into the scene the session was left in, as its `save_roster`\ngave it (API-128).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CameTo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "dead": {
           "description": "The party's dead who lie in the scene the session was left in, as the DM's state listed\nthem: each is built in the first scene loaded and is dead there. A roster's own `dead`\n(API-122) leaves a character out of every scene; this list says whose body is in this\none. A roster saved before API-122 does not say who died, and without this they stand\nup again.",
           "type": "array",
@@ -9948,6 +10203,13 @@
           "default": [],
           "items": {
             "type": "string"
+          }
+        },
+        "scenes": {
+          "description": "The scenes of that session as the party left them, as its `save_roster` gave them\n(API-128). One loaded again stands so.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LeftScene"
           }
         }
       },
@@ -10690,6 +10952,100 @@
       "required": [
         "map",
         "state"
+      ]
+    },
+    "SceneCreature": {
+      "description": "One creature a scene or a spawn places: exactly one of `pregen` or `monster`.",
+      "type": "object",
+      "properties": {
+        "at": {
+          "description": "Where it is placed.",
+          "$ref": "#/$defs/Placement"
+        },
+        "bound": {
+          "description": "What already ties it up when the party meets it, and who tied it, by the handle of\nanother creature of the scene (API-126). Only for a creature with a stat block, never on\nthe party's side. It is untied or gets loose as anyone tied in play is.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Binding"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "carries": {
+          "description": "Coin and items it carries beyond a pregen's own equipment and money, taken by `loot`\nonce it falls or surrenders. Players never see it before then (protocol §5).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Carries"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "control": {
+          "description": "Who decides for it.",
+          "$ref": "#/$defs/Control"
+        },
+        "handle": {
+          "description": "The creature's handle, unique in the scene and its spawns. `dm` is reserved.",
+          "$ref": "#/$defs/Handle"
+        },
+        "hurt": {
+          "description": "How hurt it already is when the party meets it (API-124). Only for a creature with a\nstat block, never on the party's side. When it is healed and has an `npc`, the deed\n`healed_<npc>` is written by the healer, and a later scene places it whole.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Hurt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "monster": {
+          "description": "A stat block id in the core registry's `monsters/`. A short id such as `goblin_warrior`\nmeans `nat20_core::monster.goblin_warrior`; a namespaced id such as\n`nat20_demo::monster.mill_rat` names a block in another registry namespace as it\nstands. Set this or `pregen`, not both.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "npc": {
+          "description": "The person of the story this creature is, in snake_case (`gritch`): the same id wherever\nthe person appears. Its death writes the deed `killed_<npc>` by the one who dealt the last\nblow (API-57, as a card fight's NPC does). Never on a party creature. DM-only.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pregen": {
+          "description": "A pregenerated character id, e.g. `fighter_l2`. Set this or `monster`, not both.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "side": {
+          "description": "Which side of a fight it is on.",
+          "$ref": "#/$defs/Side"
+        },
+        "stays": {
+          "description": "A scripted creature that holds its place: it attacks what comes within its reach or range\nand never walks to an enemy out of it (decision 0174). DM-only: no view carries it.",
+          "type": "boolean"
+        },
+        "with": {
+          "description": "The person, by `npc` id, who must have come with the party for this creature to be placed\n(API-128). Its own `npc` is allowed: then it is here only when they came. DM-only.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "handle",
+        "side",
+        "control",
+        "at"
       ]
     },
     "Sheet": {

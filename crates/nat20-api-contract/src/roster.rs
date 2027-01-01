@@ -5,7 +5,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{Coins, Handle, PregenItem};
+use crate::{Coins, Handle, Injury, PointFt, PregenItem, SceneCreature};
 
 /// The roster's format version this contract writes and reads.
 pub const ROSTER_FORMAT: u32 = 2;
@@ -70,7 +70,7 @@ pub struct Site {
 
 /// What a session left in the middle hands to the one that goes on with it, beside its roster
 /// (CON-149).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Resume {
     /// The scene flags set in it, as the DM's state listed them.
@@ -83,6 +83,112 @@ pub struct Resume {
     /// up again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dead: Vec<Handle>,
+    /// The scenes of that session as the party left them, as its `save_roster` gave them
+    /// (API-128). One loaded again stands so.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scenes: Vec<LeftScene>,
+    /// Who came with the party into the scene the session was left in, as its `save_roster`
+    /// gave it (API-128).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub came_to: Option<CameTo>,
+}
+
+/// The people of the story who came with the party into a scene (API-128). A new session builds
+/// nobody but the party, so a scene that depends on who came along (`on_load_with`, `with`) asks
+/// this.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CameTo {
+    /// The scene they came into.
+    pub scene_id: String,
+    /// Their `npc` ids, sorted.
+    pub people: Vec<String>,
+}
+
+/// A scene as the party left it (API-128, trust-the-narrator design R2): what a `load_scene` of
+/// it builds in place of what its file says. Everything that can't change (the anchors, the
+/// checks, the fights, the endings) stays in the file. DM-only.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LeftScene {
+    /// The scene's id.
+    pub scene_id: String,
+    /// Everyone who stayed there, the dead too, in scene order.
+    pub creatures: Vec<LeftCreature>,
+    /// What lies on the ground, in the order it came there.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ground: Vec<LeftItem>,
+    /// The scenario checks rolled there, by id, sorted.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checks: Vec<String>,
+    /// The scene's own encounters started there, by id, sorted.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fights: Vec<String>,
+    /// The spawns placed there, by id, sorted.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spawns: Vec<String>,
+}
+
+/// One creature as the party left it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LeftCreature {
+    /// Who it is, whose side it is on, where it stands and what ties it, as a scene file would
+    /// say it. Its `hurt` and `carries` are always absent: the fields below say more.
+    pub placed: SceneCreature,
+    /// The display name it was placed with, when that is not its stat block's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Its Hit Points; absent at its maximum.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hp: Option<u32>,
+    /// Whether it is on its feet.
+    pub life: LeftLife,
+    /// The injury a scene gave it, while it lasts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub injury: Option<Injury>,
+    /// What it wears, wields and carries now, by full item id. All of it: what its stat block
+    /// gives and is not here was taken.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub equipment: Vec<PregenItem>,
+    /// Its coins.
+    #[serde(default)]
+    pub purse: Coins,
+    /// It gave up, so its things may be taken.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub yielded: bool,
+    /// The Experience Points it has already paid (protocol §4.14).
+    #[serde(default)]
+    pub xp_paid: u32,
+    /// The character, for one built from a pregen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub character: Option<RosterCharacter>,
+}
+
+/// Whether a creature left behind is on its feet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LeftLife {
+    /// On its feet.
+    Up,
+    /// Knocked out, at 1 Hit Point.
+    KnockedOut,
+    /// Down at 0 Hit Points, and stable.
+    Down,
+    /// Dead.
+    Dead,
+}
+
+/// One item lying on the ground of a scene that was left.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LeftItem {
+    /// The handle it lies under.
+    pub handle: Handle,
+    /// The item's id, as on a sheet.
+    pub item: String,
+    /// Where it lies.
+    pub at: PointFt,
 }
 
 /// One character as it left a game session: a pregen with a history. Hit Points are not kept;

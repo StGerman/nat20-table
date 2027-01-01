@@ -3,6 +3,12 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.133, a scene the party comes back to stands as they left it (API-128, 2027-01-02)
+- Additive (protocol §2, §2.1, §4.15): `load_scene`'s result gains an optional `again`; `save_roster`'s gains `scenes` and `came_to`, and `new_session{resume}` takes both; a scene file gains `on_load_with`, and a scene creature `with`, the person who must come along for the deed to be written or the creature to be there.
+- Behaviour, in a session with no campaign: a scene loaded again stands as the party left it, its dead dead, its foes wounded, tied or gone, its things where they lie, its checks and fights spent, and `stands` is not rolled again. Until now it was set up afresh from its file. A creature taken along may be carried back into the scene that first placed it (it was `bad_scene`).
+- New fixture `scene_as_left.jsonl`, with the scenes `left_yard`, `left_cellar` and `left_home`. Recorded again: `carry.jsonl`, whose refusal of a carried creature the scene also places now asks for a scene not yet visited; `margin_notes.jsonl`, `roster_dead.jsonl`, `site.jsonl` and `site_deeds.jsonl`, whose saves now hold the scenes left.
+- The seat wire is unchanged.
+
 ## Engine contract unchanged, a captive gets no credit for the walk home (MAP-94, 2027-01-01)
 - No wire type changes. Behaviour (protocol §2.1): an `on_load` deed is `by` those carried in who are of the party's side. Until now it named everyone in `load_scene{party}`, so a goblin led home captive was remembered as one of those who saved Wenna.
 - Recorded again: `tied_person.jsonl`, where a freed apprentice was credited with bringing himself home.

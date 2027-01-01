@@ -88,6 +88,7 @@ pub(super) use compelled::wire_kind;
 mod draining;
 mod forms;
 mod ground;
+mod left;
 mod level_up;
 mod loading;
 mod marks;
@@ -2552,6 +2553,7 @@ impl Game {
             stays: false,
             hurt: None,
             bound: None,
+            with: None,
         };
         self.place_def(&def, monster, name)
     }
@@ -5031,13 +5033,19 @@ fn lay_hurt(engine: &mut EngineState, entity: Entity, hurt: &Hurt) -> Result<(),
         ));
     }
     systems::health::restore(&mut engine.world, entity, hurt.hp);
+    lay_injury(engine, entity, hurt.injury);
+    Ok(())
+}
+
+/// An injury that lasts until it is healed.
+fn lay_injury(engine: &mut EngineState, entity: Entity, injury: nat20_api_contract::Injury) {
     systems::effects::add_effect_template(
         engine,
         entity,
         entity,
         ModifierSource::Custom("Injury".into()),
         &EffectInstanceTemplate {
-            effect_id: conditions::injury_effect(hurt.injury),
+            effect_id: conditions::injury_effect(injury),
             lifetime: EffectLifetimeTemplate::Permanent,
             end_condition: None,
             grapple: None,
@@ -5045,7 +5053,6 @@ fn lay_hurt(engine: &mut EngineState, entity: Entity, hurt: &Hurt) -> Result<(),
         None,
         ActionConditionResolution::Unconditional,
     );
-    Ok(())
 }
 
 fn spawn_bare(
@@ -5675,7 +5682,7 @@ mod tests {
         let scene = scene::read(&data, "help_yard").unwrap();
         // With seed 5 Ana's first DC 10 Medicine check fails.
         crate::adapter::seed_dice(5);
-        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+        let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
             panic!("help_yard loads");
         };
         let fall = CheckSpec::Scenario {
@@ -5770,7 +5777,7 @@ mod tests {
         let mut kept_up = 0;
         for seed in 1..=30 {
             crate::adapter::seed_dice(seed);
-            let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+            let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
                 panic!("zombie_yard loads");
             };
             game.start_combat("yard").unwrap();
@@ -5828,7 +5835,7 @@ mod tests {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
         let scene = scene::read(&data, "zombie_yard").unwrap();
         crate::adapter::seed_dice(1);
-        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+        let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
             panic!("zombie_yard loads");
         };
         game.start_combat("yard").unwrap();
@@ -6025,7 +6032,7 @@ mod tests {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
         let scene = scene::read(&data, "zombie_yard").unwrap();
         crate::adapter::seed_dice(1);
-        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+        let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
             panic!("zombie_yard loads");
         };
         game.start_combat("yard").unwrap();
@@ -6096,7 +6103,7 @@ mod tests {
         let mut hits = 0;
         for seed in 1..=20 {
             crate::adapter::seed_dice(seed);
-            let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+            let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
                 panic!("zombie_yard loads");
             };
             game.start_combat("yard").unwrap();
@@ -6167,7 +6174,7 @@ mod tests {
         let mut drops = 0;
         for seed in 1..=20 {
             crate::adapter::seed_dice(seed);
-            let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+            let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
                 panic!("hag_yard loads");
             };
             game.start_combat("yard").unwrap();
@@ -6241,7 +6248,7 @@ mod tests {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
         let scene = scene::read(&data, "lion_flight").unwrap();
         crate::adapter::seed_dice(1);
-        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+        let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
             panic!("lion_flight loads");
         };
         let bren = game.entity("bren").unwrap();
@@ -6283,7 +6290,7 @@ mod tests {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
         let scene = scene::read(&data, "snake_coil").unwrap();
         crate::adapter::seed_dice(1);
-        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+        let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
             panic!("snake_coil loads");
         };
         game.start_combat("coil").unwrap();
@@ -6338,7 +6345,7 @@ mod tests {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
         let scene = scene::read(&data, "lion_den").unwrap();
         crate::adapter::seed_dice(1);
-        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+        let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
             panic!("lion_den loads");
         };
         game.start_combat("den").unwrap();
@@ -6387,7 +6394,7 @@ mod tests {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
         let scene = scene::read(&data, "lion_knight").unwrap();
         crate::adapter::seed_dice(1);
-        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+        let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
             panic!("lion_knight loads");
         };
         game.start_combat("den").unwrap();
@@ -6424,7 +6431,7 @@ mod tests {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
         let scene = scene::read(&data, "prone_yard").unwrap();
         crate::adapter::seed_dice(1);
-        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+        let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
             panic!("prone_yard loads");
         };
         let prone = EffectId::new("nat20_core", PRONE);
@@ -6458,7 +6465,7 @@ mod tests {
         let scene = scene::read(&data, "blink_glade").unwrap();
         // With seed 1 the dog acts first.
         crate::adapter::seed_dice(1);
-        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+        let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
             panic!("blink_glade loads");
         };
         game.start_combat("glade").unwrap();
@@ -6529,7 +6536,7 @@ mod tests {
         let scene = scene::read(&data, "crowded_yard").unwrap();
         let start = |seed| {
             crate::adapter::seed_dice(seed);
-            let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+            let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
                 panic!("crowded_yard loads");
             };
             game.start_combat("yard_fight").unwrap();
@@ -6599,7 +6606,7 @@ mod tests {
         let mut fight = crowded_yard();
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
         let scene = scene::read(&data, "crowded_yard").unwrap();
-        let Ok(mut explore) = Game::load(None, &scene, &[], &[]) else {
+        let Ok(mut explore) = Game::load(None, &scene, &[], &[], None) else {
             panic!("crowded_yard loads");
         };
         for game in [&mut fight, &mut explore] {
@@ -6751,7 +6758,7 @@ mod tests {
         let mut hits = 0;
         for seed in 1..=20 {
             crate::adapter::seed_dice(seed);
-            let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+            let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
                 panic!("shadow_yard loads");
             };
             game.start_combat("yard").unwrap();
@@ -6841,7 +6848,7 @@ mod tests {
         let mut by_die = 0;
         for seed in 1..=30 {
             crate::adapter::seed_dice(seed);
-            let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+            let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
                 panic!("dog_yard loads");
             };
             game.start_combat("yard").unwrap();
@@ -6899,7 +6906,7 @@ mod tests {
         let mut by_damage = 0;
         for seed in 1..=20 {
             crate::adapter::seed_dice(seed);
-            let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+            let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
                 panic!("wight_yard loads");
             };
             game.start_combat("yard").unwrap();
@@ -6984,7 +6991,7 @@ mod tests {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
         let scene = scene::read(&data, "hound_yard").unwrap();
         crate::adapter::seed_dice(1);
-        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+        let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
             panic!("hound_yard loads");
         };
         game.start_combat("yard").unwrap();
@@ -7011,7 +7018,7 @@ mod tests {
         );
 
         let scene = scene::read(&data, "shadow_yard").unwrap();
-        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+        let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
             panic!("shadow_yard loads");
         };
         game.start_combat("yard").unwrap();
@@ -7077,7 +7084,7 @@ mod tests {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
         let scene = scene::read(&data, "two_holds").unwrap();
         crate::adapter::seed_dice(1);
-        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+        let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
             panic!("two_holds loads");
         };
         game.start_combat("yard").unwrap();
@@ -7161,7 +7168,7 @@ mod tests {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
         let scene = scene::read(&data, "two_holds").unwrap();
         crate::adapter::seed_dice(1);
-        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+        let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
             panic!("two_holds loads");
         };
         let bren = game.entity("bren").unwrap();
@@ -7261,7 +7268,7 @@ mod tests {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
         let scene = scene::read(&data, "ape_rock").unwrap();
         crate::adapter::seed_dice(1);
-        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+        let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
             panic!("ape_rock loads");
         };
         game.start_combat("rock").unwrap();
@@ -7284,7 +7291,7 @@ mod tests {
         let mut used = 0;
         for seed in 1..=20 {
             crate::adapter::seed_dice(seed);
-            let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+            let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
                 panic!("chuul_hold loads");
             };
             game.start_combat("hold").unwrap();
@@ -7318,7 +7325,7 @@ mod tests {
         let mut repeats = 0;
         for seed in 1..=20 {
             crate::adapter::seed_dice(seed);
-            let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+            let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
                 panic!("chuul_hold loads");
             };
             game.start_combat("hold").unwrap();
@@ -7368,7 +7375,7 @@ mod tests {
         let mut cursed = 0;
         for seed in 1..=20 {
             crate::adapter::seed_dice(seed);
-            let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+            let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
                 panic!("dog_yard loads");
             };
             game.start_combat("yard").unwrap();

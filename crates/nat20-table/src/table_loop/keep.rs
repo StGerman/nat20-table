@@ -132,7 +132,12 @@ impl TableLoop {
     /// The story as it stands in this scene; the inner error is why it can't be kept.
     pub(super) async fn scene_kept(&self) -> Result<Result<SceneSave, String>, WakeError> {
         let saved = self.request("dm", json!({"cmd": "save_roster"})).await?;
-        let Some(CommandResult::SaveRoster { roster }) = saved.result else {
+        let Some(CommandResult::SaveRoster {
+            roster,
+            scenes: left,
+            came_to,
+        }) = saved.result
+        else {
             let why = saved.error.map(|e| e.message).unwrap_or_default();
             return Ok(Err(format!("the engine gave no roster: {why}")));
         };
@@ -161,6 +166,8 @@ impl TableLoop {
             dead,
             flags,
             roster,
+            left,
+            came_to,
             table: kept.table.story,
             turns: kept.turns.story,
             scenes: kept.scenes.story,

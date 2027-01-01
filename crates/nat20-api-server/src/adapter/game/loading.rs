@@ -2,7 +2,7 @@
 //! creatures it carries in and spawns, and the ten minutes that pass on the way.
 
 use super::*;
-use nat20_api_contract::LeftHow;
+use nat20_api_contract::{LeftHow, LeftScene};
 
 /// The scene's own creatures, then those its spawns place later.
 fn scene_defs(scene: &SceneFile) -> impl Iterator<Item = &nat20_api_contract::SceneCreature> {
@@ -95,12 +95,14 @@ impl Game {
     ///
     /// The scene has been read and checked by [`crate::scene::read`], and the session has
     /// checked that every party handle is a creature of `previous`. If loading fails, `previous`
-    /// comes back unchanged in the error, so a refused load changes nothing.
+    /// comes back unchanged in the error, so a refused load changes nothing. With `left`, the
+    /// scene was played before and `scene` lists its creatures as they were left (API-128).
     pub fn load(
         previous: Option<Game>,
         scene: &SceneFile,
         party: &[Handle],
         roster: &[RosterCharacter],
+        left: Option<&LeftScene>,
     ) -> Result<Self, (Option<Game>, ApiError)> {
         let read = check_load(previous.as_ref(), scene, party).and_then(|()| read_pregens(scene));
         let pregens = match read {
@@ -125,7 +127,7 @@ impl Game {
             }
         };
         game.roster = roster.to_vec();
-        let creatures = match game.spawn_scene(scene, carried, &pregens) {
+        let creatures = match game.spawn_scene(scene, carried, &pregens, left.is_some()) {
             Ok(creatures) => creatures,
             Err(e) => return Err((had_previous.then_some(game), e)),
         };
@@ -146,6 +148,9 @@ impl Game {
         game.set_place(scene);
         game.place_creatures(scene, party.len(), &creatures);
         game.start_scene(scene, creatures, pregens);
+        if let Some(left) = left {
+            game.stand_as_left(left);
+        }
         Ok(game)
     }
 
@@ -226,15 +231,26 @@ impl Game {
     }
 
     /// Spawns the scene's own creatures and returns them after those `carried` in. On any failure
-    /// they are removed again.
+    /// they are removed again. In a scene stood up as it was left (`again`) everybody goes by
+    /// their side: whoever gave up there is nobody's foe, whatever the factions say.
     fn spawn_scene(
         &mut self,
         scene: &SceneFile,
         carried: Vec<SceneCreature>,
         pregens: &HashMap<String, PregenFile>,
+        again: bool,
     ) -> Result<Vec<SceneCreature>, ApiError> {
         let spawned = self.spawn_all(&scene.creatures, pregens)?;
         self.settle_captives(&carried, &spawned);
+        if again {
+            for (i, c) in spawned.iter().enumerate() {
+                for other in carried.iter().chain(&spawned[i + 1..]) {
+                    if !sides_agree(&self.engine, c, other) {
+                        self.align_attitudes(c, other);
+                    }
+                }
+            }
+        }
         let creatures: Vec<SceneCreature> =
             carried.into_iter().chain(spawned.iter().cloned()).collect();
         if let Err(e) = self.try_spawns(scene, &creatures, pregens) {

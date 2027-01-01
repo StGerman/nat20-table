@@ -88,7 +88,12 @@ impl GameEngine {
         save: &SceneSave,
         log: Option<EngineLog>,
     ) -> Result<GameEngine, String> {
-        let resume = Some(serde_json::json!({"flags": save.flags, "dead": save.dead}));
+        let resume = Some(serde_json::json!({
+            "flags": save.flags,
+            "dead": save.dead,
+            "scenes": save.left,
+            "came_to": save.came_to,
+        }));
         Self::start_session(name, pack, seed, site, Some(&save.roster), resume, log).await
     }
 

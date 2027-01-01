@@ -218,7 +218,7 @@ mod tests {
             .map(|w| Handle(w.to_owned()))
             .to_vec();
         crate::adapter::seed_dice(3);
-        let Ok(game) = Game::load(None, &scene, &[], &[]) else {
+        let Ok(game) = Game::load(None, &scene, &[], &[], None) else {
             panic!("the yard loads");
         };
         game
@@ -335,11 +335,11 @@ mod tests {
             .map(|w| Handle(w.to_owned()))
             .to_vec();
         crate::adapter::seed_dice(3);
-        let Ok(game) = Game::load(None, &first, &[], &[]) else {
+        let Ok(game) = Game::load(None, &first, &[], &[], None) else {
             panic!("the yard loads");
         };
         let party = ["bren", "maren"].map(|w| Handle(w.to_owned()));
-        let Ok(mut game) = Game::load(Some(game), &second, &party, &[]) else {
+        let Ok(mut game) = Game::load(Some(game), &second, &party, &[], None) else {
             panic!("the party is carried past the gate");
         };
         game.start_combat("yard").unwrap();

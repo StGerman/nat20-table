@@ -2739,7 +2739,7 @@ mod variant_tests {
         });
         assert!(before.observed("dm", tracks).await.expect("a check").ok);
         let saved = before.observed("dm", json!({"cmd": "save_roster"})).await;
-        let Some(CommandResult::SaveRoster { roster }) = saved.expect("a roster").result else {
+        let Some(CommandResult::SaveRoster { roster, .. }) = saved.expect("a roster").result else {
             panic!("no roster");
         };
 

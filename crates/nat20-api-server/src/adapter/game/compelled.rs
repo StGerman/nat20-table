@@ -459,7 +459,7 @@ mod tests {
         let mut scene = scene::read(&data, "word_yard").unwrap();
         scene.encounters[0].participants = who.iter().map(|w| Handle((*w).to_owned())).collect();
         crate::adapter::seed_dice(3);
-        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+        let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
             panic!("word_yard loads");
         };
         game.start_combat("yard").unwrap();
@@ -813,7 +813,7 @@ mod tests {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
         let scene = scene::read(&data, "word_yard").unwrap();
         crate::adapter::seed_dice(3);
-        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+        let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
             panic!("word_yard loads");
         };
         let ilsa = game.entity("ilsa").unwrap();

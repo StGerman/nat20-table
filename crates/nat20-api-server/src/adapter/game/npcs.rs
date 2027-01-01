@@ -132,7 +132,7 @@ mod tests {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
         let scene = scene::read(&data, "vale_town").unwrap();
         crate::adapter::seed_dice(1);
-        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+        let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
             panic!("vale_town loads");
         };
         game.place_npc(
@@ -162,7 +162,7 @@ mod tests {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
         let scene = scene::read(&data, "vale_town").unwrap();
         crate::adapter::seed_dice(1);
-        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+        let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
             panic!("vale_town loads");
         };
         let carries = Carries {
@@ -218,7 +218,7 @@ mod tests {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
         let scene = scene::read(&data, "vale_town").unwrap();
         crate::adapter::seed_dice(1);
-        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+        let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
             panic!("vale_town loads");
         };
         let carries = Carries {

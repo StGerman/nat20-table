@@ -2184,7 +2184,7 @@ impl DmTools {
                 });
                 let company = seated.as_ref().map(|load| self.company_loaded(load));
                 let state = match &r.result {
-                    Some(CommandResult::LoadScene { state }) => format_dm_state(state),
+                    Some(CommandResult::LoadScene { state, .. }) => format_dm_state(state),
                     _ => "loaded".into(),
                 };
                 state + company.as_deref().unwrap_or_default()

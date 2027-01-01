@@ -15,7 +15,7 @@ use nat20_core::{
 use super::*;
 
 /// The slots a roster (like a pregen file) equips, and their names on the wire.
-const ROSTER_SLOTS: [(EquipmentSlot, EquipSlot); 12] = [
+pub(super) const ROSTER_SLOTS: [(EquipmentSlot, EquipSlot); 12] = [
     (EquipmentSlot::Armor, EquipSlot::Armor),
     (EquipmentSlot::MeleeMainHand, EquipSlot::MeleeMainHand),
     (EquipmentSlot::MeleeOffHand, EquipSlot::MeleeOffHand),
@@ -55,7 +55,7 @@ impl Game {
         }
     }
 
-    fn saved(&self, creature: &SceneCreature) -> Option<RosterCharacter> {
+    pub(super) fn saved(&self, creature: &SceneCreature) -> Option<RosterCharacter> {
         let pregen = creature.pregen.clone()?;
         let world = &self.engine.world;
         let entity = creature.entity;
@@ -120,7 +120,7 @@ impl Game {
 
 /// What a character carries, as a pregen file lists it: the equipped items with their slot,
 /// then the carried ones in the order they were picked up, each kind once with its count.
-fn gear(engine: &EngineState, entity: Entity) -> Vec<PregenItem> {
+pub(super) fn gear(engine: &EngineState, entity: Entity) -> Vec<PregenItem> {
     let world = &engine.world;
     let mut items: Vec<PregenItem> = Vec::new();
     let mut carried: Vec<String> = Vec::new();

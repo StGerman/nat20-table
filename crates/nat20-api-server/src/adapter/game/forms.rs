@@ -116,7 +116,7 @@ mod tests {
             .map(|w| Handle((*w).to_owned()))
             .collect();
         crate::adapter::seed_dice(3);
-        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+        let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
             panic!("word_yard loads");
         };
         game.take_entries();

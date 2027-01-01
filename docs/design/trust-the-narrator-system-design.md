@@ -44,19 +44,19 @@ struct LeftScene {
     checks: Vec<String>,          // rolled
     fights: Vec<String>,          // fought
     spawns: Vec<String>,          // placed
-    stands: Option<String>,       // the variant of this scene
 }
 struct LeftCreature {
-    creature: SceneCreature,      // as a scene file says it: side, place, hurt, bound, npc
-    hp: u32,
-    life: LeftLife,               // up, down, dead
+    placed: SceneCreature,        // as a scene file says it: side, place, bound, npc
+    hp: Option<u32>, injury: Option<Injury>,
+    life: LeftLife,               // up, knocked out, down, dead
     equipment: Vec<PregenItem>, coins: Coins, // all it has now, in place of its block's
     yielded: bool,
-    paid: u32,                    // Experience Points it has already given
+    xp_paid: u32,                 // Experience Points it has already given
+    character: Option<RosterCharacter>, // for one built from a pregen
 }
 ```
 
-The session keeps one per scene id and overwrites it each time the party leaves. A load of a scene with a record takes the place, the checks, the fights and the endings from the file and everything that can change from the record. `scene_loaded` says `again: true`.
+The session keeps one per scene id and overwrites it each time the party leaves. A load of a scene with a record takes the place, the checks, the fights and the endings from the file and everything that can change from the record. `load_scene`'s result says `again: true`: only the table needs it, and an event would change the seat wire. Which variant of `stands` the scene has is not rolled again, and the table remembers it (AGT-220).
 
 ### 3.2 Why written down and not kept alive
 
@@ -78,12 +78,12 @@ Written down. What it loses are effects that outlast ten minutes on somebody lef
 ### 3.4 Who came along (R8)
 
 - A scene file gains `on_load_with`: the person who must have come for its `on_load` to be written. A creature gains `with`, the same for its being placed.
-- Who came is who the load's `party` names, or `resume.came` in a session that goes on from a scene save.
+- Who came is who the load's `party` names, or `resume.came_to` in a session that goes on from a scene save.
 - Only one scene uses it today, the Mill's last. Its file changes in MAP-105's lock PR, so nobody is saved by going home without her from that day on, and not from the rewrite.
 
 ### 3.5 The save
 
-`save_roster` answers with `scenes` beside the roster, and the scene save keeps them as it is given them; `resume` takes `scenes` and `came` back. Both are optional, so a save of today opens, with no scene to come back to. `SCENE_FORMAT` stays.
+`save_roster` answers with `scenes` and `came_to` beside the roster, and the scene save keeps them as it is given them; `resume` takes both back. Both are optional, so a save of today opens, with no scene to come back to. `SCENE_FORMAT` stays.
 
 ## 4. The road and the end (R1, R4 to R7, R9)
 
@@ -128,7 +128,7 @@ Written down. What it loses are effects that outlast ten minutes on somebody lef
 
 | Fault | Then |
 | --- | --- |
-| A record doesn't fit its scene file any more (the pack changed between two days) | The scene loads from the file, and the log says so. The story goes on |
+| A record doesn't fit its scene file any more (the pack changed between two days) | The scene loads from the file, and the result has no `again`. The story goes on |
 | A creature's place is taken or off the ground | The nearest free space, as for a party |
 | The foe that runs has no way | It stays, and its turn ends like any other. The Narrator hears it |
 | The Narrator names a fact that is not there | Refused with what does hold; a retry like the others |

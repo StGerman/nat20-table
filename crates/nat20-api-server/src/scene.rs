@@ -166,6 +166,11 @@ fn check_deeds_and_endings(scene: &SceneFile) -> Result<(), ApiError> {
             return refused(format!("The scene's on_load names the deed {deed} twice."));
         }
     }
+    if let Some(who) = &scene.on_load_with
+        && !is_snake_case(who)
+    {
+        return refused(format!("on_load_with {who:?} must be in snake_case."));
+    }
     for deed in &scene.on_load_unless {
         check_deed(deed)?;
     }
@@ -472,6 +477,12 @@ fn check_creature(creature: &SceneCreature, anchors: &HashSet<String>) -> Result
         return Err(error(
             ErrorCode::BadScene,
             format!("{handle} can be tied up only with a stat block and off the party's side."),
+        ));
+    }
+    if let Some(with) = creature.with.as_ref().filter(|w| !is_snake_case(w)) {
+        return Err(error(
+            ErrorCode::BadScene,
+            format!("{handle}'s with {with:?} must be in snake_case."),
         ));
     }
     if let Some(npc) = &creature.npc {
