@@ -313,7 +313,10 @@ mod tests {
         );
         let now: Timestamp = "2015-12-29T00:00:00Z".parse().unwrap();
         let form = bucket.form("user/user1/", SignedDuration::from_hours(36), now);
-        assert_eq!(form.url, "https://sigv4examplebucket.s3.us-east-1.amazonaws.com/");
+        assert_eq!(
+            form.url,
+            "https://sigv4examplebucket.s3.us-east-1.amazonaws.com/"
+        );
         let field = |name: &str| form.fields[name].clone();
         assert_eq!(
             field("x-amz-credential"),
@@ -322,7 +325,10 @@ mod tests {
         let policy = BASE64.decode(field("policy").as_bytes()).unwrap();
         let policy: serde_json::Value = serde_json::from_slice(&policy).unwrap();
         assert_eq!(policy["expiration"], "2015-12-30T12:00:00Z");
-        assert_eq!(policy["conditions"][1], json!(["starts-with", "$key", "user/user1/"]));
+        assert_eq!(
+            policy["conditions"][1],
+            json!(["starts-with", "$key", "user/user1/"])
+        );
         assert_eq!(
             field("x-amz-signature"),
             bucket.sign("20151229T000000Z", &field("policy"))

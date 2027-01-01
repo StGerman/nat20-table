@@ -174,7 +174,8 @@ impl Pieces {
             }
             let from = before.map_or(0, |before| {
                 let same = bytes.get(..before.length);
-                let same = same.is_some_and(|same| <[u8; 32]>::from(Sha256::digest(same)) == before.hash);
+                let same =
+                    same.is_some_and(|same| <[u8; 32]>::from(Sha256::digest(same)) == before.hash);
                 if same { before.length } else { 0 }
             });
             let text = std::str::from_utf8(&bytes[from..]).map_err(|e| format!("{path}: {e}"))?;
@@ -254,7 +255,10 @@ async fn upload(
 ) -> Result<(), String> {
     let edge = token::fresh();
     let mut body = Vec::with_capacity(piece.len() + 4096);
-    let fields = form.fields.iter().map(|(name, value)| (name.as_str(), value.as_str()));
+    let fields = form
+        .fields
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()));
     for (field, value) in std::iter::once(("key", name)).chain(fields) {
         let part = format!(
             "--{edge}\r\nContent-Disposition: form-data; name=\"{field}\"\r\n\r\n{value}\r\n"
@@ -271,7 +275,10 @@ async fn upload(
     body.extend(format!("\r\n--{edge}--\r\n").bytes());
     let asked = http
         .post(&form.url)
-        .header("Content-Type", format!("multipart/form-data; boundary={edge}"))
+        .header(
+            "Content-Type",
+            format!("multipart/form-data; boundary={edge}"),
+        )
         .timeout(std::time::Duration::from_secs(30))
         .body(body);
     let silent = |e: reqwest::Error| format!("S3 does not answer: {}", e.without_url());
@@ -340,7 +347,9 @@ pub fn lay(pieces: Vec<Piece>, home: &Path) -> Result<bool, String> {
 /// `path` in `folder`, and nowhere else.
 fn within(folder: &Path, path: &str) -> Result<PathBuf, String> {
     let path = Path::new(path);
-    let plain = path.components().all(|part| matches!(part, Component::Normal(_)));
+    let plain = path
+        .components()
+        .all(|part| matches!(part, Component::Normal(_)));
     plain
         .then(|| folder.join(path))
         .ok_or_else(|| format!("{} is no place in a record", path.display()))
@@ -350,7 +359,11 @@ fn lay_one(path: &Path, gained: &Gained) -> std::io::Result<()> {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
     }
-    let mut file = File::options().create(true).truncate(false).write(true).open(path)?;
+    let mut file = File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path)?;
     if file.metadata()?.len() < gained.from {
         return Err(std::io::Error::other("a piece before this one is missing"));
     }
@@ -409,7 +422,11 @@ mod tests {
         let log = log.unwrap();
         assert_eq!((log.from, log.text.as_str()), (8, "{\"b\":2}\n"));
         fs::remove_file(from.join(RUNS).join("mill-1").join(SCENE_SAVE_JSON)).unwrap();
-        write(&from, "engine-log.jsonl", "{\"a\":1}\n{\"b\":2}\n{\"c\":3}\n");
+        write(
+            &from,
+            "engine-log.jsonl",
+            "{\"a\":1}\n{\"b\":2}\n{\"c\":3}\n",
+        );
         let third = take(&mut pieces);
         assert_eq!(third.gone.len(), 1);
 

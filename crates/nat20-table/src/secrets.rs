@@ -21,7 +21,10 @@ static SECRETS: LazyLock<Vec<(&str, Regex)>> = LazyLock::new(|| {
             r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})",
         ),
         ("an AWS access key", r"\bAKIA[0-9A-Z]{16}\b"),
-        ("a private key", r"-----BEGIN [A-Z ]*PRIVATE KEY-----[A-Za-z0-9+/=\\\s]*"),
+        (
+            "a private key",
+            r"-----BEGIN [A-Z ]*PRIVATE KEY-----[A-Za-z0-9+/=\\\s]*",
+        ),
         // Quotes around the name or the value may be JSON-escaped, once or more.
         (
             "an API key assignment",
@@ -88,7 +91,8 @@ mod tests {
         assert_eq!(masked.len(), line.len());
         assert_eq!(find(&masked), None);
         let key = concat!("-----BEGIN PRIVATE", r" KEY-----\nMIIEvQ==\n-----END");
-        let masked = concat!("-----BEGIN PRIVATE", " KEY-----").replace(|c: char| c.is_alphabetic(), "x");
+        let masked =
+            concat!("-----BEGIN PRIVATE", " KEY-----").replace(|c: char| c.is_alphabetic(), "x");
         assert_eq!(mask(key), format!(r"{masked}\nxxxxxx==\n-----END"));
         assert!(matches!(mask("a quiet evening"), Cow::Borrowed(_)));
     }

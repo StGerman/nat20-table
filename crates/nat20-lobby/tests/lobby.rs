@@ -62,6 +62,10 @@ impl Games for Pretend {
         Box::pin(async move { Ok(self.running.lock().unwrap().iter().any(|t| t == table)) })
     }
 
+    fn all(&self) -> Later<'_, Vec<String>> {
+        Box::pin(async move { Ok(self.running.lock().unwrap().clone()) })
+    }
+
     fn stop<'a>(&'a self, table: &'a str) -> Later<'a, ()> {
         Box::pin(async move {
             tokio::task::yield_now().await;
@@ -570,6 +574,27 @@ async fn a_table_that_does_not_start_costs_nothing() {
 
 /// Decision 0141's order: nobody gets in, the table goes, then what is kept, and the account last. A
 /// step that fails is taken again later, and the player may sign up anew meanwhile.
+#[tokio::test]
+async fn what_is_nobodys_is_stopped_and_what_is_gone_gives_its_place_back() {
+    let house = House::open("tidy", 2).await;
+    let (one, two) = (house.sign_up("one").await, house.sign_up("two").await);
+    for token in [&one, &two] {
+        assert_eq!(house.begin(token, "r").await.0, 200);
+    }
+    let held = house.lobby.book().tables().unwrap();
+    let running = || house.games.running.lock().unwrap();
+    // One Machine is lost, and one is there that the book does not know.
+    running().retain(|table| *table == held[0].id);
+    running().push("a-stray".into());
+    house.lobby.tidy().await.unwrap();
+    assert_eq!(*running(), [held[0].id.clone()]);
+    assert_eq!(house.lobby.book().tables().unwrap(), held[..1]);
+    // Its story is not lost with it.
+    for token in [&one, &two] {
+        assert_eq!(house.stories(token).await.len(), 1);
+    }
+}
+
 #[tokio::test]
 async fn an_account_is_deleted_in_order_and_to_the_end() {
     let house = House::open("deletion", 8).await;

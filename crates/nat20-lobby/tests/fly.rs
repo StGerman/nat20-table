@@ -143,9 +143,12 @@ async fn list(
     let made = cloud.made.lock().unwrap();
     let asked = made.iter().filter(|(_, m)| {
         m.state != "destroyed"
-            && m.asked["config"]["metadata"]["nat20_table"] == by["metadata.nat20_table"]
+            && by
+                .get("metadata.nat20_table")
+                .is_none_or(|table| m.asked["config"]["metadata"]["nat20_table"] == *table)
     });
-    let listed = asked.map(|(id, m)| json!({"id": id, "state": m.state}));
+    let listed =
+        asked.map(|(id, m)| json!({"id": id, "state": m.state, "config": m.asked["config"]}));
     Ok(Json(listed.collect()))
 }
 
@@ -181,13 +184,21 @@ async fn put(State(objects): State<Objects>, body: String) -> StatusCode {
     let folder = policy["conditions"][1][2].as_str().unwrap();
     assert!(field("key").starts_with(folder), "{}", field("key"));
     let piece = between(&body, "application/json\r\n\r\n", "\r\n--").to_owned();
-    objects.lock().unwrap().insert(field("key").to_owned(), piece);
+    objects
+        .lock()
+        .unwrap()
+        .insert(field("key").to_owned(), piece);
     StatusCode::NO_CONTENT
 }
 
-async fn names(State(objects): State<Objects>, Query(by): Query<HashMap<String, String>>) -> String {
+async fn names(
+    State(objects): State<Objects>,
+    Query(by): Query<HashMap<String, String>>,
+) -> String {
     let objects = objects.lock().unwrap();
-    let under = objects.keys().filter(|name| name.starts_with(&by["prefix"]));
+    let under = objects
+        .keys()
+        .filter(|name| name.starts_with(&by["prefix"]));
     under.map(|name| format!("<Key>{name}</Key>")).collect()
 }
 
@@ -501,6 +512,8 @@ async fn a_table_is_stopped_to_make_room_for_another_story() {
     lobby.open(&reader, new("two")).await.unwrap();
     let states: Vec<_> = world.cloud.seen().iter().map(|(s, _)| *s).collect();
     assert_eq!(states, ["destroyed", "started"]);
+    lobby.tidy().await.unwrap();
+    assert_eq!(world.cloud.seen()[1].0, "started", "a live table is kept");
     assert_eq!(lobby.book().stories(&reader).unwrap().len(), 2);
 
     // Nobody else speaks for a table.
@@ -538,7 +551,10 @@ async fn a_story_goes_on_on_another_machine() {
         serde_json::from_str(objects.values().next().unwrap()).unwrap()
     };
     let run = first.story.as_ref().unwrap().run.clone();
-    let record = first.files.iter().find(|f| f.path == format!("{run}/run.json"));
+    let record = first
+        .files
+        .iter()
+        .find(|f| f.path == format!("{run}/run.json"));
     assert!(record.unwrap().text.contains(&reader));
 
     // As if the party had reached the cellar before the player left: no model plays here.
@@ -580,10 +596,18 @@ async fn a_story_goes_on_on_another_machine() {
     until("the second Machine goes", gone).await;
     // Its folder has all of the story, so the next one reads no other.
     let objects = world.objects.lock().unwrap().clone();
-    let own: Vec<_> = objects.iter().filter(|(name, _)| name.contains("/000002/")).collect();
+    let own: Vec<_> = objects
+        .iter()
+        .filter(|(name, _)| name.contains("/000002/"))
+        .collect();
     assert!(!own.is_empty());
     let whole: Piece = serde_json::from_str(own[0].1).unwrap();
-    assert!(whole.files.iter().any(|f| f.path.ends_with("/scene-save.json") && f.from == 0));
+    assert!(
+        whole
+            .files
+            .iter()
+            .any(|f| f.path.ends_with("/scene-save.json") && f.from == 0)
+    );
     // No piece has a way into a table.
     let token = between(&opened.link, "token=", "&");
     assert!(objects.values().all(|piece| !piece.contains(token)));

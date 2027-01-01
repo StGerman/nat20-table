@@ -40,9 +40,11 @@ iPhone ──HTTPS──► lobby (Fly app nat20-lobby: nat20 lobby, scales to z
 ## 3. Keeping the bill honest
 
 - **Heartbeat and idle limit.** The phone's seat is the heartbeat; the Machine itself watches it (CON-74). Thirty minutes with no phone stops the table (R6): its last piece is stored, the story waits (`saves-design.md` §6) and the Machine exits.
-- **Reconciler.** A scheduled Fly Machine, every 10 minutes, lists `nat20-tables` and stops any Machine with no heartbeat for 40 minutes or no matching open table in the lobby's database. A stuck game cannot run for days. On the same tick it wakes the lobby when an account is still marked `deleting`, and the lobby finishes the deletions (§2).
-- **Caps.** At most N open games across the service (`--max-tables`, 8 to start) and one per account; past it, `/open` answers `host_busy`.
-- **Spending alert.** A monthly limit and alert in Fly's billing. A budget alert on the AWS account for S3.
+- **Tidying.** As the lobby starts and every 10 minutes while it is awake, it compares the tables in its book with the Machines in `nat20-tables`. A Machine that is no account's table is stopped; a table whose Machine is gone gives its place back; deletions that could not be finished go on (§2).
+- **At most 12 hours a Machine.** Then the story is put away as if the player had left, and Continue opens it on a new one. A game that hangs ends itself after 14, by a thread that waits for nothing else, so no game needs the lobby to end.
+- **Once a day somebody asks.** The lobby sleeps when nobody plays, so a tiny scheduled Machine asks it for a nonce every day, and it tidies. This replaces the ten-minute reconciler with its heartbeat (changed 2027-01-01, CON-100, Claude): Fly schedules nothing shorter than an hour, and a heartbeat would keep the lobby awake through every game.
+- **Caps.** At most N open games across the service (`--max-tables`, 8 to start) and one per account; past it, `/open` answers `host_busy`. Eight Machines that never stopped would cost about $26 a month.
+- **Spending alert.** Fly's own billing alert, and a budget alert on the AWS account for S3 (`deploy/aws/`).
 
 ## 4. Deploy
 

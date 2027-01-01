@@ -53,6 +53,13 @@ const LAST_PIECE: Duration = Duration::from_secs(3600);
 /// The same once it was told to stop: Fly waits for it no longer than `grace` in all.
 const LAST_PIECE_STOPPED: Duration = Duration::from_secs(20);
 
+/// How long one Machine plays at most. A story goes on from its save on another.
+const LIFE: Duration = Duration::from_secs(12 * 3600);
+
+/// After this the process ends whatever it is doing, and the Machine with it: [`LIFE`], and time to
+/// send the last piece.
+const AT_MOST: Duration = Duration::from_secs(14 * 3600);
+
 /// A link has to name a host, and this one is no address: a phone tries none but the key's.
 const NO_HOST: &str = "cloud";
 
@@ -83,6 +90,12 @@ pub async fn run(
     stop: CancellationToken,
 ) -> Result<(), String> {
     let source = source(&config.order)?;
+    // A thread of its own, so a game that hangs costs no more than these hours.
+    std::thread::spawn(|| {
+        std::thread::sleep(AT_MOST);
+        eprintln!("nat20 game: this Machine is too old");
+        std::process::exit(1);
+    });
     let lobby = Calls {
         http: http.clone(),
         at: format!("{}/games/{}", config.lobby, config.order.table),
@@ -263,11 +276,13 @@ async fn watch(
     idle: Duration,
     stop: &CancellationToken,
 ) -> Option<Standing> {
+    let start = Instant::now();
     let (since, over) = (None, None);
     let mut alone = Alone { idle, since, over };
     loop {
         let table = tables.standing(id).await?;
-        if stop.is_cancelled() || alone.goes(&table, Instant::now()) {
+        let now = Instant::now();
+        if stop.is_cancelled() || alone.goes(&table, now) || now.duration_since(start) > LIFE {
             return Some(table);
         }
         tokio::select! {

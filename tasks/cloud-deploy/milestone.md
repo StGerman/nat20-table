@@ -37,4 +37,4 @@ Your stories (`docs/design/your-stories-design.md`, decision 0175) adds CON-143 
 
 # Status
 
-open, no number; in "Now" since 2027-01-01. Rows on 2027-01-01: 32, of them 10 done, 11 partial, 11 todo. Scope, design and decision 0128 merged in table #718 on Stas's `/lgtm` (2026-12-12), with his answers of 11:27Z and 17:55Z and his review comment on the table's language. Rows written the same day. Scope, design and 0128 marked Accepted in table #736. Place in the order: `docs/roadmap.md`, "Order now". Rows rewritten on 2026-12-15 for decisions 0139, 0140 and 0141.
+open, no number; in "Now" since 2027-01-01. Rows on 2027-01-01: 32, of them 10 done, 13 partial, 9 todo. Scope, design and decision 0128 merged in table #718 on Stas's `/lgtm` (2026-12-12), with his answers of 11:27Z and 17:55Z and his review comment on the table's language. Rows written the same day. Scope, design and 0128 marked Accepted in table #736. Place in the order: `docs/roadmap.md`, "Order now". Rows rewritten on 2026-12-15 for decisions 0139, 0140 and 0141.

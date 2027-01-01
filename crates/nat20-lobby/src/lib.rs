@@ -50,6 +50,8 @@ pub trait Games: Send + Sync {
     }
     /// Whether `table` still runs.
     fn runs<'a>(&'a self, table: &'a str) -> Later<'a, bool>;
+    /// The tables that are there, running or not.
+    fn all(&self) -> Later<'_, Vec<String>>;
     /// Has `table` put its story away and waits until it is gone; one that is gone already is fine.
     fn stop<'a>(&'a self, table: &'a str) -> Later<'a, ()>;
 }

@@ -66,6 +66,15 @@ pub struct Fly {
 struct Machine {
     id: String,
     state: String,
+    #[serde(default)]
+    config: Option<Made>,
+}
+
+/// What a Machine was made with.
+#[derive(Debug, Deserialize)]
+struct Made {
+    #[serde(default)]
+    metadata: HashMap<String, String>,
 }
 
 impl Machine {
@@ -249,6 +258,15 @@ impl Games for Fly {
 
     fn runs<'a>(&'a self, table: &'a str) -> Later<'a, bool> {
         Box::pin(async move { Ok(self.of(table).await?.iter().any(Machine::plays)) })
+    }
+
+    fn all(&self) -> Later<'_, Vec<String>> {
+        Box::pin(async move {
+            let there: Vec<Machine> = self.ask(Method::GET, String::new(), None).await?.read()?;
+            // Any other Machine of the app is no table.
+            let table = |m: Machine| m.config?.metadata.remove(TABLE);
+            Ok(there.into_iter().filter_map(table).collect())
+        })
     }
 
     fn stop<'a>(&'a self, table: &'a str) -> Later<'a, ()> {
