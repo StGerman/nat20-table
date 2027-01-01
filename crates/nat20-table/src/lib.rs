@@ -79,6 +79,7 @@ pub mod live;
 pub mod made_hero;
 pub mod marks;
 pub mod mentions;
+pub mod offers;
 pub mod pack;
 pub mod people;
 pub mod prompts;

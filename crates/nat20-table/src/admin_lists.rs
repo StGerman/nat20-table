@@ -42,7 +42,7 @@ pub fn adventures(repo: &Path) -> AdventureList {
 
 /// The character at the human's seat in the pack's world table. A pack seated by role has none:
 /// its scenes place no party, and only a made hero opens it (prologue party design S1).
-fn pack_hero(pack: &Path) -> Option<String> {
+pub(crate) fn pack_hero(pack: &Path) -> Option<String> {
     let seated = pack::read::read_text_scenes(pack)
         .is_ok_and(|scenes| pack::company::seated_by_role(&scenes));
     if seated {

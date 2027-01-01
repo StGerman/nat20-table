@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## The lobby's routes, a new wire (CON-73, 2027-01-01)
+- Additive (protocol §10, `nat20-seat-contract::lobby`): what the app asks the lobby, the one server of the cloud it always finds (decisions 0139, 0141, 0175): `GET /nonce`, `POST /signup`, `GET /adventures`, `GET /stories`, `POST /open`, `DELETE /stories/{id}`, `DELETE /account`, with refusals of their own, `LobbyError`. `xtask gen` writes the app's types to `generated/Lobby.generated.swift`.
+- New fixtures `contract/seat/lobby/story.jsonl` and `refused.jsonl`, replayed by `crates/nat20-lobby/tests/lobby.rs`.
+- The engine contract and the hashes of the seat, relay and agent wires are unchanged.
+
 ## 1.0.0-dev.130, somebody ill, and somebody placed hurt (API-125, 2027-01-01)
 - Additive (protocol §2.1, §4.10): `hurt` gains the injury `sick`, with the Poisoned condition until something ends it, `in_plain_sight` a kind `sick`, and `place_creature` an optional `hurt`, from the pack's `stat_blocks` entry. Until now somebody the text calls sick was placed as a healthy commoner, so curing them did nothing.
 - New fixture `sick_person.jsonl`.
