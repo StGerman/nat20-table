@@ -7,8 +7,9 @@
 use indexmap::IndexMap;
 use nat20_api_contract::{
     ActionOption, Aim, CardChoiceDm, CardChoiceView, CardDm, CardPlayer, Condition,
-    ConditionSource, Handle, ItemCandidate, LevelUpChoice, Lodging, Pace, RejectReason, Sheet,
-    Side, Skill, Spot, State, TargetCandidate, Targeting, TurnBudget, WorldPlayer, WorldPosition,
+    ConditionSource, Handle, HealthBand, ItemCandidate, LevelUpChoice, Lodging, Pace, RejectReason,
+    Sheet, Side, Skill, Spot, State, TargetCandidate, Targeting, TurnBudget, WorldPlayer,
+    WorldPosition,
 };
 use nat20_seat_contract::{Choice, ChoiceAbout, ChoiceAct, ChoiceTarget, DecisionInput, Language};
 
@@ -26,6 +27,8 @@ pub struct SeatTalk<'a> {
     pub words: Seat,
     /// The seat's names.
     pub names: &'a SeatNames,
+    /// Who lies unconscious: [`build_choices`] fills it from the state, and a target line says it.
+    pub down: &'a [Handle],
 }
 
 /// What `legal_actions` answers, as the choices read it.
@@ -62,6 +65,11 @@ pub fn build_choices(
     talk: SeatTalk<'_>,
     rested: bool,
 ) -> Vec<Choice> {
+    let down = state.map_or_else(Vec::new, unconscious);
+    let talk = SeatTalk {
+        down: &down,
+        ..talk
+    };
     // Out of a fight the actions that only a fight has stay off the list (run 2026-11-13); words
     // still start one.
     let mut items: Vec<Item> = result
@@ -603,11 +611,25 @@ fn submit(
     }
 }
 
-fn by_distance(targets: &[TargetCandidate]) -> Vec<&TargetCandidate> {
+/// Who the viewer sees lying unconscious: at 0 Hit Points, or asleep by magic.
+fn unconscious(state: &State) -> Vec<Handle> {
+    let State::Player { others, .. } = state else {
+        return Vec::new();
+    };
+    others
+        .iter()
+        .filter(|c| c.health == HealthBand::Down || c.conditions.contains(&Condition::Unconscious))
+        .map(|c| c.handle.clone())
+        .collect()
+}
+
+fn by_distance<'a>(targets: &'a [TargetCandidate], down: &[Handle]) -> Vec<&'a TargetCandidate> {
+    let spent = |t: &TargetCandidate| t.side == Side::Hostile && down.contains(&t.handle);
     let mut sorted: Vec<&TargetCandidate> = targets.iter().collect();
     sorted.sort_by(|a, b| {
-        f64::from(a.distance_ft)
-            .total_cmp(&f64::from(b.distance_ft))
+        spent(a)
+            .cmp(&spent(b))
+            .then_with(|| f64::from(a.distance_ft).total_cmp(&f64::from(b.distance_ft)))
             .then_with(|| str::cmp(&a.handle.0, &b.handle.0))
     });
     sorted
@@ -621,17 +643,28 @@ fn helps(actor: &Handle, option: &ActionOption) -> bool {
 
 /// The targets of a spell for friends: the caster, then whoever is no foe, then the rest, each
 /// nearest first.
-fn friends_first<'a>(actor: &Handle, targets: &'a [TargetCandidate]) -> Vec<&'a TargetCandidate> {
-    let mut sorted = by_distance(targets);
+fn friends_first<'a>(
+    actor: &Handle,
+    targets: &'a [TargetCandidate],
+    down: &[Handle],
+) -> Vec<&'a TargetCandidate> {
+    let mut sorted = by_distance(targets, down);
     sorted.sort_by_key(|t| (t.side == Side::Hostile, t.handle != *actor));
     sorted
 }
 
 /// A target as an option names it (AGT-47 C3): its handle, and `(walk)` when the human walks to
-/// it first. The side and the feet are the panel's, said once there.
+/// it first. The side and the feet are the panel's, said once there. Whoever lies unconscious is
+/// said to: a player struck a goblin a companion had already knocked out, thinking it stood (his
+/// game of 2027-01-01).
 fn target_label(t: &TargetCandidate, talk: SeatTalk<'_>) -> String {
     let walk = if t.in_range { "" } else { talk.words.walk() };
-    format!("{}{walk}", talk.names.who(&t.handle.0))
+    let down = if talk.down.contains(&t.handle) {
+        talk.words.lies_unconscious()
+    } else {
+        ""
+    };
+    format!("{}{down}{walk}", talk.names.who(&t.handle.0))
 }
 
 fn target_items(
@@ -739,9 +772,9 @@ fn single_items(
     rested: bool,
 ) -> Vec<Item> {
     let targets = if helps(actor, option) {
-        friends_first(actor, &option.targets)
+        friends_first(actor, &option.targets, talk.down)
     } else {
-        by_distance(&option.targets)
+        by_distance(&option.targets, talk.down)
     };
     // With no creature to aim at, only what lies on the ground is left.
     if targets.is_empty() {
@@ -845,9 +878,9 @@ fn spread_items(
 ) -> Vec<Item> {
     let for_friends = helps(actor, option);
     let targets = if for_friends {
-        friends_first(actor, &option.targets)
+        friends_first(actor, &option.targets, talk.down)
     } else {
-        by_distance(&option.targets)
+        by_distance(&option.targets, talk.down)
     };
     if targets.is_empty() {
         return Vec::new();
@@ -1035,6 +1068,7 @@ mod tests {
         let talk = SeatTalk {
             words: Seat(Language::En),
             names: &names,
+            down: &[],
         };
         let choices = level_up_choices(&choice, &[], talk);
         let about = |i: usize| choices[i].about.clone().expect("about");
@@ -1068,6 +1102,7 @@ mod tests {
             let talk = SeatTalk {
                 words: Seat(language),
                 names: &names,
+                down: &[],
             };
             level_up_choices(&choice, &[], talk)[1].label.clone()
         };
@@ -1093,6 +1128,7 @@ mod tests {
             let talk = SeatTalk {
                 words: Seat(language),
                 names: &names,
+                down: &[],
             };
             level_up_choices(&choice, &[], talk)[1].label.clone()
         };
@@ -1114,6 +1150,60 @@ mod tests {
         assert_eq!(
             lines(&instead, "keep", &keep, Language::En),
             format!("{keep}: The talent goes too.")
+        );
+    }
+
+    /// Whoever a companion knocked out is said to lie unconscious, after the foes who still stand:
+    /// a player struck one dead, thinking it stood (his game of 2027-01-01).
+    #[test]
+    fn a_target_that_lies_unconscious_is_named_so_and_comes_last() {
+        let seen = include_str!("../../../contract/fixtures/spare.jsonl")
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("a fixture line"))
+            .find(|line| line["request"]["id"] == "sp-12")
+            .expect("what Maren sees after a blow held back");
+        let state: State = serde_json::from_value(seen["response"]["result"]["state"].clone())
+            .expect("a player's view");
+        let target = |handle: &str, feet: f64, in_range: bool| json!({"handle": handle, "side": "hostile", "distance_ft": feet, "in_range": in_range});
+        let option: ActionOption = serde_json::from_value(json!({
+            "action": "nat20_core::action.weapon.melee_attack", "name": "Longsword attack",
+            "option_id": "melee_attack/longsword", "targeting": "single", "max_targets": 1,
+            "cost": {"action": 1, "bonus_action": 0, "movement_ft": 0, "reaction": 0},
+            "range_ft": 5.0, "variants": [],
+            "targets": [target("goblin_1", 3.0, true), target("wolf_1", 5.0, true), target("wolf_2", 30.0, false)]
+        }))
+        .expect("an option");
+        let actor = Handle("maren".into());
+        let labels = |language: Language| -> Vec<String> {
+            let names = names(language);
+            let talk = SeatTalk {
+                words: Seat(language),
+                names: &names,
+                down: &[],
+            };
+            let listing = Listing {
+                actor: &actor,
+                options: std::slice::from_ref(&option),
+                can_end_turn: false,
+                budget: None,
+            };
+            build_choices(&listing, Some(&state), true, None, talk, false)
+                .into_iter()
+                .filter(|c| c.about.as_ref().is_some_and(|a| a.id == option.option_id.0))
+                .map(|c| c.label)
+                .collect()
+        };
+        assert_eq!(
+            labels(Language::Ru),
+            [
+                "Удар длинным мечом → волк 1",
+                "Удар длинным мечом → гоблин 1, без сознания",
+                "Удар длинным мечом, другая цель…",
+            ]
+        );
+        assert_eq!(
+            labels(Language::En)[1],
+            "Longsword attack → goblin 1, unconscious"
         );
     }
 
@@ -1139,6 +1229,7 @@ mod tests {
             let talk = SeatTalk {
                 words: Seat(language),
                 names: &names,
+                down: &[],
             };
             let items = option_items(&Handle("maren".into()), &option, talk, false);
             assert_eq!(items.len(), 1);
@@ -1185,6 +1276,7 @@ mod tests {
         let talk = SeatTalk {
             words: Seat(Language::En),
             names: &names,
+            down: &[],
         };
         let opened = |id: &str| -> Vec<String> {
             let option = options
@@ -1245,7 +1337,7 @@ mod tests {
             target.distance_ft = 0.0;
         }
         let cure = &cure;
-        let first = |actor: &Handle| friends_first(actor, &cure.targets)[0].handle.clone();
+        let first = |actor: &Handle| friends_first(actor, &cure.targets, &[])[0].handle.clone();
         assert_eq!((first(&maren), first(&bren)), (maren.clone(), bren.clone()));
         assert!(helps(&maren, cure));
         let mut bolt = cure.clone();
@@ -1305,6 +1397,7 @@ mod tests {
         let talk = SeatTalk {
             words: Seat(language),
             names: &names,
+            down: &[],
         };
         let options = [escape()];
         let actor = Handle("bren".into());
@@ -1346,6 +1439,7 @@ mod tests {
             let talk = SeatTalk {
                 words: Seat(language),
                 names: &names,
+                down: &[],
             };
             let items = option_items(&Handle("bren".into()), &pick_up, talk, false);
             assert_eq!(items.len(), 1);
@@ -1419,6 +1513,7 @@ mod tests {
         let talk = SeatTalk {
             words: Seat(language),
             names: &names,
+            down: &[],
         };
         condition_refusal(Some(reason), Some(act), sources, talk)
     }
