@@ -13,7 +13,7 @@ nat20-seat-contract = { workspace = true }
 schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-sha2 = "0.10"
+sha2 = "0.11"
 # Writes the phone library's Swift glue; the same version as nat20-phone's swift-bridge.
 swift-bridge-build = "0.1.59"
 
