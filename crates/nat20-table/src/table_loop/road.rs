@@ -1591,6 +1591,16 @@ impl TableLoop {
             ),
             &handle.0,
         );
+        self.takes_recommended(handle, prompt_id).await
+    }
+
+    /// The engine takes the recommended picks for `handle`'s open level-up choice. No fallback
+    /// is counted here: the caller says whether a player left the choice open.
+    pub(super) async fn takes_recommended(
+        &self,
+        handle: &Handle,
+        prompt_id: &str,
+    ) -> Result<(), WakeError> {
         let r = self
             .observed(
                 &handle.0,
