@@ -15,7 +15,8 @@ use nat20_api_contract::{Command, Handle};
 use nat20_api_server::{Server, paths, template};
 use nat20_seat_contract::Language;
 use nat20_table::engine::GameEngine;
-use nat20_table::live;
+use nat20_table::floor::{NamingLine, named_in};
+use nat20_table::live::{self, HeroAt};
 use nat20_table::made_hero::{self, Header};
 use nat20_table::pack::places::{scene_places, write_pack_places};
 use nat20_table::pack::read::{pack_world, read_skeleton, read_text_scenes};
@@ -197,6 +198,7 @@ fn a_saved_hero_is_cast_into_a_company_seated_by_role() {
         assert!(!card.contains("The new hand has"), "{}: {card}", who.0);
     }
     the_mill_takes_the_party(&repo, &root, &cast);
+    an_ai_player_plays_the_hero(&repo, route.left);
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -230,13 +232,13 @@ fn the_mill_takes_the_party(repo: &Path, root: &Path, cast: &live::Cast) {
         }
         // A hero the Mill has no seat for: it does not take the party, and no file is written.
         let file = rosters.join("party.json");
-        let nobody = ("the_silent_mill", "nobody_made_this");
+        let nobody = ("the_silent_mill", "nobody_made_this", HeroAt::Phone);
         let refused = live::hands_on(repo, nobody, &party, &engine, "hour", Language::En).await;
         assert!(matches!(refused, Err(NoNext::NotTaken(_))), "{refused:?}");
         assert!(!file.exists(), "the party's file stays as it was: none");
 
         // The Mill takes the party as the hour's engine holds it, and then the file is written.
-        let ann = ("the_silent_mill", "ann");
+        let ann = ("the_silent_mill", "ann", HeroAt::Phone);
         let handed = live::hands_on(repo, ann, &party, &engine, "hour", Language::En).await;
         let sha = handed.expect("the Mill takes the party");
         let saved = party.as_saved().expect("the party file");
@@ -247,10 +249,59 @@ fn the_mill_takes_the_party(repo: &Path, root: &Path, cast: &live::Cast) {
         assert!(text.contains("\"ann\""), "{text}");
         std::fs::write(&file, text.replace("\"ann\"", "\"nobody_made_this\"")).unwrap();
         let changed = party.as_saved().expect("the changed file");
-        let refused = live::takes(repo, "the_silent_mill", "ann", &changed, Language::En).await;
+        let refused = live::takes(repo, ann, &changed, Language::En).await;
         let refused = refused.expect_err("a party the Mill does not take");
         assert!(refused.contains("party"), "{refused}");
     });
+}
+
+/// CON-92's last part: at an all-AI table the hero's seat is an AI player's, with the book's
+/// entry for a card and the hero's trade for a class, and the company is seated as for a hero at
+/// a phone. The seat's handle is the name of the one who left, so talk about her calls on nobody:
+/// the hero's player answers to the hero's own name.
+fn an_ai_player_plays_the_hero(repo: &Path, left: &str) {
+    let nobody_dead: (&[String], Language) = (&[], Language::En);
+    let ann = ("ann", HeroAt::AiSeat);
+    let cast = live::cast_hero_without(repo, "the_first_hour", ann, nobody_dead).expect("the cast");
+    assert!(cast.human.is_none(), "nobody sits at a phone");
+    assert_eq!(cast.hero_seat.as_ref().map(|h| h.0.as_str()), Some(left));
+    assert!(cast.seating.is_some() && cast.route_line.is_some());
+    assert_eq!(cast.ai.len(), 4, "the hero and the three companions");
+    let (_, card, class) = cast
+        .ai
+        .iter()
+        .find(|(h, _, _)| h.0 == left)
+        .expect("a player");
+    assert_eq!(class, "wizard");
+    assert!(card.starts_with("# Ann\n"), "{card}");
+    assert!(card.contains("Tall, and thin as a mast."), "{card}");
+    assert!(!card.contains("## The company now"), "{card}");
+    assert_eq!(cast.seat_names().get(left).map(String::as_str), Some("Ann"));
+
+    let players: Vec<Handle> = cast.ai.iter().map(|(h, _, _)| h.clone()).collect();
+    let said = |text: &str| {
+        let line = NamingLine {
+            text: text.to_owned(),
+            address_only: false,
+        };
+        named_in(&[line], &players, &cast.names)
+    };
+    assert_eq!(said("Ilsa went home this autumn."), Vec::<Handle>::new());
+    assert_eq!(
+        said("Ann, what do you make of it?"),
+        vec![Handle(left.to_owned())]
+    );
+
+    // The Mill takes the same hero at an AI player's seat, recast at each load.
+    let mill = live::cast_hero_without(repo, "the_silent_mill", ann, nobody_dead);
+    let mill = mill.expect("the Mill's cast");
+    assert!(mill.human.is_none() && mill.seating.is_none());
+    assert_eq!((mill.ai.len(), mill.seats.len()), (4, 1));
+    // A hero who died has no seat, whoever plays them.
+    let dead = vec![left.to_owned()];
+    let refused = live::cast_hero_without(repo, "the_silent_mill", ann, (&dead, Language::En));
+    let refused = refused.err().expect("a dead hero is refused");
+    assert!(refused.contains("Ann"), "{refused}");
 }
 
 /// Rules S7, S9 and O1 on the wizard's route, where Ilsa left: each companion's prompt holds

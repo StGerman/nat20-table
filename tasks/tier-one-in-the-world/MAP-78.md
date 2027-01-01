@@ -17,3 +17,5 @@ Lowest layer (decision 0080): a test with no model (`pack load`, `pack deeds`, t
 ## Status
 
 todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 9 (table #906). Waits on: DAT-14, API-98, the long tail (`tasks/long-tail/`, no rows yet); MAP-72 for the Larder.
+
+2027-01-02: climb and jump moved to Walls and cover (`tasks/walls-and-cover/`; Stas), so the climb at the Larder and the climbing and jumping entries also wait on that box.
