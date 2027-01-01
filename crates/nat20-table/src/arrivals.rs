@@ -994,6 +994,15 @@ impl<'b> Visit<'b> {
         }
     }
 
+    /// Whether the book has a written answer with this id to the field he asks, on the screen or
+    /// folded away.
+    fn writes(&self, id: &str) -> bool {
+        match &self.stage {
+            Stage::Asked(Asked::Field(field)) => self.book.written(*field, id).is_some(),
+            _ => false,
+        }
+    }
+
     /// Whether the open question is answered by what he wrote for this hero. A list unfolded is the
     /// written one.
     fn answers_are_his(&self, field: Field) -> bool {
@@ -2330,7 +2339,8 @@ fn written(visit: &mut Visit<'_>, offers: &[Offer], id: &str) -> Option<String> 
     if let Some(says) = words(offers) {
         return visit.play(wanted).is_ok().then_some(says);
     }
-    if !offers.iter().any(|o| o.move_ == Move::More) {
+    // An id the book does not have leaves the list folded: the skipped answer changes nothing.
+    if !visit.writes(id) || !offers.iter().any(|o| o.move_ == Move::More) {
         return None;
     }
     visit.play(Move::More).ok()?;

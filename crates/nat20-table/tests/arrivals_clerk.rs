@@ -327,7 +327,8 @@ fn a_russian_full_stop_goes_after_the_quote() {
 
 /// A script names a trade by its id, whatever the clerk wrote for the question: one of his four
 /// (the cleric), one folded away in the book (the bard), and, by the book's own clerk, one on
-/// the screen from the first (the fighter). A trade the book does not have is skipped and said.
+/// the screen from the first (the fighter). A trade the book does not have is skipped and said,
+/// and the visit goes on as if the script had said nothing there.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_script_names_a_trade_by_its_id() {
     use nat20_table::arrivals::ByTheBook;
@@ -352,11 +353,18 @@ async fn a_script_names_a_trade_by_its_id() {
         .await
         .expect("the book closes");
     assert_eq!(made.trade, "fighter");
-    let (lines, _) = script(&book, Lang::En, &mut ByTheBook, &named("plumber"))
+    let (lines, made) = script(&book, Lang::En, &mut ByTheBook, &named("plumber"))
         .await
         .expect("the book closes");
     let skipped = "(the script's answer at trade was not on offer; skipped)";
     assert!(lines.iter().any(|l| l == skipped), "{lines:#?}");
+    let (_, unscripted) = script(&book, Lang::En, &mut ByTheBook, &[])
+        .await
+        .expect("the book closes");
+    assert_eq!(
+        made.trade, unscripted.trade,
+        "a skipped answer leaves the list as it was"
+    );
 }
 
 /// A script that never lets the book close is an error, not a visit.
