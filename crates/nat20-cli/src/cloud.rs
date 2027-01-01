@@ -111,7 +111,11 @@ pub async fn lobby(port: u16, max_tables: u32) -> Result<(), String> {
     };
     println!("New games start from {}.", fly.image);
     let stop = stopped()?;
-    let lobby = Lobby::new(config, Arc::new(Fly::new(fly, http()?)), Arc::new(NoRecords))?;
+    let lobby = Lobby::new(
+        config,
+        Arc::new(Fly::new(fly, http()?)),
+        Arc::new(NoRecords),
+    )?;
     let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port));
     let listener = listener.await.map_err(|e| format!("cannot listen: {e}"))?;
     println!("The lobby listens on port {port}.");

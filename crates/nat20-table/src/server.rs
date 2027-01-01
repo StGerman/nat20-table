@@ -155,6 +155,15 @@ impl Tables {
         opened.map_err(|(_, Json(error))| error.message)
     }
 
+    /// Waits until the relay has this server, `patience` at most: before that a phone that dials its
+    /// key finds nobody. False when it has not, or the server was given no such way.
+    pub async fn reachable(&self, patience: Duration) -> bool {
+        let Some(away) = &self.0.away else {
+            return false;
+        };
+        tokio::time::timeout(patience, away.online()).await.is_ok()
+    }
+
     /// How table `id` stands; `None` when there is no such table.
     pub async fn standing(&self, id: &str) -> Option<Standing> {
         let (seat, title, over, waits) = {
@@ -225,6 +234,8 @@ struct Shared {
     shelf: Option<Shelf>,
     /// Held while a story is opened: its phone's sockets come together, and it opens once.
     waking: tokio::sync::Mutex<()>,
+    /// The way in from any network, when there is one.
+    away: Option<Endpoint>,
 }
 
 /// How long a stopping server waits for its games to write their run folders.
@@ -380,6 +391,7 @@ pub async fn start(config: ServerConfig) -> io::Result<Running> {
         etags: Etags::default(),
         direct,
         games: Mutex::new(Vec::new()),
+        away: endpoint.clone(),
     });
     let watched = shared.clone();
     tokio::spawn(awake::hold(move || phones(watched.clone()), stop.clone()));

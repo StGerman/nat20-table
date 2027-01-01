@@ -18,8 +18,8 @@ use axum::{
     routing::{delete, get, post},
 };
 use nat20_seat_contract::{
-    AccountDeleted, GameHeard, GameLeft, GameReady, Language, LobbyError, LobbyErrorCode, OfferList, OpenStory, SignUp,
-    SignUpNonce, SignedUp, StoryDeleted, StoryList, StoryOpened,
+    AccountDeleted, GameHeard, GameLeft, GameReady, Language, LobbyError, LobbyErrorCode,
+    OfferList, OpenStory, SignUp, SignUpNonce, SignedUp, StoryDeleted, StoryList, StoryOpened,
 };
 use nat20_table::token;
 use serde::Deserialize;

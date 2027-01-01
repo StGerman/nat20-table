@@ -34,6 +34,9 @@ const LOOK: Duration = Duration::from_secs(5);
 /// How long the last page of a story stays open for a phone that lost its way for a moment.
 const LAST_PAGE: Duration = Duration::from_secs(30);
 
+/// How long the relay may take to know the Machine.
+const RELAY: Duration = Duration::from_secs(30);
+
 /// How long the Machine tries to reach the lobby.
 const CALLS: Duration = Duration::from_secs(40);
 
@@ -96,6 +99,9 @@ pub async fn run(
     let played = async {
         let opened = tables.open(source).await?;
         let link = opened.link;
+        if !tables.reachable(RELAY).await {
+            return Err("the relay does not take this Machine".into());
+        }
         let wanted = lobby.call("ready", &GameReady { link }).await?;
         let (id, title) = (opened.table.id, opened.table.title);
         let last = match wanted {

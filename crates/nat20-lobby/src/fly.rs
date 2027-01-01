@@ -109,7 +109,12 @@ impl Fly {
         }
     }
 
-    async fn ask(&self, method: Method, rest: &str, body: Option<Value>) -> Result<Answer, String> {
+    async fn ask(
+        &self,
+        method: Method,
+        rest: String,
+        body: Option<Value>,
+    ) -> Result<Answer, String> {
         let FlyConfig {
             api, app, token, ..
         } = &self.config;
@@ -128,7 +133,7 @@ impl Fly {
 
     /// The Machines of `table` that are not destroyed: one, or none.
     async fn of(&self, table: &str) -> Result<Vec<Machine>, String> {
-        let listed = self.ask(Method::GET, &format!("?metadata.{TABLE}={table}"), None);
+        let listed = self.ask(Method::GET, format!("?metadata.{TABLE}={table}"), None);
         listed.await?.read()
     }
 
@@ -162,7 +167,7 @@ impl Fly {
     async fn fell(&self, id: &str) -> String {
         loop {
             let look = format!("/{id}/wait?state=stopped,destroyed,failed&timeout={LOOK}");
-            match self.ask(Method::GET, &look, None).await {
+            match self.ask(Method::GET, look, None).await {
                 Ok(Answer { status, .. })
                     if status.is_success() || status == StatusCode::NOT_FOUND =>
                 {
@@ -179,7 +184,7 @@ impl Fly {
         game: &GameOrder,
         link: oneshot::Receiver<String>,
     ) -> Result<String, String> {
-        let asked = self.ask(Method::POST, "", Some(self.request(game)));
+        let asked = self.ask(Method::POST, String::new(), Some(self.request(game)));
         let made: Machine = asked.await?.read()?;
         tokio::select! {
             link = link => link.map_err(|_| "another asked for the same table".to_owned()),
@@ -202,17 +207,15 @@ impl Fly {
             if since.elapsed() > most {
                 return Err(format!("the Machine of table {table} does not go"));
             }
-            for Machine { id, .. } in left
-                .iter()
-                .filter(|m| m.lies() || since.elapsed() > grace)
-            {
-                self.ask(Method::DELETE, &format!("/{id}?force=true"), None)
+            for Machine { id, .. } in left.iter().filter(|m| m.lies() || since.elapsed() > grace) {
+                self.ask(Method::DELETE, format!("/{id}?force=true"), None)
                     .await?;
             }
             if !asked {
                 for Machine { id, .. } in left.iter().filter(|m| !m.lies()) {
-                    let how = json!({"signal": "SIGTERM", "timeout": format!("{}s", grace.as_secs())});
-                    let stopping = self.ask(Method::POST, &format!("/{id}/stop"), Some(how));
+                    let how =
+                        json!({"signal": "SIGTERM", "timeout": format!("{}s", grace.as_secs())});
+                    let stopping = self.ask(Method::POST, format!("/{id}/stop"), Some(how));
                     // One that starts this moment can't be stopped yet: it is asked again.
                     asked = stopping.await?.status.is_success();
                 }

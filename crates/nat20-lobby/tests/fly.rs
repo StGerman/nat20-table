@@ -56,7 +56,12 @@ type Fake = State<Arc<Cloud>>;
 
 impl Cloud {
     fn state(&self, id: &str, state: &'static str) {
-        self.made.lock().unwrap().get_mut(id).unwrap().state = state;
+        let mut made = self.made.lock().unwrap();
+        let machine = made.get_mut(id).unwrap();
+        // What is gone stays gone, whoever still asks it to stop.
+        if machine.state != "destroyed" {
+            machine.state = state;
+        }
     }
 
     /// The state and the request of every Machine there was.
@@ -303,20 +308,20 @@ fn new(request: &str) -> OpenStory {
     }
 }
 
-/// Waits until `done`, for a minute.
+/// Waits until `done`, for half a minute.
 async fn until(what: &str, mut done: impl FnMut() -> bool) {
-    for _ in 0..600 {
+    for _ in 0..300 {
         if done() {
             return;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    panic!("{what}: not in a minute");
+    panic!("{what}: not in half a minute");
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_phone_plays_on_its_own_machine_until_it_is_gone() {
-    let mut world = World::new("plays", false, 2).await;
+    let mut world = World::new("plays", false, 4).await;
     let lobby = world.lobby("registry.fly.io/tables@sha256:one").await;
     let reader = account(lobby.book(), "reader-subject");
     let opened = lobby.open(&reader, new("one")).await.unwrap();
