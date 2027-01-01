@@ -296,8 +296,8 @@ pub struct ConditionSource {
     pub by: Handle,
 }
 
-/// What anyone who looks at a creature sees on it (protocol §5): a fire and a knot are never
-/// hidden from anyone at the table (API-118).
+/// What anyone who looks at a creature sees on it (protocol §5): a fire, a knot and a broken leg
+/// are never hidden from anyone at the table (API-118, API-124).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum InPlainSight {
@@ -311,6 +311,8 @@ pub enum InPlainSight {
         /// What with.
         with: Bond,
     },
+    /// Its leg is broken, until it is healed to its Hit Point maximum (API-124).
+    BrokenLeg,
 }
 
 /// Who tied a creature up, and with what.
@@ -367,7 +369,8 @@ pub struct CreatureFull {
     pub life_state: LifeState,
     /// The health band other players see.
     pub health: HealthBand,
-    /// What anyone sees on it: that it burns, or is tied up; left out when neither (API-118).
+    /// What anyone sees on it: that it burns, is tied up, or has a broken leg; left out
+    /// when none of them (API-118, API-124).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub in_plain_sight: Vec<InPlainSight>,
     /// Lasting effects on it that run out or end, such as Bless or a Help's Advantage, in the
@@ -414,7 +417,8 @@ pub struct CreatureObserved {
     /// frightens or charms it), for the conditions listed here; left out when none (CON-71).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub condition_sources: Vec<ConditionSource>,
-    /// What anyone sees on it: that it burns, or is tied up; left out when neither (API-118).
+    /// What anyone sees on it: that it burns, is tied up, or has a broken leg; left out
+    /// when none of them (API-118, API-124).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub in_plain_sight: Vec<InPlainSight>,
     /// The effects that compel it, each with `compelled` (CON-124); left out when none. Its other

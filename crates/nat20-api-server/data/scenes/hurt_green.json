@@ -1,0 +1,53 @@
+{
+    "id": "hurt_green",
+    "description": "A person who is already hurt when the party meets them (API-124): a commoner at 2 of 4 Hit Points with a broken leg, beside a Paladin.",
+    "creatures": [
+        {
+            "handle": "kit",
+            "pregen": "paladin_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 0.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "bren",
+            "pregen": "fighter_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 0.0,
+                    "y_ft": 5.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "miller",
+            "monster": "commoner",
+            "side": "neutral",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 5.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            },
+            "npc": "test_miller",
+            "hurt": {
+                "hp": 2,
+                "injury": "broken_leg"
+            }
+        }
+    ]
+}

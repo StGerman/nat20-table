@@ -295,7 +295,8 @@ impl Session {
     /// the wrap-up) has no them. A fight the scene is built around keeps its participants, as
     /// before. So is a seat of the party's dead (API-122), the scene file's or a `join`'s:
     /// those in `left_here`, whom this load leaves where they fell, and those no scene has
-    /// already. The body a session left in the middle lies in the scene it goes on with
+    /// already. Somebody the scene places hurt whom the world remembers healed is whole
+    /// (API-124). The body a session left in the middle lies in the scene it goes on with
     /// (`resume.dead`), so the first scene builds it.
     fn without_the_dead<'a>(
         &self,
@@ -325,11 +326,26 @@ impl Session {
             c.pregen.is_some() && gone.any(|f| f.handle == c.handle) && !lies_here(&c.handle)
         };
         let dead = |c: &nat20_api_contract::SceneCreature| of_the_story(c) || fallen(c);
+        let healed = |c: &nat20_api_contract::SceneCreature| {
+            let npc = c.npc.as_deref().filter(|_| c.hurt.is_some());
+            npc.is_some_and(|npc| self.remembers(&world::healed_deed(npc)))
+        };
         let spawned = scene.spawns.iter().flat_map(|s| &s.creatures);
-        if !scene.creatures.iter().chain(spawned).any(dead) {
+        if !scene
+            .creatures
+            .iter()
+            .chain(spawned)
+            .any(|c| dead(c) || healed(c))
+        {
             return std::borrow::Cow::Borrowed(scene);
         }
         let mut kept = scene.clone();
+        let placed = kept.spawns.iter_mut().flat_map(|s| &mut s.creatures);
+        for c in kept.creatures.iter_mut().chain(placed) {
+            if healed(c) {
+                c.hurt = None;
+            }
+        }
         kept.creatures.retain(|c| !dead(c));
         for spawn in &mut kept.spawns {
             spawn.creatures.retain(|c| !dead(c));
@@ -2251,6 +2267,18 @@ impl Session {
                 }
                 vec![(end.deed, end.by)]
             }
+            // Somebody the scene placed hurt is healed (API-124), by whoever acted last.
+            EventKind::EffectEnded { target, effect, .. } if effect.starts_with("injury/") => {
+                let alive = game.npc_now(&target.0).is_some_and(|n| n.alive);
+                let person = self.card_npcs.get(&target.0).filter(|_| alive);
+                person
+                    .map(|npc| {
+                        let by = self.last_actor.clone().into_iter().collect();
+                        (world::healed_deed(npc), by)
+                    })
+                    .into_iter()
+                    .collect()
+            }
             _ => Vec::new(),
         }
     }
@@ -2477,6 +2505,7 @@ fn join_party(scene: &mut SceneFile, party: &[Handle], join: &[CastSeat]) -> Res
             carries: None,
             npc: None,
             stays: false,
+            hurt: None,
         });
     }
     scene.creatures.splice(0..0, joined);

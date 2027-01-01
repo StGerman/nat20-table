@@ -132,6 +132,29 @@ pub struct SceneCreature {
     /// and never walks to an enemy out of it (decision 0174). DM-only: no view carries it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stays: bool,
+    /// How hurt it already is when the party meets it (API-124). Only for a creature with a
+    /// stat block, never on the party's side. When it is healed and has an `npc`, the deed
+    /// `healed_<npc>` is written by the healer, and a later scene places it whole.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hurt: Option<Hurt>,
+}
+
+/// How hurt a creature is when a scene places it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Hurt {
+    /// Its Hit Points, at least 1 and below its maximum.
+    pub hp: u32,
+    /// The injury it has with them, until it is healed to its maximum. Everyone sees it.
+    pub injury: Injury,
+}
+
+/// An injury a scene can give a creature it places. Nothing in the rules lays one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Injury {
+    /// A broken leg: its Speed is halved.
+    BrokenLeg,
 }
 
 /// What a creature carries for `loot`.

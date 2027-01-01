@@ -12,10 +12,10 @@ use std::sync::LazyLock;
 
 use nat20_api_contract::{
     ActionOption, Aim, Attunement, CaravanView, CardDm, CardPlayer, CardTarget, CheckTest,
-    CheckView, ClockView, DeedDm, EncounterView, EscortView, Event, EventKind, Handle, ItemLine,
-    LifeState, MarkView, NpcDm, NpcRemembers, PlaceKnown, ProficiencyLevel, ReachView, RoadKnown,
-    RoadUnexplored, Sheet, SkillLine, SpawnView, Spot, State, Targeting, TripLegView, TurnBudget,
-    UnplacedIllusion, WorldDm, WorldPlayer, WorldPosition,
+    CheckView, ClockView, DeedDm, EncounterView, EscortView, Event, EventKind, Handle,
+    InPlainSight, ItemLine, LifeState, MarkView, NpcDm, NpcRemembers, PlaceKnown, ProficiencyLevel,
+    ReachView, RoadKnown, RoadUnexplored, Sheet, SkillLine, SpawnView, Spot, State, Targeting,
+    TripLegView, TurnBudget, UnplacedIllusion, WorldDm, WorldPlayer, WorldPosition,
 };
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -241,12 +241,13 @@ pub fn format_state(state: &State) -> String {
             ));
             for c in others {
                 lines.push(format!(
-                    "- {} ({}, {}): {}{}{}, {} ft away",
+                    "- {} ({}, {}): {}{}{}{}, {} ft away",
                     c.name,
                     c.handle.0,
                     wire(&c.side),
                     wire(&c.health),
                     conditions_tail(&c.conditions),
+                    seen_tail(&c.in_plain_sight),
                     beasts::tail(c.form.as_ref()),
                     feet(c.distance_ft)
                 ));
@@ -274,12 +275,13 @@ pub fn format_state(state: &State) -> String {
             lines.push(scene_line(scene_id.as_deref(), &wire(mode), *round));
             for c in creatures {
                 lines.push(format!(
-                    "- {} ({}, {}): {}{}{}",
+                    "- {} ({}, {}): {}{}{}{}",
                     c.name,
                     c.handle.0,
                     wire(&c.side),
                     wire(&c.health),
                     conditions_tail(&c.conditions),
+                    seen_tail(&c.in_plain_sight),
                     beasts::tail(c.form.as_ref())
                 ));
             }
@@ -308,6 +310,21 @@ fn conditions_tail<T: Serialize>(conditions: &[T]) -> String {
     }
     let names: Vec<String> = conditions.iter().map(wire).collect();
     format!(", {}", names.join(", "))
+}
+
+/// What anyone sees on a creature (API-118, API-124), after its conditions.
+fn seen_tail(seen: &[InPlainSight]) -> String {
+    let words = seen.iter().map(|s| match s {
+        InPlainSight::Burning => ", on fire".to_owned(),
+        InPlainSight::Bound { by, with } => {
+            let by = by
+                .as_ref()
+                .map_or(String::new(), |by| format!(" by {}", by.0));
+            format!(", tied up with {}{by}", wire(with))
+        }
+        InPlainSight::BrokenLeg => ", with a broken leg".to_owned(),
+    });
+    words.collect()
 }
 
 /// Copper as coins a reader counts: 300 is "3 gp", 250 is "2 gp 5 sp", 7 is "7 cp".
@@ -1244,7 +1261,7 @@ pub fn format_dm_state(state: &State) -> String {
     }
     for c in creatures {
         lines.push(format!(
-            "- {} ({}, {}): {}/{} HP, AC {}, {}{}{}, at {}",
+            "- {} ({}, {}): {}/{} HP, AC {}, {}{}{}{}, at {}",
             c.name,
             c.handle.0,
             wire(&c.side),
@@ -1253,6 +1270,7 @@ pub fn format_dm_state(state: &State) -> String {
             c.ac,
             wire(&c.life_state),
             conditions_tail(&c.conditions),
+            seen_tail(&c.in_plain_sight),
             beasts::tail(c.form.as_ref()),
             at(c.position_ft.x_ft, c.position_ft.y_ft)
         ));

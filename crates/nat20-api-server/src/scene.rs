@@ -435,6 +435,12 @@ fn check_creature(creature: &SceneCreature, anchors: &HashSet<String>) -> Result
             format!("{handle} is placed at the unknown anchor {anchor}."),
         ));
     }
+    if creature.hurt.is_some() && (creature.monster.is_none() || creature.side == Side::Party) {
+        return Err(error(
+            ErrorCode::BadScene,
+            format!("{handle} can be hurt only with a stat block and off the party's side."),
+        ));
+    }
     if let Some(npc) = &creature.npc {
         if !is_snake_case(npc) {
             return Err(error(

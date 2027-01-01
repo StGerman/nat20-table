@@ -5,8 +5,8 @@
 use std::collections::HashSet;
 
 use nat20_api_contract::{
-    ClockView, LifeState, ProficiencyLevel, ReachView, Sheet, SkillLine, State, TripLegView,
-    WorldPlayer, WorldPosition,
+    Bond, ClockView, InPlainSight, LifeState, ProficiencyLevel, ReachView, Sheet, SkillLine, State,
+    TripLegView, WorldPlayer, WorldPosition,
 };
 use nat20_seat_contract::Language;
 
@@ -361,6 +361,24 @@ fn kit_ru(sheet: &Sheet, names: &SeatNames) -> Vec<String> {
     lines
 }
 
+/// What anyone sees on a creature (API-118, API-124), in words that fit any gender; who tied it
+/// up is the log's to say.
+fn seen_ru(seen: &[InPlainSight]) -> String {
+    seen.iter()
+        .map(|s| match s {
+            InPlainSight::Burning => ", в огне",
+            InPlainSight::Bound {
+                with: Bond::Rope, ..
+            } => ", в верёвках",
+            InPlainSight::Bound {
+                with: Bond::Manacles,
+                ..
+            } => ", в кандалах",
+            InPlainSight::BrokenLeg => ", со сломанной ногой",
+        })
+        .collect()
+}
+
 // DEPRECATED(CON-87): drop: Russian views (F08 dropped by Stas, 2026-12-11).
 /// `/where` in Russian: who is around, how they are, how far, and the places of the scene (TS
 /// `stateRu`).
@@ -398,11 +416,12 @@ pub fn state_ru(state: &State, names: &SeatNames) -> String {
             ));
             for c in others {
                 lines.push(format!(
-                    "- {} ({}): {}{}, {} от тебя",
+                    "- {} ({}): {}{}{}, {} от тебя",
                     names.person(&c.handle.0),
                     side(c.side),
                     health(c.health),
                     conditions(&c.conditions),
+                    seen_ru(&c.in_plain_sight),
                     feet_ru(feet(c.distance_ft))
                 ));
             }
@@ -429,11 +448,12 @@ pub fn state_ru(state: &State, names: &SeatNames) -> String {
         } => {
             for c in creatures {
                 lines.push(format!(
-                    "- {} ({}): {}{}",
+                    "- {} ({}): {}{}{}",
                     names.person(&c.handle.0),
                     side(c.side),
                     health(c.health),
-                    conditions(&c.conditions)
+                    conditions(&c.conditions),
+                    seen_ru(&c.in_plain_sight)
                 ));
             }
             if !anchors.is_empty() {
@@ -671,4 +691,23 @@ pub fn map_lines_ru(world: &WorldPlayer, names: &SeatNames, form: MapForm) -> Ve
         }
     }
     lines
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_russian_state_names_what_is_seen_on_a_creature() {
+        let seen = [
+            InPlainSight::BrokenLeg,
+            InPlainSight::Bound {
+                by: None,
+                with: Bond::Rope,
+            },
+            InPlainSight::Burning,
+        ];
+        assert_eq!(seen_ru(&seen), ", со сломанной ногой, в верёвках, в огне");
+        assert_eq!(seen_ru(&[]), "");
+    }
 }

@@ -357,7 +357,7 @@ fn state_text(kind: &EventKind) -> String {
     }
 }
 
-/// A lasting effect that begins or ends; fire is told as fire.
+/// A lasting effect that begins or ends; fire is told as fire, and a leg as a leg.
 fn effect_text(kind: &EventKind) -> String {
     match kind {
         EventKind::EffectStarted { target, effect, .. } if effect == "burning" => {
@@ -365,6 +365,12 @@ fn effect_text(kind: &EventKind) -> String {
         }
         EventKind::EffectEnded { target, effect, .. } if effect == "burning" => {
             format!("{} is no longer on fire.", target.0)
+        }
+        EventKind::EffectStarted { target, effect, .. } if effect == "injury/broken_leg" => {
+            format!("{} has a broken leg.", target.0)
+        }
+        EventKind::EffectEnded { target, effect, .. } if effect == "injury/broken_leg" => {
+            format!("{}'s broken leg is whole again.", target.0)
         }
         EventKind::EffectStarted {
             target,
