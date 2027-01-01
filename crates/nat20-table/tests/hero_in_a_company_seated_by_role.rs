@@ -41,7 +41,10 @@ fn companions_with_notes(studio: &Path, root: &Path) {
         let build = Path::new(&name).join("build.json");
         std::fs::copy(from.join(&build), to.join(&build)).unwrap();
         let card = Path::new(&name).join("character.md");
-        let mut text = std::fs::read_to_string(from.join(&card)).unwrap();
+        // The test's own notes stand in place of the card's (a real card keeps the notes of
+        // the pack that is played).
+        let written = std::fs::read_to_string(from.join(&card)).unwrap();
+        let mut text = nat20_table::pack::company::without_route_notes(&written);
         for left in company.iter().filter(|left| **left != who) {
             text.push_str(&format!(
                 "\n## Route {left}: until the green\n\n{left} left this autumn.\n\n## Route {left}: after\n\nThe new hand has {left}'s place.\n"

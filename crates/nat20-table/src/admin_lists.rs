@@ -29,10 +29,7 @@ pub fn adventures(repo: &Path) -> AdventureList {
                 return None;
             }
             let skeleton = pack::read::read_skeleton(&p).ok()?;
-            let hero = characters::world_table(&p)
-                .ok()
-                .flatten()
-                .and_then(|t| t.human);
+            let hero = pack_hero(&p);
             Some(AdventureInfo {
                 id,
                 title: skeleton.title,
@@ -41,6 +38,17 @@ pub fn adventures(repo: &Path) -> AdventureList {
         })
         .collect();
     AdventureList { adventures }
+}
+
+/// The character at the human's seat in the pack's world table. A pack seated by role has none:
+/// its scenes place no party, and only a made hero opens it (prologue party design S1).
+fn pack_hero(pack: &Path) -> Option<String> {
+    let seated = pack::read::read_text_scenes(pack)
+        .is_ok_and(|scenes| pack::company::seated_by_role(&scenes));
+    if seated {
+        return None;
+    }
+    characters::world_table(pack).ok().flatten()?.human
 }
 
 /// Every hero in the player's characters folder (`NAT20_CHARACTERS_DIR`) whose header and build
@@ -306,6 +314,14 @@ mod tests {
             .expect("the Mill");
         assert_eq!(mill.title, "The Silent Mill");
         assert_eq!(mill.hero.as_deref(), Some("bren"));
+        // The prologue is seated by role: nobody of the pack sits at the human's seat.
+        let hour = list
+            .adventures
+            .iter()
+            .find(|a| a.id == "the_lodgers_birthday")
+            .expect("the prologue");
+        assert_eq!(hour.title, "The Lodger's Birthday");
+        assert_eq!(hour.hero, None);
     }
 
     #[test]
