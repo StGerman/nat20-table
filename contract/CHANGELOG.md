@@ -8,6 +8,11 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - A `hero` with `table` or `party` is refused as before, in new words: "A made hero sits in the world's table with their own party: not with a table or a saved party." `contract/seat/adventure.jsonl` holds it.
 - No wire type and no hash changes: only the doc of `TableSource::Adventure.hero` says more.
 
+## 1.0.0-dev.132, a captive may be led among its faction's enemies (API-127, 2027-01-01)
+- No wire type changes. Behaviour (protocol §2): `load_scene{party}` with a creature that is not of the party, a goblin that gave up or a boss tied up, into a scene whose people its faction calls enemies is served; the two go by their sides. Until now it was refused as `bad_scene` ("hostile to each other but not on opposing sides"), so no captive of the Mill could be brought to the green. Two neutral creatures of enemy factions both written in one scene file are refused as before.
+- New fixture `captive_green.jsonl`, with the scene `captive_green`.
+- The seat wire is unchanged.
+
 ## 1.0.0-dev.131, somebody already tied up when the party meets them (API-126, 2027-01-01)
 - Additive (protocol §2.1): a scene creature gains an optional `bound{by?, with}`, and a scene file `on_load_unless`, the deeds that keep `on_load` from being written. Until now a prisoner of a scene's text was no creature in the engine.
 - Behaviour: a neutral creature may stand among hostile ones of a faction that hates it (it was `bad_scene`), and they leave it be; a person placed again keeps the Hit Points they were left with until the party rests a night; one the party brings into a scene that also places them is that person (it was `bad_scene`).
