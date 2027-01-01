@@ -584,13 +584,20 @@ fn body_tools() -> Vec<ToolDef> {
         ),
         tool(
             "break_free",
-            "Out of combat, a captive who is tied up tries to get loose, when the story gives them a moment for it. The engine rolls and everyone sees how it went. No captive gets loose any other way unless someone unties them.",
+            "Out of combat, a captive who is tied up gets loose. They try it themselves, when the story gives them a moment for it: the engine rolls and everyone sees how it went. Or somebody who is not one of the characters cuts or unties the knot: no roll. Everyone stays tied until this or a character's own untie option.",
             Shape::new(vec![
                 ("actor", handle_prop().describe("The captive.")),
                 (
                     "how",
-                    one_of(&["slip", "burst"])
-                        .describe("slip out of it by nimbleness, or burst it by strength."),
+                    one_of(&["slip", "burst", "untied"]).describe(
+                        "slip out of it by nimbleness, burst it by strength, or untied by someone else.",
+                    ),
+                ),
+                (
+                    "by",
+                    handle_prop()
+                        .optional()
+                        .describe("With untied: who does it, not one of the characters."),
                 ),
             ]),
         ),
@@ -1108,7 +1115,10 @@ impl DmSeat {
             "give" | "steal" => hand_over(t, name, a).await,
             "search" => t.search(str_of("actor"), &strings(&a["from"])).await,
             "loot" => take_from(t, a).await,
-            "break_free" => t.break_free(str_of("actor"), str_of("how")).await,
+            "break_free" => {
+                let by = a["by"].as_str().filter(|by| !by.is_empty());
+                t.break_free(str_of("actor"), str_of("how"), by).await
+            }
             "spare" => t.spare(str_of("foe"), a["alive"] != false).await,
             "drop" => t.drop_item(str_of("actor"), str_of("item")).await,
             "equip" => t.equip(str_of("actor"), str_of("item")).await,

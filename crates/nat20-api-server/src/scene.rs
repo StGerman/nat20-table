@@ -95,6 +95,7 @@ pub fn check(scene: &SceneFile) -> Result<(), ApiError> {
     }
 
     let handles = check_creatures(scene, &anchors)?;
+    check_bound(scene)?;
 
     for check in &scene.checks {
         check_dc(&check.id, check.dc)?;
@@ -110,6 +111,29 @@ pub fn check(scene: &SceneFile) -> Result<(), ApiError> {
     }
 
     check_encounters(scene, &handles)
+}
+
+/// Somebody already tied up (API-126) is one of the scene's own creatures, and so is whoever
+/// tied them.
+fn check_bound(scene: &SceneFile) -> Result<(), ApiError> {
+    if let Some(spawn) = scene.spawns.iter().find(|s| {
+        let mut placed = s.creatures.iter();
+        placed.any(|c| c.bound.is_some())
+    }) {
+        return refused(format!("The spawn {} places somebody tied up.", spawn.id));
+    }
+    for c in &scene.creatures {
+        let Some(by) = c.bound.as_ref().and_then(|b| b.by.as_ref()) else {
+            continue;
+        };
+        if *by == c.handle || !scene.creatures.iter().any(|o| o.handle == *by) {
+            return refused(format!(
+                "{} is tied up by {}, who is not another creature of the scene.",
+                c.handle.0, by.0
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn refused<T>(message: String) -> Result<T, ApiError> {
@@ -141,6 +165,9 @@ fn check_deeds_and_endings(scene: &SceneFile) -> Result<(), ApiError> {
         if !loaded.insert(deed.as_str()) {
             return refused(format!("The scene's on_load names the deed {deed} twice."));
         }
+    }
+    for deed in &scene.on_load_unless {
+        check_deed(deed)?;
     }
 
     // The written endings (API-79): plain ids, once each; story XP 1 to 1000; a deed as any.
@@ -441,6 +468,12 @@ fn check_creature(creature: &SceneCreature, anchors: &HashSet<String>) -> Result
             format!("{handle} can be hurt only with a stat block and off the party's side."),
         ));
     }
+    if creature.bound.is_some() && (creature.monster.is_none() || creature.side == Side::Party) {
+        return Err(error(
+            ErrorCode::BadScene,
+            format!("{handle} can be tied up only with a stat block and off the party's side."),
+        ));
+    }
     if let Some(npc) = &creature.npc {
         if !is_snake_case(npc) {
             return Err(error(
@@ -635,6 +668,22 @@ mod tests {
         for bad in [&["a", "b", "c", "d"][..], &["a", "a"], &["a b"]] {
             assert!(with(bad).is_err(), "{bad:?}");
         }
+    }
+
+    /// Somebody tied up at the start was tied by another creature of the scene (API-126).
+    #[test]
+    fn whoever_tied_them_stands_in_the_scene() {
+        let with = |by: serde_json::Value, side: &str| {
+            let mut scene = base();
+            scene["creatures"][1]["side"] = side.into();
+            scene["creatures"][1]["bound"] = serde_json::json!({"by": by, "with": "rope"});
+            check(&serde_json::from_value(scene).unwrap())
+        };
+        assert!(with("bren".into(), "neutral").is_ok());
+        assert!(with(serde_json::Value::Null, "neutral").is_ok());
+        assert!(with("goblin".into(), "neutral").is_err());
+        assert!(with("nobody".into(), "neutral").is_err());
+        assert!(with("bren".into(), "party").is_err());
     }
 
     fn base() -> serde_json::Value {
