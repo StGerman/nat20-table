@@ -13,7 +13,7 @@ use indexmap::IndexMap;
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::campaign::world_dir;
+use super::campaign::world_dir_among;
 use super::deeds::pack_map;
 use super::json::Json;
 use super::read_json;
@@ -170,10 +170,15 @@ struct WorldFile {
 /// The default table of the pack's world, from `worlds/<map>/world.json`; none for a pack on no
 /// world, or a world with no such file.
 pub fn world_table(pack: &Path) -> Result<Option<Table>, String> {
+    world_table_among(&super::campaign::worlds(), pack)
+}
+
+/// [`world_table`], with the shared worlds under `worlds`.
+pub(crate) fn world_table_among(worlds: &Path, pack: &Path) -> Result<Option<Table>, String> {
     let Some(map) = pack_map(pack)? else {
         return Ok(None);
     };
-    let file = world_dir(pack, &map).join("world.json");
+    let file = world_dir_among(worlds, pack, &map).join("world.json");
     if !file.exists() {
         return Ok(None);
     }

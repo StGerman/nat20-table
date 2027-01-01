@@ -122,6 +122,26 @@ pub struct Adventure {
         skip_serializing_if = "Option::is_none"
     )]
     pub then: Option<String>,
+    /// Offers the pack to players of the cloud (CON-73, your-stories design §5): a pack without it
+    /// opens from the command line only, so a draft is offered to nobody.
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub offer: Option<Offered>,
+}
+
+/// How a pack is offered to a player who chooses a new story.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Offered {
+    /// Its place among the offered packs, from 1; two of the same number go by id.
+    pub order: u32,
+    /// One sentence about it.
+    pub line: String,
+    /// The same in Russian.
+    pub line_ru: String,
 }
 
 /// Where a pack with no campaign is played (ENG-44, decision 0075).
@@ -692,6 +712,10 @@ pub fn problems(a: &Adventure) -> Vec<String> {
     if let Some(site) = &a.site {
         f.id("site.map", &site.map);
         f.id("site.place", &site.place);
+    }
+    if let Some(offer) = &a.offer {
+        f.some("offer.line", &offer.line);
+        f.some("offer.line_ru", &offer.line_ru);
     }
     if let Some(then) = &a.then {
         f.id("then", then);

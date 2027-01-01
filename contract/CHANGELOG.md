@@ -11,6 +11,11 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - New fixture `contract/seat/model.jsonl`, with its tape.
 - The seat wire's hash changes; the app and the table are updated together. The engine contract, the relay and the agent wires are unchanged.
 
+## The lobby's routes, a new wire (CON-73, 2027-01-01)
+- Additive (protocol §10, `nat20-seat-contract::lobby`): what the app asks the lobby, the one server of the cloud it always finds (decisions 0139, 0141, 0175): `GET /nonce`, `POST /signup`, `GET /adventures`, `GET /stories`, `POST /open`, `DELETE /stories/{id}`, `DELETE /account`, with refusals of their own, `LobbyError`. `xtask gen` writes the app's types to `generated/Lobby.generated.swift`.
+- New fixtures `contract/seat/lobby/story.jsonl` and `refused.jsonl`, replayed by `crates/nat20-lobby/tests/lobby.rs`.
+- The engine contract and the hashes of the seat, relay and agent wires are unchanged.
+
 ## 1.0.0-dev.132, a captive may be led among its faction's enemies (API-127, 2027-01-01)
 - No wire type changes. Behaviour (protocol §2): `load_scene{party}` with a creature that is not of the party, a goblin that gave up or a boss tied up, into a scene whose people its faction calls enemies is served; the two go by their sides. Until now it was refused as `bad_scene` ("hostile to each other but not on opposing sides"), so no captive of the Mill could be brought to the green. Two neutral creatures of enemy factions both written in one scene file are refused as before.
 - New fixture `captive_green.jsonl`, with the scene `captive_green`.

@@ -1,9 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Nat20Seat",
-  "description": "Schema root: every message of the four wires. Exported by `xtask gen`; not itself sent.",
+  "description": "Schema root: every message of the wires. Exported by `xtask gen`; not itself sent.",
   "type": "object",
   "properties": {
+    "account_deleted": {
+      "$ref": "#/$defs/AccountDeleted"
+    },
     "admin_error": {
       "$ref": "#/$defs/AdminError"
     },
@@ -22,8 +25,17 @@
     "host": {
       "$ref": "#/$defs/HostMessage"
     },
+    "lobby_error": {
+      "$ref": "#/$defs/LobbyError"
+    },
     "new_table": {
       "$ref": "#/$defs/NewTable"
+    },
+    "offer_list": {
+      "$ref": "#/$defs/OfferList"
+    },
+    "open_story": {
+      "$ref": "#/$defs/OpenStory"
     },
     "page": {
       "$ref": "#/$defs/PageMessage"
@@ -36,6 +48,24 @@
     },
     "server_file": {
       "$ref": "#/$defs/ServerFile"
+    },
+    "sign_up": {
+      "$ref": "#/$defs/SignUp"
+    },
+    "sign_up_nonce": {
+      "$ref": "#/$defs/SignUpNonce"
+    },
+    "signed_up": {
+      "$ref": "#/$defs/SignedUp"
+    },
+    "story_deleted": {
+      "$ref": "#/$defs/StoryDeleted"
+    },
+    "story_list": {
+      "$ref": "#/$defs/StoryList"
+    },
+    "story_opened": {
+      "$ref": "#/$defs/StoryOpened"
     },
     "table": {
       "$ref": "#/$defs/TableMessage"
@@ -65,7 +95,17 @@
     "admin_error",
     "server_file",
     "adventure_list",
-    "hero_list"
+    "hero_list",
+    "sign_up_nonce",
+    "sign_up",
+    "signed_up",
+    "offer_list",
+    "story_list",
+    "open_story",
+    "story_opened",
+    "story_deleted",
+    "account_deleted",
+    "lobby_error"
   ],
   "x-nat20-wires": {
     "agent": 4,
@@ -148,6 +188,19 @@
         "modifier",
         "save_bonus",
         "save_proficient"
+      ]
+    },
+    "AccountDeleted": {
+      "description": "The account is closed and its token opens nothing any more.",
+      "type": "object",
+      "properties": {
+        "done": {
+          "description": "Whether everything kept for it is gone already; when not, the lobby goes on deleting by\nitself, and the app has nothing to ask again.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "done"
       ]
     },
     "ActionCost": {
@@ -7688,6 +7741,69 @@
         }
       ]
     },
+    "LobbyError": {
+      "description": "Why the lobby refused.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "description": "What kind of refusal.",
+          "$ref": "#/$defs/LobbyErrorCode"
+        },
+        "message": {
+          "description": "What went wrong, in plain words for a log; the app has its own words for the player.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ]
+    },
+    "LobbyErrorCode": {
+      "description": "The kinds of refusal.",
+      "oneOf": [
+        {
+          "description": "The request is not one this lobby reads (HTTP 400).",
+          "type": "string",
+          "const": "bad_request"
+        },
+        {
+          "description": "The ID token is not good for a sign-up here: forged, old, another client's, or its nonce is\nspent (HTTP 401). The app signs in again with a new nonce.",
+          "type": "string",
+          "const": "bad_sign_in"
+        },
+        {
+          "description": "No account has this token, or the account is being deleted (HTTP 401).",
+          "type": "string",
+          "const": "no_account"
+        },
+        {
+          "description": "The account has no such story: it ended, or was deleted (HTTP 404).",
+          "type": "string",
+          "const": "no_story"
+        },
+        {
+          "description": "No such adventure is offered, or the account has no such hero (HTTP 404).",
+          "type": "string",
+          "const": "not_found"
+        },
+        {
+          "description": "Too many requests from one address; a minute later it is fine (HTTP 429).",
+          "type": "string",
+          "const": "too_many"
+        },
+        {
+          "description": "As many tables run as the lobby may start (HTTP 503). Nothing is lost: try again later.",
+          "type": "string",
+          "const": "host_busy"
+        },
+        {
+          "description": "Something the lobby needs did not answer, and the table did not open or the sign-in could\nnot be checked (HTTP 503). Nothing is lost: try again in a few minutes.",
+          "type": "string",
+          "const": "unavailable"
+        }
+      ]
+    },
     "Lodging": {
       "description": "Where the party spends a night.",
       "oneOf": [
@@ -7922,6 +8038,56 @@
         "hungry"
       ]
     },
+    "Offer": {
+      "description": "One adventure a player may begin.",
+      "type": "object",
+      "properties": {
+        "hero": {
+          "description": "Who the player is there when they bring no hero; absent when only a made hero may begin it.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OfferedHero"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "description": "What [`OpenStory::New`] takes.",
+          "type": "string"
+        },
+        "line": {
+          "description": "One sentence about it, in the language asked for.",
+          "type": "string"
+        },
+        "title": {
+          "description": "Its title, in the language asked for.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "line"
+      ]
+    },
+    "OfferList": {
+      "description": "The adventures a player may begin, in the order they are offered.",
+      "type": "object",
+      "properties": {
+        "adventures": {
+          "description": "The adventures.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Offer"
+          }
+        }
+      },
+      "required": [
+        "adventures"
+      ]
+    },
     "OfferedCard": {
       "description": "A road card a draw offered for the DM's pick (API-53). DM only.",
       "type": "object",
@@ -7995,6 +8161,103 @@
         "target",
         "text",
         "choices"
+      ]
+    },
+    "OfferedHero": {
+      "description": "The character an adventure gives a player who brings no hero.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The character's id, which names their portrait.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The character's name, in the language asked for.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ]
+    },
+    "OpenStory": {
+      "description": "Asks for a table. An account has one running at a time: asking for another saves the one that\nruns and puts it away first, and asking for the same one gives its link again.",
+      "oneOf": [
+        {
+          "description": "A story from the list, where it was left.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "continue"
+            },
+            "story": {
+              "description": "The story's id.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "story"
+          ]
+        },
+        {
+          "description": "A new story.",
+          "type": "object",
+          "properties": {
+            "adventure": {
+              "description": "The adventure, an [`Offer`]'s id.",
+              "type": "string"
+            },
+            "hero": {
+              "description": "A hero the player made, by id; the adventure's own character when absent.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "const": "new"
+            },
+            "language": {
+              "description": "The language it is told in, from its first line to its last.",
+              "$ref": "#/$defs/Language"
+            },
+            "request": {
+              "description": "Made up by the app for this story, 1 to 64 letters, digits and dashes: asked twice with\nthe same one, as after an answer that got lost, the lobby gives the same story.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "request",
+            "adventure",
+            "language"
+          ]
+        },
+        {
+          "description": "A visit to the arrivals book, to make a hero. It is no story, and is on no list.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "arrivals"
+            },
+            "language": {
+              "description": "The language the clerk speaks.",
+              "$ref": "#/$defs/Language"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "language"
+          ]
+        }
       ]
     },
     "OptionId": {
@@ -11673,6 +11936,58 @@
         }
       ]
     },
+    "SignUp": {
+      "description": "Trades the ID token of a ChatGPT sign-in for an account token (decision 0139). The access\ntoken never comes here.",
+      "type": "object",
+      "properties": {
+        "client_id": {
+          "description": "The client id the sign-in issued to this install, which the token's audience must name.",
+          "type": "string"
+        },
+        "id_token": {
+          "description": "The ID token the token exchange gave, as it came.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id_token",
+        "client_id"
+      ]
+    },
+    "SignUpNonce": {
+      "description": "What the app puts in its ChatGPT sign-in, so the token that comes back is good for one sign-up\nhere and for nobody who copied it.",
+      "type": "object",
+      "properties": {
+        "expires_in_s": {
+          "description": "How long it is good for, in seconds.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "nonce": {
+          "description": "The sign-in request's `nonce`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "nonce",
+        "expires_in_s"
+      ]
+    },
+    "SignedUp": {
+      "description": "The player has an account: a new one, or theirs again on another device.",
+      "type": "object",
+      "properties": {
+        "account_token": {
+          "description": "What opens the account from now on. Said once: the lobby keeps only its hash, so the app\nkeeps it in the Keychain.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "account_token"
+      ]
+    },
     "Situation": {
       "description": "What the human's character perceives now (AGT-36), for the situation panel.",
       "type": "object",
@@ -12197,6 +12512,59 @@
         "attack_bonus"
       ]
     },
+    "StoryDeleted": {
+      "description": "The story is off the list for good, its save with it.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Its id.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "StoryInfo": {
+      "description": "One story as the player's own list shows it.",
+      "type": "object",
+      "properties": {
+        "hero": {
+          "description": "The name of the player's hero in it.",
+          "type": "string"
+        },
+        "id": {
+          "description": "What [`OpenStory::Continue`] takes. Every opening has a new link, so the app knows a story\nby this and never by its link.",
+          "type": "string"
+        },
+        "language": {
+          "description": "The language it is told in.",
+          "$ref": "#/$defs/Language"
+        },
+        "last_played": {
+          "description": "When it was last opened or left: RFC 3339, in UTC.",
+          "type": "string"
+        },
+        "place": {
+          "description": "The name of the place it was left at; absent before its first scene was.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "description": "The adventure's title, in the story's language.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "hero",
+        "language",
+        "last_played"
+      ]
+    },
     "StoryLeft": {
       "description": "A story whose `end` line came before its end.",
       "oneOf": [
@@ -12210,6 +12578,42 @@
           "type": "string",
           "const": "lost"
         }
+      ]
+    },
+    "StoryList": {
+      "description": "The account's stories that have not ended, the last played first.",
+      "type": "object",
+      "properties": {
+        "stories": {
+          "description": "The stories.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StoryInfo"
+          }
+        }
+      },
+      "required": [
+        "stories"
+      ]
+    },
+    "StoryOpened": {
+      "description": "The table is ready.",
+      "type": "object",
+      "properties": {
+        "link": {
+          "description": "The table's link, as a code on a Mac's screen carries it: `fineprint://table?…`, with the\ntable's key and our relay. Good while this table runs.",
+          "type": "string"
+        },
+        "story": {
+          "description": "The story's id; absent for a visit to the arrivals book.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "link"
       ]
     },
     "SuggestState": {
