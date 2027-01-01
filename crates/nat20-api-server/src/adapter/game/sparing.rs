@@ -113,6 +113,14 @@ impl Game {
             && !deals_damage(&option.action_id, variant)
     }
 
+    /// Whether `target` lies helpless but alive: knocked out, or unconscious at 0 Hit Points.
+    pub(super) fn is_down_alive(&self, target: Entity) -> bool {
+        matches!(
+            life_state_name(&self.engine, target),
+            "knocked_out" | "unconscious" | "stable"
+        )
+    }
+
     /// Whether `actor` means to leave each of `targets` alive, from this option on: an
     /// Opportunity Attack that follows holds to the last word on that creature. Returns those it
     /// meant otherwise for until now.
