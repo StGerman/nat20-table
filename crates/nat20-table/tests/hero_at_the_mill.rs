@@ -53,7 +53,9 @@ fn sits_with_those_who_are_left(repo: &Path, cast: &live::Cast) {
         std::slice::from_ref(&fell),
         nat20_seat_contract::Language::En,
     );
-    let fewer = live::cast_hero_without(repo, "the_silent_mill", "ann", dead).expect("fewer");
+    let fewer =
+        live::cast_hero_without(repo, "the_silent_mill", ("ann", live::HeroAt::Phone), dead)
+            .expect("fewer");
     assert_eq!(fewer.ai.len(), 2);
     assert!(fewer.ai.iter().all(|(h, _, _)| h.0 != fell));
     assert_eq!(fewer.human, cast.human);
