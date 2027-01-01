@@ -26,9 +26,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     git rev-parse HEAD > /image/app/studio/COMMIT
 
 FROM debian:bookworm-slim
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=build /image /
 # The lobby's volume; on a game's Machine, its own disk, which goes with it.
 ENV NAT20_HOME=/data
