@@ -8,6 +8,12 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - A `hero` with `table` or `party` is refused as before, in new words: "A made hero sits in the world's table with their own party: not with a table or a saved party." `contract/seat/adventure.jsonl` holds it.
 - No wire type and no hash changes: only the doc of `TableSource::Adventure.hero` says more.
 
+## 1.0.0-dev.131, somebody already tied up when the party meets them (API-126, 2027-01-01)
+- Additive (protocol §2.1): a scene creature gains an optional `bound{by?, with}`, and a scene file `on_load_unless`, the deeds that keep `on_load` from being written. Until now a prisoner of a scene's text was no creature in the engine.
+- Behaviour: a neutral creature may stand among hostile ones of a faction that hates it (it was `bad_scene`), and they leave it be; a person placed again keeps the Hit Points they were left with until the party rests a night; one the party brings into a scene that also places them is that person (it was `bad_scene`).
+- New fixture `tied_person.jsonl`, with the scenes `tied_cellar` and `tied_home`.
+- The seat wire is unchanged.
+
 ## 1.0.0-dev.130, somebody ill, and somebody placed hurt (API-125, 2027-01-01)
 - Additive (protocol §2.1, §4.10): `hurt` gains the injury `sick`, with the Poisoned condition until something ends it, `in_plain_sight` a kind `sick`, and `place_creature` an optional `hurt`, from the pack's `stat_blocks` entry. Until now somebody the text calls sick was placed as a healthy commoner, so curing them did nothing.
 - New fixture `sick_person.jsonl`.
