@@ -237,14 +237,14 @@ fn observe(game: &GameState, r: Response) -> Response {
 /// which is not a retry. A retryable refusal counts as one of the decision's retries; a refusal
 /// that isn't retryable ends the decision. Once a decision is spent, no further change reaches
 /// the engine. A seat's changes go one at a time, so each sees what the ones before it spent.
-/// `asked` is a refusal the tool itself asks the engine for: it costs the seat no retry.
+/// `asked` are the refusals the tool itself asks the engine for: they cost the seat no retry.
 pub async fn send(
     game: &GameState,
     viewer: &str,
     command: Value,
     ok_text: impl FnOnce(&Response) -> String + Send,
     guard: Option<SendGuard<'_>>,
-    asked: Option<&str>,
+    asked: Option<&[&str]>,
 ) -> Outcome {
     let cmd = str_of(&command["cmd"]).to_string();
     if !CHANGES.contains(&cmd.as_str()) {
@@ -314,7 +314,7 @@ async fn send_now(
     viewer: &str,
     command: Value,
     ok_text: impl FnOnce(&Response) -> String,
-    asked: Option<&str>,
+    asked: Option<&[&str]>,
 ) -> Outcome {
     let cmd = str_of(&command["cmd"]).to_string();
     let changes = CHANGES.contains(&cmd.as_str());
@@ -393,7 +393,9 @@ async fn send_now(
         return Box::pin(send_now(game, viewer, anyway, ok_text, asked)).await;
     }
     // The answer the tool asked for is no slip of the seat's: no retry is counted.
-    if asked.is_some() && reason.as_ref().and_then(Value::as_str) == asked {
+    if let Some(why) = reason.as_ref().and_then(Value::as_str)
+        && asked.is_some_and(|a| a.contains(&why))
+    {
         return Ok(answer(data));
     }
     count_refusal(game, viewer, &cmd, &refused, retryable);
@@ -2532,7 +2534,7 @@ impl DmTools {
         };
         let guard = name_guard(self.game.clone(), "place_creature", given);
         // Placing a person is how the DM learns the world remembers them dead: that answer is no slip.
-        let asked = person.map(|_| "person_dead");
+        let asked = person.map(|_| &["person_dead"][..]);
         let placed = send(&self.game, "dm", cmd, |_| ok, Some(guard), asked).await?;
         // The seat calls the creature by the DM's name, never by its handle.
         if placed.ok

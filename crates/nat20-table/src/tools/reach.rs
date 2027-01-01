@@ -8,6 +8,10 @@ use super::*;
 /// The refusal that means "walk up first".
 const OUT_OF_RANGE: &str = "out_of_range";
 
+/// What may be wrong with one body of several: it still stands, or there is no way to it. It is
+/// told as it is and costs the Narrator no retry, so the others are searched all the same.
+const ONE_OF_SEVERAL: &[&str] = &["not_fallen", "invalid_target", "no_path"];
+
 impl DmTools {
     /// Out of combat: a creature picks up an item lying in the scene (protocol §4.19).
     pub async fn pick_up(&self, actor: &str, item: &str) -> Outcome {
@@ -16,7 +20,15 @@ impl DmTools {
         }
         let cmd = json!({"cmd": "pick_up", "actor": actor, "item": item});
         let ok = |_: &Response| format!("{actor} holds it now; it is on their sheet");
-        let near = self.at_hand(&cmd, ok).await?;
+        let near = send(
+            &self.game,
+            "dm",
+            cmd.clone(),
+            ok,
+            None,
+            Some(&[OUT_OF_RANGE]),
+        )
+        .await?;
         if !out_of_range(&near) {
             return Ok(near);
         }
@@ -25,7 +37,7 @@ impl DmTools {
             .find(|i| i["handle"] == item)
             .map(|i| json!({"kind": "point", "point": i["position_ft"]}));
         if let Some(to) = lies {
-            let walked = self.move_to(actor, &to).await?;
+            let walked = self.walk_up(actor, &to, &[]).await?;
             if !walked.ok {
                 return Ok(walked);
             }
@@ -39,30 +51,39 @@ impl DmTools {
         if let Some(missing) = self.in_scene(actor).await? {
             return Ok(missing);
         }
-        let mut found = Vec::new();
-        let mut refused = None;
-        for body in from {
-            let cmd = json!({"cmd": "search", "actor": actor, "from": body});
-            let told = |r: &Response| {
-                let lines: Vec<String> = r.events.iter().map(told_line).collect();
-                lines.join("\n")
-            };
-            let searched = self.beside(actor, body, cmd, told).await?;
-            if searched.ok {
-                found.push(searched.text);
+        let body = match from {
+            [] => return Ok(plain_refusal("name in from whom they search")),
+            [body] => return self.search_one(actor, body, &[]).await,
+            several => several,
+        };
+        let here = self.scene_handles().await?;
+        let mut told = Vec::new();
+        for body in body {
+            let searched = if here.contains(body) {
+                self.search_one(actor, body, ONE_OF_SEVERAL).await?
             } else {
-                found.push(format!("{body} was not searched: {}", searched.text));
-                refused = Some(searched);
-            }
+                plain_refusal("nobody of that name is in the scene")
+            };
+            told.push(if searched.ok {
+                searched.text
+            } else {
+                format!("{body} was not searched: {}", searched.text)
+            });
         }
-        match refused {
-            Some(only) if from.len() == 1 => Ok(only),
-            _ if from.is_empty() => Ok(plain_refusal("name in from whom they search")),
-            _ => Ok(ToolOutcome::ok(&format!(
-                "{}\nThere is nothing else on those searched",
-                found.join("\n")
-            ))),
-        }
+        Ok(ToolOutcome::ok(&told.join("\n")))
+    }
+
+    /// One body of a search; `excused` are the refusals that cost no retry.
+    async fn search_one(&self, actor: &str, body: &str, excused: &[&str]) -> Outcome {
+        let cmd = json!({"cmd": "search", "actor": actor, "from": body});
+        let found = |r: &Response| {
+            let lines: Vec<String> = r.events.iter().map(told_line).collect();
+            format!(
+                "{}. There is nothing else on them",
+                lines.join("\n").trim_end_matches('.')
+            )
+        };
+        self.beside(actor, body, cmd, found, excused).await
     }
 
     /// Out of combat: takes what is named, or everything, from a fallen or surrendered creature.
@@ -75,7 +96,7 @@ impl DmTools {
             cmd["what"] = what.clone();
         }
         let ok = |_: &Response| "taken; what moved is in the events".into();
-        self.beside(actor, from, cmd, ok).await
+        self.beside(actor, from, cmd, ok, &[]).await
     }
 
     /// `cmd`, which `actor` does within 5 feet of `other`: at once, or after walking up to them.
@@ -85,31 +106,27 @@ impl DmTools {
         other: &str,
         cmd: Value,
         ok_text: impl Fn(&Response) -> String + Send + Copy,
+        excused: &[&str],
     ) -> Outcome {
-        let near = self.at_hand(&cmd, ok_text).await?;
+        let at_hand = [excused, &[OUT_OF_RANGE]].concat();
+        let near = send(&self.game, "dm", cmd.clone(), ok_text, None, Some(&at_hand)).await?;
         if !out_of_range(&near) {
             return Ok(near);
         }
         let to = json!({"kind": "creature", "handle": other});
-        let walked = self.move_to(actor, &to).await?;
+        let walked = self.walk_up(actor, &to, excused).await?;
         if !walked.ok {
             return Ok(walked);
         }
-        self.send(cmd, ok_text).await
+        send(&self.game, "dm", cmd, ok_text, None, Some(excused)).await
     }
 
-    /// `cmd` from where its actor stands. Too far is an answer here, not a slip of the
-    /// Narrator's, so it costs no retry.
-    async fn at_hand(&self, cmd: &Value, ok_text: impl Fn(&Response) -> String + Send) -> Outcome {
-        send(
-            &self.game,
-            "dm",
-            cmd.clone(),
-            ok_text,
-            None,
-            Some(OUT_OF_RANGE),
-        )
-        .await
+    /// Walks `actor` up to what they reach for, as [`Self::move_to`] does out of a fight.
+    async fn walk_up(&self, actor: &str, to: &Value, excused: &[&str]) -> Outcome {
+        let cmd = json!({"cmd": "move", "actor": actor, "to": to});
+        let guard: SendGuard<'_> = Box::pin(self.one_quick_deed(actor, Some(to)));
+        let moved = |_: &Response| "moved".into();
+        send(&self.game, "dm", cmd, moved, Some(guard), Some(excused)).await
     }
 }
 
@@ -193,7 +210,8 @@ mod tests {
             );
         }
         // One who still stands is named as not searched, and the other's answer comes all the same.
-        let mixed = ["goblin".to_string(), rats[0].clone()];
+        // Three of them would have spent every retry before the rat's turn came.
+        let mixed = ["goblin", "goblin", "maren", "nobody", "rat_a"].map(String::from);
         let done = dm.search("bren", &mixed).await.expect("answered");
         assert!(done.ok, "{}", done.text);
         assert!(
