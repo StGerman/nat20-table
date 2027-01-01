@@ -78,8 +78,14 @@ impl Lobby {
                 story = Some(again.ok_or(NotOpened::NoStory)?);
             }
         }
-        let link = self.start(account, story, language).await?;
-        Ok(StoryOpened { story: id, link })
+        match self.start(account, story, language).await {
+            Ok(link) => Ok(StoryOpened { story: id, link }),
+            Err(why) => match &id {
+                // Its Machine found that the story had been told to its end.
+                Some(id) if self.book.story(account, id)?.is_none() => Err(NotOpened::NoStory),
+                _ => Err(why),
+            },
+        }
     }
 
     /// The story `ask` begins: the one it began before, when it comes a second time.

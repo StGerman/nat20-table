@@ -23,7 +23,7 @@ use reqwest::StatusCode;
 use serde::{Serialize, de::DeserializeOwned};
 use tokio_util::sync::CancellationToken;
 
-use crate::pieces::{self, Pieces};
+use crate::pieces::{self, Laid, Pieces};
 
 /// The variable that holds the [`GameOrder`].
 pub const ORDER_VAR: &str = "NAT20_ORDER";
@@ -103,7 +103,18 @@ pub async fn run(
     };
     // What the story left is laid down first: the table server knows it as it starts.
     let GameStore { write, read } = lobby.call("store", &()).await?;
-    let again = pieces::lay(pieces::fetch(&http, &read).await?, &config.home)?;
+    let laid = pieces::lay(pieces::fetch(&http, &read).await?, &config.home)?;
+    if laid == Laid::Over {
+        // The Machine it ended on was lost before the lobby heard of it.
+        let (place, title, ended) = (None, None, true);
+        let left = GameLeft {
+            place,
+            title,
+            ended,
+        };
+        let GameHeard { .. } = lobby.call("left", &left).await?;
+        return Ok(());
+    }
     let running = server::start(ServerConfig {
         // No phone comes this way; the address is also where iroh listens, for a phone that can
         // be reached without the relay.
@@ -131,9 +142,9 @@ pub async fn run(
         lobby: &lobby,
     };
     let played = async {
-        let opened = match again {
-            true => tables.open_again().await?,
-            false => tables.open(source).await?,
+        let opened = match laid {
+            Laid::Waits => tables.open_again().await?,
+            Laid::Nothing | Laid::Over => tables.open(source).await?,
         };
         let link = opened.link;
         if !tables.reachable(RELAY).await {
