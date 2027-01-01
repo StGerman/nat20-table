@@ -1,4 +1,4 @@
-//! Captives walk home with the party (API-126): a goblin that gave up, or a boss led in tied,
+//! Captives walk home with the party (API-127): a goblin that gave up, or a boss led in tied,
 //! stands on the Silent Mill's green among its people, whom its faction calls enemies.
 
 use nat20_api_server::Server;

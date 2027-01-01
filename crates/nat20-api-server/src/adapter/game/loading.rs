@@ -261,7 +261,7 @@ impl Game {
     }
 
     /// A goblin that gave up, or a boss led in tied, comes to people its faction calls enemies,
-    /// and no scene file could have foreseen it (API-126): each of the `present` creatures that
+    /// and no scene file could have foreseen it (API-127): each of the `present` creatures that
     /// was carried in and is not of the party, and each of the `new` ones, go by their sides
     /// instead. The party and the scene's own creatures are left to [`check_sides`].
     pub(super) fn settle_captives(&mut self, present: &[SceneCreature], new: &[SceneCreature]) {
@@ -441,12 +441,17 @@ impl Game {
         self.spawn_round = 0;
         // Spawning, despawning and ending a fight write nothing the log shows; skip them.
         self.global_seen = self.engine.event_log.events.len();
-        // An injury somebody comes with (API-124) is how the scene finds them, not news.
         let hurt = scene.creatures.iter().filter(|c| c.hurt.is_some());
         for handle in hurt.map(|c| &c.handle.0) {
             if let Ok(entity) = self.entity(handle) {
-                self.shown.insert(entity, self.snapshot(entity));
+                self.known_hurt(entity);
             }
         }
+    }
+
+    /// What is wrong with somebody who comes hurt or ill (API-124, API-125) is how the party
+    /// finds them, not news, so its beginning is not logged.
+    pub(super) fn known_hurt(&mut self, entity: Entity) {
+        self.shown.insert(entity, self.snapshot(entity));
     }
 }

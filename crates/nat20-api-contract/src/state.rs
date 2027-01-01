@@ -313,6 +313,8 @@ pub enum InPlainSight {
     },
     /// Its leg is broken, until it is healed to its Hit Point maximum (API-124).
     BrokenLeg,
+    /// It is ill, and has the Poisoned condition for it, until something ends that (API-125).
+    Sick,
 }
 
 /// Who tied a creature up, and with what.

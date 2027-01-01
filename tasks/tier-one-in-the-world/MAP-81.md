@@ -21,3 +21,5 @@ todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 P
 2026-12-26 (MAP-70): `sent_the_dog_home` has no reader yet; it is this quest's to pay. 2027-01-01 (MAP-74): paid, Gwyn remembers it. New and owed here: the farmers sleep through Gwyn's count, write down a total of their own, and take the difference out of Lio's pay.
 
 2026-12-30 (Stas's words, `milestone.md`): the evening is about Yetta and the borrowed voices, over open ground. The flock is why the party goes up, not what it does there.
+
+2027-01-01: `high_pasture` gets its ground as a model at once, no painted plan (Stas; MAP-104).

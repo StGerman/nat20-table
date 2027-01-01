@@ -543,6 +543,9 @@ fn place_stat_blocks(
             if let Some(carries) = &entry.carries {
                 place["carries"] = serde_json::to_value(carries).map_err(|e| e.to_string())?;
             }
+            if let Some(hurt) = &entry.hurt {
+                place["hurt"] = json!(hurt);
+            }
             let placed = table.dm(place)?;
             if placed["ok"] != true && placed["error"]["reason"] == "no_room" {
                 continue;

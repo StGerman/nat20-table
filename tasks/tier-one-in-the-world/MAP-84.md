@@ -21,3 +21,5 @@ todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 P
 2026-12-26 (MAP-70, MAP-73): Gaspar the notary, Benno and Selma with her stock live at `caravanserai` in `worlds/wend/npcs.json` already, with no scene there: this quest is where a party first meets them. It also owes Paula's clause (she signed with Gaspar unread; the candle is his) and the pledge Zeyna holds.
 
 2026-12-30 (Stas's words, `milestone.md`): one night inside one house is what he said wearies him. The writer and Zoya find what takes the party out of the yard and back before dawn.
+
+2027-01-01: `caravanserai` gets its ground as a model at once, no painted plan (Stas; MAP-104).

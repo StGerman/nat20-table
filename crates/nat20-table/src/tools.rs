@@ -3059,6 +3059,9 @@ impl DmTools {
         if !block["carries"].is_null() {
             cmd["carries"] = block["carries"].clone();
         }
+        if !block["hurt"].is_null() {
+            cmd["hurt"] = block["hurt"].clone();
+        }
         if let Some(person) = person {
             cmd["npc"] = json!(person);
         }
@@ -4159,7 +4162,7 @@ mod tests {
         let options = TableOptions::new(Arc::new(engine), human.then_some(bren), players);
         let (game, _emits) = GameState::new(options);
         let townsman = serde_json::from_value(json!({"id": "townsman", "monster": "commoner",
-            "side": "neutral", "name": "Townsman"}))
+            "side": "neutral", "name": "Townsman", "hurt": {"hp": 2, "injury": "sick"}}))
         .expect("an entry");
         let passes = ScenePasses {
             finale: Some("s6_wrap_up".into()),
@@ -4240,9 +4243,16 @@ mod tests {
             .await
             .expect("answered");
         assert!(placed.ok, "{}", placed.text);
-        let healed = kit.submit_decision(&hands(json!(["sick_man"]))).await;
-        let healed = healed.expect("answered");
-        assert!(healed.ok, "{}", healed.text);
+        // He is as ill in the engine as in the text (API-125), and the cure is a cure.
+        let sick = || async { dm.get_state().await.expect("answered").text };
+        let before = sick().await;
+        assert!(before.contains("poisoned"), "{before}");
+        let cure = json!({"option_id": "paladin/lay_on_hands",
+            "variant": "lay_on_hands/poisoned", "targets": ["sick_man"]});
+        let cured = kit.submit_decision(&cure).await.expect("answered");
+        assert!(cured.ok, "{}", cured.text);
+        let after = sick().await;
+        assert!(!after.contains("poisoned"), "{after}");
     }
 
     /// Two loads of one scene queued in the same wake: the second waits for the DM's permit and

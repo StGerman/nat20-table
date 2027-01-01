@@ -3,9 +3,14 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
-## Engine contract unchanged, a captive may be led among its faction's enemies (API-126, 2027-01-01)
+## Engine contract unchanged, a captive may be led among its faction's enemies (API-127, 2027-01-01)
 - No wire type changes. Behaviour (protocol §2): `load_scene{party}` with a creature that is not of the party, a goblin that gave up or a boss tied up, into a scene whose people its faction calls enemies is served; the two go by their sides. Until now it was refused as `bad_scene` ("hostile to each other but not on opposing sides"), so no captive of the Mill could be brought to the green. The same pair both written in one scene file is refused as before.
 - New fixture `captive_green.jsonl`, with the scene `captive_green`.
+
+## 1.0.0-dev.130, somebody ill, and somebody placed hurt (API-125, 2027-01-01)
+- Additive (protocol §2.1, §4.10): `hurt` gains the injury `sick`, with the Poisoned condition until something ends it, `in_plain_sight` a kind `sick`, and `place_creature` an optional `hurt`, from the pack's `stat_blocks` entry. Until now somebody the text calls sick was placed as a healthy commoner, so curing them did nothing.
+- New fixture `sick_person.jsonl`.
+- The seat wire is unchanged.
 
 ## `/admin`, an adventure seated by role names no hero (MAP-58, 2027-01-01; no schema change)
 - Behaviour: `GET /admin/adventures` leaves `hero` out for an adventure seated by role, as it does for one on no world table. No character of the pack sits at the human's seat there, and the table opens it only with a made hero (`source.hero`); without one `POST /admin/tables` is refused as before. The first such adventure is *The Lodger's Birthday*, which the list now holds; `contract/seat/admin-lists.jsonl` shows it.
