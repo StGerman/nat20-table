@@ -436,6 +436,22 @@ async fn what_cannot_be_held_back_is_said_once() {
     ok(send(&game, "maren", flame, |_| String::new(), None, None).await);
 }
 
+/// AGT-225: a blow before the fight is refused with the call that starts one. It costs a retry,
+/// not the whole decision, so the Narrator can make that call in the same turn.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_blow_before_the_fight_leaves_room_to_start_it() {
+    let (game, dm) = yard_of("maren", "bren").await;
+    let blow = json!({"cmd": "submit", "actor": "bren", "option_id": "melee_attack/longsword",
+        "targets": ["goblin_1"]});
+    let refused = send(&game, "dm", blow, |_| String::new(), None, None)
+        .await
+        .expect("answered");
+    assert!(refused.text.contains("start_combat"), "{}", refused.text);
+    assert_eq!(game.with(|s| s.retries("dm")), 1, "one retry");
+    ok(dm.start_combat("yard").await);
+    assert!(fights(&game));
+}
+
 /// Rule K4 on a reaction: an Opportunity Attack before any blow at the foe carries the wish, and
 /// one that can't be held back is said once for its prompt.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

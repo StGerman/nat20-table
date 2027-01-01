@@ -3364,10 +3364,16 @@ impl Game {
         // Breaking a hostile's hold is no attack: a grapple can outlast the fight that made it
         // (one ended by the scene), and Escape must still reach its grappler (protocol §4.8).
         let escape = option.action_id.to_string() == ESCAPE;
+        // Nobody is left to fight when every enemy is down, so a blow on one of them is no fight.
+        let someone_fights = self.scene.creatures.iter().any(|c| {
+            enemies(side(entity), Some(c.side))
+                && life_state_name(&self.engine, c.entity) == "normal"
+        });
         if let Some(&enemy) = target_entities.iter().find(|&&t| {
             !escape
                 && enemies(side(entity), side(t))
                 && !self.tends_the_fallen(&option, variant.as_ref(), t)
+                && (someone_fights || !self.is_down_alive(t))
         }) {
             return Err(error(
                 ErrorCode::WrongMode,

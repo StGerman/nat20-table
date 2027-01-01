@@ -31,6 +31,11 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - A `hero` with `table` or `party` is refused as before, in new words: "A made hero sits in the world's table with their own party: not with a table or a saved party." `contract/seat/adventure.jsonl` holds it.
 - No wire type and no hash changes: only the doc of `TableSource::Adventure.hero` says more.
 
+## 1.0.0-dev.133, a blow at a helpless enemy once the fight is over (API-133, 2027-01-01)
+- No wire type changes. Behaviour (protocol §4.4, §4.8): out of a fight, an attack on an enemy who is down and alive resolves as any other option when no enemy of the attacker's is left conscious in the scene. Until now it was `wrong_mode` ("call start_combat first"), and `start_combat` refused too, for want of a conscious foe, so nobody could strike a foe the party had knocked out.
+- New fixture `fallen_blow.jsonl`. `spare.jsonl` does not move: a goblin still stands there, so the blow starts a fight.
+- The seat wire is unchanged.
+
 ## 1.0.0-dev.132, a captive may be led among its faction's enemies (API-127, 2027-01-01)
 - No wire type changes. Behaviour (protocol §2): `load_scene{party}` with a creature that is not of the party, a goblin that gave up or a boss tied up, into a scene whose people its faction calls enemies is served; the two go by their sides. Until now it was refused as `bad_scene` ("hostile to each other but not on opposing sides"), so no captive of the Mill could be brought to the green. Two neutral creatures of enemy factions both written in one scene file are refused as before.
 - New fixture `captive_green.jsonl`, with the scene `captive_green`.
