@@ -4,7 +4,7 @@
 //! public events of a surrender and a death.
 
 use indexmap::IndexMap;
-use nat20_api_contract::{CreatureObserved, EventKind, Handle, HealthBand, LifeState};
+use nat20_api_contract::{CreatureObserved, EventKind, Handle, HealthBand, LifeState, State};
 use nat20_seat_contract::{Person, PersonState};
 use serde::{Deserialize, Serialize};
 
@@ -28,21 +28,30 @@ struct Met {
     named: bool,
     /// The scene the human last saw them in.
     seen: Option<String>,
-    /// The creature they are, once the play has said it.
-    handle: Option<String>,
+    /// The creature they were in that scene or before it.
+    body: Option<Body>,
     dead: bool,
+}
+
+/// A creature of a scene. Handles come back: another scene may give one to somebody else.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct Body {
+    scene: String,
+    handle: String,
 }
 
 /// The pack's people the human has met or heard of, by id, and the scene being played.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PeopleMet {
-    scene: Option<String>,
+    scene: String,
+    /// Who died in this scene.
+    dead: Vec<String>,
     people: IndexMap<String, Met>,
 }
 
 impl PackPerson {
-    fn stands_in(&self, scene: Option<&str>) -> Option<&Stand> {
-        self.stands.iter().find(|s| Some(s.scene.as_str()) == scene)
+    fn stands_in(&self, scene: &str) -> Option<&Stand> {
+        self.stands.iter().find(|s| s.scene == scene)
     }
 
     /// A name, not what anybody is («Осрик», not «староста»).
@@ -55,28 +64,40 @@ impl PackPerson {
 }
 
 impl PeopleMet {
-    /// The creature `who` is now: the one the play settled on, else the scene's only one, else
-    /// the one of their own id.
-    fn handle<'a>(&'a self, who: &'a PackPerson) -> &'a str {
-        let settled = self.people.get(&who.id).and_then(|m| m.handle.as_deref());
-        let only = || match who.stands_in(self.scene.as_deref())?.handles.as_slice() {
-            [one] => Some(one.as_str()),
-            _ => None,
+    /// The creature `who` is in this scene: the one the scene gives them, else the one they were
+    /// already, when this scene has no creature of its own by that handle and so the party brought
+    /// it, else the one of their own id. None while the play has not said which of several.
+    fn handle<'a>(&'a self, book: &PeopleBook, who: &'a PackPerson) -> Option<&'a str> {
+        let stand = who.stands_in(&self.scene);
+        if let Some([one]) = stand.map(|s| s.handles.as_slice()) {
+            return Some(one);
+        }
+        let own = |handle: &String| {
+            let own = book.own.get(&self.scene);
+            own.is_some_and(|own| own.contains(handle))
         };
-        settled.or_else(only).unwrap_or(&who.id)
+        let body = self.people.get(&who.id).and_then(|m| m.body.as_ref());
+        body.filter(|b| b.scene == self.scene || !own(&b.handle))
+            .map(|b| b.handle.as_str())
+            .or_else(|| {
+                stand
+                    .is_none_or(|s| s.handles.is_empty())
+                    .then_some(&who.id)
+            })
     }
 
     fn met(&mut self, id: &str) -> &mut Met {
         self.people.entry(id.to_owned()).or_default()
     }
 
-    /// A narration the human was shown: whoever it names is heard of, and is met when the scene
-    /// has them.
+    /// A narration the human was shown: whoever it names is heard of. One who is no creature of
+    /// this scene and whom the pack has present in it is met by it too, since the engine shows
+    /// nobody such a person; a creature is met only when the human's own view has it ([`Self::sees`]).
     pub fn told(&mut self, book: &PeopleBook, text: &str) {
         for who in book.npcs.iter().filter(|n| n.is_named(text)) {
-            let here = who
-                .stands_in(self.scene.as_deref())
-                .map(|s| s.scene.clone());
+            let stand = who.stands_in(&self.scene);
+            let present = stand.is_some_and(|s| s.handles.is_empty());
+            let here = present.then(|| self.scene.clone());
             let met = self.met(&who.id);
             met.named = true;
             met.seen = here.or(met.seen.take());
@@ -86,14 +107,16 @@ impl PeopleMet {
     /// What a public event says of them: the scene that opens, which goblin gave up, who died.
     pub fn happened(&mut self, book: &PeopleBook, kind: &EventKind) {
         match kind {
-            EventKind::SceneLoaded { scene_id, .. } => self.scene = Some(scene_id.clone()),
+            EventKind::SceneLoaded { scene_id, .. } => self.opens(scene_id),
             EventKind::Surrendered { handles } => self.gave_up(book, handles),
             EventKind::LifeState {
                 target,
                 state: LifeState::Dead,
             } => {
-                let dead = book.npcs.iter().filter(|n| self.handle(n) == target.0);
-                for id in dead.map(|n| n.id.clone()).collect::<Vec<_>>() {
+                self.dead.push(target.0.clone());
+                let is = |n: &&PackPerson| self.handle(book, n) == Some(&target.0);
+                let dead: Vec<String> = book.npcs.iter().filter(is).map(|n| n.id.clone()).collect();
+                for id in dead {
                     self.met(&id).dead = true;
                 }
             }
@@ -101,30 +124,75 @@ impl PeopleMet {
         }
     }
 
-    fn gave_up(&mut self, book: &PeopleBook, handles: &[Handle]) {
+    fn opens(&mut self, scene: &str) {
+        scene.clone_into(&mut self.scene);
+        self.dead.clear();
+    }
+
+    fn is_body(&mut self, id: &str, handle: &str) {
         let scene = self.scene.clone();
+        self.met(id).body = Some(Body {
+            scene,
+            handle: handle.to_owned(),
+        });
+    }
+
+    fn gave_up(&mut self, book: &PeopleBook, handles: &[Handle]) {
         for who in &book.npcs {
-            let Some(stand) = who.stands_in(scene.as_deref()) else {
+            let Some(stand) = who.stands_in(&self.scene) else {
                 continue;
             };
             let one = handles.iter().find(|h| stand.handles.contains(&h.0));
             if let Some(one) = one.filter(|_| stand.handles.len() > 1) {
-                self.met(&who.id).handle = Some(one.0.clone());
+                self.is_body(&who.id, &one.0);
             }
         }
     }
 
+    /// The human's own view of the scene.
+    pub fn sees(&mut self, book: &PeopleBook, state: &State) {
+        let State::Player {
+            scene_id, others, ..
+        } = state
+        else {
+            return;
+        };
+        // A story that goes on from a save reads no opening of the scene it stands in.
+        if let Some(scene) = scene_id.as_deref().filter(|s| *s != self.scene) {
+            self.opens(scene);
+        }
+        self.sees_creatures(book, others);
+    }
+
     /// The creatures the human sees now.
-    pub fn sees(&mut self, book: &PeopleBook, others: &[CreatureObserved]) {
+    pub(crate) fn sees_creatures(&mut self, book: &PeopleBook, others: &[CreatureObserved]) {
         for who in &book.npcs {
-            let handle = self.handle(who).to_owned();
-            if others.iter().any(|c| c.handle.0 == handle) {
-                let scene = self.scene.clone();
-                let met = self.met(&who.id);
-                met.seen = scene.or(met.seen.take());
-                met.handle = Some(handle);
+            let known = self
+                .handle(book, who)
+                .or_else(|| self.only_one_left(who, others));
+            let seen = known.filter(|h| others.iter().any(|c| c.handle.0 == *h));
+            if let Some(handle) = seen.map(str::to_owned) {
+                self.is_body(&who.id, &handle);
+                self.met(&who.id).seen = Some(self.scene.clone());
             }
         }
+    }
+
+    /// The one creature in sight who can still be a named person the scene has several for: a
+    /// goblin knocked out and spared gives no `surrendered`.
+    fn only_one_left<'a>(
+        &self,
+        who: &'a PackPerson,
+        others: &[CreatureObserved],
+    ) -> Option<&'a str> {
+        self.people.get(&who.id).filter(|m| m.named && !m.dead)?;
+        let stand = who.stands_in(&self.scene)?;
+        let alive =
+            |h: &&String| !self.dead.contains(h) && others.iter().any(|c| c.handle.0 == **h);
+        let mut left = stand.handles.iter().filter(alive);
+        left.next()
+            .filter(|_| left.next().is_none())
+            .map(String::as_str)
     }
 
     /// The pack's people for the People page, in the pack's order. One whose name nobody has told
@@ -144,22 +212,28 @@ impl PeopleMet {
     ) -> Option<Person> {
         let nothing = Met::default();
         let met = self.people.get(&who.id).unwrap_or(&nothing);
-        let handle = self.handle(who);
-        let health = others
-            .iter()
-            .find(|c| c.handle.0 == handle)
-            .map(|c| c.health);
-        let named = met.named || handle == who.id;
+        let handle = self.handle(&names.people, who);
+        let seen = others.iter().find(|c| Some(c.handle.0.as_str()) == handle);
+        let health = seen.map(|c| c.health);
         let state = self.state(who, met, health)?;
+        let looks_like = handle.or(met.body.as_ref().map(|b| b.handle.as_str()));
+        let id = match looks_like {
+            Some(creature) if !met.named => creature,
+            _ => &who.id,
+        };
         let here = matches!(state, PersonState::Here | PersonState::Unconscious);
         let last_seen = met
             .seen
             .as_ref()
             .filter(|_| state == PersonState::Elsewhere);
         Some(Person {
-            id: if named { &who.id } else { handle }.to_owned(),
-            name: names.person(if named { &who.id } else { handle }),
-            forms: if named { who.names.clone() } else { Vec::new() },
+            id: id.to_owned(),
+            name: names.person(id),
+            forms: if id == who.id {
+                who.names.clone()
+            } else {
+                Vec::new()
+            },
             state,
             look: who.look.clone().filter(|_| state != PersonState::Heard),
             heard: None,
@@ -178,10 +252,8 @@ impl PeopleMet {
         health: Option<HealthBand>,
     ) -> Option<PersonState> {
         let bodiless = || {
-            let stand = who.stands_in(self.scene.as_deref());
-            met.handle.is_none()
-                && met.seen == self.scene
-                && stand.is_some_and(|s| s.handles.len() != 1)
+            let stand = who.stands_in(&self.scene);
+            met.seen.as_deref() == Some(&self.scene) && stand.is_some_and(|s| s.handles.is_empty())
         };
         match health {
             _ if met.dead => Some(PersonState::Dead),

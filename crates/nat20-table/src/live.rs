@@ -922,7 +922,28 @@ fn people_book(cast: &Cast, language: Language) -> Result<PeopleBook, String> {
             })
             .collect(),
         places: places.into_iter().map(|(id, p)| (id, p.name)).collect(),
+        own: own_creatures(&cast.dir, adventure)?,
     })
+}
+
+/// The handles each scene's file gives its creatures and its spawns (AGT-217).
+fn own_creatures(
+    dir: &Path,
+    adventure: &Adventure,
+) -> Result<HashMap<String, Vec<String>>, String> {
+    let of = |id: &String| {
+        let file: Value = read_json(&dir.join("scenes").join(format!("{id}.json")))?;
+        let list = |of: &Value| of["creatures"].as_array().cloned().unwrap_or_default();
+        let spawns = file["spawns"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(list);
+        let all = list(&file).into_iter().chain(spawns);
+        let handles = all.filter_map(|c| c["handle"].as_str().map(str::to_owned));
+        Ok((id.clone(), handles.collect()))
+    };
+    adventure.scenes.iter().map(|s| of(&s.id)).collect()
 }
 
 /// The scenes of the pack that have `npc`, as one present or as a creature (AGT-217).
@@ -1822,6 +1843,7 @@ fn scene_records(adventure: &Adventure, times: &[SceneTime]) -> Vec<SceneRecord>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::people::PeopleMet;
     use crate::responses::{FakeTransport, ScriptedAnswer};
     use crate::roster::PartyChoice;
     use nat20_api_contract::CreatureObserved;
@@ -1971,7 +1993,8 @@ mod tests {
     /// The People page as `names` has it, with `others` in the human's sight: each name, state and
     /// last place.
     fn listed(
-        names: &mut SeatNames,
+        met: &mut PeopleMet,
+        names: &SeatNames,
         others: &[(&str, &str)],
     ) -> Vec<(String, PersonState, Option<String>)> {
         let seen: Vec<CreatureObserved> = others
@@ -1985,52 +2008,69 @@ mod tests {
                 .expect("a creature")
             })
             .collect();
-        names.met.sees(&names.people, &seen);
-        let page = names.met.listed(names, &seen).into_iter();
+        met.sees_creatures(&names.people, &seen);
+        let page = met.listed(names, &seen).into_iter();
         page.map(|p| (p.name, p.state, p.last_seen)).collect()
     }
 
-    fn happens(names: &mut SeatNames, event: Value) {
-        names.happened(&serde_json::from_value(event).expect("an event"));
+    fn happens(met: &mut PeopleMet, names: &SeatNames, event: Value) {
+        met.happened(
+            &names.people,
+            &serde_json::from_value(event).expect("an event"),
+        );
     }
 
-    fn opens(names: &mut SeatNames, scene: &str) {
+    fn opens(met: &mut PeopleMet, names: &SeatNames, scene: &str) {
         let event =
             serde_json::json!({"kind": "scene_loaded", "scene_id": scene, "mode": "explore"});
-        happens(names, event);
+        happens(met, names, event);
+    }
+
+    fn mill_names() -> SeatNames {
+        let mill = cast(&repo(), "the_silent_mill", true).expect("the cast");
+        let ru = mill.seat_ru_names(Language::Ru).expect("the names");
+        let book = people_book(&mill, Language::Ru).expect("the book");
+        SeatNames::new(Language::Ru, ru, book)
+    }
+
+    fn person(
+        name: &str,
+        state: PersonState,
+        last: Option<&str>,
+    ) -> (String, PersonState, Option<String>) {
+        (name.to_owned(), state, last.map(str::to_owned))
     }
 
     /// Stas's game of 2027-01-01 (AGT-217): the page listed neither Wenna nor Gritch nor Snitt,
     /// for the Mill has no world that keeps whom the party met.
     #[test]
     fn the_mill_keeps_whom_the_party_met() {
-        let mill = cast(&repo(), "the_silent_mill", true).expect("the cast");
-        let ru = mill.seat_ru_names(Language::Ru).expect("the names");
-        let book = people_book(&mill, Language::Ru).expect("the book");
-        let mut names = SeatNames::new(Language::Ru, ru, book);
-        let person = |name: &str, state, last: Option<&str>| {
-            (name.to_owned(), state, last.map(str::to_owned))
-        };
+        let (names, mut met) = (mill_names(), PeopleMet::default());
+        let (names, met) = (&names, &mut met);
 
-        opens(&mut names, "s1_village_green");
-        assert!(listed(&mut names, &[]).is_empty(), "nobody is met yet");
-        names.told("Осрик говорит, что Венна не вернулась с мельницы.");
-        let page = listed(&mut names, &[("osric_hale", "unhurt")]);
-        let osric = person("Осрик Хейл", PersonState::Here, None);
-        assert_eq!(
-            page,
-            [osric, person("Венна Торн", PersonState::Heard, None)]
+        opens(met, names, "s1_village_green");
+        assert!(listed(met, names, &[]).is_empty(), "nobody is met yet");
+        met.told(
+            &names.people,
+            "Осрик говорит, что Венна не вернулась с мельницы.",
         );
+        let page = listed(met, names, &[("osric_hale", "unhurt")]);
+        let osric = person("Осрик Хейл", PersonState::Here, None);
+        let wenna = person("Венна Торн", PersonState::Heard, None);
+        assert_eq!(page, [osric, wenna]);
 
-        opens(&mut names, "s5_mill_cellar");
-        let page = listed(&mut names, &[("boss", "unhurt")]);
+        opens(met, names, "s5_mill_cellar");
+        let page = listed(met, names, &[("boss", "unhurt")]);
         assert!(
             page.iter().all(|p| p.0 != "Гритч"),
             "a name nobody told: {page:?}"
         );
         assert_eq!(page.len(), 3, "{page:?}");
-        names.told("Венна дёргает верёвку. «Гритч!» — кричит гоблин.");
-        let page = listed(&mut names, &[("boss", "down")]);
+        met.told(
+            &names.people,
+            "Венна дёргает верёвку. «Гритч!» — кричит гоблин.",
+        );
+        let page = listed(met, names, &[("boss", "down")]);
         let green = names.people.places["s1_village_green"].clone();
         let cellar = names.people.places["s5_mill_cellar"].clone();
         let osric = person("Осрик Хейл", PersonState::Elsewhere, Some(&green));
@@ -2038,21 +2078,55 @@ mod tests {
         let gritch = person("Гритч", PersonState::Unconscious, None);
         assert_eq!(page, [osric.clone(), wenna, gritch]);
 
-        opens(&mut names, "s3_mill_yard");
+        opens(met, names, "s3_mill_yard");
         let gave_up = serde_json::json!({"kind": "surrendered", "handles": ["goblin_2"]});
-        happens(&mut names, gave_up);
-        names.told("— Снитт, — называет он себя.");
-        let page = listed(&mut names, &[("goblin_1", "down"), ("goblin_2", "unhurt")]);
+        happens(met, names, gave_up);
+        met.told(&names.people, "— Снитт, — называет он себя.");
+        let page = listed(met, names, &[("goblin_1", "down"), ("goblin_2", "unhurt")]);
         let wenna = person("Венна Торн", PersonState::Elsewhere, Some(&cellar));
         let gritch = person("Гритч", PersonState::Elsewhere, Some(&cellar));
         let snitt = person("Снитт", PersonState::Here, None);
         assert_eq!(page, [osric.clone(), wenna.clone(), snitt, gritch.clone()]);
 
         let dies = serde_json::json!({"kind": "life_state", "target": "goblin_2", "state": "dead"});
-        happens(&mut names, dies);
-        let page = listed(&mut names, &[("goblin_2", "down")]);
+        happens(met, names, dies);
+        let page = listed(met, names, &[("goblin_2", "down")]);
         let snitt = person("Снитт", PersonState::Dead, None);
         assert_eq!(page, [osric, wenna, snitt, gritch]);
+    }
+
+    /// A goblin knocked out and spared gives no surrender: Snitt is only a name until he is the
+    /// one goblin left. The party takes him along, and a creature that another scene gives his
+    /// handle to is not him.
+    #[test]
+    fn the_mill_knows_a_spared_goblin_by_who_is_left() {
+        let (mut names, mut met) = (mill_names(), PeopleMet::default());
+        opens(&mut met, &names, "s3_mill_yard");
+        met.told(&names.people, "— Снитт, — называет он себя.");
+        let two = [("goblin_1", "down"), ("goblin_2", "bloodied")];
+        let snitt = |state| person("Снитт", state, None);
+        let heard = listed(&mut met, &names, &two);
+        assert_eq!(heard, [snitt(PersonState::Heard)]);
+        let dies = serde_json::json!({"kind": "life_state", "target": "goblin_1", "state": "dead"});
+        happens(&mut met, &names, dies.clone());
+        assert_eq!(listed(&mut met, &names, &two), [snitt(PersonState::Here)]);
+
+        opens(&mut met, &names, "s4_captured_goblin");
+        let along = listed(&mut met, &names, &[("goblin_2", "bloodied")]);
+        assert_eq!(along, [snitt(PersonState::Here)]);
+
+        let own = names.people.own.get_mut("s6_wrap_up").expect("the scene");
+        own.push("goblin_2".into());
+        opens(&mut met, &names, "s6_wrap_up");
+        let other =
+            serde_json::json!({"kind": "life_state", "target": "goblin_2", "state": "dead"});
+        happens(&mut met, &names, other);
+        let page = listed(&mut met, &names, &[("goblin_2", "down")]);
+        let storeroom = names.people.places["s4_captured_goblin"].clone();
+        assert_eq!(
+            page,
+            [person("Снитт", PersonState::Elsewhere, Some(&storeroom))]
+        );
     }
 
     fn seats(party: &[&str], human: Option<&str>) -> TableSeats {

@@ -966,9 +966,10 @@ impl TableLoop {
         let event = self.table(|s| {
             let seen = seen.as_ref();
             if let Some(state) = seen {
-                s.names.sees(state);
+                s.met.sees(&s.names.people, state);
             }
-            let situation = seen.and_then(|st| situation_of(st, turn.as_ref(), options, &s.names));
+            let situation =
+                seen.and_then(|st| situation_of(st, turn.as_ref(), options, &s.names, &s.met));
             let player = seen.filter(|st| matches!(st, State::Player { .. }));
             let road = match player {
                 Some(State::Player {

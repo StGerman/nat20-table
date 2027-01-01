@@ -35,6 +35,7 @@ use crate::briefing::BriefingLine;
 use crate::floor::Address;
 use crate::hold_lines::{HoldSeat, HoldTold, Holds};
 use crate::mentions::{RosterNames, named_in};
+use crate::people::PeopleMet;
 use crate::responses::whole_sentences;
 use crate::save::{EngineMark, RECORD, Save, length};
 use crate::seat_data::{event_names, text_only};
@@ -488,6 +489,8 @@ pub struct TableState {
     pub taken: BTreeMap<String, String>,
     /// Whom the party left behind and how, scene by scene, from the engine's record (rule C6).
     pub left_behind: Vec<String>,
+    /// Whom of the pack's people the human has met (AGT-217).
+    pub met: PeopleMet,
     /// The scene being played, which those lines name.
     playing: Option<String>,
     /// The fallen the human has searched (CON-58): the search line goes once every fallen foe
@@ -531,6 +534,8 @@ crate::save::keeps!(TableState {
         // Whom the party left behind, for the scenes after it.
         left_behind,
     ],
+    // Whom of the pack's people the human met.
+    story_since: [met],
     scene: [
         names,
         cards_shown,
@@ -709,6 +714,7 @@ impl GameState {
             talk_started: Instant::now(),
             taken: BTreeMap::new(),
             left_behind: Vec::new(),
+            met: PeopleMet::default(),
             playing: None,
             searched: HashSet::new(),
             search_said: false,
@@ -1536,7 +1542,7 @@ impl TableState {
             }
             self.note_loot(&e.kind);
             self.note_left(&e.kind);
-            self.names.happened(&e.kind);
+            self.met.happened(&self.names.people, &e.kind);
             self.dm_lines.push(e.clone());
         }
         let mut limit = self.flush_limit.map_or(i64::MAX, seq_of);
@@ -1846,7 +1852,7 @@ impl TableState {
             self.wake_narrated = true;
             self.unspoken.clear();
             self.narrated_to_human = self.dm_shown_to;
-            self.names.told(text);
+            self.met.told(&self.names.people, text);
         }
         if self.in_combat() {
             self.narrations.clear();
