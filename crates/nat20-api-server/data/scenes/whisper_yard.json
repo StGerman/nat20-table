@@ -1,0 +1,11 @@
+{
+    "id": "whisper_yard",
+    "description": "Dissonant Whispers and Sanctuary (DAT-15, fixture whispers.jsonl): Linnet sends the goblin boss running past Bren's sword, then wards Bren, and the warrior's blow at him is lost.",
+    "creatures": [
+        { "handle": "linnet", "pregen": "bard_l1", "side": "party", "control": "client", "at": { "kind": "point", "point": { "x_ft": 0.0, "y_ft": 0.0, "z_ft": 0.0 } } },
+        { "handle": "bren", "pregen": "fighter_l2", "side": "party", "control": "client", "at": { "kind": "point", "point": { "x_ft": 15.0, "y_ft": 5.0, "z_ft": 0.0 } } },
+        { "handle": "boss", "monster": "goblin_boss", "side": "hostile", "control": "client", "at": { "kind": "point", "point": { "x_ft": 15.0, "y_ft": 0.0, "z_ft": 0.0 } } },
+        { "handle": "goblin", "monster": "goblin_warrior", "side": "hostile", "control": "client", "at": { "kind": "point", "point": { "x_ft": 20.0, "y_ft": 5.0, "z_ft": 0.0 } } }
+    ],
+    "encounters": [ { "id": "yard", "participants": ["linnet", "bren", "boss", "goblin"] } ]
+}
