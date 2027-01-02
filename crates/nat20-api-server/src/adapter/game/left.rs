@@ -81,13 +81,15 @@ impl Game {
         self.scene.attempted.extend(rolled);
     }
 
-    /// The scene the party came back to as it stands now, `was` the record of their last visit:
+    /// The scene the party is in as it stands now, `was` the record of their last visit, if any:
     /// without the party, which the roster builds, unless the record had them here. Whoever else
     /// they brought along stays in it: nothing but this record keeps them. A fight that still runs
     /// was not fought to its end, so it can start again.
-    pub fn as_it_stands(&self, was: &LeftScene) -> LeftScene {
-        let stayed =
-            |c: &SceneCreature| was.creatures.iter().any(|w| w.placed.handle.0 == c.handle);
+    pub fn as_it_stands(&self, was: Option<&LeftScene>) -> LeftScene {
+        let stayed = |c: &SceneCreature| {
+            let mut were = was.iter().flat_map(|was| &was.creatures);
+            were.any(|w| w.placed.handle.0 == c.handle)
+        };
         let came = |c: &&SceneCreature| c.side == Side::Party && !stayed(c);
         let party = self.scene.creatures.iter().filter(came);
         let party: Vec<Handle> = party.map(|c| Handle(c.handle.clone())).collect();
