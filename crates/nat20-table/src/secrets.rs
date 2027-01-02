@@ -6,21 +6,25 @@ use std::{borrow::Cow, sync::LazyLock};
 
 use regex::{Captures, Regex};
 
+/// What may stand before a credential in a line of JSON that the boundary of a word does not find:
+/// a new line or a tab, pasted with it, is an escape that ends in a letter.
+const ESCAPE: &str = r"\\(?:[bfnrt]|u[0-9A-Fa-f]{4})";
+
 /// What would leak a credential: Anthropic, OpenAI and GitHub tokens, AWS keys, private keys, an
-/// API key assignment.
+/// API key assignment. `START` stands for where a word begins or after an [`ESCAPE`].
 static SECRETS: LazyLock<Vec<(&str, Regex)>> = LazyLock::new(|| {
     [
         ("an Anthropic API key", r"sk-ant-[A-Za-z0-9_-]{20,}"),
         // Not inside a longer token: an encrypted reasoning blob can hold `…x-sk-…`.
         (
             "an OpenAI API key",
-            r"(?:^|[^A-Za-z0-9_-])sk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}",
+            r"(?:^|[^A-Za-z0-9_-]|ESCAPE)sk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}",
         ),
         (
             "a GitHub token",
-            r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})",
+            r"START(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})",
         ),
-        ("an AWS access key", r"\bAKIA[0-9A-Z]{16}\b"),
+        ("an AWS access key", r"STARTAKIA[0-9A-Z]{16}\b"),
         (
             "a private key",
             r"-----BEGIN [A-Z ]*PRIVATE KEY-----[A-Za-z0-9+/=\\\s]*",
@@ -28,16 +32,20 @@ static SECRETS: LazyLock<Vec<(&str, Regex)>> = LazyLock::new(|| {
         // Quotes around the name or the value may be JSON-escaped, once or more.
         (
             "an API key assignment",
-            r#"\b[A-Z_]*API_KEY(?:\\*["'])?\s*[=:]\s*(?:\\*["'])?[A-Za-z0-9_-]{16,}"#,
+            r#"START[A-Z_]*API_KEY(?:\\*["'])?\s*[=:]\s*(?:\\*["'])?[A-Za-z0-9_-]{16,}"#,
         ),
         // A ChatGPT sign-in's tokens are JWTs; one in a run folder is the token file's.
         (
             "a sign-in token",
-            r"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}",
+            r"STARTeyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}",
         ),
     ]
     .into_iter()
-    .map(|(what, re)| (what, Regex::new(re).expect("a secret pattern")))
+    .map(|(what, re)| {
+        let re = re.replace("START", r"(?:\b|ESCAPE)");
+        let re = re.replace("ESCAPE", ESCAPE);
+        (what, Regex::new(&re).expect("a secret pattern"))
+    })
     .collect()
 });
 
@@ -59,10 +67,14 @@ pub fn mask(text: &str) -> Cow<'_, str> {
         }
         eprintln!("nat20: {what} was masked in a record");
         let masked = re.replace_all(&text, |found: &Captures<'_>| {
-            let mut before = ' ';
+            let (mut before, mut code) = (' ', 0);
             let hide = |c: char| {
                 // What a backslash escapes stays, or the line would be no JSON.
-                let plain = c.is_ascii_alphanumeric() && before != '\\';
+                let plain = c.is_ascii_alphanumeric() && before != '\\' && code == 0;
+                code = match (before, c) {
+                    ('\\', 'u') => 4,
+                    _ => u32::saturating_sub(code, 1),
+                };
                 before = c;
                 if plain { 'x' } else { c }
             };
@@ -95,5 +107,33 @@ mod tests {
             concat!("-----BEGIN PRIVATE", " KEY-----").replace(|c: char| c.is_alphabetic(), "x");
         assert_eq!(mask(key), format!(r"{masked}\nxxxxxx==\n-----END"));
         assert!(matches!(mask("a quiet evening"), Cow::Borrowed(_)));
+    }
+
+    #[test]
+    fn a_credential_pasted_after_a_new_line_is_one() {
+        let part = "Ab0".repeat(5);
+        let token = format!("eyJ{part}.eyJ{part}.{part}");
+        let keys = [
+            token,
+            format!("sk-{}", part.repeat(2)),
+            format!("ghp_{}", part.repeat(3)),
+            format!("AKIA{}", "0A".repeat(8)),
+            format!("OPENAI_API_KEY={}", part.repeat(2)),
+        ];
+        // Inside a longer token it is none.
+        assert_eq!(find(&format!("Zx-{}", keys[1])), None);
+        for key in keys {
+            for before in ["", "see:\n", "\t", "\r\n", "\u{b}"] {
+                let line = serde_json::to_string(&format!("{before}{key}")).unwrap();
+                let masked = mask(&line);
+                assert_eq!((find(&masked), masked.len()), (None, line.len()), "{line}");
+                let said: String = serde_json::from_str(&masked).unwrap();
+                assert!(said.starts_with(before), "{masked}");
+                assert!(
+                    !masked.contains("Ab0") && !masked.contains("0A0A"),
+                    "{masked}"
+                );
+            }
+        }
     }
 }
