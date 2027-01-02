@@ -130,9 +130,10 @@ mod tests {
 
     #[test]
     fn an_image_is_kept_while_an_app_asks_for_it() {
-        let file = std::env::temp_dir().join(format!("nat20-builds-{}.sqlite", std::process::id()));
-        let _ = std::fs::remove_file(&file);
-        let book = Book::open(&file).unwrap();
+        // A folder of its own: the book closes the one it lies in to everybody else.
+        let home = std::env::temp_dir().join(format!("nat20-builds-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let book = Book::open(&home.join("lobby.sqlite")).unwrap();
         let keep = |image: Option<&str>| Keep {
             wires: "old".into(),
             image: image.map(Into::into),
