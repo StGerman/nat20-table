@@ -76,6 +76,8 @@ pub struct PlayOptions {
     pub upload: UploadTo,
     /// How long a phone's table stays open after its game ends.
     pub stay_open: Duration,
+    /// Quiet rounds before an all-AI table stops as stalled; the table's own limit when absent.
+    pub stall_rounds: Option<u32>,
 }
 
 /// What the play printed, and whether its checks passed.
@@ -344,6 +346,7 @@ async fn play_on(
         remote: None,
         stories: None,
         account: None,
+        stall_rounds: options.stall_rounds,
     })
     .await
     .map_err(|e| format!("cannot listen: {e}"))?;
@@ -524,6 +527,7 @@ mod tests {
             traces: None,
             upload: UploadTo::Declined,
             stay_open: Duration::ZERO,
+            stall_rounds: None,
         }
     }
 

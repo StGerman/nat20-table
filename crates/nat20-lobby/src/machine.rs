@@ -131,6 +131,7 @@ pub async fn run(
         remote: Some(config.remote),
         stories: Some(config.home.join(pieces::STORIES)),
         account: Some(config.order.account),
+        stall_rounds: None,
     });
     let running = running
         .await

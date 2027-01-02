@@ -114,6 +114,10 @@ pub struct ServerConfig {
     pub stories: Option<PathBuf>,
     /// The player's account in the cloud, which every run's record names; `None` at home.
     pub account: Option<String>,
+    /// Quiet rounds before an all-AI table stops as stalled ([`live::LiveOptions::stall_rounds`]),
+    /// for a run that plays scenes of talk (`nat20-dev play --stall-rounds`); `None` keeps the
+    /// table's own limit.
+    pub stall_rounds: Option<u32>,
 }
 
 /// A server that is running.
@@ -1672,6 +1676,17 @@ fn seat_config(
     }
 }
 
+/// A table's options before its own party and language: the seat's, with this server's limit
+/// on quiet rounds where it sets one.
+fn seats_options(stall_rounds: Option<u32>, phone: bool) -> live::LiveOptions {
+    let options = live::LiveOptions::for_seat(phone);
+    let stall_rounds = stall_rounds.unwrap_or(options.stall_rounds);
+    live::LiveOptions {
+        stall_rounds,
+        ..options
+    }
+}
+
 async fn start_live(
     shared: &Arc<Shared>,
     source: &TableSource,
@@ -1731,7 +1746,7 @@ async fn start_live(
         again,
         own: own.as_ref().and(hero.clone()),
         account: shared.config.account.clone(),
-        ..live::LiveOptions::for_seat(phone)
+        ..seats_options(shared.config.stall_rounds, phone)
     };
     let seated = if phone { "phone" } else { "ai" };
     let tracer = shared.tracer(stories::run_name(&run_dir), &[adventure, seated]);
@@ -2345,6 +2360,7 @@ mod tests {
                 remote: None,
                 stories: Some(dir.clone()),
                 account: None,
+                stall_rounds: None,
             },
             port: 0,
             stop: stop.clone(),
@@ -2366,6 +2382,23 @@ mod tests {
         drop(first);
         assert_eq!(second.await, Err(StatusCode::SERVICE_UNAVAILABLE));
         assert!(!dir.exists(), "no opening is written down");
+    }
+
+    /// A run's own limit on quiet rounds replaces the table's twelve, none at all included, and
+    /// changes nothing else of the seat's options.
+    #[test]
+    fn a_servers_stall_limit_replaces_the_tables_own() {
+        assert_eq!(seats_options(None, false).stall_rounds, 12);
+        assert_eq!(seats_options(Some(40), false).stall_rounds, 40);
+        assert_eq!(seats_options(Some(0), false).stall_rounds, 0);
+        let (set, own) = (
+            seats_options(Some(40), true),
+            live::LiveOptions::for_seat(true),
+        );
+        assert_eq!(
+            (set.dm, set.players, set.suggest),
+            (own.dm, own.players, own.suggest)
+        );
     }
 
     #[test]
