@@ -98,6 +98,25 @@ impl Game {
         self.scene.attempted.extend(rolled);
     }
 
+    /// The scene the party came back to as it stands now, `was` the record of their last visit:
+    /// without the party and those it carried `along`, unless the record had them here. A fight
+    /// that still runs was not fought to its end, so it can start again.
+    pub fn as_it_stands(&self, was: &LeftScene, along: &[Handle]) -> LeftScene {
+        let stayed =
+            |c: &SceneCreature| was.creatures.iter().any(|w| w.placed.handle.0 == c.handle);
+        let came = |c: &&SceneCreature| {
+            (c.side == Side::Party || along.iter().any(|h| h.0 == c.handle)) && !stayed(c)
+        };
+        let party = self.scene.creatures.iter().filter(came);
+        let party: Vec<Handle> = party.map(|c| Handle(c.handle.clone())).collect();
+        let mut now = self.as_left(&party, &[]);
+        if self.encounter.is_some() {
+            now.fights
+                .retain(|id| Some(id) != self.scene_encounter.as_ref());
+        }
+        now
+    }
+
     /// One creature as it is now; none for one that stands nowhere.
     fn creature_as_left(&self, c: &SceneCreature) -> Option<LeftCreature> {
         let world = &self.engine.world;
