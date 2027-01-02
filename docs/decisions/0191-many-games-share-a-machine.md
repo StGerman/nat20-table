@@ -1,8 +1,8 @@
-# 0188. Many games share a Fly Machine: a host of one build starts a process for each game
+# 0191. Many games share a Fly Machine: a host of one build starts a process for each game
 
-- **Status:** Proposed. Once accepted it supersedes the host part of [0141](0141-fly-machine-per-game.md) (one Fly Machine per game); 0141's records in S3 by account stand.
+- **Status:** Accepted. It supersedes the host part of [0141](0141-fly-machine-per-game.md) (one Fly Machine per game); 0141's records in S3 by account stand.
 - **Date:** 2027-01-02
-- **Decided by:** Not decided yet. Proposed by Claude at Stas's ask (project thread, 2027-01-02: a Machine for every session is too fat; what do we do at thousands of users?). Design: `docs/design/many-games-one-machine-design.md`.
+- **Decided by:** Stas (project thread, 2027-01-02, a decision card: "Accept, build now"), on Claude's proposal, which he asked for the same day: a Machine for every session is too fat; what do we do at thousands of users? Design: `docs/design/many-games-one-machine-design.md`.
 
 ## Context
 
@@ -30,14 +30,14 @@ Checked on 2027-01-02, with scripted games and no model, not on Fly: a game as i
 
 ## Decision
 
-Proposed: B with 1. A host is one Fly Machine made from one build's image; `nat20 host` on it starts today's `nat20 game` as a process for each game the lobby sends, 16 on 2 shared vCPUs and 2 GB to start; a host goes when it has been empty for 5 minutes. B beats A because a story whose save crashes its game must not take 15 strangers with it each time its player presses Continue, and because the tested program stays as it is. 1 beats 2 because 2's gain is cents until hundreds play at once.
+B with 1. A host is one Fly Machine made from one build's image; `nat20 host` on it starts today's `nat20 game` as a process for each game the lobby sends, 16 on 2 shared vCPUs and 2 GB to start; a host goes when it has been empty for 5 minutes. B beats A because a story whose save crashes its game must not take 15 strangers with it each time its player presses Continue, and because the tested program stays as it is. 1 beats 2 because 2's gain is cents until hundreds play at once.
 
 ## Consequences
 
 - At friends' scale nothing visible changes: with merges many times a day each game mostly sits alone on a host of its own build, at 1.8 cents an hour against 0.5. At thousands: about 16 times fewer Machines and about a quarter of the bill (estimate).
 - A lost host touches up to 16 games; each loses at most the beat in hand and opens again from S3.
 - The lobby's `Games` gets a new implementation that places games on hosts, and its book learns hosts; a host wire is added to `nat20-seat-contract` (Rule 1). `nat20 game`, the pieces, the phone's wires and the app do not change. Table #1260 merges as it is.
-- `cloud-host-fly-design.md` §1, §3 and §6 are rewritten; rows get ids when this is accepted.
+- `cloud-host-fly-design.md` §1, §3 and §6 are rewritten; the rows are CON-168 to CON-172.
 
 ## Revisit when
 

@@ -1,6 +1,6 @@
 # Many games on one Machine: a host of games for each build
 
-- **Status:** Proposed (Claude, 2027-01-02), with decision [0188](../decisions/0188-many-games-share-a-machine.md), Proposed. Once accepted it replaces `cloud-host-fly-design.md` §1 (the game's Machine), §3 (caps and tidying) and §6 (cost), and supersedes the host part of decision [0141](../decisions/0141-fly-machine-per-game.md). Records in S3, the lobby, the relay, sign-in and saves stand.
+- **Status:** Accepted (Stas, 2027-01-02, decision card: accept, build now), with decision [0191](../decisions/0191-many-games-share-a-machine.md). It replaces `cloud-host-fly-design.md` §1 (the game's Machine), §3 (caps and tidying) and §6 (cost), and supersedes the host part of decision [0141](../decisions/0141-fly-machine-per-game.md). Records in S3, the lobby, the relay, sign-in and saves stand.
 - **Asked for by Stas** (project thread, 2027-01-02): «Давай переделывать жирно каждой сессии по машине а представь что мы заскелимся на тысячи пользователей что ты будешь с этим делать?» In English: a Machine for every session is too fat; what do we do at thousands of users?
 - **Inputs:** measurements of 2027-01-02 on table main cbfda7d4 (a 4-core cloud container, release build, scripted Narrator and players, no model; §6); Fly's pages on [pricing](https://docs.fly.io/about/pricing), [CPU](https://docs.fly.io/machines/cpu-performance), [stopping](https://docs.fly.io/blueprints/long-running-tasks) and the [Machines API](https://docs.fly.io/machines/api/working-with-machines-api); the open table #1260 (decision 0187, every merge deployed). Nothing here is measured on Fly, and every number that is an estimate says so.
 - **Words:** a **host** is one Fly Machine that holds many games. A **game** is one `nat20 game` process on it, exactly the program that has a Machine to itself today.
@@ -177,15 +177,15 @@ None of this is work for now. Each line names its signal.
 
 ## 14. Rows of work, in order
 
-Ids when accepted. Each row names its lowest layer (decision 0080).
+Each row names its lowest layer (decision 0080).
 
 | # | Row | Touches | Size | Lowest test layer |
 |---|---|---|---|---|
-| 1 | The host wire: three routes, protocol §10.2, fixture, changelog, `xtask gen` | `nat20-seat-contract`, `contract/` | S | no model: the fixture |
-| 2 | `nat20 host`: a process, a user and a folder a game; stop; list; the stop signal passed on; gone when empty | new `crates/nat20-lobby/src/host.rs`, `nat20-cli` | M | no model: real `nat20 game` processes on this machine. One killed, the others play on; a stop signal, every story put away; a game cannot read its neighbour's folder |
-| 3 | The lobby places games: hosts in the book, the seat claim, one Create for many askers, a silent host, tidying | `hosts.rs`, `fly.rs`, `book.rs`, `open.rs`, `nat20-cli` `cloud.rs` | L | no model, against the pretended Fly and S3 (`tests/cloud`): two accounts share a host; the 17th game makes a second; a deploy leaves the first host's games and sends new ones to a host of the new image; an old app's game goes to its own build's host; 16 players of a lost host make one Create and every story opens |
-| 4 | Deploy files and the pages of §15 | `deploy/fly/lobby/README.md`, docs | S | no model: the Create request as `tests/fly.rs` reads it |
-| 5 | Measure on Fly: a host's start and a game's start on a running host; memory with 4, 8 and 16 real games; a full host killed and its 16 stories opened; the CPU balance. It sets the two settings | one page of numbers in this design | S | a live run smaller than the exit run, on Stas's account once its limit is 20 |
+| 1 (CON-168) | The host wire: three routes, protocol §10.2, fixture, changelog, `xtask gen` | `nat20-seat-contract`, `contract/` | S | no model: the fixture |
+| 2 (CON-169) | `nat20 host`: a process, a user and a folder a game; stop; list; the stop signal passed on; gone when empty | new `crates/nat20-lobby/src/host.rs`, `nat20-cli` | M | no model: real `nat20 game` processes on this machine. One killed, the others play on; a stop signal, every story put away; a game cannot read its neighbour's folder |
+| 3 (CON-170) | The lobby places games: hosts in the book, the seat claim, one Create for many askers, a silent host, tidying | `hosts.rs`, `fly.rs`, `book.rs`, `open.rs`, `nat20-cli` `cloud.rs` | L | no model, against the pretended Fly and S3 (`tests/cloud`): two accounts share a host; the 17th game makes a second; a deploy leaves the first host's games and sends new ones to a host of the new image; an old app's game goes to its own build's host; 16 players of a lost host make one Create and every story opens |
+| 4 (CON-171) | Deploy files and the pages of §15 | `deploy/fly/lobby/README.md`, docs | S | no model: the Create request as `tests/fly.rs` reads it |
+| 5 (CON-172) | Measure on Fly: a host's start and a game's start on a running host; memory with 4, 8 and 16 real games; a full host killed and its 16 stories opened; the CPU balance. It sets the two settings | one page of numbers in this design | S | a live run smaller than the exit run, on Stas's account once its limit is 20 |
 
 Rows 1 to 4 need nothing in the cloud. Claude's guess is 4 PRs.
 
@@ -194,16 +194,18 @@ Rows 1 to 4 need nothing in the cloud. Claude's guess is 4 PRs.
 | Where | What |
 |---|---|
 | `cloud-host-fly-design.md` | title and §1: a host, not a Machine a game; §3: the caps and tidying of §7 and §10; §6: the table of §11. §2 (records), §4 as table #1260 writes it, §5 and §8 stand, reading "host" for "game Machine" |
-| Decision 0141 | status: the host part superseded by 0188; records in S3 stand |
+| Decision 0141 | status: the host part superseded by 0191; records in S3 stand |
 | `saves-design.md` §6 | "Machine" reads "game's process" or "host"; the one-writer line as in §8 here |
 | `contract/protocol.md` §10.2 | row 1 |
 | `cloud-deploy-spec.md` | no requirement changes. R4's test runs its two tables on one host; R7 holds as written |
 | `cloud-deploy-design.md` §2.9 | stays superseded. A host a build is its generations with nothing to hand over, since the lobby is a server of its own and a phone finds its game by key |
 | Tasks CON-77, CON-78, CON-100, CON-150 | their notes name a Machine a game; the new rows say what replaces it |
 | **Table #1260** (0187) | merges as it is and waits for nothing here. `start(game, image)` is what placement needs, and `keep` stays. Its Machines that only keep an image go with option 2 of §4, if that ever comes |
-| `docs/decisions/README.md` | the row for 0188, in the PR that carries these two files |
+| `docs/decisions/README.md` | the row for 0191, in the PR that carries these two files |
 
-## 16. Open questions for Stas
+## 16. The questions, answered
+
+Stas accepted the design as written on 2027-01-02, so each recommendation below holds.
 
 1. **Now, or after the friends' release?** Today's design carries friends, and this one changes nothing they would see. Recommendation: rows 1 to 4 now, after table #1260 merges and before the first TestFlight game, so that no friend's story ever runs on a layout that is about to change; row 5 with the cloud's first live run. If the friends' date is at risk, this waits and loses nothing.
 2. **May a new game sit down at a running host of an older build** that its app can talk to? It would let friends share a host today, and a fix would then reach the next table only when no such host is running, which is less than R7 promises. Recommendation: no. Keep "every merge serves the next table", and accept a host a game at friends' scale.
