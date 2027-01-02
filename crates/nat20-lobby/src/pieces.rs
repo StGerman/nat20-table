@@ -170,11 +170,14 @@ impl Pieces {
         let runs = self.home.join(RUNS);
         let saves = self.saves();
         let story = kept(&self.home);
-        // The saves first: each names how long the record's files were, and those only grow.
-        let mut paths = files(&runs);
-        paths.sort_by_key(|path| !path.ends_with(SAVE_JSON));
         let (mut gained, mut sent) = (Vec::new(), BTreeMap::new());
-        for path in paths {
+        // The saves first: each names how long the record's files were, and those only grow. The
+        // record is looked up once the saves are read, or a file they name could be missing.
+        let found = |saves: bool| {
+            let found = files(&runs).into_iter();
+            found.filter(move |path| path.ends_with(SAVE_JSON) == saves)
+        };
+        for path in [true, false].into_iter().flat_map(found) {
             let before = self.sent.get(&path);
             let file = runs.join(&path);
             let now = stamp(&file);
