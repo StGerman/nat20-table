@@ -356,21 +356,30 @@ pub struct EndRule {
     pub remember: String,
 }
 
-/// When an `on_end` rule holds. Every rule needs the party to have won.
+/// When an `on_end` rule holds. Every rule but `agreed` needs the party to have won.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum EndWhen {
-    /// At least one of `yielded` is in the party's hands alive: the fight ended by
-    /// `end_combat{reason:"surrender"}` and the `surrendered` event names it, or the party won
-    /// and it lies knocked out. The encounter must declare a surrender condition, and each
-    /// handle must be one of its `creatures`.
+    /// At least one of `yielded` is in the party's hands alive: it gave up in this fight, by
+    /// `stand_down{yield}` or `end_combat{surrender}`, however the rest of it ended, or the
+    /// fight's surrender condition names it and it lies knocked out. Each handle must be a
+    /// participant.
     Surrender {
         /// The creatures whose surrender counts. A scene file must name at least one; in a
         /// `start_fight`, none means any surrender counts (API-65).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         yielded: Vec<Handle>,
     },
-    /// `combat_over` names the party as the winner, for any reason.
+    /// At least one of `who` got away: it ran in this fight, by `stand_down{run}` or
+    /// `end_combat{fled}`, however the rest of it ended (API-131).
+    Ran {
+        /// The creatures whose flight counts, each a participant; none means any of them.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        who: Vec<Handle>,
+    },
+    /// The two sides came to terms: `end_combat{truce}` with `why` (API-131). Nobody wins.
+    Agreed {},
+    /// The party won, and nobody gave up or ran in this fight (API-131).
     Won {},
 }
 

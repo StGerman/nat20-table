@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.135"
+    "version": "1.0.0-dev.138"
   },
   "$defs": {
     "Ability": {
@@ -756,6 +756,36 @@
         }
       ]
     },
+    "BestiaryEntry": {
+      "description": "One creature of the [`Command::Bestiary`].",
+      "type": "object",
+      "properties": {
+        "challenge_rating": {
+          "description": "Its Challenge Rating, as the SRD writes it: `1/4`, `2`.",
+          "type": "string"
+        },
+        "monster": {
+          "description": "The stat block id, as `place_creature`'s `monster`.",
+          "type": "string"
+        },
+        "name": {
+          "description": "What the stat block calls it.",
+          "type": "string"
+        },
+        "xp": {
+          "description": "What it is worth in Experience Points.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "monster",
+        "name",
+        "challenge_rating",
+        "xp"
+      ]
+    },
     "Binding": {
       "description": "Who tied a creature up, and with what.",
       "type": "object",
@@ -1298,6 +1328,60 @@
         "spent"
       ]
     },
+    "CheckReason": {
+      "description": "A fact that gives a check Advantage (decision 0182). The engine checks it against its own\nrecord and writes it in the roll's `advantage_sources`.",
+      "oneOf": [
+        {
+          "description": "An ability check made with `request_check` in this visit to the scene by somebody of the\nactor's side, which succeeded. It serves one later check, of any skill.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "roll"
+            },
+            "roll_id": {
+              "description": "The check's roll.",
+              "$ref": "#/$defs/RollId"
+            }
+          },
+          "required": [
+            "kind",
+            "roll_id"
+          ]
+        },
+        {
+          "description": "One of the target's own side in this scene is down, dead, has given up, or ran from the\nlast fight here. Only for an\n`influence` check.",
+          "type": "object",
+          "properties": {
+            "handle": {
+              "description": "That creature, not the target itself.",
+              "$ref": "#/$defs/Handle"
+            },
+            "kind": {
+              "type": "string",
+              "const": "down"
+            }
+          },
+          "required": [
+            "kind",
+            "handle"
+          ]
+        },
+        {
+          "description": "The actor's side has twice as many on their feet as the target's. Only for an `influence`\ncheck of a hostile target.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "outnumbered"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
     "CheckSpec": {
       "description": "Which check `request_check` rolls.",
       "oneOf": [
@@ -1368,6 +1452,33 @@
             "kind",
             "ability",
             "dc"
+          ]
+        },
+        {
+          "description": "A try at moving one creature that hesitates, in a fight or out of one (SRD 5.2.1,\nInfluence; decision 0182). The engine sets the DC: 15, or the target's Intelligence if\nthat is higher. A Hostile target gives Disadvantage and a Friendly one Advantage. After a\nfailure the same skill does not work on that creature again in this scene, whoever tries\n(`rejected` with `already_attempted`).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "influence"
+            },
+            "much_to_lose": {
+              "description": "The creature has much to lose, as a leader has: the DC is at least 20.",
+              "type": "boolean"
+            },
+            "skill": {
+              "description": "`deception`, `intimidation`, `persuasion`, `performance` or `animal_handling`;\nanother skill is a `bad_request`.",
+              "$ref": "#/$defs/Skill"
+            },
+            "target": {
+              "description": "The creature to be moved: conscious, and no character of a player's.",
+              "$ref": "#/$defs/Handle"
+            }
+          },
+          "required": [
+            "kind",
+            "target",
+            "skill"
           ]
         }
       ]
@@ -1906,6 +2017,24 @@
           ]
         },
         {
+          "description": "The state after the foes stood down, in explore mode when that ended the fight.",
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "stand_down"
+            },
+            "state": {
+              "description": "Projected for the request's `viewer`.",
+              "$ref": "#/$defs/State"
+            }
+          },
+          "required": [
+            "cmd",
+            "state"
+          ]
+        },
+        {
           "description": "The state after the spawn.",
           "type": "object",
           "properties": {
@@ -2141,6 +2270,27 @@
           "required": [
             "cmd",
             "state"
+          ]
+        },
+        {
+          "description": "What `place_creature` can place.",
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "bestiary"
+            },
+            "creatures": {
+              "description": "By Challenge Rating, then by id.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/BestiaryEntry"
+              }
+            }
+          },
+          "required": [
+            "cmd",
+            "creatures"
           ]
         },
         {
@@ -3364,6 +3514,13 @@
           "description": "Whether this encounter is the fight running now.",
           "type": "boolean"
         },
+        "running_away": {
+          "description": "The creatures of the running fight that will run on their next turn\n(`stand_down{run}`, API-131), in the order they were named. Left out when there are none.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Handle"
+          }
+        },
         "surprises": {
           "description": "The side the scene would have surprised if this encounter started now (decision D4). Left\nout when it would surprise nobody.",
           "anyOf": [
@@ -3416,7 +3573,7 @@
           "const": "scenario"
         },
         {
-          "description": "Both sides have stood down: a truce, a parley that held, foes that spare the fallen.\nAccepted in any fight once a whole round has passed with no blow (an attack, a saving\nthrow, a damage roll or damage taken), as the DM's `truce_available` shows; never listed in\n`end_reasons`. Nobody wins: every participant not on the party's side becomes `neutral`,\nand each stays where it is.",
+          "description": "Both sides have stood down: a truce, a parley that held, foes that spare the fallen.\nAccepted in any fight once a whole round has passed with no blow (an attack, a saving\nthrow, a damage roll or damage taken), as the DM's `truce_available` shows, or at once when\n`end_combat` says `why`; never listed in `end_reasons`. Nobody wins: every participant not on the party's side becomes `neutral`,\nand each stays where it is.",
           "type": "string",
           "const": "truce"
         }
@@ -3442,10 +3599,10 @@
       ]
     },
     "EndWhen": {
-      "description": "When an `on_end` rule holds. Every rule needs the party to have won.",
+      "description": "When an `on_end` rule holds. Every rule but `agreed` needs the party to have won.",
       "oneOf": [
         {
-          "description": "At least one of `yielded` is in the party's hands alive: the fight ended by\n`end_combat{reason:\"surrender\"}` and the `surrendered` event names it, or the party won\nand it lies knocked out. The encounter must declare a surrender condition, and each\nhandle must be one of its `creatures`.",
+          "description": "At least one of `yielded` is in the party's hands alive: it gave up in this fight, by\n`stand_down{yield}` or `end_combat{surrender}`, however the rest of it ended, or the\nfight's surrender condition names it and it lies knocked out. Each handle must be a\nparticipant.",
           "type": "object",
           "properties": {
             "kind": {
@@ -3466,7 +3623,42 @@
           ]
         },
         {
-          "description": "`combat_over` names the party as the winner, for any reason.",
+          "description": "At least one of `who` got away: it ran in this fight, by `stand_down{run}` or\n`end_combat{fled}`, however the rest of it ended (API-131).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "ran"
+            },
+            "who": {
+              "description": "The creatures whose flight counts, each a participant; none means any of them.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Handle"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "The two sides came to terms: `end_combat{truce}` with `why` (API-131). Nobody wins.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "agreed"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "The party won, and nobody gave up or ran in this fight (API-131).",
           "type": "object",
           "properties": {
             "kind": {
@@ -6738,6 +6930,13 @@
             "sp": 0
           }
         },
+        "unmoved": {
+          "description": "The skills that failed to move it here (`request_check{influence}`), in the order tried.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Skill"
+          }
+        },
         "xp_paid": {
           "description": "The Experience Points it has already paid (protocol §4.14).",
           "type": "integer",
@@ -9129,12 +9328,23 @@
           ]
         },
         {
-          "description": "Asks the engine to roll an ability check or saving throw in explore mode. The engine rolls\nand decides success, and applies the scenario check's consequences. Each scenario check is\nrolled at most once per scene, by anyone; a second request answers `rejected` with\n`already_attempted`. Advantage comes only from what the engine knows, never from the caller.",
+          "description": "Asks the engine to roll an ability check or saving throw. The engine rolls and decides\nsuccess, and applies the scenario check's consequences. Each scenario check is rolled at\nmost once per scene, by anyone; a second request answers `rejected` with\n`already_attempted`. In a fight an ability check takes the actor's action on its own turn\n(protocol §4.3). Advantage comes only from what the engine knows: the caller may name a\nfact in `because`, and the engine checks it.",
           "type": "object",
           "properties": {
             "actor": {
               "description": "The creature that makes the check.",
               "$ref": "#/$defs/Handle"
+            },
+            "because": {
+              "description": "The fact that gives this check Advantage. One that does not hold is `rejected` with\n`condition_not_met`, and nothing is rolled.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CheckReason"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "check": {
               "description": "Which check.",
@@ -9202,7 +9412,7 @@
           ]
         },
         {
-          "description": "Ends the running fight early, only for a reason its encounter allows: `surrender` while\nits surrender condition holds, `scenario` or `fled` when it lists that end reason, `truce`\nin any fight once a whole round has passed with no blow struck. A fight that ends by itself\n(a side is down) needs no `end_combat`: the scene is already back in explore mode.",
+          "description": "Ends the running fight early, only for a reason its encounter allows: `surrender` while\nits surrender condition holds, `scenario` or `fled` when it lists that end reason, `truce`\nin any fight once a whole round has passed with no blow struck, or at once with `why`. A\nfight that ends by itself (nobody of a side is left in it) needs no `end_combat`: the scene\nis already back in explore mode.",
           "type": "object",
           "properties": {
             "cmd": {
@@ -9212,11 +9422,53 @@
             "reason": {
               "description": "Why combat ends.",
               "$ref": "#/$defs/EndCombatReason"
+            },
+            "why": {
+              "description": "With `truce`, what the two sides agreed on (API-131): the fight then ends at once,\nwith no quiet round before it. `bad_request` with any other reason.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/StandDownWhy"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
             "cmd",
             "reason"
+          ]
+        },
+        {
+          "description": "Takes some of the foes out of the running fight while the rest fight on, for `dm` only\n(API-131; protocol §4.4): they give up, or run on their next turn. The engine's log keeps\n`why` with the request; no player's view has it.",
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "stand_down"
+            },
+            "handles": {
+              "description": "Who: hostile creatures of the fight, on their feet, each once.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Handle"
+              }
+            },
+            "how": {
+              "description": "What they do.",
+              "$ref": "#/$defs/StandDown"
+            },
+            "why": {
+              "description": "What moved them.",
+              "$ref": "#/$defs/StandDownWhy"
+            }
+          },
+          "required": [
+            "cmd",
+            "handles",
+            "how",
+            "why"
           ]
         },
         {
@@ -9625,12 +9877,29 @@
           ]
         },
         {
+          "description": "Every creature the SRD's stat blocks hold, for `place_creature` (API-132; protocol §4.10).\nThe DM's command. It is the same for the whole session, rolls nothing and logs nothing.",
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "bestiary"
+            }
+          },
+          "required": [
+            "cmd"
+          ]
+        },
+        {
           "description": "Places one monster the scene file doesn't list, for a story beat no authored spawn fits\n(API-33, decision 0035; protocol §4.10). The DM's command: the game's DM tool takes the\nstat block and its `carries` from the pack's `stat_blocks` list, never from the DM's own\nwords. The engine refuses an unknown stat block, a taken handle and an anchor the scene\ndoesn't have, and puts the creature on the nearest free spot within 10 feet of `at`. The\ncreature takes `side` whatever its faction: the engine sets attitudes to match (MON-11).\nDuring a fight it joins it, as a spawn does. It is gone with the scene, like the scene's\nown creatures.",
           "type": "object",
           "properties": {
             "at": {
               "description": "Where it is placed: an anchor of this scene or a point.",
               "$ref": "#/$defs/Placement"
+            },
+            "capped": {
+              "description": "Refuse it if the party couldn't face it (API-132): a Challenge Rating above the\nparty's level, or, for a foe, more Experience Points than the SRD's High budget for this\nparty leaves beside the foes on their feet (`rejected`, `condition_not_met`). For a creature\nno pack entry names; never on the party's side.",
+              "type": "boolean"
             },
             "carries": {
               "description": "Coin and items it carries, from the pack's `stat_blocks` entry. DM-only until looted.",
@@ -9706,7 +9975,7 @@
               "const": "start_fight"
             },
             "end_reasons": {
-              "description": "Other early ends `end_combat` accepts for this fight: `scenario` or `fled`. Not with\n`on_end` (`bad_request`): a flight is a party win and would write the `won` deed. A\n`truce` needs no listing and is never listed.",
+              "description": "Other early ends `end_combat` accepts for this fight: `scenario` or `fled`. Not with\n`on_end` (`bad_request`): one by one, foes run with `stand_down`. A `truce` needs no\nlisting and is never listed.",
               "type": "array",
               "items": {
                 "$ref": "#/$defs/EndCombatReason"
@@ -11809,6 +12078,62 @@
         "aim",
         "point",
         "distance_ft"
+      ]
+    },
+    "StandDown": {
+      "description": "How foes leave a fight that goes on (API-131).",
+      "oneOf": [
+        {
+          "description": "They give up now: `neutral`, out of the Initiative order, and captives, as after\n`end_combat{surrender}`.",
+          "type": "string",
+          "const": "yield"
+        },
+        {
+          "description": "They run: on its next turn each goes as far from its enemies as its Speed and a Dash take\nit, open to Opportunity Attacks on the way. On its feet with no enemy beside it when that\nturn ends, it leaves the scene; else it tries again on its next one.",
+          "type": "string",
+          "const": "run"
+        }
+      ]
+    },
+    "StandDownWhy": {
+      "description": "What moved a foe to stop fighting (API-131): what the DM answers for.",
+      "oneOf": [
+        {
+          "description": "An ability check of this session that succeeded.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "roll"
+            },
+            "roll_id": {
+              "description": "The check's roll.",
+              "$ref": "#/$defs/RollId"
+            }
+          },
+          "required": [
+            "kind",
+            "roll_id"
+          ]
+        },
+        {
+          "description": "It was willing without a roll: what it wanted, and what it got.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "wanted"
+            },
+            "text": {
+              "description": "In a few words, 200 characters at most.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ]
+        }
       ]
     },
     "State": {

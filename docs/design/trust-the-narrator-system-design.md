@@ -97,32 +97,33 @@ Written down. What it loses are effects that outlast ten minutes on somebody lef
 
 - **Core:** `systems::d20::check_as_action(engine, entity, dc)`: it spends the action of the creature whose turn it is, and refuses when there is none. The Influence, Search and Study actions of the SRD are this.
 - **`request_check`** is served in a fight for the creature whose prompt is open, with every kind of check. The open prompt is issued again with what is left of the turn.
-- **The DC of `influence`** is worked out in the adapter and logged for the DM as `dc_source: influence`. Players see what they see of any check.
+- **The DC of `influence`** is worked out in the adapter and logged for the DM as `dc_source: rule`, since a source of its own would change the seat wire. Players see what they see of any check.
 - **Attitude** is core's between the two: Hostile, Neutral (`Indifferent`) or Friendly.
-- **`because`** is checked against three records: the session's rolls (a successful check of this scene, not spent), the scene's creatures, and the fight's numbers on their feet. A refusal says which of them does not hold. The name of the fact goes into `advantage_sources`.
+- **`because`** is a field of `request_check` beside the check, so a scenario check may use a roll too. It is checked against three records: the session's rolls (a successful check of this scene, not spent), the scene's creatures, and the fight's numbers on their feet. A refusal says which of them does not hold. The name of the fact goes into `advantage_sources`.
 - **Spent and failed** are kept per scene, so a scene come back to still knows that the foe was not moved.
-- **The turn.** An AI player has `say_to{target, words}` in a fight, which hands its turn to the Narrator as the human's words do now. The Narrator rolls, or answers by what the foe wants, and gives the turn back. If no check was rolled, the action is still there.
+- **The turn.** An AI player has `call_to{foe, words}` in a fight, once a turn, which hands its turn to the Narrator as the human's words do now (`say_to` is already a field of its decision). The Narrator rolls, or answers by what the foe wants, and gives the turn back. If no check was rolled, the action is still there.
 
 ## 6. One by one out of a fight (F1 to F8)
 
 | The call | In the engine |
 | --- | --- |
 | `stand_down{yield}` | the foes become `neutral` and leave the fight (core's `remove_participant`); `surrendered` names them; they are captives as now |
-| `stand_down{run}` | the foe is marked. On its next turn the scripted player walks it along the longest way from those who can strike it, with Dash, through core's own walk, so blows of opportunity are core's. On its feet at the end of that turn, it leaves, and `fled` names it |
+| `stand_down{run}` | the foe is marked, and the DM's view names it. On its next turn the engine plays it, whoever's control it is under: away from its nearest enemy as far as its Speed goes, Dash, and on, through core's own walk, so blows of opportunity are core's. On its feet and clear of everybody at the end of that turn, it leaves, and `fled` names it. Held or hemmed in, it stays and tries again |
 | `end_combat{truce, why}` | as the truce of today, without the quiet round |
 
 - The fight ends by itself when no foe is left in it: with `surrender` if any of the last gave up, else with `fled`.
 - **XP** is counted once, at the end, from a list the fight keeps of who left and how. F8's shares are today's.
 - **Deeds** read the same list: `surrender` if one named in the rule gave up, `ran` if one got away, `agreed` after a truce with a reason, `won` only when the list is empty. The first rule that holds writes, as today, so a file decides what matters most by its order.
-- **The human's word** (F5) is asked by the table before the call reaches the engine, by the question that exists for a surrender.
-- A creature that runs has no way out on the map: our maps have no doors out. "The longest way" is the anchor of the scene farthest by foot from the party. What the table sees is a token that goes for the edge and is gone.
+- **The human's word** (F5) is asked by the table before the call reaches the engine, by the question that exists for a surrender. The Narrator says when they asked for it themselves, and the table knows a check of their own character's; neither is asked again. Their yes in words goes back to the Narrator, who makes the same call again.
+- A creature that runs has no way out on the map: our maps have no doors out. It goes wherever takes it farthest from its nearest enemy. What the table sees is a token that goes for the edge and is gone.
+- `why` stays in the log of requests: an event that carried it would change the seat wire, and no player may read it anyway.
 
 ## 7. Who may appear (B1 to B4)
 
 - **Core:** the SRD's XP Budget per Character as a rule of the registry (`rules.json`), beside the levels' table.
-- **The cap** counts foes on their feet, and refuses by adding the new one's XP to theirs. The refusal carries `cr_at_most` and `xp_left`.
-- **`bestiary`** is a read of the registry, asked once per session by the table and put into the Narrator's tool as a list with Challenge Ratings. That is about 153 short names. It sits in the part of the prompt that never changes, so it is cached.
-- **A made-up person** is an id the table makes from the name, kept in the story's part of the save with the name's forms. "People" reads the pack's people and then these.
+- **The cap** counts foes on their feet, and refuses by adding the new one's XP to theirs. The refusal's message names the highest Challenge Rating and the XP that still fit. Only a creature the pack doesn't name is measured: the table says so with `capped`, since the engine doesn't read the pack. A neutral one is held to the Challenge Rating alone, so that a hall full of foes still has room for a servant.
+- **`bestiary`** is a read of the registry, without our own stories' creatures, asked once per session by the table and put into the Narrator's tool as a list with Challenge Ratings. That is about 153 short names. It sits in the part of the prompt that never changes, so it is cached.
+- **A made-up person** is an id the table makes from the name, kept in the story's part of the save with the name's forms. "People" reads the pack's people and then these, once the human has heard the name. One who stands here already is named with `becomes`, in the table alone.
 
 ## 8. What can go wrong, and what then
 

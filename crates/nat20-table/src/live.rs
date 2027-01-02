@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use indexmap::IndexMap;
-use nat20_api_contract::{Command, CommandResult, Handle, State};
+use nat20_api_contract::{BestiaryEntry, Command, CommandResult, Handle, State};
 use nat20_runtime::UsageLog;
 use nat20_seat_contract::admin::TableSeats;
 use nat20_seat_contract::{Language, NarratorVoice};
@@ -1015,6 +1015,7 @@ fn people_book(cast: &Cast, language: Language) -> Result<PeopleBook, String> {
                     names,
                     look: look(n),
                     stands: stands_of(adventure, n),
+                    made_up: false,
                 })
             })
             .collect(),
@@ -1113,13 +1114,16 @@ pub async fn play(
         seat.clone(),
     ));
     follow_the_run(&agents, &engine, run_dir)?;
-    let at = seat_the_agents(&cast, &options, &agents, asking.as_ref(), (run_dir, &game))?;
+    let bestiary = bestiary(&engine).await?;
+    let minds = (asking.as_ref(), bestiary.as_slice());
+    let at = seat_the_agents(&cast, &options, &agents, minds, (run_dir, &game))?;
     let mut lo = loop_options(
         &cast,
         &options,
         LoopOptions::new(game.clone(), Arc::new(at.dm), at.players, seat),
     )?;
     lo.run_dir = Some(run_dir.to_path_buf());
+    lo.bestiary = bestiary;
     let handed = Handed::default();
     lo.then = next_of(&cast, &options, &engine, &record.run_id, &handed);
     // Nobody leaves an all-AI game to come back to it.
@@ -1374,6 +1378,15 @@ pub(crate) fn first_scene(cast: &Cast) -> Result<&str, String> {
     }
 }
 
+/// The creatures the Narrator may bring in beyond the pack's own (AGT-223), asked once.
+async fn bestiary(engine: &GameEngine) -> Result<Vec<BestiaryEntry>, String> {
+    let answer = engine.request("dm", Command::Bestiary {}).await?;
+    match answer.result {
+        Some(CommandResult::Bestiary { creatures }) => Ok(creatures),
+        _ => Err(format!("no bestiary: {:?}", answer.error)),
+    }
+}
+
 /// The table's agents at their places.
 struct SeatedAgents {
     dm: ModelDm,
@@ -1382,12 +1395,13 @@ struct SeatedAgents {
 }
 
 /// The table's agents at their places, with the prompt pack they are written from on the wire.
-/// `run` is the run's folder and its game.
+/// `run` is the run's folder and its game; `(seat, bestiary)`, the Narrator's window and the
+/// creatures it may bring in.
 fn seat_the_agents(
     cast: &Cast,
     options: &LiveOptions,
     agents: &AgentWire,
-    seat: Option<&SeatHandle>,
+    seat: (Option<&SeatHandle>, &[BestiaryEntry]),
     run: (&Path, &GameState),
 ) -> Result<SeatedAgents, String> {
     let dm = narrator(cast, options, agents, seat)?;
@@ -1471,7 +1485,7 @@ fn narrator(
     cast: &Cast,
     options: &LiveOptions,
     agents: &AgentWire,
-    seat: Option<&SeatHandle>,
+    (seat, bestiary): (Option<&SeatHandle>, &[BestiaryEntry]),
 ) -> Result<ModelDm, String> {
     let ai_names: Vec<String> = cast.ai.iter().map(|(h, _, _)| h.0.clone()).collect();
     let mut config = ModelDmConfig::new(
@@ -1483,6 +1497,7 @@ fn narrator(
     config.hero = cast.heros_story();
     config.wire = Some(agents.clone());
     config.living_world = cast.campaign.is_some();
+    config.bestiary = bestiary.to_vec();
     config.language = options.language;
     config.voice = seat.map(SeatHandle::voice);
     config.seat_ended = seat.map(SeatHandle::ended);
@@ -2205,6 +2220,26 @@ mod tests {
         let page = listed(met, names, &[("goblin_2", "down")]);
         let snitt = person("Снитт", PersonState::Dead, None);
         assert_eq!(page, [osric, wenna, snitt, gritch]);
+    }
+
+    /// Foes give up one by one (API-131): the first is Snitt and stays Snitt when another follows,
+    /// unless he died before he said who he was.
+    #[test]
+    fn the_first_goblin_who_gives_up_stays_snitt() {
+        let (names, mut met) = (mill_names(), PeopleMet::default());
+        opens(&mut met, &names, "s3_mill_yard");
+        let yields = |who: &str| serde_json::json!({"kind": "surrendered", "handles": [who]});
+        let dies = serde_json::json!({"kind": "life_state", "target": "goblin_3", "state": "dead"});
+        happens(&mut met, &names, yields("goblin_3"));
+        happens(&mut met, &names, dies);
+        happens(&mut met, &names, yields("goblin_2"));
+        happens(&mut met, &names, yields("goblin_1"));
+        met.told(&names.people, "— Снитт, — называет он себя.");
+        let here = person("Снитт", PersonState::Here, None);
+        let page = listed(&mut met, &names, &[("goblin_2", "unhurt")]);
+        assert_eq!(page, [here]);
+        let other = met.turns_out("snitt", "goblin_1").expect_err("one body");
+        assert!(other.contains("goblin_2"), "{other}");
     }
 
     /// A goblin knocked out and spared gives no surrender: Snitt is only a name until he is the

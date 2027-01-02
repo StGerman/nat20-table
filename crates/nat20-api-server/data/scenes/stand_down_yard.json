@@ -1,0 +1,139 @@
+{
+    "id": "stand_down_yard",
+    "description": "A yard where foes leave a fight one by one (API-131): they give up, run, or come to terms. Rik is the engine's to play, the others the client's, so nobody else strikes unless the fixture says so.",
+    "anchors": [
+        {
+            "id": "gate",
+            "name": "the gate",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        }
+    ],
+    "creatures": [
+        {
+            "handle": "bren",
+            "pregen": "fighter_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 0.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "maren",
+            "pregen": "cleric_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 5.0,
+                    "y_ft": 10.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "gritch",
+            "monster": "goblin_boss",
+            "side": "hostile",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 20.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            },
+            "npc": "gritch"
+        },
+        {
+            "handle": "snag",
+            "monster": "goblin_warrior",
+            "side": "hostile",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 5.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "rik",
+            "monster": "goblin_warrior",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 20.0,
+                    "y_ft": 10.0,
+                    "z_ft": 0.0
+                }
+            },
+            "stays": true
+        }
+    ],
+    "encounters": [
+        {
+            "id": "yard_fight",
+            "participants": [
+                "bren",
+                "maren",
+                "gritch",
+                "snag",
+                "rik"
+            ],
+            "on_end": [
+                {
+                    "when": {
+                        "kind": "surrender",
+                        "yielded": [
+                            "gritch"
+                        ]
+                    },
+                    "remember": "gritch_yielded"
+                },
+                {
+                    "when": {
+                        "kind": "agreed"
+                    },
+                    "remember": "deal_struck"
+                },
+                {
+                    "when": {
+                        "kind": "ran",
+                        "who": [
+                            "snag"
+                        ]
+                    },
+                    "remember": "snag_got_away"
+                },
+                {
+                    "when": {
+                        "kind": "ran"
+                    },
+                    "remember": "held_the_yard"
+                },
+                {
+                    "when": {
+                        "kind": "won"
+                    },
+                    "remember": "held_the_yard"
+                }
+            ]
+        }
+    ]
+}

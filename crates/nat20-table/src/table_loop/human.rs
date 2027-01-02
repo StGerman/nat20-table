@@ -27,8 +27,8 @@ use crate::revealed_lines;
 use crate::seat_data::{positions_of, road_data, sheet_data, unavailable_of, uses_of};
 use crate::seat_views::{map_lines_ru, sheet_ru, state_ru};
 use crate::situation::situation_of;
-use crate::state::{About, HoldFn, ToolOutcome};
-use crate::tools::{moved_text, send};
+use crate::state::{About, HoldFn, Surrender, ToolOutcome};
+use crate::tools::{Terms, moved_text, send};
 use crate::transcript::{DmWake, RecordKind};
 use crate::view::{MapForm, format_options, format_sheet, format_state, map_lines, reacting_to};
 use crate::words::{Ui, refused_ru};
@@ -340,7 +340,9 @@ impl TableLoop {
                 let text = "you think over the spells you have ready";
                 self.open_choice(h, "prepare_spells", text).await?
             }
-            ChoiceAct::AcceptSurrender { handles } => self.accept_surrender(h, handles).await?,
+            ChoiceAct::AcceptSurrender { handles } => {
+                self.accept_surrender(h, handles, &Terms::Written).await?
+            }
             // The arrivals book's own acts: its visit reads the number, never a game.
             ChoiceAct::OwnWords {} | ChoiceAct::Strike { .. } => {
                 return Ok(ToolOutcome {
@@ -419,8 +421,10 @@ impl TableLoop {
         self.info(self.words().stopped_short(), &text);
     }
 
-    /// `who`, the human or the companion they left it to, refuses the surrender of `named`.
-    fn fight_on(&self, who: &str, named: &str) {
+    /// `who`, the human or the companion they left it to, refuses the surrender of `named`, or the
+    /// terms with them.
+    fn fight_on(&self, who: &str, named: &str, terms: &Terms) {
+        let what = terms.named();
         self.table(|s| {
             s.surrender = None;
             s.log(
@@ -429,7 +433,7 @@ impl TableLoop {
                 who,
                 About::default(),
             );
-            s.tell_dm(&format!("{who} refused the surrender of {named}: the fight goes on. Narrate the refusal with what happens next."));
+            s.tell_dm(&format!("{who} refused {what} {named}: the fight goes on. Narrate the refusal with what happens next."));
         });
     }
 
@@ -465,23 +469,23 @@ impl TableLoop {
         Ok(None)
     }
 
-    /// The human, or the companion they left it to, accepts the surrender of `handles`: the fight
-    /// ends.
+    /// The human, or the companion they left it to, accepts what `handles` offer: the surrender
+    /// the scene wrote and a deal end the fight, and one foe's own surrender takes it out of it.
     async fn accept_surrender(
         &self,
         h: &str,
         handles: &[Handle],
+        terms: &Terms,
     ) -> Result<ToolOutcome, WakeError> {
         self.table(|s| {
             s.surrender = None;
-            let line = format!("{h} accepts the surrender of {}", joined(handles));
+            let line = format!("{h} accepts {} {}", terms.named(), joined(handles));
             s.log(RecordKind::System, &line, h, About::default());
             // The table's own decision: a Narrator wake that spent its retries must not stop it.
             s.reset_retries("dm");
         });
-        let v = json!({"cmd": "end_combat", "reason": "surrender"});
-        let text = "the fight ended (surrender)";
-        Ok(send(&self.game, "dm", v, |_| text.into(), None, None).await?)
+        let v = terms.command(handles);
+        Ok(send(&self.game, "dm", v, |_| "done".into(), None, None).await?)
     }
 
     /// The human's turn begins with their character on fire: what they can do about it.
@@ -575,7 +579,7 @@ impl TableLoop {
     async fn map_human_words(self: &Arc<Self>, text: &str, since: u64) -> Result<(), WakeError> {
         let human = self.human()?;
         self.game.declare(&human.0, text).await?;
-        let (acted, answered, narrated) = self.table(|s| (s.acted, s.dm_to_human, s.narrated_to));
+        let (acted, answered) = self.table(|s| (s.acted, s.dm_to_human));
         let options = self.st(|st| st.last_options.clone()).map_or_else(
             || "(call legal_actions)".to_string(),
             |o| format_options(&human, &o.options, o.budget.as_ref(), o.can_end_turn, None),
@@ -584,23 +588,7 @@ impl TableLoop {
             human: human.0.clone(),
             options,
         }];
-        // The DM's narration in this wake is about this turn: what follows waits for its own.
-        self.table(|s| s.hold = Some(turn_over(&human)));
-        let woke = self.wake_dm(DmWake::MapCombat, None, lines).await;
-        self.table(|s| s.hold = None);
-        woke?;
-        self.game.flush_holding(Some(turn_over(&human))).await?;
-        if self.table(|s| s.narrated_to) != narrated {
-            // What the DM's narration came after is told; the rest is narrated with the turn's end.
-            let new = self.new_events("dm", "brief").await?;
-            let told = self.table(|s| s.narrated_to);
-            let later: Vec<Event> = self
-                .tellable(&new)
-                .into_iter()
-                .filter(|e| super::seq(e) > told)
-                .collect();
-            self.st(|st| st.dm_backlog.extend(later));
-        }
+        self.answer_words(&human, lines).await?;
         let still = self.same_turn(&human, since).await?;
         let unchanged = self.table(|s| s.acted == acted && s.dm_to_human == answered);
         if unchanged && still && !self.st(|st| st.dm_wake_failed) {
@@ -620,6 +608,34 @@ impl TableLoop {
         }
         if still {
             self.offer_choices(true).await?;
+        }
+        Ok(())
+    }
+
+    /// Wakes the Narrator for the words `who` said on their turn in a fight, with `lines` under
+    /// them.
+    pub(super) async fn answer_words(
+        self: &Arc<Self>,
+        who: &Handle,
+        lines: Vec<BriefingLine>,
+    ) -> Result<(), WakeError> {
+        let narrated = self.table(|s| s.narrated_to);
+        // The DM's narration in this wake is about this turn: what follows waits for its own.
+        self.table(|s| s.hold = Some(turn_over(who)));
+        let woke = self.wake_dm(DmWake::MapCombat, None, lines).await;
+        self.table(|s| s.hold = None);
+        woke?;
+        self.game.flush_holding(Some(turn_over(who))).await?;
+        if self.table(|s| s.narrated_to) != narrated {
+            // What the DM's narration came after is told; the rest is narrated with the turn's end.
+            let new = self.new_events("dm", "brief").await?;
+            let told = self.table(|s| s.narrated_to);
+            let later: Vec<Event> = self
+                .tellable(&new)
+                .into_iter()
+                .filter(|e| super::seq(e) > told)
+                .collect();
+            self.st(|st| st.dm_backlog.extend(later));
         }
         Ok(())
     }
@@ -712,12 +728,13 @@ impl TableLoop {
     pub(super) async fn answer_surrender(self: &Arc<Self>) -> Result<(), WakeError> {
         let human = self.human()?;
         loop {
-            let Some(handles) = self.table(|s| {
-                s.surrender
-                    .as_ref()
-                    .filter(|_| s.ended.is_none())
-                    .map(|o| o.handles.clone())
-            }) else {
+            let Some(Surrender {
+                handles,
+                terms,
+                rest,
+                ..
+            }) = self.table(|s| s.surrender.clone().filter(|_| s.ended.is_none()))
+            else {
                 return Ok(());
             };
             if !self.in_combat() {
@@ -730,11 +747,8 @@ impl TableLoop {
             self.see_standing(state.as_ref());
             let w = self.words();
             let list = self.table(|s| s.names.list(&handles));
-            let choices = vec![
-                choice(1, w.accept_surrender(&list)),
-                choice(2, w.fight_on().into()),
-            ];
-            self.show(OpenPick::titled(w.surrender().into(), choices).event());
+            let (title, choices) = offer_pick(w, &terms, rest, &list);
+            self.show(OpenPick::titled(title.clone(), choices).event());
             let Some(intent) = self.ask(HumanPrompt::Surrender {}).await? else {
                 return Ok(());
             };
@@ -745,10 +759,10 @@ impl TableLoop {
                     number: number @ (1 | 2),
                 } => {
                     if number == 2 {
-                        self.fight_on(h, &named);
+                        self.fight_on(h, &named, &terms);
                         return Ok(());
                     }
-                    let outcome = self.accept_surrender(h, &handles).await?;
+                    let outcome = self.accept_surrender(h, &handles, &terms).await?;
                     if !outcome.ok {
                         self.human_rejected(&outcome, None);
                     }
@@ -759,16 +773,19 @@ impl TableLoop {
                     if let Some((companion, spares)) = self.companion_decides(&text, &named).await?
                     {
                         if !spares {
-                            self.fight_on(&companion.0, &named);
+                            self.fight_on(&companion.0, &named, &terms);
                             return Ok(());
                         }
-                        let outcome = self.accept_surrender(&companion.0, &handles).await?;
+                        let outcome = self
+                            .accept_surrender(&companion.0, &handles, &terms)
+                            .await?;
                         if outcome.ok {
                             // The DM hears whose word it was: the companion may have said nothing.
                             self.table(|s| {
                                 s.tell_dm(&format!(
-                                    "{h} left it to {}, who accepted the surrender of {named}.",
-                                    companion.0
+                                    "{h} left it to {}, who accepted {} {named}.",
+                                    companion.0,
+                                    terms.named()
                                 ));
                             });
                         } else {
@@ -795,7 +812,7 @@ impl TableLoop {
                 }
                 _ => {
                     let w = self.words();
-                    self.info(w.surrender(), w.surrender_hint());
+                    self.info(&title, w.surrender_hint());
                 }
             }
         }
@@ -1420,6 +1437,29 @@ fn unsearched(
             && c.health == nat20_api_contract::HealthBand::Down
             && !searched.contains(&c.handle)
     })
+}
+
+/// The pick an offer puts before the human: its title and its two lines.
+fn offer_pick(
+    w: crate::words::Seat,
+    terms: &Terms,
+    rest: bool,
+    list: &str,
+) -> (String, Vec<Choice>) {
+    let (title, accept, refuse) = match terms {
+        Terms::Deal(_) => (w.terms().to_owned(), w.accept_terms().into(), w.fight_on()),
+        // The fight goes on either way, so each line says what becomes of this foe.
+        Terms::Yield(_) if rest => {
+            let title = format!("{}: {list}", w.surrender());
+            (title, w.spare_and_fight().into(), w.no_quarter())
+        }
+        _ => (
+            w.surrender().to_owned(),
+            w.accept_surrender(list),
+            w.fight_on(),
+        ),
+    };
+    (title, vec![choice(1, accept), choice(2, refuse.into())])
 }
 
 #[cfg(test)]

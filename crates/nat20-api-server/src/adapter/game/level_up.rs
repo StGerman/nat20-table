@@ -116,26 +116,42 @@ impl Game {
             .scene
             .creatures
             .iter()
-            .filter(|c| c.side == Side::Hostile && participants.contains(&c.entity))
+            .filter(|c| {
+                c.side == Side::Hostile && participants.contains(&c.entity)
+                    || self.leavers.yielded.contains(&c.entity)
+            })
             .map(|c| c.entity)
             .collect();
         let (mut sum, mut half_for, mut rest_for) = (0, Vec::new(), Vec::new());
         for foe in foes {
-            let ended =
-                if life_state_name(&self.engine, foe) != "normal" || surrendering.contains(&foe) {
-                    Ended::Defeated
-                } else if reason == CombatOverReason::Scenario {
-                    Ended::CutShort
-                } else {
-                    Ended::GotAway
-                };
-            let (pays, before) = self.pays(foe, ended);
+            let gave_up = surrendering.contains(&foe) || self.leavers.yielded.contains(&foe);
+            let ended = if gave_up || life_state_name(&self.engine, foe) != "normal" {
+                Ended::Defeated
+            } else if reason == CombatOverReason::Scenario {
+                Ended::CutShort
+            } else {
+                Ended::GotAway
+            };
+            let (npc, worth) = (
+                self.npc_of(foe),
+                systems::experience::worth(&self.engine.world, foe),
+            );
+            let (pays, before) = self.pays(foe, npc, worth, ended);
             if pays > 0 && ended == Ended::GotAway {
                 half_for.push(Handle(self.handle_of(foe)));
             } else if pays > 0 && before > 0 {
                 rest_for.push(Handle(self.handle_of(foe)));
             }
             sum += pays;
+        }
+        // Whoever got away before the end is no longer there to be found (API-131).
+        for gone in std::mem::take(&mut self.leavers.ran) {
+            let (pays, _) = self.pays(gone.entity, gone.npc.clone(), gone.worth, Ended::GotAway);
+            if pays > 0 {
+                half_for.push(Handle(gone.handle.clone()));
+            }
+            sum += pays;
+            self.leavers.ran.push(gone);
         }
         if sum == 0 {
             return Vec::new();
@@ -165,18 +181,12 @@ impl Game {
             .collect()
     }
 
-    /// What `foe` pays for a fight that ended so for it, and what it had paid before. The
+    /// What `foe`, the person `npc` and worth `worth`, pays for a fight that ended so for it, and
+    /// what it had paid before. The
     /// defeated pay whatever is left of their worth; one that got away pays half its worth,
     /// rounded down, once (rules X1 and X3). Core's own award on defeat skips monsters:
     /// `monster::spawn` marks them `ExperienceAwarded`.
-    fn pays(&mut self, foe: Entity, ended: Ended) -> (u32, u32) {
-        let worth = systems::experience::worth(&self.engine.world, foe);
-        let npc = self
-            .scene
-            .creatures
-            .iter()
-            .find(|c| c.entity == foe)
-            .and_then(|c| c.npc.clone());
+    fn pays(&mut self, foe: Entity, npc: Option<String>, worth: u32, ended: Ended) -> (u32, u32) {
         let paid = match npc {
             Some(npc) => self.paid.people.entry(npc).or_default(),
             None => self.paid.creatures.entry(foe).or_default(),

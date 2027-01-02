@@ -319,40 +319,34 @@ pub(crate) fn encounter_terms_problem(encounter: &Encounter, own: bool) -> Optio
             }
         }
     }
-    // What the fight's end writes (API-57): each deed once, and a surrender rule only where
-    // the fight can end in surrender, counting creatures that can surrender.
-    let mut deeds = HashSet::new();
-    for rule in &encounter.on_end {
+    // What the fight's end writes (API-57): each rule once, counting only who fights in it. Two
+    // ends may write one deed. Any foe may give up or run, with no condition written for it
+    // (API-131).
+    for (i, rule) in encounter.on_end.iter().enumerate() {
         if let Err(e) = check_deed(&rule.remember) {
             return Some(e.message);
         }
-        if !deeds.insert(rule.remember.as_str()) {
+        if encounter.on_end[..i].contains(rule) {
             return Some(format!(
-                "Encounter {id}'s on_end names the deed {} twice.",
+                "Encounter {id}'s on_end has the same rule for the deed {} twice.",
                 rule.remember
             ));
         }
-        if let EndWhen::Surrender { yielded } = &rule.when {
-            let Some(surrender) = &encounter.surrender else {
-                if own {
-                    continue;
-                }
-                return Some(format!(
-                    "Encounter {id}'s on_end has a surrender rule, but the fight declares no surrender condition."
-                ));
-            };
-            if yielded.is_empty() && !own {
+        let counted = match &rule.when {
+            EndWhen::Surrender { yielded } if yielded.is_empty() && !own => {
                 return Some(format!(
                     "Encounter {id}'s on_end surrender rule names no creature."
                 ));
             }
-            for handle in yielded {
-                if !surrender.creatures.contains(handle) {
-                    return Some(format!(
-                        "Encounter {id}'s on_end counts {} yielding, which is not one of the creatures that surrender.",
-                        handle.0
-                    ));
-                }
+            EndWhen::Surrender { yielded: counted } | EndWhen::Ran { who: counted } => counted,
+            EndWhen::Agreed {} | EndWhen::Won {} => continue,
+        };
+        for handle in counted {
+            if !encounter.participants.contains(handle) {
+                return Some(format!(
+                    "Encounter {id}'s on_end counts {}, which is not a participant.",
+                    handle.0
+                ));
             }
         }
     }
@@ -788,8 +782,8 @@ mod tests {
         check_value(scene).unwrap();
     }
 
-    /// A surrender rule that names nobody, or stands with no surrender condition, fails a scene
-    /// file and passes as a `start_fight`'s terms (API-65).
+    /// A surrender rule that names nobody fails a scene file and passes as a `start_fight`'s terms
+    /// (API-65); neither needs a surrender condition, since any foe may give up (API-131).
     #[test]
     fn a_fights_own_terms_may_leave_the_yielded_out() {
         let mut scene = base();
@@ -803,12 +797,11 @@ mod tests {
             serde_json::from_value(scene["encounters"][0].clone()).unwrap();
         assert_eq!(encounter_terms_problem(&encounter, true), None);
         encounter.surrender = None;
-        assert!(
-            encounter_terms_problem(&encounter, false)
-                .unwrap()
-                .contains("declares no surrender condition")
-        );
         assert_eq!(encounter_terms_problem(&encounter, true), None);
+        encounter.on_end[0].when = EndWhen::Surrender {
+            yielded: vec![nat20_api_contract::Handle("goblin".into())],
+        };
+        assert_eq!(encounter_terms_problem(&encounter, false), None);
     }
 
     type Case = (&'static str, fn(&mut serde_json::Value), &'static str);
@@ -934,14 +927,15 @@ mod tests {
                 "every fight may end in a truce",
             ),
             (
-                "on_end deed twice",
+                "on_end rule twice",
                 |s| {
                     s["encounters"][0]["on_end"] = serde_json::json!([
-                        {"when": {"kind": "surrender", "yielded": ["goblin"]}, "remember": "spared"},
+                        {"when": {"kind": "won"}, "remember": "spared"},
+                        {"when": {"kind": "ran"}, "remember": "spared"},
                         {"when": {"kind": "won"}, "remember": "spared"}
                     ])
                 },
-                "names the deed spared twice",
+                "the same rule for the deed spared twice",
             ),
             (
                 "on_end deed grammar",
@@ -952,26 +946,13 @@ mod tests {
                 "must be in snake_case",
             ),
             (
-                "surrender rule without a condition",
-                |s| {
-                    s["encounters"][0]
-                        .as_object_mut()
-                        .unwrap()
-                        .remove("surrender");
-                    s["encounters"][0]["on_end"] = serde_json::json!([
-                        {"when": {"kind": "surrender", "yielded": ["goblin"]}, "remember": "spared"}
-                    ])
-                },
-                "declares no surrender condition",
-            ),
-            (
-                "yielded not among those who surrender",
+                "a rule on somebody who does not fight",
                 |s| {
                     s["encounters"][0]["on_end"] = serde_json::json!([
-                        {"when": {"kind": "surrender", "yielded": ["bren"]}, "remember": "spared"}
+                        {"when": {"kind": "surrender", "yielded": ["goblin_2"]}, "remember": "spared"}
                     ])
                 },
-                "counts bren yielding",
+                "counts goblin_2, which is not a participant",
             ),
             (
                 "yielded empty",

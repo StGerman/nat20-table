@@ -1517,12 +1517,13 @@ impl LogWriter<'_> {
         }
     }
 
-    /// The roll entry for an ability check or saving throw the session asked for outside combat,
-    /// with its local key, so the caller can cite the roll. `dc` is a skill check or an ability
+    /// The roll entry for an ability check or saving throw the session asked for, with its local
+    /// key, so the caller can cite the roll. `target` is whom it is to move. `dc` is a skill check or an ability
     /// saving throw.
     pub fn explore_check(
         &mut self,
         roller: &str,
+        target: Option<&str>,
         label: String,
         result: &D20CheckResult,
         dc: &D20CheckDC,
@@ -1540,7 +1541,7 @@ impl LogWriter<'_> {
                 kind,
                 label,
                 roller: roller.to_owned(),
-                target: None,
+                target: target.map(str::to_owned),
                 result,
                 against: Some(Against {
                     kind: AgainstKind::Dc,

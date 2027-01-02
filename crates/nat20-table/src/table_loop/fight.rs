@@ -118,13 +118,19 @@ impl TableLoop {
             .wake_player(agent.clone(), PlayerWake::CombatTurn, &briefing, None)
             .await?;
         let retries_left = self.table(|s| s.retries(&handle.0) < s.max_retries);
-        if woke != Woke::Failed && retries_left && self.same_turn(handle, since).await? {
+        let mut call = self.table(|s| s.take_call(handle));
+        if call.is_none()
+            && woke != Woke::Failed
+            && retries_left
+            && self.same_turn(handle, since).await?
+        {
             let nudged = format!("{} didn't end its turn; nudged", handle.0);
             self.table(|s| s.retry(&handle.0, &nudged));
             wakes += 1;
             let nudge = [BriefingLine::StillYourTurn];
             self.wake_player(agent, PlayerWake::CombatTurn, &nudge, None)
                 .await?;
+            call = self.table(|s| s.take_call(handle));
         }
         let wall_ms = ms_since(started);
         self.st(|st| {
@@ -135,6 +141,14 @@ impl TableLoop {
             })
         });
         if self.same_turn(handle, since).await? {
+            // Its words are answered, and the loop comes back to what is left of its turn.
+            if let Some(foe) = call {
+                let line = format!(
+                    "It is {0}'s turn, and {0} called to {foe} (above).",
+                    handle.0
+                );
+                return self.answer_words(handle, vec![data(line)]).await;
+            }
             self.fall_back(handle, true).await?;
         }
         self.narrate_new(Some(handle)).await

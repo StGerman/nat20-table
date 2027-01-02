@@ -47,6 +47,24 @@ pub struct PeopleMet {
     /// Who died in this scene.
     dead: Vec<String>,
     people: IndexMap<String, Met>,
+    /// Whom the Narrator made up (rule B4 of `docs/design/trust-the-narrator-design.md`), in the
+    /// order they came.
+    #[serde(default)]
+    pub made_up: Vec<MadeUp>,
+}
+
+/// Somebody the Narrator made up, for the rest of the story.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MadeUp {
+    /// Their id: the creature's handle, unless they were named after they stood there.
+    pub id: String,
+    /// Every form of their name, the one the table calls them by first.
+    pub names: Vec<String>,
+    /// Who they are in a word or two («возница»), if the Narrator said.
+    pub look: Option<String>,
+    /// What they fight as: an entry of the pack's list or of the bestiary. None for one named
+    /// after they stood there.
+    pub entry: Option<String>,
 }
 
 impl PackPerson {
@@ -129,12 +147,56 @@ impl PeopleMet {
         self.dead.clear();
     }
 
-    fn is_body(&mut self, id: &str, handle: &str) {
+    /// Whether the table saw them die.
+    pub fn is_dead(&self, id: &str) -> bool {
+        self.people.get(id).is_some_and(|m| m.dead)
+    }
+
+    /// `id` is the creature `handle` of the scene being played.
+    pub fn is_body(&mut self, id: &str, handle: &str) {
         let scene = self.scene.clone();
         self.met(id).body = Some(Body {
             scene,
             handle: handle.to_owned(),
         });
+    }
+
+    /// The living creature of the scene being played `id` is, as far as the table knows.
+    pub fn body_here(&self, id: &str) -> Option<&str> {
+        let body = self.people.get(id)?.body.as_ref()?;
+        let lives = body.scene == self.scene && !self.dead.contains(&body.handle);
+        lives.then_some(body.handle.as_str())
+    }
+
+    /// Who the creature `handle` of the scene being played is, when it is somebody.
+    pub fn who_is(&self, handle: &str) -> Option<&str> {
+        let ids = self.people.keys().map(String::as_str);
+        ids.into_iter()
+            .find(|id| self.body_here(id) == Some(handle))
+    }
+
+    /// The pack's people the scene being played has creatures for, each with those creatures.
+    pub fn own_here(&self, book: &PeopleBook) -> Vec<(String, Vec<String>)> {
+        let here = book.npcs.iter().filter_map(|who| {
+            let stand = who.stands_in(&self.scene)?;
+            (!stand.handles.is_empty()).then(|| (who.id.clone(), stand.handles.clone()))
+        });
+        here.collect()
+    }
+
+    /// Which creature of the scene being played `id` turned out to be, for whom the scene has
+    /// several: the first who gives up, or whom the Narrator says. They are that one from then on;
+    /// one who died before anybody heard the name was not them. `Err` says who they are already.
+    pub fn turns_out(&mut self, id: &str, handle: &str) -> Result<(), String> {
+        if let Some(is) = self.body_here(id).filter(|is| *is != handle) {
+            return Err(format!("{id} is {is} already: a person is one creature."));
+        }
+        if self.people.get(id).is_some_and(|m| m.dead && m.named) {
+            return Err(format!("{id} is dead."));
+        }
+        self.is_body(id, handle);
+        self.met(id).dead = self.dead.iter().any(|d| d == handle);
+        Ok(())
     }
 
     fn gave_up(&mut self, book: &PeopleBook, handles: &[Handle]) {
@@ -144,7 +206,8 @@ impl PeopleMet {
             };
             let one = handles.iter().find(|h| stand.handles.contains(&h.0));
             if let Some(one) = one.filter(|_| stand.handles.len() > 1) {
-                self.is_body(&who.id, &one.0);
+                // The second who gives up is nobody new.
+                let _ = self.turns_out(&who.id, &one.0);
             }
         }
     }
@@ -195,6 +258,14 @@ impl PeopleMet {
             .map(String::as_str)
     }
 
+    /// Those of [`Self::listed`] the Narrator made up: a pack with a world keeps the others itself.
+    pub fn listed_made_up(&self, names: &SeatNames, others: &[CreatureObserved]) -> Vec<Person> {
+        let made_up = names.people.npcs.iter().filter(|who| who.made_up);
+        made_up
+            .filter_map(|who| self.listed_one(who, names, others))
+            .collect()
+    }
+
     /// The pack's people for the People page, in the pack's order. One whose name nobody has told
     /// is listed as the creature they look like, and carries neither name nor id.
     pub fn listed(&self, names: &SeatNames, others: &[CreatureObserved]) -> Vec<Person> {
@@ -212,6 +283,10 @@ impl PeopleMet {
     ) -> Option<Person> {
         let nothing = Met::default();
         let met = self.people.get(&who.id).unwrap_or(&nothing);
+        // The page has nothing to say of somebody made up before the human hears who they are.
+        if who.made_up && !met.named {
+            return None;
+        }
         let handle = self.handle(&names.people, who);
         let seen = others.iter().find(|c| Some(c.handle.0.as_str()) == handle);
         let health = seen.map(|c| c.health);

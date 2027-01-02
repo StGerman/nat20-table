@@ -27,7 +27,7 @@ async fn yard_of(human: &str, ai: &str) -> (Arc<GameState>, DmTools) {
     dm.start_wake();
     ok(dm.load_scene("captive_yard", None).await);
     let creep = json!({"kind": "scenario", "check_id": "creep_up"});
-    ok(dm.request_check("bren", &creep).await);
+    ok(dm.request_check("bren", &creep, None).await);
     dm.start_wake();
     (game, dm)
 }
@@ -122,7 +122,7 @@ async fn a_fight_waits_for_a_declared_deed_and_its_noise() {
     );
     held(&game, dm.start_combat("yard").await, "stealth");
     let hush = json!({"kind": "ladder", "ability": "dexterity", "skill": "stealth", "dc": 5});
-    ok(dm.request_check("maren", &hush).await);
+    ok(dm.request_check("maren", &hush, None).await);
     let quiet = logged(&dm, "roll").await.pop().expect("the check")["roll"]["outcome"] == "success";
     ok(dm.start_combat("yard").await);
     assert!(fights(&game) && !dm.holds_a_fight());
@@ -179,18 +179,18 @@ async fn a_spell_before_the_signal_is_heard() {
         let maren = PlayerTools::new("maren", game.clone());
         let hush = json!({"kind": "ladder", "ability": "dexterity", "skill": "stealth", "dc": 30});
         if asked == "before the spell" {
-            ok(dm.request_check("maren", &hush).await);
+            ok(dm.request_check("maren", &hush, None).await);
         }
         ok(dm.grant_action("maren").await);
         let bless = json!({"option_id": "cast/bless/1", "targets": ["maren", "bren"]});
         ok(maren.submit_decision(&bless).await);
         if asked == "with it" {
-            ok(dm.request_check("maren", &hush).await);
+            ok(dm.request_check("maren", &hush, None).await);
         }
         dm.start_wake();
         if asked == "at the signal" {
             held(&game, dm.start_combat("yard").await, "stealth");
-            ok(dm.request_check("maren", &hush).await);
+            ok(dm.request_check("maren", &hush, None).await);
         }
         ok(dm.start_combat("yard").await);
         let rolls = logged(&dm, "roll").await.into_iter();

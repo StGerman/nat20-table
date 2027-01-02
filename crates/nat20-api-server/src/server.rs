@@ -6,8 +6,8 @@ use std::{
 };
 
 use nat20_api_contract::{
-    Aim, ApiError, Awaiting, CONTRACT_VERSION, Command, CommandResult, ErrorCode, PROTOCOL_MAJOR,
-    PROTOCOL_NAME, RejectReason, Request, Response, Resume, Roster, Site, V1,
+    Aim, ApiError, Awaiting, CONTRACT_VERSION, CheckSpec, Command, CommandResult, ErrorCode,
+    PROTOCOL_MAJOR, PROTOCOL_NAME, RejectReason, Request, Response, Resume, Roster, Site, V1,
 };
 
 use crate::{
@@ -333,6 +333,21 @@ fn dm_only(command: &Command, viewer: &Viewer, in_combat: bool) -> Result<(), Ap
         Command::Attune { .. } if *viewer != Viewer::Dm => {
             "attune is the DM's to send; send it as dm."
         }
+        // What weighs on a creature, and why, is the DM's to know (§4.3).
+        Command::RequestCheck { check, because, .. }
+            if *viewer != Viewer::Dm
+                && (because.is_some() || matches!(check, CheckSpec::Influence { .. })) =>
+        {
+            "influence and because are the DM's to send; send them as dm."
+        }
+        // What could turn up is the story's to know (§4.10).
+        Command::Bestiary if *viewer != Viewer::Dm => {
+            "bestiary is the DM's to send; send it as dm."
+        }
+        // What moves a foe to stop is the story's to say (§4.4).
+        Command::StandDown { .. } if *viewer != Viewer::Dm => {
+            "stand_down is the DM's to send; send it as dm."
+        }
         // When a hold has run its course is the story's to say (§4.22).
         Command::Release { .. } if *viewer != Viewer::Dm => {
             "release is the DM's to send; send it as dm."
@@ -417,7 +432,8 @@ fn play(
             alerted,
         } => session.start_combat(encounter_id, *alerted, viewer),
         Command::GetState => session.state(viewer),
-        Command::EndCombat { reason } => session.end_combat(*reason, viewer),
+        Command::EndCombat { reason, why } => session.end_combat(*reason, why.as_ref(), viewer),
+        Command::StandDown { handles, how, why } => session.stand_down(handles, *how, why, viewer),
         Command::LegalActions { actor } => session.legal_actions(&actor.0, viewer),
         Command::Submit { .. } => submit(session, command, viewer),
         Command::React {
@@ -444,7 +460,11 @@ fn play(
             *partial,
         ),
         Command::GetSheet { actor } => session.sheet(&actor.0, viewer),
-        Command::RequestCheck { actor, check } => session.request_check(&actor.0, check),
+        Command::RequestCheck {
+            actor,
+            check,
+            because,
+        } => session.request_check(&actor.0, check, because.as_ref()),
         Command::ShortRest {
             participants,
             hit_dice,
@@ -463,6 +483,9 @@ fn play(
         | Command::PickUp { .. } => things(session, command),
         Command::LayMark { .. } => session.lay_mark(command, viewer),
         Command::NoticeMark { mark, noticed } => session.notice_mark(&mark.0, noticed, viewer),
+        Command::Bestiary => Ok(CommandResult::Bestiary {
+            creatures: crate::adapter::monster::bestiary(),
+        }),
         Command::PlaceCreature { .. } => session.place_creature(command, viewer),
         Command::StartFight { .. } => session.start_fight(command, viewer),
         Command::Mention { npcs } => session.mention(npcs, viewer),

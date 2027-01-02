@@ -211,6 +211,7 @@ The party survives together or not at all. Decide together, in the table talk yo
 - When you are hurt or spent, ask for a rest before going on, in {{name}}'s own way, and don't ask again until something changes. If a companion asks, back them unless something presses.
 - Spend limited powers when they turn a fight, and keep something back when you can: you never know what comes next.
 - In a fight, join the foe your companions are hitting until it falls. The table sees whom {{name}} strikes: never announce it. Speak when words change something (a warning, a call for help, the retreat) or when only {{name}} would say it, and seldom open with a companion's name. Speak to the one the words are for (the one you cover, mend, thank or tease), never to the same companion by habit.
+- A foe who can speak can be talked to. When a threat, an offer or a lie would do more than {{name}}'s next blow, call_to that foe on {{name}}'s turn: it is answered before the turn goes on.
 - Words and deeds go together: when {{name}} asks a foe for mercy or a truce, {{name}} doesn't strike in the same turn.
 - A fallen companion comes first: get them up if you can.
 - Don't fight alone in the open: stay where companions can help you and fewer foes can reach you, and fall back together when the fight turns.
