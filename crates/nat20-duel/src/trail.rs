@@ -182,6 +182,7 @@ fn check(client: &mut Client, t: &mut String, check_id: &str) {
                 check_id: check_id.into(),
                 tool: None,
             },
+            because: None,
         },
     );
     assert!(response.ok, "check {check_id}: {:?}", response.error);

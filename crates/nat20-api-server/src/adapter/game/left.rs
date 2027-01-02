@@ -135,6 +135,7 @@ impl Game {
             equipment: roster::gear(&self.engine, c.entity),
             purse: goods::purse(&self.engine, c.entity).coins,
             yielded: self.yielded.contains(&c.entity),
+            unmoved: self.unmoved_by(c.entity),
             xp_paid: self.paid_by(c),
             character: self.saved(c),
         })
@@ -165,6 +166,9 @@ impl Game {
             if was.yielded {
                 self.yielded.insert(entity);
             }
+            self.scene
+                .unmoved
+                .extend(was.unmoved.iter().map(|skill| (entity, *skill)));
             self.keep_paid(entity, was.placed.npc.as_deref(), was.xp_paid);
             self.hp.insert(entity, hit_points(&self.engine, entity));
             self.known_hurt(entity);

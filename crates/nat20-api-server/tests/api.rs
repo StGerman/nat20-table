@@ -1085,15 +1085,22 @@ fn a_refused_check_rolls_nothing() {
 }
 
 #[test]
-fn a_check_needs_explore_mode_and_a_conscious_creature() {
+fn a_check_in_a_fight_takes_the_action_and_needs_a_conscious_creature() {
     let mut api = duel();
-    let mut last = api.start_duel("dm");
+    api.start_duel("dm");
+    let mut last;
     let ladder = json!({ "kind": "ladder", "ability": "strength", "skill": "athletics", "dc": 10 });
     let in_combat = api.call(
         "dm",
         json!({ "cmd": "request_check", "actor": "bren", "check": ladder }),
     );
-    assert_eq!(in_combat["error"]["code"], "not_implemented", "{in_combat}");
+    assert_eq!(in_combat["ok"], true, "{in_combat}");
+    let again = api.call(
+        "dm",
+        json!({ "cmd": "request_check", "actor": "bren", "check": ladder }),
+    );
+    assert_eq!(again["error"]["reason"], "action_already_used", "{again}");
+    last = again;
     // Bren never attacks, so the goblin wins.
     for _ in 0..200 {
         if last["awaiting"]["kind"] != "action" {

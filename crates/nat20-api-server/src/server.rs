@@ -6,8 +6,8 @@ use std::{
 };
 
 use nat20_api_contract::{
-    Aim, ApiError, Awaiting, CONTRACT_VERSION, Command, CommandResult, ErrorCode, PROTOCOL_MAJOR,
-    PROTOCOL_NAME, RejectReason, Request, Response, Resume, Roster, Site, V1,
+    Aim, ApiError, Awaiting, CONTRACT_VERSION, CheckSpec, Command, CommandResult, ErrorCode,
+    PROTOCOL_MAJOR, PROTOCOL_NAME, RejectReason, Request, Response, Resume, Roster, Site, V1,
 };
 
 use crate::{
@@ -333,6 +333,13 @@ fn dm_only(command: &Command, viewer: &Viewer, in_combat: bool) -> Result<(), Ap
         Command::Attune { .. } if *viewer != Viewer::Dm => {
             "attune is the DM's to send; send it as dm."
         }
+        // What weighs on a creature, and why, is the DM's to know (§4.3).
+        Command::RequestCheck { check, because, .. }
+            if *viewer != Viewer::Dm
+                && (because.is_some() || matches!(check, CheckSpec::Influence { .. })) =>
+        {
+            "influence and because are the DM's to send; send them as dm."
+        }
         // When a hold has run its course is the story's to say (§4.22).
         Command::Release { .. } if *viewer != Viewer::Dm => {
             "release is the DM's to send; send it as dm."
@@ -444,7 +451,11 @@ fn play(
             *partial,
         ),
         Command::GetSheet { actor } => session.sheet(&actor.0, viewer),
-        Command::RequestCheck { actor, check } => session.request_check(&actor.0, check),
+        Command::RequestCheck {
+            actor,
+            check,
+            because,
+        } => session.request_check(&actor.0, check, because.as_ref()),
         Command::ShortRest {
             participants,
             hit_dice,

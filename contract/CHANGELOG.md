@@ -3,6 +3,12 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.136, a foe can be urged, and Advantage names its fact (API-130, 2027-01-02)
+- Additive (protocol §4.3): `request_check` gains the check kind `influence{target, skill, much_to_lose?}`, whose DC the engine sets, and `because`, the fact that gives Advantage: a check that succeeded, one of the target's side who is out of it, or being twice their number. The engine checks the fact. A saved scene's creature gains `unmoved`.
+- Behaviour: `request_check` is served in a fight, where an ability check takes the actor's action on its own turn; it was `not_implemented`. A check's log entries carry the round.
+- New fixture `word_won.jsonl`, with the scene `word_won_yard`.
+- The seat wire is unchanged: an `influence` roll's `dc_source` is `rule`.
+
 ## 1.0.0-dev.135, a scene carried into another (API-129, 2027-01-02)
 - Additive (protocol §2): `carry_scene{scene_id}`, by which the checks, hazards and endings of a scene the party passed by work in the loaded one, once; a saved scene (`save_roster`, `resume`) gains `endings` and `carried`.
 - Behaviour: a person placed with `place_creature` who is free and on their feet goes home when the party leaves; one the party left tied, yielded or down in another scene can't be placed (`bad_request`). An ending reached in a scene stays reached in the session that goes on from a save.

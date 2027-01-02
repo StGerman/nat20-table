@@ -207,15 +207,21 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         partial: bool,
     },
-    /// Asks the engine to roll an ability check or saving throw in explore mode. The engine rolls
-    /// and decides success, and applies the scenario check's consequences. Each scenario check is
-    /// rolled at most once per scene, by anyone; a second request answers `rejected` with
-    /// `already_attempted`. Advantage comes only from what the engine knows, never from the caller.
+    /// Asks the engine to roll an ability check or saving throw. The engine rolls and decides
+    /// success, and applies the scenario check's consequences. Each scenario check is rolled at
+    /// most once per scene, by anyone; a second request answers `rejected` with
+    /// `already_attempted`. In a fight an ability check takes the actor's action on its own turn
+    /// (protocol §4.3). Advantage comes only from what the engine knows: the caller may name a
+    /// fact in `because`, and the engine checks it.
     RequestCheck {
         /// The creature that makes the check.
         actor: Handle,
         /// Which check.
         check: CheckSpec,
+        /// The fact that gives this check Advantage. One that does not hold is `rejected` with
+        /// `condition_not_met`, and nothing is rolled.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        because: Option<CheckReason>,
     },
     /// A Short Rest, in explore mode only (rolling Initiative interrupts a rest, so combat
     /// answers `wrong_mode`). Every participant needs at least 1 Hit Point (`rejected` with
@@ -769,6 +775,43 @@ pub enum CheckSpec {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         tool: Option<String>,
     },
+    /// A try at moving one creature that hesitates, in a fight or out of one (SRD 5.2.1,
+    /// Influence; decision 0182). The engine sets the DC: 15, or the target's Intelligence if
+    /// that is higher. A Hostile target gives Disadvantage and a Friendly one Advantage. After a
+    /// failure the same skill does not work on that creature again in this scene, whoever tries
+    /// (`rejected` with `already_attempted`).
+    Influence {
+        /// The creature to be moved: conscious, and no character of a player's.
+        target: Handle,
+        /// `deception`, `intimidation`, `persuasion`, `performance` or `animal_handling`;
+        /// another skill is a `bad_request`.
+        skill: Skill,
+        /// The creature has much to lose, as a leader has: the DC is at least 20.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        much_to_lose: bool,
+    },
+}
+
+/// A fact that gives a check Advantage (decision 0182). The engine checks it against its own
+/// record and writes it in the roll's `advantage_sources`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum CheckReason {
+    /// An ability check made with `request_check` in this visit to the scene by somebody of the
+    /// actor's side, which succeeded. It serves one later check, of any skill.
+    Roll {
+        /// The check's roll.
+        roll_id: RollId,
+    },
+    /// One of the target's own side in this scene is down, dead or has given up. Only for an
+    /// `influence` check.
+    Down {
+        /// That creature, not the target itself.
+        handle: Handle,
+    },
+    /// The actor's side has twice as many on their feet as the target's. Only for an `influence`
+    /// check of a hostile target.
+    Outnumbered {},
 }
 
 /// What a `help` does (SRD 5.2.1, Rules Glossary, Help).

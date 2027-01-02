@@ -123,7 +123,7 @@ Would Vera get through this alone? Yes: there is nothing new to learn or press. 
 | `resume.scenes` | the scenes as left, for a save | DM |
 | `request_check` in a fight | served on the actor's own turn, takes the action | as now |
 | check kind `influence` | `target`, `skill`, `much_to_lose?`, `because?`; the DC is never in the answer to a player | DM |
-| `because` | `{roll}`, `{down: handle}` or `{outnumbered}`; on a ladder check `{roll}` only | DM |
+| `because` | `{roll}`, `{down: handle}` or `{outnumbered}`; on a ladder or a scenario check `{roll}` only | DM |
 | `stand_down` | `handles`, `how: yield \| run`, `why` | DM; `surrendered` and `fled` stay public |
 | `end_combat{truce}` | gains `why?`; with it no quiet round is needed | DM |
 | `carry_scene` | `scene_id`: that scene's checks and endings join the one being played (R7) | DM |

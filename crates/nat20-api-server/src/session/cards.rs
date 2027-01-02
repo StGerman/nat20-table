@@ -193,7 +193,7 @@ impl Session {
             dc: u8::try_from(dc).unwrap_or(u8::MAX),
             tool: None,
         };
-        let outcome = self.game_mut()?.request_check(&scout, &spec);
+        let outcome = self.game_mut()?.request_check(&scout, &spec, None);
         self.push_entries();
         let outcome = outcome?;
         let roll = self
@@ -666,7 +666,7 @@ impl Session {
             dc: u8::try_from(mv.dc).unwrap_or(u8::MAX),
             tool: None,
         };
-        let outcome = self.game_mut()?.request_check(&mv.actor, &spec);
+        let outcome = self.game_mut()?.request_check(&mv.actor, &spec, None);
         self.push_entries();
         let outcome = outcome?;
         let roll = self
@@ -833,7 +833,7 @@ impl Session {
         };
         let mut passed = 0;
         for roller in &rollers {
-            let result = self.game_mut()?.request_check(roller, &spec);
+            let result = self.game_mut()?.request_check(roller, &spec, None);
             self.push_entries();
             if result?.success {
                 passed += 1;

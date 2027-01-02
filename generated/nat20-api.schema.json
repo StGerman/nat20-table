@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.135"
+    "version": "1.0.0-dev.136"
   },
   "$defs": {
     "Ability": {
@@ -1298,6 +1298,60 @@
         "spent"
       ]
     },
+    "CheckReason": {
+      "description": "A fact that gives a check Advantage (decision 0182). The engine checks it against its own\nrecord and writes it in the roll's `advantage_sources`.",
+      "oneOf": [
+        {
+          "description": "An ability check made with `request_check` in this visit to the scene by somebody of the\nactor's side, which succeeded. It serves one later check, of any skill.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "roll"
+            },
+            "roll_id": {
+              "description": "The check's roll.",
+              "$ref": "#/$defs/RollId"
+            }
+          },
+          "required": [
+            "kind",
+            "roll_id"
+          ]
+        },
+        {
+          "description": "One of the target's own side in this scene is down, dead or has given up. Only for an\n`influence` check.",
+          "type": "object",
+          "properties": {
+            "handle": {
+              "description": "That creature, not the target itself.",
+              "$ref": "#/$defs/Handle"
+            },
+            "kind": {
+              "type": "string",
+              "const": "down"
+            }
+          },
+          "required": [
+            "kind",
+            "handle"
+          ]
+        },
+        {
+          "description": "The actor's side has twice as many on their feet as the target's. Only for an `influence`\ncheck of a hostile target.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "outnumbered"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
     "CheckSpec": {
       "description": "Which check `request_check` rolls.",
       "oneOf": [
@@ -1368,6 +1422,33 @@
             "kind",
             "ability",
             "dc"
+          ]
+        },
+        {
+          "description": "A try at moving one creature that hesitates, in a fight or out of one (SRD 5.2.1,\nInfluence; decision 0182). The engine sets the DC: 15, or the target's Intelligence if\nthat is higher. A Hostile target gives Disadvantage and a Friendly one Advantage. After a\nfailure the same skill does not work on that creature again in this scene, whoever tries\n(`rejected` with `already_attempted`).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "influence"
+            },
+            "much_to_lose": {
+              "description": "The creature has much to lose, as a leader has: the DC is at least 20.",
+              "type": "boolean"
+            },
+            "skill": {
+              "description": "`deception`, `intimidation`, `persuasion`, `performance` or `animal_handling`;\nanother skill is a `bad_request`.",
+              "$ref": "#/$defs/Skill"
+            },
+            "target": {
+              "description": "The creature to be moved: conscious, and no character of a player's.",
+              "$ref": "#/$defs/Handle"
+            }
+          },
+          "required": [
+            "kind",
+            "target",
+            "skill"
           ]
         }
       ]
@@ -6738,6 +6819,13 @@
             "sp": 0
           }
         },
+        "unmoved": {
+          "description": "The skills that failed to move it here (`request_check{influence}`), in the order tried.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Skill"
+          }
+        },
         "xp_paid": {
           "description": "The Experience Points it has already paid (protocol §4.14).",
           "type": "integer",
@@ -9124,12 +9212,23 @@
           ]
         },
         {
-          "description": "Asks the engine to roll an ability check or saving throw in explore mode. The engine rolls\nand decides success, and applies the scenario check's consequences. Each scenario check is\nrolled at most once per scene, by anyone; a second request answers `rejected` with\n`already_attempted`. Advantage comes only from what the engine knows, never from the caller.",
+          "description": "Asks the engine to roll an ability check or saving throw. The engine rolls and decides\nsuccess, and applies the scenario check's consequences. Each scenario check is rolled at\nmost once per scene, by anyone; a second request answers `rejected` with\n`already_attempted`. In a fight an ability check takes the actor's action on its own turn\n(protocol §4.3). Advantage comes only from what the engine knows: the caller may name a\nfact in `because`, and the engine checks it.",
           "type": "object",
           "properties": {
             "actor": {
               "description": "The creature that makes the check.",
               "$ref": "#/$defs/Handle"
+            },
+            "because": {
+              "description": "The fact that gives this check Advantage. One that does not hold is `rejected` with\n`condition_not_met`, and nothing is rolled.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CheckReason"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "check": {
               "description": "Which check.",

@@ -148,6 +148,7 @@ pub fn run_fight(setup: Setup, seed: u32) -> FightResult {
                 check_id: "back_way".into(),
                 tool: None,
             },
+            because: None,
         });
         assert!(
             matches!(

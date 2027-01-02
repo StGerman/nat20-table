@@ -14,12 +14,12 @@ use nat20_world as world;
 use nat20_ledger::{Asset, Entry, Holder, Holdings, Journal, Reason};
 
 use nat20_api_contract::{
-    ApiError, ArrivalPurse, Awaiting, CameTo, CarriedScene, CastSeat, CheckSpec, CombatOverReason,
-    Command, CommandResult, EndCombatReason, ErrorCode, Event, EventKind, Goods, Handle, HelpSpec,
-    HitDiceSpend, LedgerGoods, LedgerReason, LeftCreature, LeftLife, LeftScene, Lodging, Mode,
-    MoveTarget, NightView, OptionId, Pace, PromptId, ROSTER_FORMAT, ReactionTrigger, RejectReason,
-    RollId, RollView, Roster, RosterStart, RosterWorld, SceneFile, Side, State, TimeSpan,
-    Visibility,
+    ApiError, ArrivalPurse, Awaiting, CameTo, CarriedScene, CastSeat, CheckReason, CheckSpec,
+    CombatOverReason, Command, CommandResult, EndCombatReason, ErrorCode, Event, EventKind, Goods,
+    Handle, HelpSpec, HitDiceSpend, LedgerGoods, LedgerReason, LeftCreature, LeftLife, LeftScene,
+    Lodging, Mode, MoveTarget, NightView, OptionId, Pace, PromptId, ROSTER_FORMAT, ReactionTrigger,
+    RejectReason, RollId, RollView, Roster, RosterStart, RosterWorld, SceneFile, Side, State,
+    TimeSpan, Visibility,
 };
 
 mod cards;
@@ -30,8 +30,8 @@ use crate::{
     adapter::{
         events::Pending,
         game::{
-            DAYS_FOOD_QUARTER_LB, FightTerms, Game, NewMark, SHORT_REST_MINUTES, TriggerCause,
-            Wait, With,
+            DAYS_FOOD_QUARTER_LB, Fact, FightTerms, Game, NewMark, SHORT_REST_MINUTES,
+            TriggerCause, Wait, With,
         },
     },
     campaign::{Campaign, SiteWorld, clock_view},
@@ -1920,13 +1920,26 @@ impl Session {
         })
     }
 
-    /// Rolls a check in explore mode and applies a scenario check's consequences.
+    /// Rolls a check and applies a scenario check's consequences.
     pub fn request_check(
         &mut self,
         actor: &str,
         check: &CheckSpec,
+        because: Option<&CheckReason>,
     ) -> Result<CommandResult, ApiError> {
-        let result = self.game_mut()?.request_check(actor, check);
+        let key = match because {
+            Some(CheckReason::Roll { roll_id }) => self.key_of(roll_id),
+            _ => None,
+        };
+        let because = because.map(|because| match because {
+            CheckReason::Roll { roll_id } => Fact::Roll {
+                id: &roll_id.0,
+                key: key.as_deref(),
+            },
+            CheckReason::Down { handle } => Fact::Down { handle: &handle.0 },
+            CheckReason::Outnumbered {} => Fact::Outnumbered,
+        });
+        let result = self.game_mut()?.request_check(actor, check, because);
         self.after_decision(result.as_ref().map(|_| ()).map_err(Clone::clone))?;
         let outcome = result.expect("errors returned above");
         Ok(CommandResult::RequestCheck {
@@ -1938,6 +1951,12 @@ impl Session {
             total: outcome.total,
             success: outcome.success,
         })
+    }
+
+    /// The local key of the roll `id`, if the log has one.
+    fn key_of(&self, id: &RollId) -> Option<String> {
+        let found = self.roll_keys.iter().find(|(_, logged)| *logged == id);
+        found.map(|(key, _)| key.clone())
     }
 
     /// A short rest; the dice rolled and Hit Points regained are in the log. Its hour moves the

@@ -97,9 +97,9 @@ Written down. What it loses are effects that outlast ten minutes on somebody lef
 
 - **Core:** `systems::d20::check_as_action(engine, entity, dc)`: it spends the action of the creature whose turn it is, and refuses when there is none. The Influence, Search and Study actions of the SRD are this.
 - **`request_check`** is served in a fight for the creature whose prompt is open, with every kind of check. The open prompt is issued again with what is left of the turn.
-- **The DC of `influence`** is worked out in the adapter and logged for the DM as `dc_source: influence`. Players see what they see of any check.
+- **The DC of `influence`** is worked out in the adapter and logged for the DM as `dc_source: rule`, since a source of its own would change the seat wire. Players see what they see of any check.
 - **Attitude** is core's between the two: Hostile, Neutral (`Indifferent`) or Friendly.
-- **`because`** is checked against three records: the session's rolls (a successful check of this scene, not spent), the scene's creatures, and the fight's numbers on their feet. A refusal says which of them does not hold. The name of the fact goes into `advantage_sources`.
+- **`because`** is a field of `request_check` beside the check, so a scenario check may use a roll too. It is checked against three records: the session's rolls (a successful check of this scene, not spent), the scene's creatures, and the fight's numbers on their feet. A refusal says which of them does not hold. The name of the fact goes into `advantage_sources`.
 - **Spent and failed** are kept per scene, so a scene come back to still knows that the foe was not moved.
 - **The turn.** An AI player has `say_to{target, words}` in a fight, which hands its turn to the Narrator as the human's words do now. The Narrator rolls, or answers by what the foe wants, and gives the turn back. If no check was rolled, the action is still there.
 
