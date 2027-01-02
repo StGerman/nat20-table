@@ -1,5 +1,6 @@
 //! Captives walk home with the party (API-127): a goblin that gave up, or a boss led in tied,
-//! stands on the Silent Mill's green among its people, whom its faction calls enemies.
+//! stands on the Silent Mill's green among its people, whom its faction calls enemies. Somebody
+//! the party left tied in the cellar is not on the green (API-128).
 
 use nat20_api_server::Server;
 use serde_json::{Value, json};
@@ -49,7 +50,6 @@ fn captives_come_to_the_green_with_the_party() {
             ("tied", "hostile"),
             ("osric_hale", "neutral"),
             ("bertil_pell", "neutral"),
-            ("wenna_thorne", "neutral"),
         ],
         "{last}"
     );

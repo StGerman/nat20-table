@@ -254,6 +254,7 @@ impl Session {
         }
         let mut scene = scene::read(&self.data_dir, scene_id)?;
         seat_cast(&mut scene, cast)?;
+        self.people_as_they_are();
         let Some(left) = self.left_scenes.get(scene_id).cloned() else {
             return self.load_as(scene, None, party, join, released, viewer);
         };
@@ -336,7 +337,8 @@ impl Session {
             Some(game) => game.fallen_left(party),
             None => Vec::new(),
         };
-        let standing = self.without_the_dead(&scene, left, &left_here, &[]);
+        let leaving = self.leaving(&scene.id, party, released);
+        let standing = self.without_the_dead(&scene, left, leaving.as_ref(), &left_here, &[]);
         if let Viewer::Creature(handle) = viewer
             && !standing.creatures.iter().any(|c| c.handle.0 == *handle)
             && !party.iter().any(|h| h.0 == *handle)
@@ -380,6 +382,7 @@ impl Session {
         &self,
         scene: &'a SceneFile,
         left: Option<&LeftScene>,
+        leaving: Option<&LeftScene>,
         left_here: &[nat20_api_contract::RosterCharacter],
         party: &[Handle],
     ) -> std::borrow::Cow<'a, SceneFile> {
@@ -420,7 +423,7 @@ impl Session {
         };
         let kept_elsewhere = |c: &nat20_api_contract::SceneCreature| {
             let npc = c.npc.as_ref().filter(|_| !fights(&c.handle.0));
-            npc.is_some_and(|npc| self.kept_elsewhere(&scene.id, npc))
+            npc.is_some_and(|npc| self.kept_elsewhere(&scene.id, leaving, npc))
         };
         let dead = |c: &nat20_api_contract::SceneCreature| {
             let gone = of_the_story(c) || fallen(c) || not_along(c) || kept_elsewhere(c);
@@ -466,11 +469,42 @@ impl Session {
         people
     }
 
+    /// The scene the party leaves for `scene_id`, as it leaves it (API-128). None with a
+    /// campaign, whose road is laid afresh each time (trust-the-narrator design R9), and for a
+    /// load of the scene the party stands in, which starts the same visit over.
+    fn leaving(&self, scene_id: &str, party: &[Handle], released: &[Handle]) -> Option<LeftScene> {
+        let leaves = |g: &&Game| self.campaign.is_none() && g.scene_id() != scene_id;
+        let game = self.game.as_ref().filter(leaves)?;
+        Some(game.as_left(party, released))
+    }
+
+    /// A person two scenes have is one person: what was healed or hurt here is so wherever an
+    /// earlier visit left them (API-128).
+    fn people_as_they_are(&mut self) {
+        let Some(game) = &self.game else { return };
+        let people = game.people_now();
+        let left = self.left_scenes.values_mut().flat_map(|l| &mut l.creatures);
+        for c in left.filter(|c| c.life == LeftLife::Up) {
+            let same = people
+                .iter()
+                .find(|p| Some(&p.npc) == c.placed.npc.as_ref());
+            if let Some(now) = same {
+                c.hp = now.hp;
+                c.injury = now.injury;
+            }
+        }
+    }
+
     /// Whether the party left this person tied, given up or down in another scene, so they can't
-    /// be in `scene_id` (API-128).
-    fn kept_elsewhere(&self, scene_id: &str, npc: &str) -> bool {
-        let others = self.left_scenes.values().filter(|l| l.scene_id != scene_id);
-        others.flat_map(|l| &l.creatures).any(|c| {
+    /// be in `scene_id` (API-128). The scene the party is `leaving` counts as it is now, not as
+    /// an earlier visit left it.
+    fn kept_elsewhere(&self, scene_id: &str, leaving: Option<&LeftScene>, npc: &str) -> bool {
+        let now = leaving.map(|l| l.scene_id.as_str());
+        let others = self
+            .left_scenes
+            .values()
+            .filter(|l| l.scene_id != scene_id && Some(l.scene_id.as_str()) != now);
+        others.chain(leaving).flat_map(|l| &l.creatures).any(|c| {
             c.placed.npc.as_deref() == Some(npc)
                 && (c.placed.bound.is_some() || c.yielded || c.life != LeftLife::Up)
         })
@@ -569,11 +603,7 @@ impl Session {
             Some(game) => game.left_behind(party, released)?,
             None => Vec::new(),
         };
-        // A caravan's road is laid afresh each time (trust-the-narrator design R9), and a load
-        // of the scene the party stands in starts the same visit over, so nobody leaves it.
-        let leaves = |g: &&Game| self.campaign.is_none() && g.scene_id() != scene.id;
-        let leaving = self.game.as_ref().filter(leaves);
-        let leaving = leaving.map(|game| game.as_left(party, released));
+        let leaving = self.leaving(&scene.id, party, released);
         let came = self.coming(&scene.id, party);
         let from = self.game.as_ref().map(|g| g.scene_id().to_owned());
         // The party's dead whom this load leaves where they fell (API-122).
@@ -581,7 +611,7 @@ impl Session {
             Some(game) => game.fallen_left(party),
             None => Vec::new(),
         };
-        let scene = self.without_the_dead(scene, again, &left_here, party);
+        let scene = self.without_the_dead(scene, again, leaving.as_ref(), &left_here, party);
         let wounds = self.wounds_now();
         let scene = scene.as_ref();
         // The place NPCs stay as the party leaves them (API-48); a refused load puts the

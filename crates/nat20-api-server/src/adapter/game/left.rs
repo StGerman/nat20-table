@@ -16,7 +16,33 @@ use super::*;
 /// Damage and Healing: a Short Rest).
 const KNOCKED_OUT_SECONDS: f32 = 60.0 * 60.0;
 
+/// A person of the story on their feet: their Hit Points, none at the maximum, and their injury.
+pub struct PersonNow {
+    /// Who they are, by `npc` id.
+    pub npc: String,
+    /// Their Hit Points; none at the maximum.
+    pub hp: Option<u32>,
+    /// What ails them.
+    pub injury: Option<nat20_api_contract::Injury>,
+}
+
 impl Game {
+    /// The people of the story who are on their feet here.
+    pub fn people_now(&self) -> Vec<PersonNow> {
+        let up = |c: &&SceneCreature| life_state_name(&self.engine, c.entity) == "normal";
+        let people = self.scene.creatures.iter().filter(up);
+        people
+            .filter_map(|c| {
+                let (hp, max, _) = hit_points(&self.engine, c.entity);
+                Some(PersonNow {
+                    npc: c.npc.clone()?,
+                    hp: (hp < max).then_some(hp),
+                    injury: conditions::injury(&self.engine, c.entity),
+                })
+            })
+            .collect()
+    }
+
     /// The scene as a `load_scene` with this `party` leaves it: everyone but those who go along
     /// and the captives in `released`, who were let go.
     pub fn as_left(&self, party: &[Handle], released: &[Handle]) -> LeftScene {
