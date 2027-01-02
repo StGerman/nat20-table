@@ -11,10 +11,12 @@
 //! Where a table runs and where its record lies are behind two traits, [`Games`] and [`Records`]:
 //! Fly ([`fly`]) and S3 ([`s3`]) in the cloud, a pretended host in the tests. [`machine`] is the
 //! other side: what runs on the Machine of one game, and how its story leaves it ([`pieces`]).
+//! [`host`] keeps many such games on one Machine; the lobby does not ask for one yet (CON-170).
 
 pub mod book;
 pub mod builds;
 pub mod fly;
+pub mod host;
 mod limit;
 pub mod machine;
 pub mod open;

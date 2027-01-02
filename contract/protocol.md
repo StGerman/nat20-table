@@ -850,3 +850,13 @@ A cloud table runs on a Machine of its own (decision 0141). The lobby starts it,
 - **`POST /games/{table}/hero`** gives the lobby the hero the arrivals book made, as soon as they are made, while its last page is still open. The same table's hero said twice is one hero. The lobby knows them by an id of its own, as two visits may make two folders of one name.
 - **`POST /games/{table}/left`** comes once the story is written down: when no phone was at the table for 30 minutes on end, when the story is over, or when Fly stops the Machine. It carries the place the story stopped at, and `ended`, which takes the story off the player's list. With `ended` comes the player's own hero, when they brought one, as the story left them: the lobby keeps them and ends the story in one step, so a story that is deleted before that leaves its hero as they were. A Machine that finds its story already told to the end says `ended` instead of `ready`, and `/open` answers 404 `no_story`. The Machine then goes, and the lobby counts its place as free once Fly says it is gone.
 - **Refused:** 401 `no_account` for any other pass, whatever the table. The bodies are passed over where the lobby doesn't know a field, since a game keeps its build while the lobby is deployed again.
+
+### 10.3 The lobby and a host of many games (`nat20-seat-contract::machine`, CON-168)
+
+A host is one Machine that runs many games of one build, each as a process of its own (decision 0191). The lobby calls it on Fly's private network; to each of its games §10.2 holds as written, with the game's process where that says the Machine, and the order and the pass come to it from the host. Fixture `contract/seat/host/games.jsonl`.
+
+- **`POST /games`** starts a game and answers at once; when a phone can sit down is the game's to say (`ready`). Said twice of a table that runs, it starts nothing more. A table plays once: when its process has ended, or a `DELETE` came before it, it is refused as `over`.
+- **`GET /games`** lists the tables whose process lives. One that is not listed any more has ended, whether or not it said `left`.
+- **`DELETE /games/{table}`** has the game put its story away, as Fly's stop signal does, and answers once its process is gone: after 90 seconds it is ended by force. A table that is not there is gone already.
+- **A host goes by itself** after 5 minutes with no game. When Fly stops it, it passes the signal on and goes after its games. From then on it refuses every new game as `leaving`.
+- **Refused:** `bad_request` 400, `not_the_lobby` 401 for any other pass, `full`, `leaving` and `over` 409, `failed` 500.

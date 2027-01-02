@@ -2,12 +2,17 @@
 //! `docs/design/cloud-host-fly-design.md`). Everything they need is in the environment, where Fly
 //! puts a Machine's settings and the app's secrets; no secret is ever printed.
 
-use std::{net::Ipv4Addr, sync::Arc, time::Duration};
+use std::{
+    net::{Ipv4Addr, Ipv6Addr},
+    sync::Arc,
+    time::Duration,
+};
 
 use nat20_lobby::{
     Lobby, LobbyConfig,
     book::Book,
     fly::{self, Fly, FlyConfig},
+    host::{self, FIRST_USER, HOST_PASS_VAR, HostConfig},
     machine::{self, LOBBY_VAR, MachineConfig, ORDER_VAR, PASS_VAR},
     pass::Passes,
     routes,
@@ -171,6 +176,35 @@ pub async fn game(idle: Duration) -> Result<(), String> {
     machine::run(config, http()?, stopped()?).await?;
     println!("The table is put away.");
     Ok(())
+}
+
+/// `nat20 host`. A game is this program again, as `nat20 game`.
+pub async fn host(port: u16, games: usize, empty: Duration, idle: f64) -> Result<(), String> {
+    no_sign_in()?;
+    need("NAT20_RELAY_TOKEN")?;
+    let program = std::env::current_exe().map_err(|e| format!("where am I: {e}"))?;
+    let args = vec!["game".into(), "--idle".into(), idle.to_string()];
+    let config = HostConfig {
+        game: (program, args),
+        pass: need(HOST_PASS_VAR)?,
+        lobby: need(LOBBY_VAR)?,
+        home: home::dir().map_err(|e| e.to_string())?,
+        most: games,
+        empty,
+        grace: GRACE,
+        // Only root gives its games users of their own; on a developer's machine they are theirs.
+        first_user: rustix::process::geteuid().is_root().then_some(FIRST_USER),
+    };
+    // Fly's private network is IPv6.
+    let listener = match TcpListener::bind((Ipv6Addr::UNSPECIFIED, port)).await {
+        Ok(listener) => Ok(listener),
+        Err(_) => TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).await,
+    };
+    let listener = listener.map_err(|e| format!("cannot listen: {e}"))?;
+    let at = listener.local_addr().map_err(|e| e.to_string())?;
+    println!("The host listens on port {}.", at.port());
+    let kept = host::run(config, listener, stopped()?).await;
+    kept.map_err(|e| format!("the host stopped: {e}"))
 }
 
 /// `nat20 accounts`.

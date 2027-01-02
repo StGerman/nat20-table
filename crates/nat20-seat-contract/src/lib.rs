@@ -21,7 +21,8 @@
 //!   and the server file it finds them by.
 //! - [`lobby`]: the lobby's routes (CON-73): sign-up, the account's stories and the way to a table
 //!   in the cloud.
-//! - [`machine`]: what the lobby and the Machine of one game say to each other (CON-77).
+//! - [`machine`]: what the lobby and the Machine of one game say to each other (CON-77), and the lobby
+//!   and a host of many games (CON-168).
 //!
 //! Ordering, tokens, close codes and who may reach which route are in `contract/protocol.md`
 //! §Table server.
@@ -89,4 +90,7 @@ pub struct Nat20Seat {
     pub game_hero: GameHero,
     pub game_left: GameLeft,
     pub game_heard: GameHeard,
+    pub hosted_game: HostedGame,
+    pub host_games: HostGames,
+    pub host_error: HostError,
 }

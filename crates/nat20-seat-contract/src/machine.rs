@@ -12,6 +12,18 @@
 //! Each carries `Authorization: Bearer <pass>`, the one this table's Machine was started with; any
 //! other gets 401 and `LobbyError`. A Machine outlives the lobby's deploys, so both ways only
 //! grow by optional fields, and a reader passes over what it does not know.
+//!
+//! A host of many games (CON-168, decision 0191) is a Machine the lobby calls. It runs each
+//! [`HostedGame`] as a process of its own, which calls the lobby as above.
+//!
+//! | Route of the host | Body | Answer |
+//! |---|---|---|
+//! | `POST /games` | [`HostedGame`] | [`HostGames`] |
+//! | `GET /games` | none | [`HostGames`] |
+//! | `DELETE /games/{table}` | none | [`HostGames`], once the game's process is gone |
+//!
+//! Each carries `Authorization: Bearer <pass>`, the one the host was started with. A refusal is a
+//! [`HostError`].
 
 use std::collections::BTreeMap;
 
@@ -138,4 +150,47 @@ pub struct GameLeft {
 pub struct GameHeard {
     /// Whether the lobby still wants this table. When not, its Machine puts the story away and goes.
     pub wanted: bool,
+}
+
+/// A game for a host to start.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HostedGame {
+    /// What it plays.
+    pub order: GameOrder,
+    /// What the game shows at the lobby, good for its own table only.
+    pub pass: String,
+}
+
+/// The games of a host.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HostGames {
+    /// The tables whose process lives, in no order that says anything.
+    pub tables: Vec<String>,
+}
+
+/// Why a host refuses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum HostErrorCode {
+    /// The body is no game this host reads.
+    BadRequest,
+    /// The pass is not this host's.
+    NotTheLobby,
+    /// It has as many games as it may.
+    Full,
+    /// It takes no more games, and is about to go.
+    Leaving,
+    /// The table was here and is over, or was told to stop before it came: a table plays once.
+    Over,
+    /// The game's process did not start.
+    Failed,
+}
+
+/// A host's refusal.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HostError {
+    /// Why.
+    pub code: HostErrorCode,
+    /// The same for a log.
+    pub message: String,
 }

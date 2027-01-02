@@ -43,6 +43,15 @@
     "host": {
       "$ref": "#/$defs/HostMessage"
     },
+    "host_error": {
+      "$ref": "#/$defs/HostError"
+    },
+    "host_games": {
+      "$ref": "#/$defs/HostGames"
+    },
+    "hosted_game": {
+      "$ref": "#/$defs/HostedGame"
+    },
     "lobby_error": {
       "$ref": "#/$defs/LobbyError"
     },
@@ -137,7 +146,10 @@
     "game_ready",
     "game_hero",
     "game_left",
-    "game_heard"
+    "game_heard",
+    "hosted_game",
+    "host_games",
+    "host_error"
   ],
   "x-nat20-wires": {
     "agent": 5,
@@ -7303,6 +7315,75 @@
         "max"
       ]
     },
+    "HostError": {
+      "description": "A host's refusal.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "description": "Why.",
+          "$ref": "#/$defs/HostErrorCode"
+        },
+        "message": {
+          "description": "The same for a log.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ]
+    },
+    "HostErrorCode": {
+      "description": "Why a host refuses.",
+      "oneOf": [
+        {
+          "description": "The body is no game this host reads.",
+          "type": "string",
+          "const": "bad_request"
+        },
+        {
+          "description": "The pass is not this host's.",
+          "type": "string",
+          "const": "not_the_lobby"
+        },
+        {
+          "description": "It has as many games as it may.",
+          "type": "string",
+          "const": "full"
+        },
+        {
+          "description": "It takes no more games, and is about to go.",
+          "type": "string",
+          "const": "leaving"
+        },
+        {
+          "description": "The table was here and is over, or was told to stop before it came: a table plays once.",
+          "type": "string",
+          "const": "over"
+        },
+        {
+          "description": "The game's process did not start.",
+          "type": "string",
+          "const": "failed"
+        }
+      ]
+    },
+    "HostGames": {
+      "description": "The games of a host.",
+      "type": "object",
+      "properties": {
+        "tables": {
+          "description": "The tables whose process lives, in no order that says anything.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "tables"
+      ]
+    },
     "HostMessage": {
       "description": "Messages from the table to the window.",
       "oneOf": [
@@ -7549,6 +7630,24 @@
             "why"
           ]
         }
+      ]
+    },
+    "HostedGame": {
+      "description": "A game for a host to start.",
+      "type": "object",
+      "properties": {
+        "order": {
+          "description": "What it plays.",
+          "$ref": "#/$defs/GameOrder"
+        },
+        "pass": {
+          "description": "What the game shows at the lobby, good for its own table only.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "order",
+        "pass"
       ]
     },
     "HumanPrompt": {
