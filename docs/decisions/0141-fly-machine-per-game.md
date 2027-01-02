@@ -1,6 +1,6 @@
 # 0141. One Fly Machine per game; players' records in S3 by account
 
-- **Status:** Accepted
+- **Status:** Accepted; the host part (a Machine per game) superseded by [0191](0191-many-games-share-a-machine.md), records in S3 by account stand
 - **Date:** 2026-12-14
 - **Decided by:** Stas (thread "Choose cloud deploy hosting design", 2026-12-14: "I just want to pay per use… and scale simply", 21:55Z; "host Fly; players' games: AWS S3", 22:30Z), after Astra's review of the options. Supersedes the host and deploy parts of [0128](0128-one-cloud-host-with-sign-up.md) (EC2 by Terraform, generations, runs to Git).
 
