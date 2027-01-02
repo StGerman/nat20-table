@@ -1765,10 +1765,10 @@ mod tests {
             .part(PromptName::Dm, "social-scenes", &[])
             .expect("the social-scenes part");
         for rule in [
-            "choose what deserves their attention",
-            "Never roll for a player's\nconsent",
+            "Nobody answers the table in turn",
+            "never roll for a player's consent",
             "claims to be what they are not",
-            "what it\nwould give and what it cannot afford to lose",
+            "cannot afford to lose",
         ] {
             assert!(social.contains(rule), "{rule}");
         }
@@ -1778,7 +1778,7 @@ mod tests {
         for rule in [
             "never take a player for their character",
             "When the human says the party goes, it goes",
-            "take it the first time",
+            "Take a no the first time",
             "ask them once",
         ] {
             assert!(pacing.contains(rule), "{rule}");
@@ -2458,8 +2458,7 @@ mod tests {
             read_pack(&crate::pack::studio().join("scenarios/the_silent_mill")).expect("the pack");
         let config = ModelDmConfig::new(None, &["maren".into()], "m", "medium");
         let dm = ModelDm::new(config, &pack, &prompts()).expect("the DM");
-        let rule = "When a trick works, it pays what you said before the roll, in full, within \
-                    what the scene allows.";
+        let rule = "A success pays in full: whoever believed the\ntrick acts on it at once.";
         assert_eq!(dm.system_prompt().matches(rule).count(), 1);
     }
 
@@ -2491,8 +2490,8 @@ mod tests {
         let dm = ModelDm::new(config, &pack, &prompts()).expect("the DM");
         let prompt = dm.system_prompt();
         for rule in [
-            "A fight can hold a thing worth carrying off.",
-            "Where the text has no such thing, or the engine has no such item, the fight has none",
+            "A loose thing that the scene's text names and somebody here wants can lie where a fight",
+            "Never make one\nup, and never say that it should be taken.",
         ] {
             assert_eq!(prompt.matches(rule).count(), 1, "{rule}");
         }
@@ -2513,7 +2512,7 @@ mod tests {
             let dm = ModelDm::new(config, pack, &prompts()).expect("the DM");
             dm.system_prompt().to_string()
         };
-        let rule = "Hold a character to the words the party line says they swore";
+        let rule = "A character is held to the words they swore";
         assert_eq!(prompt(&pack, Language::En).matches(rule).count(), 1);
         assert!(!prompt(&pack, Language::En).contains("has sworn"));
         let torva = pack

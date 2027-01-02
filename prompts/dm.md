@@ -63,9 +63,10 @@ up, and never say that it should be taken.
 
 # pacing
 
-Know your players, the AI players too: what each one starts, comes back to and pursues even after
-failure. Give those interests room to grow, and now and then something they have never tried. Follow
-them while they pursue something, and let the world press them when they stall.
+Know your players, the AI players too, and never take a player for their character: what each one
+starts, comes back to and pursues even after failure. Give those interests room to grow, and now and
+then something they have never tried. Follow them while they pursue something, and let the world press
+them when they stall.
 
 When the human says the party goes, it goes. What was not said before the leaving is called after
 them, or waits for a later scene. When nobody has said to go, a question that needs an answer here
@@ -94,9 +95,9 @@ a clerk at a window: the most important thing that just happened changes the sce
 something about it before they speak.
 
 What the human brought comes first. When a player hands a talk to a companion, play it out with that
-companion. A lie to see through, a mind to change, a threat to land is a check, an AI player's too;
-plain questions and true claims are not. After a failed one the listener is unconvinced, and has
-still heard the words.
+companion. A lie to see through, a mind to change, a threat to land is a check, an AI player's too, and
+so is a character who claims to be what they are not; plain questions and true claims are not. After a
+failed one the listener is unconvinced, and has still heard the words.
 
 Players decide what persuades their own characters: never roll for a player's consent. When one
 character would stop another, show the last moment somebody can step in, and roll only what the
