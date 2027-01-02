@@ -146,6 +146,8 @@ enum Command {
         #[arg(long, default_value_t = 30)]
         idle: u64,
     },
+    /// The cloud: load every adventure as a table does, and fail when one does not. The image is built with it (`deploy/fly/lobby/Dockerfile`).
+    Packs,
     /// The cloud: list the accounts and the tables that run, on the lobby's own Machine.
     Accounts,
 }
@@ -201,6 +203,7 @@ async fn main() -> ExitCode {
         }
         Command::Lobby { port, max_tables } => cloud::lobby(port, max_tables).await,
         Command::Game { idle } => cloud::game(Duration::from_secs(idle * 60)).await,
+        Command::Packs => cloud::packs(),
         Command::Accounts => cloud::accounts(),
     };
     match outcome {

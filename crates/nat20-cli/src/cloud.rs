@@ -96,8 +96,6 @@ pub async fn lobby(port: u16, max_tables: u32) -> Result<(), String> {
         api: or("NAT20_FLY_API", fly::API),
         app: or("NAT20_GAMES_APP", "nat20-tables"),
         token: need("NAT20_FLY_TOKEN")?,
-        // The image the lobby itself runs: every deploy makes one, under a label of its own.
-        image: need("NAT20_GAME_IMAGE").or_else(|_| need("FLY_IMAGE_REF"))?,
         region: or("FLY_REGION", "iad"),
         memory_mb: 512,
         lobby: need(LOBBY_VAR)?,
@@ -110,10 +108,13 @@ pub async fn lobby(port: u16, max_tables: u32) -> Result<(), String> {
         studio: nat20_table::pack::studio(),
         max_tables,
         keys: or("NAT20_SIGN_IN_KEYS", sign_in::KEYS),
+        // Every deploy makes one, under a label of its own.
+        image: need("NAT20_GAME_IMAGE").or_else(|_| need("FLY_IMAGE_REF"))?,
+        wires: nat20_runtime::wires::cloud().into(),
         behind_fly: std::env::var_os("FLY_APP_NAME").is_some(),
         passes,
     };
-    println!("New games start from {}.", fly.image);
+    println!("New games start from {}.", config.image);
     let stop = stopped()?;
     let lobby = Lobby::new(
         config,
@@ -128,6 +129,27 @@ pub async fn lobby(port: u16, max_tables: u32) -> Result<(), String> {
     println!("The lobby listens on port {port}.");
     let served = routes::serve(lobby, listener, stop).await;
     served.map_err(|e| format!("the lobby stopped: {e}"))
+}
+
+/// `nat20 packs`.
+pub fn packs() -> Result<(), String> {
+    let scenarios = nat20_table::pack::studio().join("scenarios");
+    let read = std::fs::read_dir(&scenarios);
+    let read = read.map_err(|e| format!("{}: {e}", scenarios.display()))?;
+    let mut packs: Vec<_> = read.filter_map(|entry| Some(entry.ok()?.path())).collect();
+    packs.retain(|pack| pack.join("adventure.json").exists());
+    packs.sort();
+    if packs.is_empty() {
+        return Err(format!("{} holds no adventure", scenarios.display()));
+    }
+    for pack in packs {
+        let problems = nat20_table::pack::load::load_pack(&pack).problems;
+        if !problems.is_empty() {
+            return Err(format!("{}: {}", pack.display(), problems.join("; ")));
+        }
+        println!("{}: loads", pack.display());
+    }
+    Ok(())
 }
 
 /// `nat20 game`.

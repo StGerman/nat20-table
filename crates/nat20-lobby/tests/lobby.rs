@@ -41,11 +41,13 @@ struct Pretend {
     started: AtomicU32,
     running: Mutex<Vec<String>>,
     games: Mutex<Vec<GameOrder>>,
+    /// What each game started from.
+    images: Mutex<Vec<String>>,
     fails: AtomicBool,
 }
 
 impl Games for Pretend {
-    fn start<'a>(&'a self, game: &'a GameOrder) -> Later<'a, String> {
+    fn start<'a>(&'a self, game: &'a GameOrder, image: &'a str) -> Later<'a, String> {
         Box::pin(async move {
             tokio::task::yield_now().await;
             if self.fails.load(SeqCst) {
@@ -53,6 +55,7 @@ impl Games for Pretend {
             }
             self.running.lock().unwrap().push(game.table.clone());
             self.games.lock().unwrap().push(game.clone());
+            self.images.lock().unwrap().push(image.to_owned());
             let n = self.started.fetch_add(1, SeqCst) + 1;
             Ok(format!("fineprint://table?token={n}"))
         })
@@ -246,6 +249,8 @@ impl House {
             max_tables,
             keys: format!("{keys}/keys"),
             behind_fly: false,
+            image: "now".into(),
+            wires: "now-wires".into(),
             passes: Passes::new(KEY).unwrap(),
         };
         let lobby = Lobby::new(config, games.clone(), records.clone()).unwrap();

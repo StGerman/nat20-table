@@ -13,6 +13,7 @@
 //! other side: what runs on the Machine of one game, and how its story leaves it ([`pieces`]).
 
 pub mod book;
+pub mod builds;
 pub mod fly;
 mod limit;
 pub mod machine;
@@ -40,13 +41,18 @@ pub type Later<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send + 
 
 /// Where tables run.
 pub trait Games: Send + Sync {
-    /// Starts `game` and gives its link once a phone can sit down at it. When it fails nothing is
+    /// Starts `game` from `image` and gives its link once a phone can sit down at it. When it fails nothing is
     /// left running, or [`Games::stop`] finds it.
-    fn start<'a>(&'a self, game: &'a GameOrder) -> Later<'a, String>;
+    fn start<'a>(&'a self, game: &'a GameOrder, image: &'a str) -> Later<'a, String>;
     /// `table` says that it is ready at `link`. False when nobody waits for it any more.
     fn ready(&self, table: &str, link: String) -> bool {
         let _ = (table, link);
         false
+    }
+    /// Keeps `image`, and no other, for the apps that speak `wires`; without one, none.
+    fn keep<'a>(&'a self, wires: &'a str, image: Option<&'a str>) -> Later<'a, ()> {
+        let _ = (wires, image);
+        Box::pin(async { Ok(()) })
     }
     /// Whether `table` still runs.
     fn runs<'a>(&'a self, table: &'a str) -> Later<'a, bool>;
@@ -79,6 +85,10 @@ pub struct LobbyConfig {
     /// Whether every request comes through Fly's proxy, which says the caller's address in a
     /// header; without it the address is the connection's.
     pub behind_fly: bool,
+    /// The image the lobby itself runs, which new games start from.
+    pub image: String,
+    /// The wires that image speaks (`nat20_runtime::wires::cloud`).
+    pub wires: String,
     /// How a table's Machine is known by.
     pub passes: pass::Passes,
 }
@@ -102,8 +112,10 @@ impl Lobby {
         games: Arc<dyn Games>,
         records: Arc<dyn Records>,
     ) -> Result<Arc<Self>, String> {
+        let book = Book::open(&config.book)?;
+        book.deployed(&config.wires, &config.image)?;
         Ok(Arc::new(Self {
-            book: Book::open(&config.book)?,
+            book,
             sign_ins: SignIns::new(config.keys.clone())?,
             config,
             games,

@@ -6,3 +6,4 @@
 /.cargo/config.toml
 .env
 node_modules
+/deploy/aws

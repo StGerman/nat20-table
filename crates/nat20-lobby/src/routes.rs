@@ -19,8 +19,8 @@ use axum::{
 };
 use nat20_seat_contract::{
     AccountDeleted, GameHeard, GameHero, GameLeft, GameReady, GameStore, Language, LobbyError,
-    LobbyErrorCode, OfferList, OpenStory, OwnHeroList, SignUp, SignUpNonce, SignedUp, StoryDeleted,
-    StoryList, StoryOpened,
+    LobbyErrorCode, OfferList, OpenQuery, OpenStory, OwnHeroList, SignUp, SignUpNonce, SignedUp,
+    StoryDeleted, StoryList, StoryOpened,
 };
 use nat20_table::{art, token};
 use serde::Deserialize;
@@ -58,7 +58,7 @@ impl IntoResponse for Refusal {
             LobbyErrorCode::BadRequest => StatusCode::BAD_REQUEST,
             LobbyErrorCode::BadSignIn | LobbyErrorCode::NoAccount => StatusCode::UNAUTHORIZED,
             LobbyErrorCode::NoStory | LobbyErrorCode::NotFound => StatusCode::NOT_FOUND,
-            LobbyErrorCode::HeroBusy => StatusCode::CONFLICT,
+            LobbyErrorCode::HeroBusy | LobbyErrorCode::OtherBuild => StatusCode::CONFLICT,
             LobbyErrorCode::TooMany => StatusCode::TOO_MANY_REQUESTS,
             LobbyErrorCode::HostBusy | LobbyErrorCode::Unavailable => {
                 StatusCode::SERVICE_UNAVAILABLE
@@ -114,7 +114,11 @@ pub async fn serve(
     let (finishing, ended) = (lobby.clone(), stop.clone());
     tokio::spawn(ended.run_until_cancelled_owned(async move {
         loop {
-            for done in [finishing.finish_deletions().await, finishing.tidy().await] {
+            for done in [
+                finishing.finish_deletions().await,
+                finishing.tidy().await,
+                finishing.keep_builds().await,
+            ] {
                 if let Err(why) = done {
                     eprintln!("nat20-lobby: {why}");
                 }
@@ -277,6 +281,7 @@ async fn whole<T: Send + 'static>(
 
 async fn open(
     State(lobby): State<Arc<Lobby>>,
+    Query(app): Query<OpenQuery>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Answer<StoryOpened> {
@@ -288,7 +293,8 @@ async fn open(
         let why = "A request's id is 1 to 64 letters, digits and dashes.";
         return Err(refuse(LobbyErrorCode::BadRequest, why));
     }
-    let opened = whole(async move { lobby.open(&account, ask).await }).await?;
+    let opened =
+        whole(async move { lobby.open(&account, ask, app.wires.as_deref()).await }).await?;
     opened.map(Json).map_err(|why| match why {
         NotOpened::NoAccount => refuse(LobbyErrorCode::NoAccount, "No account has this token."),
         NotOpened::NoStory => refuse(LobbyErrorCode::NoStory, "No such story goes on."),
@@ -298,6 +304,10 @@ async fn open(
         NotOpened::HeroBusy => {
             let why = "The hero is in a story that has not ended.";
             refuse(LobbyErrorCode::HeroBusy, why)
+        }
+        NotOpened::OtherBuild => {
+            let why = "No table here speaks this app's wires and can open it.";
+            refuse(LobbyErrorCode::OtherBuild, why)
         }
         NotOpened::Busy => {
             let why = "As many tables run as may; try again later.";
@@ -374,6 +384,10 @@ async fn ready(
     its_machine(&lobby, &table, &headers)?;
     let GameReady { link } = read(&body)?;
     let wanted = lobby.games.ready(&table, link);
+    if wanted {
+        // Before it is told so: whatever becomes of `/open`, it may save from here on.
+        lobby.book.may_save(&table)?;
+    }
     Ok(Json(GameHeard { wanted }))
 }
 

@@ -20,6 +20,7 @@ struct Wires {
     seat: WireId,
     relay: WireId,
     agent: WireId,
+    cloud: String,
 }
 
 static WIRES: LazyLock<Wires> = LazyLock::new(|| {
@@ -40,4 +41,9 @@ pub fn relay() -> WireId {
 /// The agent wire this server speaks (CON-96).
 pub fn agent() -> WireId {
     WIRES.agent.clone()
+}
+
+/// The three as one: an app and a table of the cloud that say the same can talk (CON-167).
+pub fn cloud() -> &'static str {
+    &WIRES.cloud
 }
