@@ -337,6 +337,9 @@ pub struct TableOptions {
     pub max_retries: Option<u32>,
     /// How the seat names things, in the run's language (AGT-98). Default English.
     pub names: Option<SeatNames>,
+    /// The name of each seat whose character is not the handle's own: a made hero's, who sits in
+    /// a companion's seat (AGT-227). The other players hear such a seat by this name.
+    pub called: HashMap<Handle, String>,
     /// Stamps each transcript line; a fixture passes a fixed one.
     pub clock: Option<Box<dyn Fn() -> String + Send>>,
 }
@@ -354,6 +357,7 @@ impl TableOptions {
             speech_guard: None,
             max_retries: None,
             names: None,
+            called: HashMap::new(),
             clock: None,
         }
     }
@@ -417,6 +421,9 @@ pub struct TableState {
     /// under `dm`. A session that opens in the middle of the scene is told it (CON-147).
     said_here: HashMap<String, Vec<String>>,
     human_lines: HashSet<String>,
+    /// The name the other players hear for a seat whose character is not the handle's own
+    /// (AGT-227): a made hero's, in the seat of the companion they stand in for.
+    called: HashMap<Handle, String>,
     /// Each AI player's private notes, in order (spec §3.6).
     pub notes: HashMap<Handle, Vec<Note>>,
     /// What the DM established in fiction (spec §3.6).
@@ -600,6 +607,7 @@ crate::save::keeps!(TableState {
         // What the table is made with.
         human,
         players,
+        called,
         seated,
         max_retries,
         record_inputs,
@@ -684,6 +692,7 @@ impl GameState {
             dm_inbox: Vec::new(),
             said_here: HashMap::new(),
             human_lines: HashSet::new(),
+            called: options.called,
             dm_memory: Vec::new(),
             roster: Vec::new(),
             deaths: Deaths::default(),
@@ -1907,6 +1916,15 @@ impl TableState {
         }
     }
 
+    /// `who` as the other players hear them: a seat whose character is not the handle's own by
+    /// the character's name, with the handle beside it for an answer's `to`; anyone else as given.
+    fn called(&self, who: &str) -> String {
+        match self.called.get(&Handle(who.into())) {
+            Some(name) => format!("{name} ({who})"),
+            None => who.into(),
+        }
+    }
+
     fn delivered(&mut self, say: Say) {
         let human = self.human.as_ref() == Some(&say.from);
         let from = say.from.0.as_str();
@@ -1925,15 +1943,14 @@ impl TableState {
         line.to = to.map(str::to_string);
         self.transcript.add(line);
         let heard = to.or(say.addressee.as_deref());
-        let line = match say.kind {
-            SayKind::Speech => format!(
-                "{from} says{}: {text}",
-                heard.map_or_else(String::new, |h| format!(" to {h}"))
-            ),
-            SayKind::Intent => format!("{from}: {text}"),
-        };
+        let line = said_line(say.kind, from, heard, text);
+        // The other players hear a made hero by the hero's name (AGT-227).
+        let speaker = self.called(from);
+        let among_players = said_line(say.kind, &speaker, heard.map(|h| self.called(h)), text);
+        let to_you = format!("{speaker} says to you: {text}");
         if human {
-            for part in line.split('\n') {
+            let told = [&line, &among_players].into_iter();
+            for part in told.chain(to.map(|_| &to_you)).flat_map(|l| l.split('\n')) {
                 self.human_lines.insert(part.into());
             }
         }
@@ -1946,9 +1963,9 @@ impl TableState {
                 continue;
             }
             let said = if Some(player.0.as_str()) == to {
-                format!("{from} says to you: {text}")
+                to_you.clone()
             } else {
-                line.clone()
+                among_players.clone()
             };
             self.hears(&player.0, said);
         }
@@ -2201,6 +2218,17 @@ fn take(events: &mut Vec<Event>, limit: i64) -> Vec<Event> {
         .position(|e| seq_of(e.seq) > limit)
         .unwrap_or(events.len());
     events.drain(..cut).collect()
+}
+
+/// A spoken line or a declared deed as the table hears it: who, to whom, the words.
+fn said_line(kind: SayKind, from: &str, to: Option<impl std::fmt::Display>, text: &str) -> String {
+    match kind {
+        SayKind::Speech => {
+            let to = to.map_or_else(String::new, |to| format!(" to {to}"));
+            format!("{from} says{to}: {text}")
+        }
+        SayKind::Intent => format!("{from}: {text}"),
+    }
 }
 
 /// A story line the human was shown, as one line of text; none for anything else.
@@ -2649,6 +2677,113 @@ mod tests {
         assert_eq!(told("dm")[1], "DM (to ilsa): You smell smoke.");
         game.with(TableState::close_the_talk);
         assert!(told("ilsa").is_empty());
+    }
+
+    /// A made hero sits in the seat of the companion they stand in for, so the handle is
+    /// somebody else's name (AGT-227): the other players hear the hero by the hero's name, with
+    /// the handle beside it, and the Narrator and the hero's own player by the handle as before.
+    #[tokio::test]
+    async fn the_players_hear_a_made_hero_by_name() {
+        let players = ["bren", "ilsa", "torva"].map(|p| Handle(p.into()));
+        let mut options = TableOptions::new(Arc::new(Quiet), None, players.to_vec());
+        options.called = HashMap::from([(Handle("bren".into()), "Wren".to_string())]);
+        let (game, _emits) = GameState::new(options);
+        let ok = |o: Result<ToolOutcome, String>| assert!(o.expect("answered").ok);
+        ok(game.speak("bren", "Who left the cord?", None, false).await);
+        ok(game
+            .speak("bren", "You saw him.", Some("ilsa"), false)
+            .await);
+        ok(game
+            .speak("torva", "Ask the cook.", Some("bren"), false)
+            .await);
+        ok(game.speak("ilsa", "Smoke.", None, false).await);
+        ok(game.declare("bren", "I look under the bar.").await);
+        let told = |who: &str| {
+            game.with(|s| {
+                s.drain_inbox(who);
+                s.drain_dm_inbox();
+                s.said_before(who, &[])
+            })
+        };
+        assert_eq!(
+            told("ilsa"),
+            [
+                "Wren (bren) says: Who left the cord?",
+                "Wren (bren) says to you: You saw him.",
+                "torva says to Wren (bren): Ask the cook.",
+                "ilsa says: Smoke.",
+                "Wren (bren): I look under the bar.",
+            ]
+        );
+        assert_eq!(
+            told("torva"),
+            [
+                "Wren (bren) says: Who left the cord?",
+                "Wren (bren) says to ilsa: You saw him.",
+                "torva says to bren: Ask the cook.",
+                "ilsa says: Smoke.",
+                "Wren (bren): I look under the bar.",
+            ]
+        );
+        assert_eq!(
+            told("bren"),
+            [
+                "bren says: Who left the cord?",
+                "bren says to ilsa: You saw him.",
+                "torva says to you: Ask the cook.",
+                "ilsa says: Smoke.",
+                "bren: I look under the bar.",
+            ]
+        );
+        assert_eq!(
+            told("dm"),
+            [
+                "bren says: Who left the cord?",
+                "bren says to ilsa: You saw him.",
+                "torva says to bren: Ask the cook.",
+                "ilsa says: Smoke.",
+                "bren: I look under the bar.",
+            ]
+        );
+    }
+
+    /// The same at a person's table, where the made hero is theirs: what an AI player reads of
+    /// the person's words is still marked as quoted for the leak scan, under the hero's name.
+    #[tokio::test]
+    async fn a_persons_words_under_the_heros_name_are_still_quoted() {
+        let players = ["ilsa", "torva"].map(|p| Handle(p.into()));
+        let mut options = TableOptions::new(
+            Arc::new(Quiet),
+            Some(Handle("bren".into())),
+            players.to_vec(),
+        );
+        options.seated = true;
+        options.record_inputs = true;
+        options.called = HashMap::from([(Handle("bren".into()), "Wren".to_string())]);
+        let (game, mut emits) = GameState::new(options);
+        let ok = |o: Result<ToolOutcome, String>| assert!(o.expect("answered").ok);
+        ok(game.speak("bren", "Who left the cord?", None, false).await);
+        ok(game
+            .speak("bren", "You saw him.", Some("ilsa"), false)
+            .await);
+        let heard = game.with(|s| s.drain_inbox("ilsa"));
+        assert_eq!(
+            heard,
+            [
+                "Wren (bren) says: Who left the cord?",
+                "Wren (bren) says to you: You saw him.",
+            ]
+        );
+        while emits.try_recv().is_ok() {}
+        game.with(|s| s.record_input("ilsa", &heard.join("\n"), false));
+        let input = std::iter::from_fn(|| emits.try_recv().ok())
+            .find_map(|emit| match emit {
+                Emit::Input(line) => Some(line),
+                _ => None,
+            })
+            .expect("recorded");
+        let input: serde_json::Value = serde_json::from_str(&input).expect("json");
+        assert_eq!(input["quoted"], serde_json::json!(heard));
     }
 
     /// Design §7.4's outbox rule: many lines said at once, on many threads, reach the

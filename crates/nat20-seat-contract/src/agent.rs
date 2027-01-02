@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::{BriefingLine, PackVersions, UsageRecord};
 
 /// The agent wire's version: bumped on any change to a message, with the hash.
-pub const AGENT_VERSION: u32 = 4;
+pub const AGENT_VERSION: u32 = 5;
 
 /// A runtime closed because another device runs the table's agents now.
 pub const CLOSE_AGENTS_REPLACED: u16 = 4001;
@@ -194,7 +194,8 @@ pub enum RefereeMessage {
     Wake {
         /// The wake's id: `w1`, `w2`, … per table.
         wake: String,
-        /// Who: `dm` for the Narrator, else the AI player's handle.
+        /// Who: `dm` for the Narrator, `clerk` for the clerk of the arrivals book, else the AI
+        /// player's handle.
         agent: String,
         /// The agent's session the wake belongs to. The runtime keeps an agent's history within one
         /// session; a number it doesn't hold begins a new one, and `context` then opens with what
@@ -304,6 +305,8 @@ pub enum WakeKind {
     Card,
     /// The scene's summary, the Narrator's or a player's.
     Summary,
+    /// The clerk of the arrivals book: his turn at the book (CON-129).
+    Book,
 }
 
 /// The table's answer to one tool call.
