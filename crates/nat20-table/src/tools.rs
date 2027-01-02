@@ -41,6 +41,9 @@ mod road;
 #[cfg(test)]
 mod road_tests;
 mod sparing;
+mod terms;
+
+pub use terms::{Terms, why_of};
 
 pub use reminders::ONE_QUICK_DEED;
 pub(crate) use road::BEEN_HERE;
@@ -60,7 +63,7 @@ pub const AI_FALLS_MAX: u32 = 2;
 // 0124).
 
 /// Commands that change the session. The rest only read it.
-const CHANGES: [&str; 35] = [
+const CHANGES: [&str; 36] = [
     "submit",
     "move",
     "end_turn",
@@ -70,6 +73,7 @@ const CHANGES: [&str; 35] = [
     "short_rest",
     "start_combat",
     "end_combat",
+    "stand_down",
     "spawn",
     "load_scene",
     "carry_scene",
@@ -257,7 +261,7 @@ pub async fn send(
         return send_now(game, viewer, command, ok_text, asked).await;
     }
     // An open surrender offer holds every change until the human answers it (AGT-30). The DM's
-    // `end_combat` is the one way through, and `DmTools::end_combat` says when it may take it.
+    // `end_combat` and `stand_down` are the ways through, and `DmTools` says when it may take them.
     let waiting = game.with(|s| {
         s.surrender.is_some().then(|| {
             s.human
@@ -266,7 +270,7 @@ pub async fn send(
         })
     });
     if let Some(human) = waiting
-        && !(viewer == "dm" && cmd == "end_combat")
+        && !(viewer == "dm" && matches!(cmd.as_str(), "end_combat" | "stand_down"))
     {
         // An AI player isn't told whose answer it is (decision 0156).
         let whose = if viewer == "dm" {
@@ -275,7 +279,7 @@ pub async fn send(
             "its answer".into()
         };
         return Ok(not_now(&format!(
-            "the surrender offer waits on {whose}; nothing happens before it"
+            "an offer waits on {whose}; nothing happens before it"
         )));
     }
     game.one_at_a_time(viewer, || async move {
@@ -1677,6 +1681,8 @@ struct DmInner {
     captives_asked: HashSet<String>,
     /// The written ending the scene was closed on, if it was (API-79).
     ended_on: Option<String>,
+    /// Who made each check that succeeded, by its roll (rule F5).
+    won: HashMap<String, Handle>,
 }
 
 crate::save::keeps!(DmInner {
@@ -1706,6 +1712,7 @@ crate::save::keeps!(DmInner {
         told_lost,
         captives_asked,
         ended_on,
+        won,
     ],
     not_saved: [],
 });
@@ -2382,10 +2389,10 @@ impl DmTools {
     pub async fn end_combat(&self, reason: &str) -> Outcome {
         let offer = self.game.with(|s| s.surrender.clone());
         if let Some(offer) = &offer
-            && !(offer.words && reason == "surrender")
+            && !(offer.words && reason == "surrender" && offer.terms == Terms::Written)
         {
             return Ok(not_now(&format!(
-                "the surrender offer waits on {}'s answer",
+                "your offer waits on {}'s answer",
                 self.human_name()
             )));
         }
@@ -2406,7 +2413,7 @@ impl DmTools {
                     return Ok(ToolOutcome::refused(
                         true,
                         &format!(
-                            "{} decides on a surrender: offer it with offer_surrender",
+                            "{} decides on a surrender: offer it with offer_surrender, or use stand_down with asked when they asked for it themselves",
                             human.0
                         ),
                     ));
@@ -2441,6 +2448,8 @@ impl DmTools {
             s.surrender = Some(Surrender {
                 handles: Vec::new(),
                 words: false,
+                terms: Terms::Written,
+                rest: false,
             });
             Ok(())
         });
@@ -3240,6 +3249,8 @@ impl DmTools {
                 return "rolled".into();
             }
             let how = if res["success"] == true {
+                let (roll, who) = (str_of(&res["roll_id"]).to_owned(), Handle(actor.to_owned()));
+                self.with(|d| d.won.insert(roll, who));
                 "success"
             } else {
                 "failure"

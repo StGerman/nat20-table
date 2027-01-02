@@ -751,6 +751,25 @@ impl Seat {
             format!("Spare {names}")
         }
     }
+    /// Spare the one who gives up while others fight on (AGT-222).
+    pub fn spare_and_fight(self) -> &'static str {
+        self.pick(
+            "Spare them, and fight the rest",
+            "Пощадить, а с остальными биться дальше",
+        )
+    }
+    /// Refuse the surrender of one of several.
+    pub fn no_quarter(self) -> &'static str {
+        self.pick("Give no quarter", "Не щадить")
+    }
+    /// The title of the pick on a deal with the foes (AGT-222).
+    pub fn terms(self) -> &'static str {
+        self.pick("A deal", "Уговор")
+    }
+    /// Agree to what the foes offer.
+    pub fn accept_terms(self) -> &'static str {
+        self.pick("Agree, and the fight stops", "Согласиться и прекратить бой")
+    }
     /// Fight on.
     pub fn fight_on(self) -> &'static str {
         self.pick("Fight on", "Биться дальше")

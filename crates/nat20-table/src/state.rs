@@ -166,13 +166,20 @@ pub enum RoadStep {
     Inn,
 }
 
-/// A surrender the DM offered that the human hasn't answered (AGT-30).
+/// A surrender the DM offered, or terms with the foes (AGT-222), that the human hasn't answered
+/// (AGT-30).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Surrender {
     /// The creatures the DM named.
     pub handles: Vec<Handle>,
-    /// Set while the DM maps the human's typed answer: only then may it accept with `end_combat`.
+    /// Set while the DM maps the human's typed answer: only then may it accept in their name.
     pub words: bool,
+    /// What was offered, and so what a yes does.
+    #[serde(default)]
+    pub terms: crate::tools::Terms,
+    /// Whether others would fight on after a yes.
+    #[serde(default)]
+    pub rest: bool,
 }
 
 /// What the talk round so far holds (TS `talkSoFar`).

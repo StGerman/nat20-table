@@ -35,7 +35,9 @@ use crate::responses::{
     FunctionTool, ToolResult, ToolSet, ToolsFuture, TurnError, Written, so_far,
 };
 use crate::state::{RoadStep, ToolOutcome};
-use crate::tools::{DmTools, DriveStep, EndReason, FightTerms, OwnMoveSpec, SurrenderTerms};
+use crate::tools::{
+    DmTools, DriveStep, EndReason, FightTerms, OwnMoveSpec, SurrenderTerms, why_of,
+};
 use crate::transcript::DmWake;
 
 /// A DM turn that runs longer falls back to the engine lines alone (spec §6).
@@ -343,10 +345,27 @@ fn scene_tools(seated: Option<&str>, human: &str) -> Vec<ToolDef> {
         tool(
             "end_combat",
             match seated {
-                Some(h) => format!("End the running fight: fled, scenario, or truce while get_state shows one available. Surrender only after {h} accepted your offer in words, or when {h} is down."),
-                None => "End the running fight: fled, scenario, or surrender or truce while get_state shows one available.".into(),
+                Some(h) => format!("End the running fight for everybody: fled, scenario, or truce. A truce with the reason (roll_id or wanted) is a deal both sides struck and may come at any time: the table asks {h} about one they didn't ask for. Without a reason it takes get_state showing one available. Surrender only after {h} accepted your offer in words, or when {h} is down."),
+                None => "End the running fight for everybody: fled, scenario, truce, or surrender while get_state shows one available. A truce with the reason (roll_id or wanted) is a deal both sides struck and may come at any time; without one it takes get_state showing it available.".into(),
             },
-            Shape::new(vec![("reason", one_of(&["surrender", "fled", "scenario", "truce"]))]),
+            Shape::new(
+                std::iter::once(("reason", one_of(&["surrender", "fled", "scenario", "truce"])))
+                    .chain(why_props(seated))
+                    .collect(),
+            ),
+        ),
+        tool(
+            "stand_down",
+            "Some foes stop while the rest fight on. yield: they give up now and are captives. run: each makes off on its next turn, takes the blows it gives an opening for, and is gone if it gets clear. Say why, one way: roll_id or wanted.",
+            Shape::new(
+                [
+                    ("handles", array(handle_prop()).describe("The foes who stop, on their feet in this fight.")),
+                    ("how", one_of(&["yield", "run"])),
+                ]
+                .into_iter()
+                .chain(why_props(seated))
+                .collect(),
+            ),
         ),
         tool(
             "offer_surrender",
@@ -362,6 +381,19 @@ fn scene_tools(seated: Option<&str>, human: &str) -> Vec<ToolDef> {
             Shape::new(vec![("spawn_id", string())]),
         ),
     ]
+}
+
+/// Why foes stop fighting and, with a human at the table, whether they asked for it.
+fn why_props(seated: Option<&str>) -> Vec<(&'static str, Prop)> {
+    let mut props = vec![
+        ("roll_id", string().optional().describe("Why: the id of the check that moved them, such as r12.")),
+        ("wanted", string().optional().describe("Why, when they were willing without a roll: what they wanted and what they got, in a few words. Nobody at the table hears it.")),
+    ];
+    props.extend(seated.map(|human| {
+        let asked = format!("true when {human} asked for exactly this, or the offer was theirs. Otherwise the table asks them, except about foes that run.");
+        ("asked", boolean().optional().describe(&asked))
+    }));
+    props
 }
 
 /// Creatures and fights the scene doesn't hold, for an adventure that lists creatures for them.
@@ -961,6 +993,30 @@ fn asked_check(a: &Value) -> Result<(Value, Option<Value>), &'static str> {
     Ok((check, because))
 }
 
+/// Ends the fight, or strikes the deal that ends it: a truce that says why.
+async fn end_combat(t: &DmTools, a: &Value) -> Outcome {
+    let (reason, why) = (text(a, "reason"), (given(a, "roll_id"), given(a, "wanted")));
+    if reason != "truce" || why == (None, None) {
+        return t.end_combat(reason).await;
+    }
+    match why_of(why.0, why.1) {
+        Ok(why) => t.come_to_terms(why, a["asked"] == true).await,
+        Err(wrong) => Ok(ToolOutcome::refused(true, wrong)),
+    }
+}
+
+/// Foes give up or run while the rest fight on.
+async fn stand_down(t: &DmTools, a: &Value) -> Outcome {
+    match why_of(given(a, "roll_id"), given(a, "wanted")) {
+        Ok(why) => {
+            let runs = text(a, "how") == "run";
+            t.stand_down(&strings(&a["handles"]), runs, why, a["asked"] == true)
+                .await
+        }
+        Err(wrong) => Ok(ToolOutcome::refused(true, wrong)),
+    }
+}
+
 /// Help with a check, or for a creature at 0 Hit Points.
 async fn help(t: &DmTools, a: &Value) -> Outcome {
     if let Some(target) = given(a, "stabilize") {
@@ -1116,7 +1172,8 @@ impl DmSeat {
             "carry_scene" => t.carry_scene(str_of("scene_id")).await,
             "end_scene" => t.end_scene(str_of("ending")).await,
             "start_combat" => t.start_combat(str_of("encounter_id")).await,
-            "end_combat" => t.end_combat(str_of("reason")).await,
+            "end_combat" => end_combat(t, a).await,
+            "stand_down" => stand_down(t, a).await,
             "offer_surrender" => t.offer_surrender(&strings(&a["handles"])).await,
             "spawn" => t.spawn(str_of("spawn_id")).await,
             "place_creature" => place_creature(t, a).await,

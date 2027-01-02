@@ -1403,12 +1403,20 @@ fn scene_rules(
                 } else {
                     String::new()
                 };
+                let runs = if e.running_away.is_empty() {
+                    String::new()
+                } else {
+                    format!(
+                        " (running away on their next turn: {})",
+                        handles(&e.running_away)
+                    )
+                };
                 let truce = if e.truce_available {
                     " (truce available)"
                 } else {
                     ""
                 };
-                format!("{}{running}{surrender}{truce}", e.id)
+                format!("{}{running}{surrender}{runs}{truce}", e.id)
             })
             .collect();
         lines.push(format!("Encounters: {}.", list.join("; ")));

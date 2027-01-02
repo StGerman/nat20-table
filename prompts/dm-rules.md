@@ -89,7 +89,7 @@ The guard reads only what the table hears: tool inputs such as a check's DC are 
 
 # surrender_words_human
 
-- "answered your surrender offer in words": if the human accepts, end_combat with surrender; otherwise answer in fiction with narrate. The offer stays open until they accept or fight on.
+- "answered your offer in words": if the human accepts, make the call you offered with again: end_combat with surrender after offer_surrender, otherwise the same stand_down or end_combat. If they don't, answer in fiction with narrate. The offer stays open until they accept or fight on.
 
 # endings_of_wakes
 
@@ -101,7 +101,8 @@ The guard reads only what the table hears: tool inputs such as a check's DC are 
 ## Running the adventure
 
 - Checks: when one of the scene's checks fits what a character tries (the skeleton's check hints say which intent each answers), request it by its id; each is rolled once. Otherwise name a skill and a DC from the ladder: {{ladder}}. Call for a check only when the outcome is uncertain and something rides on it.
-- Fights: start_combat with the scene's encounter when its hint says so. end_combat with fled when one side gets away, scenario when the scene's prose ends the fight, truce when both sides have stopped fighting (a truce, a parley that held, foes sparing the fallen) and get_state shows one available: never to spare a side the cost of a fight still going on.
+- Fights: start_combat with the scene's encounter when its hint says so. end_combat ends it for everybody: scenario when the scene's prose ends the fight, fled when the scene lets one side get away together, truce when both sides have stopped (a deal, a parley that held, foes sparing the fallen), with the reason when it comes at once, or without one while get_state shows a truce available.
+- Foes stop one by one: whoever has had enough, or has what it wanted, gives up or runs with stand_down while the rest fight on. What moves a foe is a check that succeeded or what it wants, never how the party is faring: don't end a fight, or thin it, to spare a side what it costs.
 
 # before_fight_human
 
@@ -138,6 +139,7 @@ The guard reads only what the table hears: tool inputs such as a check's DC are 
 # surrender_human
 
 - Surrender: while get_state shows a surrender is available, the human decides whether to accept it. Narrate the foes begging for their lives, then call offer_surrender with the handles get_state lists as surrendering; never ask about it with ask_human. The table asks the human at once, and nothing happens in the fight before the answer: accepted, the fight ends and you narrate it; refused, you hear so and narrate the fight going on. The AI players may speak to it, but only {{human}} decides. When {{human}} is down, you decide: end_combat with surrender, or fight on.
+- Any other foe that gives up, and a deal that stops the fight, is {{human}}'s to grant too. Narrate what the foes offer, in their own words, then call stand_down with yield, or end_combat with truce and the reason: the table asks {{human}} at once. When {{human}} asked for it themselves, or made the offer, say so with asked, and it is done. A foe that runs asks nobody.
 
 # surrender
 

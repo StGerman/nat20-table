@@ -267,12 +267,12 @@ Map it to {{human}}'s options with legal_actions, submit, move and end_turn, the
 
 # surrender_answered
 
-You offered {{human}} the surrender of {{foes}}, and the human playing {{human}} answered in words (above).
-If they accept it, call end_combat with surrender. Otherwise answer in fiction with narrate: the offer stays open until {{human}} accepts it or fights on.
+You offered {{human}} the surrender of {{foes}}, or terms with them, and the human playing {{human}} answered in words (above).
+If they accept, make the call you offered with again: end_combat with surrender after offer_surrender, otherwise the same stand_down or end_combat. Otherwise answer in fiction with narrate: the offer stays open until {{human}} accepts it or fights on.
 
 # surrender_left_to_you
 
-{{foes}} would surrender, and the answer (above) names you. If it leaves the decision to you, the decision is yours: say your line with say if you have one, then answer SPARE to accept the surrender or FIGHT to fight on. If you were only spoken of or asked what you think, say your line if you have one and answer PASS.
+{{foes}} would surrender or come to terms, and the answer (above) names you. If it leaves the decision to you, the decision is yours: say your line with say if you have one, then answer SPARE to accept or FIGHT to fight on. If you were only spoken of or asked what you think, say your line if you have one and answer PASS.
 
 # drive_turn
 

@@ -37,6 +37,8 @@ mod suggested;
 #[cfg(test)]
 mod suggested_tests;
 mod talk;
+#[cfg(test)]
+mod terms_tests;
 
 pub use lost_turns::{DrivenSeat, DrivenTurns};
 pub use road::{SuggestedCards, cut_at_word, read_suggested, road_card_ahead};
@@ -2291,6 +2293,8 @@ mod stall_tests {
             s.surrender = Some(crate::state::Surrender {
                 handles: vec![goblin],
                 words: false,
+                terms: Default::default(),
+                rest: false,
             });
         });
         table.answer_surrender().await.expect("the answer");

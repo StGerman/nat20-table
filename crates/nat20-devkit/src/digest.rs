@@ -250,6 +250,36 @@ struct Replay {
     fled: BTreeSet<String>,
     /// The last fight's participants with its joiners, until a scene loads (AGT-106).
     fight: Fight,
+    /// The Narrator's reasons since the last digest: no event carries them (AGT-222).
+    reasons: Vec<String>,
+}
+
+/// Why the Narrator let foes stop, or gave a roll Advantage, as the request said it.
+fn reason(request: &Value) -> Option<String> {
+    let why = match &request["why"] {
+        Value::Null => &request["because"],
+        why => why,
+    };
+    let because = match why["kind"].as_str()? {
+        "roll" => format!("check {}", why["roll_id"].as_str()?),
+        "wanted" => why["text"].as_str()?.to_owned(),
+        "down" => format!("{} is out of the fight", why["handle"].as_str()?),
+        other => other.to_owned(),
+    };
+    let what = match request["cmd"].as_str()? {
+        "stand_down" => {
+            let who: Vec<String> = handles(&request["handles"]).collect();
+            let does = match request["how"].as_str()? {
+                "run" => "will run on their next turn",
+                _ => "gives up",
+            };
+            format!("{} {does}", who.join(", "))
+        }
+        "end_combat" => "both sides came to terms".to_owned(),
+        "request_check" => format!("{} has Advantage", request["actor"].as_str()?),
+        _ => return None,
+    };
+    Some(format!("the DM's call: {what}, because: {because}"))
 }
 
 /// The running fight's participants, or the last fight's until a scene loads (AGT-106).
@@ -373,7 +403,7 @@ impl Replay {
     /// `end_combat` (a surrender) leaves no `combat_over` prompt, so the event says it (AGT-106).
     fn engine_lines(&mut self) -> (Vec<String>, bool) {
         let events = self.ask(json!({"cmd": "events", "since": self.read_to}));
-        let mut engine_lines = Vec::new();
+        let mut engine_lines = std::mem::take(&mut self.reasons);
         let mut ended = false;
         for event in events["result"]["events"].as_array().into_iter().flatten() {
             match event["kind"].as_str() {
@@ -524,6 +554,7 @@ pub fn digest_run(
         surrendered: BTreeSet::new(),
         fled: BTreeSet::new(),
         fight: Fight::default(),
+        reasons: Vec::new(),
     };
     let said = narrations(transcript);
     let mut next = 0;
@@ -557,6 +588,9 @@ pub fn digest_run(
             ));
             break;
         }
+        if response["ok"] == true {
+            replay.reasons.extend(reason(&request));
+        }
         awaiting = response["awaiting"].clone();
         reached = response["log_head"].as_u64().unwrap_or(reached);
     }
@@ -586,8 +620,33 @@ pub fn digest_run(
 
 #[cfg(test)]
 mod tests {
-    use super::{Fight, next_to};
+    use super::{Fight, next_to, reason};
     use serde_json::{Value, json};
+
+    /// Dina reads why a foe stopped, which is in the request alone (AGT-222).
+    #[test]
+    fn the_narrators_reasons_are_read_from_its_requests() {
+        let wanted = json!({"kind": "wanted", "text": "to live"});
+        let run =
+            json!({"cmd": "stand_down", "handles": ["snag", "rik"], "how": "run", "why": wanted});
+        assert_eq!(
+            reason(&run).unwrap(),
+            "the DM's call: snag, rik will run on their next turn, because: to live"
+        );
+        let roll = json!({"kind": "roll", "roll_id": "r7"});
+        let deal = json!({"cmd": "end_combat", "reason": "truce", "why": roll});
+        assert_eq!(
+            reason(&deal).unwrap(),
+            "the DM's call: both sides came to terms, because: check r7"
+        );
+        let check =
+            json!({"cmd": "request_check", "actor": "kit", "because": {"kind": "outnumbered"}});
+        assert_eq!(
+            reason(&check).unwrap(),
+            "the DM's call: kit has Advantage, because: outnumbered"
+        );
+        assert_eq!(reason(&json!({"cmd": "end_turn", "actor": "kit"})), None);
+    }
 
     /// Creatures placed while a fight runs join its list (they roll initiative); placed before it
     /// or after it ended they don't; a scene load empties it (AGT-106).
