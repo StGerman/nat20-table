@@ -75,6 +75,7 @@ pub struct Nat20Seat {
     pub sign_up: SignUp,
     pub signed_up: SignedUp,
     pub offer_list: OfferList,
+    pub own_hero_list: OwnHeroList,
     pub story_list: StoryList,
     pub open_story: OpenStory,
     pub story_opened: StoryOpened,
@@ -84,6 +85,7 @@ pub struct Nat20Seat {
     pub game_order: GameOrder,
     pub game_store: GameStore,
     pub game_ready: GameReady,
+    pub game_hero: GameHero,
     pub game_left: GameLeft,
     pub game_heard: GameHeard,
 }
