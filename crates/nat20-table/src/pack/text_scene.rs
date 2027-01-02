@@ -313,9 +313,8 @@ fn problems(h: &Header) -> Vec<String> {
     if h.target_minutes.is_some_and(|m| m < 1) {
         out.push("target_minutes: a whole number from 1".into());
     }
-    let deeds: Vec<&str> = h.on_end.iter().map(|r| r.remember.as_str()).collect();
-    if unique(&deeds) != deeds.len() {
-        out.push("on_end: on_end names a deed twice".into());
+    if (1..h.on_end.len()).any(|i| h.on_end[..i].contains(&h.on_end[i])) {
+        out.push("on_end: on_end has the same rule twice".into());
     }
     let people: Vec<&str> = h.here.iter().chain(&h.later).map(String::as_str).collect();
     if unique(&people) != people.len() {
