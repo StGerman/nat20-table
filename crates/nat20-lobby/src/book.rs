@@ -601,7 +601,8 @@ impl Book {
                 return Ok(false);
             }
             book.execute(
-                "UPDATE stories SET last_table = ?1, last_played = ?2
+                "UPDATE stories SET last_table = ?1, last_played = ?2,
+                     build = (SELECT build FROM tables WHERE id = ?1)
                  WHERE id = (SELECT story FROM tables WHERE id = ?1)",
                 params![table, now],
             )?;

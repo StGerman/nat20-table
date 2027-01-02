@@ -88,7 +88,8 @@ impl Lobby {
             return Ok(StoryOpened { story: id, link });
         }
         // A save of a later build is no story to an earlier one, which would end it.
-        if story.as_ref().is_some_and(|story| story.build > build.id) {
+        let newer = |story: &Option<Story>| story.as_ref().is_some_and(|s| s.build > build.id);
+        if newer(&story) {
             return Err(NotOpened::OtherBuild);
         }
         if let Some(held) = held {
@@ -97,6 +98,10 @@ impl Lobby {
             if let Some(id) = &id {
                 let again = self.book.story(account, id)?;
                 story = Some(again.ok_or(NotOpened::NoStory)?);
+                // It may have been told only now that it can save.
+                if newer(&story) {
+                    return Err(NotOpened::OtherBuild);
+                }
             }
         }
         match self.start(account, story, language, build).await {
