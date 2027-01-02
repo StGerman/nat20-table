@@ -268,7 +268,7 @@ impl Game {
             }
             CheckActionError::NoAction => rejected(
                 RejectReason::ActionAlreadyUsed,
-                format!("A check in a fight takes an action, and {actor} has none left this turn."),
+                format!("This check takes an action, and {actor} has none to take now."),
             ),
             CheckActionError::Refused(why) => rejected(RejectReason::ConditionPrevents, why),
         })
