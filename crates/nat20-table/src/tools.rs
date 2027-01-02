@@ -3007,20 +3007,25 @@ impl DmTools {
         let texts = self.texts_here();
         let of = |t: &&TextSceneTerms| t.later.iter().any(|l| l == person);
         let Some(text) = texts.iter().find(of) else {
+            if self.may_be(handle, person) {
+                return self.is_own(handle, person).await;
+            }
             self.game
                 .with(|s| s.retry("dm", &format!("dm: becomes refused: {person}")));
             let later = texts
                 .iter()
                 .flat_map(|t| t.later.iter().map(String::as_str));
             let later = later.collect::<Vec<_>>().join(", ");
-            let listed = if later.is_empty() {
-                "nobody under later".into()
-            } else {
-                format!("under later only {later}")
-            };
+            let mut whom = self.who_may_be_whom();
+            if !later.is_empty() {
+                whom.insert(0, format!("under later only {later}"));
+            } else if whom.is_empty() {
+                whom.push("nobody under later".into());
+            }
+            let whom = whom.join("; ");
             return Ok(ToolOutcome::refused(
                 true,
-                &format!("Nobody becomes {person} here: this scene's header lists {listed}."),
+                &format!("{handle} can't be {person}: this scene has {whom}."),
             ));
         };
         if let Some(taken) = self.is_another(person, handle) {

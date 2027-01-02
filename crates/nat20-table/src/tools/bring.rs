@@ -417,6 +417,46 @@ impl DmTools {
         self.with(|d| d.made_up.take())
     }
 
+    fn own_people_here(&self) -> Vec<(String, Vec<String>)> {
+        self.game.with(|s| s.met.own_here(&s.names.people))
+    }
+
+    /// Whether the scene's file has `handle` for the pack's `person`.
+    pub(super) fn may_be(&self, handle: &str, person: &str) -> bool {
+        let here = self.own_people_here();
+        let mut of = here.iter().filter(|(id, _)| id == person);
+        of.any(|(_, handles)| handles.iter().any(|h| h == handle))
+    }
+
+    /// The same, a line for each person, for a refusal.
+    pub(super) fn who_may_be_whom(&self) -> Vec<String> {
+        let here = self.own_people_here().into_iter();
+        here.map(|(id, handles)| format!("{id}, who is one of {}", handles.join(", ")))
+            .collect()
+    }
+
+    /// One of the creatures the scene's file has for the pack's `person` turns out to be them. The
+    /// first who gave up is them already: a person has one body.
+    pub(super) async fn is_own(&self, handle: &str, person: &str) -> Outcome {
+        if let Some(missing) = self.in_scene(handle).await? {
+            return Ok(missing);
+        }
+        if let Err(why) = self.game.with(|s| s.met.turns_out(person, handle)) {
+            return Ok(ToolOutcome::refused(true, &why));
+        }
+        let name = self.game.with(|s| {
+            let mut npcs = s.names.people.npcs.iter();
+            let named = npcs.find(|n| n.id == person).map(|n| n.names.clone());
+            let name = named.and_then(|names| names.into_iter().next());
+            let name = name.unwrap_or_else(|| person.to_owned());
+            s.names.learn(handle, &name);
+            let line = format!("{handle} is {person} from now on");
+            s.log(RecordKind::System, &line, "table", About::default());
+            name
+        });
+        Ok(ToolOutcome::ok(&format!("{handle} is {name} from now on")))
+    }
+
     /// A creature that stands here turns out to be somebody with a name of their own.
     pub async fn is_somebody(&self, handle: &str, forms: &[String]) -> Outcome {
         if let Some(missing) = self.in_scene(handle).await? {
