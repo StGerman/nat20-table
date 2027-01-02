@@ -289,6 +289,9 @@ impl Session {
         let was_left = |h: &Handle| left.creatures.iter().any(|c| c.placed.handle == *h);
         let mut stands = scene.clone();
         let first = self.game.is_none();
+        if stands.party_start.is_empty() {
+            stands.party_start = crate::scene::way_back(scene);
+        }
         // Nor has it whoever waits for somebody who had not come yet (`with`).
         stands.creatures.retain(|c| {
             let waits = c.with.is_some() && !party.contains(&c.handle);

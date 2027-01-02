@@ -55,6 +55,44 @@ fn captives_come_to_the_green_with_the_party() {
     );
 }
 
+/// The Mill's green is where its story starts, so it has no `party_start`: a party that comes back
+/// stands by the mark nearest to where it first stood, whoever it brings with it (API-128).
+#[test]
+fn a_party_comes_back_to_the_scene_its_story_started_in() {
+    let pack = nat20_api_server::paths::studio_root().join("scenarios/the_silent_mill");
+    let mut server = Server::with_data_dir(pack);
+    let mut party = vec!["bren", "torva", "kit", "ilsa"];
+    let load = |scene: &str, party: &[&str]| json!({ "cmd": "load_scene", "scene_id": scene, "party": party });
+    ask(
+        &mut server,
+        "b-1",
+        json!({ "cmd": "new_session", "seed": 3 }),
+    );
+    ask(
+        &mut server,
+        "b-2",
+        json!({ "cmd": "load_scene", "scene_id": "s1_village_green" }),
+    );
+    let cellar = ask(&mut server, "b-3", load("s5_mill_cellar", &party));
+    assert_eq!(cellar["ok"], true, "{cellar}");
+    party.push("wenna_thorne");
+    let green = ask(&mut server, "b-4", load("s1_village_green", &party));
+    assert_eq!(green["ok"], true, "{green}");
+    assert_eq!(green["result"]["again"], true);
+    let stand = green["result"]["state"]["creatures"].as_array().unwrap();
+    let handles: Vec<&str> = stand
+        .iter()
+        .map(|c| c["handle"].as_str().unwrap())
+        .collect();
+    for who in party.iter().chain(&["osric_hale", "bertil_pell"]) {
+        assert_eq!(
+            handles.iter().filter(|h| h == &who).count(),
+            1,
+            "{handles:?}"
+        );
+    }
+}
+
 /// Only a captive led in goes by its side: a scene file that writes two enemies with no fight
 /// between them, here a villager and a goblin its spawn brings, is refused as before.
 #[test]

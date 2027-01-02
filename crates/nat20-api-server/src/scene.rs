@@ -390,6 +390,23 @@ pub fn position(scene: &SceneFile, at: &Placement) -> PointFt {
     }
 }
 
+/// The way into a scene with no `party_start`, for a party that comes back to it (API-128): the
+/// anchor nearest to where its file first stood the party.
+pub fn way_back(scene: &SceneFile) -> Vec<String> {
+    let ours = scene.creatures.iter().find(|c| c.side == Side::Party);
+    let Some(stood) = ours.map(|c| position(scene, &c.at)) else {
+        return Vec::new();
+    };
+    let far = |a: &nat20_api_contract::Anchor| {
+        (a.position_ft.x_ft - stood.x_ft).hypot(a.position_ft.y_ft - stood.y_ft)
+    };
+    let near = scene
+        .anchors
+        .iter()
+        .min_by(|a, b| far(a).total_cmp(&far(b)));
+    near.map(|a| a.id.clone()).into_iter().collect()
+}
+
 /// Two creatures nearer than this, middle to middle on the ground, stand in one space, in feet.
 const ONE_SPACE_FT: f32 = 2.5;
 /// How many spaces beside an anchor are tried for one creature before it stands on the anchor.
