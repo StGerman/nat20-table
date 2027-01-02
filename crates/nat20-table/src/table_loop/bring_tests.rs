@@ -124,7 +124,9 @@ async fn somebody_made_up_is_a_person_of_the_story() {
 
     let both = ["bren".to_owned(), "marta_kell".to_owned()];
     let fight = tools.start_fight(&both, &FightTerms::default()).await;
-    assert!(fight.as_ref().is_ok_and(|f| f.ok), "{fight:?}");
+    let begun = fight.expect("answered");
+    let turned = "a foe of the party from here on: marta_kell";
+    assert!(begun.ok && begun.text.contains(turned), "{}", begun.text);
     let bren = PlayerTools::new("bren", table.game.clone());
     let blow = json!({"option_id": "melee_attack/longsword", "targets": ["marta_kell"]});
     for _ in 0..12 {

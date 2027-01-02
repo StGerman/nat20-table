@@ -2961,7 +2961,25 @@ impl DmTools {
         // A neutral named in the fight turns hostile (API-60). The engine's other refusals of a
         // fight's sides are answered here, as a retry, before the engine sees them.
         let start = reminders::Start::Fight(participants.to_vec(), terms.clone());
-        self.starts(start, cmd, Some(participants)).await
+        let turned = self.neutrals(participants).await?;
+        let mut begun = self.starts(start, cmd, Some(participants)).await?;
+        if begun.ok && !turned.is_empty() {
+            let who = turned.join(", ");
+            begun.text += &format!(
+                "; on no side until now, a foe of the party from here on: {who}. Tell what made it so"
+            );
+        }
+        Ok(begun)
+    }
+
+    /// Those of `participants` who are on no side, whom a fight turns against the party (API-60).
+    async fn neutrals(&self, participants: &[String]) -> Result<Vec<String>, String> {
+        let state = self.dm_state_value().await?;
+        let on_no_side = state.iter().flat_map(creatures);
+        let named = on_no_side
+            .filter(|c| c["side"] == "neutral")
+            .map(|c| str_of(&c["handle"]).to_owned());
+        Ok(named.filter(|h| participants.contains(h)).collect())
     }
 
     /// The pack's person with `role: left`, in a pack seated by role.
