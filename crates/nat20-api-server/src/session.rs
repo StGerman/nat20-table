@@ -30,7 +30,7 @@ use crate::{
     adapter::{
         events::Pending,
         game::{
-            DAYS_FOOD_QUARTER_LB, Fact, FightTerms, Game, NewMark, PersonNow, SHORT_REST_MINUTES,
+            DAYS_FOOD_QUARTER_LB, Fact, FightTerms, Game, NewMark, SHORT_REST_MINUTES,
             TriggerCause, Wait, With,
         },
     },
@@ -117,8 +117,6 @@ pub struct Session {
     /// The characters built again from a scene as it was left, as the record had them: what they
     /// chose since is counted from there, not from the session's roster (API-128).
     rebuilt: Vec<nat20_api_contract::RosterCharacter>,
-    /// Who the party carried into the loaded scene, itself included.
-    along: Vec<Handle>,
     /// The people of the story who came with the party into the loaded scene, sorted.
     came: Vec<String>,
     /// The scenes carried into the loaded one with `carry_scene` (API-129), in order.
@@ -151,16 +149,17 @@ fn dead_of(roster: Option<&Roster>) -> (Vec<nat20_api_contract::RosterCharacter>
     }
 }
 
-/// The people of the story in `left` who are on their feet, with the wounds they have now.
-fn left_as_they_are(left: &mut LeftScene, people: &[PersonNow]) {
-    let up = left.creatures.iter_mut().filter(|c| c.life == LeftLife::Up);
-    for c in up {
-        let same = people
-            .iter()
-            .find(|p| Some(&p.npc) == c.placed.npc.as_ref());
+/// The people of the story in `left`, as they are `now` where the party has them: their wounds,
+/// what ties them and what they carry. Where they stood in that scene stays; the dead stay dead.
+fn left_as_they_are(left: &mut LeftScene, now: &[LeftCreature]) {
+    let living = left.creatures.iter_mut();
+    for was in living.filter(|c| c.life != LeftLife::Dead && c.placed.npc.is_some()) {
+        let same = now.iter().find(|p| p.placed.npc == was.placed.npc);
         if let Some(now) = same {
-            c.hp = now.hp;
-            c.injury = now.injury;
+            let stood = std::mem::replace(was, now.clone()).placed;
+            was.placed.handle = stood.handle;
+            was.placed.at = stood.at;
+            was.placed.stays = stood.stays;
         }
     }
 }
@@ -222,7 +221,6 @@ impl Session {
             left: None,
             left_scenes: BTreeMap::new(),
             rebuilt: Vec::new(),
-            along: Vec::new(),
             came: Vec::new(),
             carried: Vec::new(),
             came_to: None,
@@ -303,7 +301,10 @@ impl Session {
     /// (API-128). In a session's first scene the party stands where the file has it: nobody
     /// carried it in, and the record has nobody who went on.
     fn as_left(&self, scene: &SceneFile, left: &LeftScene, party: &[Handle]) -> SceneFile {
-        let was_left = |h: &Handle| left.creatures.iter().any(|c| c.placed.handle == *h);
+        let was_left = |c: &nat20_api_contract::SceneCreature| {
+            let mut left = left.creatures.iter().map(|l| &l.placed);
+            left.any(|l| l.handle == c.handle || c.npc.is_some() && l.npc == c.npc)
+        };
         let mut stands = scene.clone();
         let first = self.game.is_none();
         if stands.party_start.is_empty() && !party.is_empty() {
@@ -312,7 +313,7 @@ impl Session {
         // Nor has it whoever waits for somebody who had not come yet (`with`).
         stands.creatures.retain(|c| {
             let waits = c.with.is_some() && !party.contains(&c.handle);
-            (waits || first && c.side == Side::Party) && !was_left(&c.handle)
+            (waits || first && c.side == Side::Party) && !was_left(c)
         });
         let stayed = left.creatures.iter().map(|c| c.placed.clone());
         stands
@@ -648,7 +649,7 @@ impl Session {
         let people = game.people_now();
         let scenes = self.left_scenes.values().map(|left| {
             if left.scene_id == game.scene_id() {
-                let mut now = game.as_it_stands(left, &self.along);
+                let mut now = game.as_it_stands(left);
                 self.tells_what_ended(&mut now);
                 return now;
             }
@@ -829,7 +830,6 @@ impl Session {
                 self.keep_fallen(left_here);
                 self.keep_left(leaving, again, party);
                 self.came = came;
-                self.along = party.to_vec();
             }
             Err((previous, e)) => {
                 self.game = previous;
