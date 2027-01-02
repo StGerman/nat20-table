@@ -398,7 +398,16 @@ async fn send_now(
     {
         return Ok(answer(data));
     }
-    count_refusal(game, viewer, &cmd, &refused, retryable);
+    // A blow at an enemy out of a fight is refused with the call that starts one, so the seat has
+    // to be able to make it: one retry, never the whole decision (AGT-225).
+    let names_the_next_call = code == "wrong_mode" && cmd == "submit";
+    count_refusal(
+        game,
+        viewer,
+        &cmd,
+        &refused,
+        retryable || names_the_next_call,
+    );
     Ok(answer(data))
 }
 

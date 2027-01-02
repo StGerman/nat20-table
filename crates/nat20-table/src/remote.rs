@@ -83,6 +83,16 @@ impl RemoteConfig {
         })
     }
 
+    /// A game's Machine in the cloud (CON-104): a key of its own, gone with it, and our relay with
+    /// its `pass`.
+    pub fn new_key(pass: String) -> Self {
+        Self {
+            key: SecretKey::generate(),
+            relay: RELAY.parse().expect("our relay's address"),
+            pass,
+        }
+    }
+
     /// What a table's link says about reaching this server from anywhere.
     pub fn dial(&self) -> Dial {
         Dial {

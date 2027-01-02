@@ -8,13 +8,14 @@ use std::{collections::BTreeSet, path::Path};
 use indexmap::IndexMap;
 use nat20_api_contract::{Bond, CreatureFull, InPlainSight, Side, Watch, WorldDm};
 use nat20_seat_contract::{
-    SeatDaylight, SeatFocus, SeatPicture, SeatPlace, SeatPlanArt, SeatPlanFrame,
+    SeatDaylight, SeatFocus, SeatHour, SeatModel, SeatPicture, SeatPlace, SeatPlanArt,
 };
 use serde::Serialize;
 
 use super::{
     adventure::Adventure,
     json::Json,
+    model::{Skins, read_skins},
     place::{AnchorKind, Focus, Frame, PlaceRecord, Theme, Time},
     places::read_place_records,
     read::pack_world,
@@ -70,6 +71,12 @@ pub struct ScenePictures {
     pub pictures: Vec<PlacePicture>,
     /// Its plans.
     pub plans: Vec<PlacePlan>,
+    /// The place as a model, when it has one (CON-159).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<SeatModel>,
+    /// The hour the scene states, for a run with no world clock.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hour: Option<SeatHour>,
     /// Creature handle to person id, from the scene file and its spawns.
     pub people: IndexMap<String, String>,
     /// What kind of thing each of its anchors is, by anchor id (CON-111).
@@ -79,8 +86,8 @@ pub struct ScenePictures {
 /// What the party's state says, for a pick.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PickFacts {
-    /// Day or night.
-    pub daylight: SeatDaylight,
+    /// The hour.
+    pub hour: SeatHour,
     /// The flags and deeds the party holds.
     pub flags: Vec<String>,
     /// The handles of the creatures in the loaded scene.
@@ -89,11 +96,22 @@ pub struct PickFacts {
     pub people: Vec<String>,
 }
 
-/// Day or night from the living world's watch; a run with no world clock plays by day.
-pub fn daylight_of(watch: Option<Watch>) -> SeatDaylight {
+/// The hour a place is drawn in: the living world's watch, else what the scene states, else day.
+pub fn hour_of(watch: Option<Watch>, stated: Option<SeatHour>) -> SeatHour {
     match watch {
-        Some(Watch::Night | Watch::SmallHours) => SeatDaylight::Night,
-        _ => SeatDaylight::Day,
+        Some(Watch::Dawn) => SeatHour::Morning,
+        Some(Watch::Morning | Watch::Afternoon) => SeatHour::Day,
+        Some(Watch::Evening) => SeatHour::Evening,
+        Some(Watch::Night | Watch::SmallHours) => SeatHour::Night,
+        None => stated.unwrap_or(SeatHour::Day),
+    }
+}
+
+/// Day or night at an hour: the morning and the evening are day.
+pub fn daylight_of(hour: SeatHour) -> SeatDaylight {
+    match hour {
+        SeatHour::Night => SeatDaylight::Night,
+        SeatHour::Morning | SeatHour::Day | SeatHour::Evening => SeatDaylight::Day,
     }
 }
 
@@ -136,15 +154,16 @@ pub const CAPTIVE_ROPED: &str = "captive_roped";
 /// The pick's facts from the DM's view of the loaded scene (TS `factsOf`): a picture's `when` is
 /// held when it is a session flag or a deed, one the campaign's world remembers or one this
 /// session wrote (`deeds`: a site session has no world in `get_state`); the creatures in the
-/// scene; the world's people who live in the place the scene lies in (`place_in`) and the open
-/// card's cast, alive; day or night from the clock.
+/// scene; the world's people who live in the place the scene lies in and the open card's cast,
+/// alive; the hour from the clock, or from the scene where no clock runs.
 pub fn facts_of(
     creatures: &[CreatureFull],
     flags: &[String],
     world: Option<&WorldDm>,
     deeds: &[String],
-    place_in: Option<&str>,
+    scene: Option<&ScenePictures>,
 ) -> PickFacts {
+    let place_in = scene.and_then(|s| s.inside.as_deref());
     let npcs = world.map(|w| w.npcs.as_slice()).unwrap_or_default();
     let alive = |id: &str| npcs.iter().any(|n| n.alive && n.id == id);
     let residents = npcs
@@ -192,7 +211,7 @@ pub fn facts_of(
         held.push(CAPTIVE_ROPED.into());
     }
     PickFacts {
-        daylight: daylight_of(world.map(|w| w.clock.watch)),
+        hour: hour_of(world.map(|w| w.clock.watch), scene.and_then(|s| s.hour)),
         flags: held,
         present: creatures.iter().map(|c| c.handle.0.clone()).collect(),
         people,
@@ -204,7 +223,7 @@ pub fn facts_of(
 pub fn seat_place(
     scene: &ScenePictures,
     picture: Option<&PlacePicture>,
-    daylight: SeatDaylight,
+    hour: SeatHour,
     drawing: Option<super::chapter::ChapterDrawing>,
 ) -> SeatPlace {
     let mut place = SeatPlace {
@@ -231,42 +250,39 @@ pub fn seat_place(
             dark: d.dark,
         }),
         daylight: None,
+        hour: None,
+        model: scene.model.clone(),
     };
-    set_time(&mut place, scene, daylight);
+    set_time(&mut place, scene, hour);
     place
 }
 
-/// What of the place follows the clock: day or night, and the plan painted for it.
-fn set_time(place: &mut SeatPlace, scene: &ScenePictures, daylight: SeatDaylight) {
+/// What of the place follows the clock: the hour, day or night, and the plan painted for it.
+fn set_time(place: &mut SeatPlace, scene: &ScenePictures, hour: SeatHour) {
+    let daylight = daylight_of(hour);
     let plan = plans_for(scene, daylight);
+    place.hour = Some(hour);
     place.daylight = Some(daylight);
     place.plan_art = plan.as_ref().map(|(art, _)| SeatPlanArt {
         light: art.light.clone(),
         dark: art.dark.clone(),
     });
-    place.plan_frame_ft = plan.map(|(_, f)| SeatPlanFrame {
-        west_ft: f.west_ft,
-        east_ft: f.east_ft,
-        south_ft: f.south_ft,
-        north_ft: f.north_ft,
-    });
+    place.plan_frame_ft = plan.map(|(_, f)| f.into());
 }
 
-/// The seat's place with the painted plan for this watch (TS `planAt`, MAP-39): the plan follows
-/// the clock within a scene, the picture stays the one picked as it opened. `None` when nothing
+/// The seat's place at this watch (TS `planAt`, MAP-39): its hour and its painted plan follow the
+/// clock within a scene, the picture stays the one picked as it opened. `None` when nothing
 /// changed.
-pub fn plan_at(place: &SeatPlace, scene: &ScenePictures, watch: Watch) -> Option<SeatPlace> {
-    if scene.plans.is_empty() {
-        return None;
-    }
+pub fn place_at(place: &SeatPlace, scene: &ScenePictures, watch: Watch) -> Option<SeatPlace> {
     let mut now = place.clone();
-    set_time(&mut now, scene, daylight_of(Some(watch)));
+    set_time(&mut now, scene, hour_of(Some(watch), None));
     (now != *place).then_some(now)
 }
 
 /// The first picture that fits, or none. A world person placed in the scene stands under their
 /// own id as handle; a pack's person by the scene file's `npc`.
 pub fn pick_picture<'a>(scene: &'a ScenePictures, facts: &PickFacts) -> Option<&'a PlacePicture> {
+    let daylight = daylight_of(facts.hour);
     let here: BTreeSet<&str> = facts
         .present
         .iter()
@@ -275,7 +291,7 @@ pub fn pick_picture<'a>(scene: &'a ScenePictures, facts: &PickFacts) -> Option<&
         .collect();
     scene.pictures.iter().find(|p| {
         let time = matches!(
-            (p.time, facts.daylight),
+            (p.time, daylight),
             (Time::Any, _) | (Time::Day, SeatDaylight::Day) | (Time::Night, SeatDaylight::Night)
         );
         time && p.when.as_ref().is_none_or(|w| facts.flags.contains(w))
@@ -295,6 +311,7 @@ pub fn read_scene_pictures(
         return Ok(IndexMap::new());
     };
     let (places, _) = read_place_records(&world);
+    let (skins, _) = read_skins(&world);
     let name = world
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -304,19 +321,21 @@ pub fn read_scene_pictures(
         .iter()
         .filter_map(|scene| {
             let place = places.get(scene.place.as_ref()?)?;
-            let shown = people_of(dir, &scene.id)
-                .map(|people| (scene.id.clone(), shown_of(place, &name, russian, people)));
+            let shown = people_of(dir, &scene.id).map(|people| {
+                let pictures = ScenePictures {
+                    hour: scene.hour,
+                    people,
+                    ..shown_of(place, &name, russian, &skins)
+                };
+                (scene.id.clone(), pictures)
+            });
             Some(shown)
         })
         .collect()
 }
 
-fn shown_of(
-    place: &PlaceRecord,
-    world: &str,
-    russian: bool,
-    people: IndexMap<String, String>,
-) -> ScenePictures {
+/// What a place's record gives every scene that plays there.
+fn shown_of(place: &PlaceRecord, world: &str, russian: bool, skins: &Skins) -> ScenePictures {
     let pick = |en: &String, ru: &String| if russian { ru.clone() } else { en.clone() };
     ScenePictures {
         id: place.id.clone(),
@@ -346,7 +365,12 @@ fn shown_of(
                 frame_ft: p.frame_ft,
             })
             .collect(),
-        people,
+        model: place
+            .model
+            .as_ref()
+            .map(|m| m.seat(world, &place.anchors, skins)),
+        hour: None,
+        people: IndexMap::new(),
         anchors: place
             .anchors
             .iter()
@@ -410,13 +434,16 @@ mod tests {
             look: "A yard.".into(),
             pictures: vec![],
             plans,
+            model: None,
+            hour: None,
             people: IndexMap::new(),
             anchors: IndexMap::new(),
         }
     }
 
     /// A watch passed in the same scene swaps the day plan for the night one, frame included, and
-    /// back at dawn; the same watch, or a place with no plans, changes nothing (MAP-39).
+    /// back at dawn; another watch of the same hour changes nothing (MAP-39). A place with no
+    /// plans still says the hour (CON-159).
     #[test]
     fn the_plan_follows_the_clock_within_a_scene() {
         let scene = yard(vec![
@@ -424,14 +451,14 @@ mod tests {
             plan("yard-day-dark", Time::Day, Theme::Dark, 0.0),
             plan("yard-night-light", Time::Night, Theme::Light, -10.0),
         ]);
-        let day = seat_place(&scene, None, SeatDaylight::Day, None);
+        let day = seat_place(&scene, None, SeatHour::Day, None);
         assert_eq!(
             day.plan_art.as_ref().map(|a| a.light.as_str()),
             Some("yard-day-light")
         );
-        assert_eq!(plan_at(&day, &scene, Watch::Afternoon), None);
+        assert_eq!(place_at(&day, &scene, Watch::Afternoon), None);
 
-        let night = plan_at(&day, &scene, Watch::Night).expect("night swaps the plan");
+        let night = place_at(&day, &scene, Watch::Night).expect("night swaps the plan");
         let art = night.plan_art.as_ref().expect("a night plan");
         assert_eq!(
             (art.light.as_str(), art.dark.as_deref()),
@@ -442,19 +469,47 @@ mod tests {
             (day.daylight, night.daylight),
             (Some(SeatDaylight::Day), Some(SeatDaylight::Night))
         );
-        assert_eq!(plan_at(&night, &scene, Watch::SmallHours), None);
+        assert_eq!(place_at(&night, &scene, Watch::SmallHours), None);
 
-        let dawn = plan_at(&night, &scene, Watch::Dawn).expect("dawn brings the day back");
-        assert_eq!(dawn, day);
+        let dawn = place_at(&night, &scene, Watch::Dawn).expect("dawn brings the day back");
+        let morning = SeatPlace {
+            hour: Some(SeatHour::Morning),
+            ..day.clone()
+        };
+        assert_eq!(dawn, morning);
 
         let bare = yard(vec![]);
+        let day = seat_place(&bare, None, SeatHour::Day, None);
+        let evening = place_at(&day, &bare, Watch::Evening).expect("the light turns low");
         assert_eq!(
-            plan_at(
-                &seat_place(&bare, None, SeatDaylight::Day, None),
-                &bare,
-                Watch::Night
-            ),
-            None
+            (evening.hour, evening.daylight, &evening.plate),
+            (Some(SeatHour::Evening), Some(SeatDaylight::Day), &day.plate)
+        );
+    }
+
+    /// The world's clock says the hour; where none runs, the scene does, and a scene that says
+    /// nothing is by day. Only the night is `night` (CON-159).
+    #[test]
+    fn the_hour_is_the_clocks_else_the_scenes_else_day() {
+        let (clock, stated) = (Some(Watch::Evening), Some(SeatHour::Night));
+        assert_eq!(hour_of(clock, stated), SeatHour::Evening);
+        assert_eq!(hour_of(None, stated), SeatHour::Night);
+        assert_eq!(hour_of(None, None), SeatHour::Day);
+        for (hour, light) in [
+            (SeatHour::Morning, SeatDaylight::Day),
+            (SeatHour::Day, SeatDaylight::Day),
+            (SeatHour::Evening, SeatDaylight::Day),
+            (SeatHour::Night, SeatDaylight::Night),
+        ] {
+            assert_eq!(daylight_of(hour), light);
+        }
+        let scene = ScenePictures {
+            hour: stated,
+            ..yard(vec![])
+        };
+        assert_eq!(
+            facts_of(&[], &[], None, &[], Some(&scene)).hour,
+            SeatHour::Night
         );
     }
 }

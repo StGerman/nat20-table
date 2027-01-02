@@ -7,6 +7,7 @@ use std::path::Path;
 
 use indexmap::IndexMap;
 use nat20_api_contract::{EndRule, EndWhen, Light, SceneEnding};
+use nat20_seat_contract::SeatHour;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -72,6 +73,14 @@ pub struct Header {
         skip_serializing_if = "Option::is_none"
     )]
     pub target_minutes: Option<i64>,
+    /// What in the scene is worth having, and for whom (AGT-219): the Narrator's alone, one
+    /// sentence.
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub matters: Option<String>,
     /// The Narrator offers a Short Rest here.
     #[serde(
         default,
@@ -115,6 +124,14 @@ pub struct Header {
         skip_serializing_if = "Option::is_none"
     )]
     pub light: Option<Light>,
+    /// The hour the scene plays at, for a run with no world clock (CON-159): `morning`, `day`,
+    /// `evening` or `night`; absent is day. Where a clock runs, the clock says it.
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub hour: Option<SeatHour>,
     /// The written endings that give story XP (API-79), in the engine's scene-file type.
     #[serde(default)]
     pub endings: Vec<SceneEnding>,
@@ -285,6 +302,9 @@ fn problems(h: &Header) -> Vec<String> {
     }
     if h.title_ru.as_deref() == Some("") {
         out.push("title_ru: empty".into());
+    }
+    if h.matters.as_deref().is_some_and(|m| m.trim().is_empty()) {
+        out.push("matters: empty".into());
     }
     if h.target_minutes.is_some_and(|m| m < 1) {
         out.push("target_minutes: a whole number from 1".into());
@@ -474,10 +494,16 @@ fn entry_of(scene: &TextScene) -> Json {
     if let Some(minutes) = h.target_minutes {
         entry.insert("target_minutes".into(), json!(minutes));
     }
+    if let Some(matters) = &h.matters {
+        entry.insert("matters".into(), json!(matters));
+    }
     entry.insert("prose".into(), json!(file_of(&scene.id)));
     let npcs: Vec<&String> = h.here.iter().chain(&h.later).collect();
     entry.insert("npcs".into(), json!(npcs));
     entry.insert("place".into(), json!(h.place));
+    if let Some(hour) = h.hour {
+        entry.insert("hour".into(), json!(hour));
+    }
     if let Some(rest) = h.rest {
         entry.insert("rest".into(), json!(rest));
     }
@@ -696,6 +722,19 @@ mod tests {
     }
 
     #[test]
+    fn a_header_says_what_matters_and_the_narrator_reads_it() {
+        let quay = "---\nplace: quay\ntitle: T\nmatters: A debt paid late.\n---\n";
+        let scene = parse("s1", quay).unwrap();
+        assert_eq!(super::told(quay), quay);
+        let entry = serde_json::to_value(entry_of(&scene)).unwrap();
+        assert_eq!(entry["matters"], "A debt paid late.");
+        assert_eq!(
+            parse("s1", &quay.replace("A debt paid late.", "' '")).unwrap_err(),
+            ["scenes/s1.md matters: empty"]
+        );
+    }
+
+    #[test]
     fn a_header_lists_what_lies_in_the_scene() {
         let cell =
             "---\nplace: cell\ntitle: T\nfinds:\n  - { item: hat_of_disguise, at: chest }\n---\n";
@@ -759,6 +798,19 @@ mod tests {
             "- **Three** goblins (`hill_goblin`).\n- Their rat (`tame_rat`)."
         );
         assert_eq!(stands["wolves"], "- Two wolves (`grey_wolf`).");
+    }
+
+    /// A scene states its hour for a run with no world clock (CON-159), and the Narrator reads it
+    /// where the window takes it from.
+    #[test]
+    fn a_scenes_hour_reaches_its_entry_and_an_unknown_one_is_refused() {
+        let text = YARD.replacen("---\n", "---\nhour: evening\n", 1);
+        let scene = parse("s3", &text).expect("a scene");
+        let entry = entry_of(&scene);
+        assert_eq!(entry.get("hour").and_then(Json::as_str), Some("evening"));
+        assert!(super::told(&text).contains("hour: evening"));
+        let noon = text.replace("evening", "noon");
+        assert!(parse("s3", &noon).unwrap_err()[0].contains("noon"));
     }
 
     /// A scene without `stands` is told whole, byte for byte.

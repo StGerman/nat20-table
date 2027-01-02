@@ -193,6 +193,7 @@ Why the project is shaped the way it is: one record per decision that had real a
 | [0181](0181-a-sheet-reads-as-plain-lines.md) | The players and the suggester read a character's sheet as plain lines (D); not JSON (A), not TOON (B), not TRON (C), which Sol reads as well and which are longer | Accepted | 2026-12-30 | Stas (card, 2026-12-30), as Claude recommended |
 | [0182](0182-the-narrator-decides-and-the-engine-keeps-the-facts.md) | The Narrator decides where the story goes, when a foe gives in and who turns up; the engine keeps the facts and is told why (C); not the prompts alone (A), not the gates dropped (B), not the written condition taken from the engine (D) | Accepted | 2027-01-02 | Stas (thread, 2027-01-01 and 2027-01-02) |
 | [0183](0183-a-called-creature-follows-its-callers-standing-order.md) | A called creature follows a standing order its caller gives as one of their own options, and the engine carries it out (A); not a prompt of its own each round (B), not the Narrator playing it (C) | Proposed | 2027-01-01 | Stas asked for it (Summons thread), Lev Neiman drafted |
+| [0184](0184-a-place-goes-out-as-plain-solids.md) | A place goes to the app as plain solids in feet with painted skins (A), inside the seat's `place`; not a finished 3D file (B), not data shipped in the app (C) | Proposed | 2027-01-01 | Claude, under the design Stas started |
 
 ## Open questions to watch
 

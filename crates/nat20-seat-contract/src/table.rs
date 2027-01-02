@@ -17,7 +17,7 @@ use nat20_api_contract::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::PlayerIntent;
+use crate::{PlayerIntent, SeatModel};
 
 /// One thing the table shows the human's seat, tagged by `kind`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -823,6 +823,28 @@ pub struct SeatPlace {
     /// absent from a table that does not say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub daylight: Option<SeatDaylight>,
+    /// The hour here now (CON-159), for the light a window draws the place in; `daylight` is
+    /// `night` exactly when this is. Absent from a table that does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hour: Option<SeatHour>,
+    /// The place as a model (CON-159): what stands there, for a window that draws it itself.
+    /// Absent when the place has none yet; its painted plan stands then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<SeatModel>,
+}
+
+/// The hour of a place, as its light is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SeatHour {
+    /// First light: the watch of dawn.
+    Morning,
+    /// Full day, and any time nobody states.
+    Day,
+    /// Low sun: the watch of evening. Still `day` in `daylight`.
+    Evening,
+    /// The night and the small hours.
+    Night,
 }
 
 /// Day or night. The evening is day; only the night and the small hours are night.
@@ -866,7 +888,7 @@ pub struct SeatPlanArt {
     pub dark: Option<String>,
 }
 
-/// The ground a painted plan covers, in feet.
+/// The ground a painted plan or a model covers, in feet.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SeatPlanFrame {
     /// The west edge.
