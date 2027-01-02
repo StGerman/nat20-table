@@ -2,6 +2,8 @@
 
 Status: Accepted 2027-01-02 (Stas, 10:27Z: «Да согласен», yes to §16's five questions as recommended). Lev Neiman, 2027-01-01 (UTC; the scope's 2027-01-02 is Jerusalem time), branch `table/summons-scope-and-design` at main 12744a10; fork `StGerman/nat20` `master` at 4eb1188a; contract 1.0.0-dev.132. Scope: `docs/scope/summons-scope.md` (read it first, this page stands on it). The choice of who directs a called creature is decision 0183. Author's read: this page carries no verdict on itself. Zoya's board check and Vera's read of §10 are quoted in §18; Nina's references on choice 1 are in §17.
 
+Added after acceptance, Proposed 2027-01-02: the order in words and Command's own word, [`summons-order-in-words-design.md`](summons-order-in-words-design.md) (section 19; decisions 0187 and 0188). Its 19.3 names the exceptions to O2, O6, exit row 5 and §12.
+
 ## 1. Summary
 
 A player can call something to the table and see it there: an owl on the map with their own mark on it, a hammer of light beside the archer, a bear out of a bag. They direct it on their own turn, in the same list as their hero's moves or in the same typed words, and it then does that by the engine's rules until told otherwise. When it goes, the table says why, and nobody tells it again.
