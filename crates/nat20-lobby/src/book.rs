@@ -23,6 +23,8 @@ pub const NONCE_LIFE: u32 = 15 * 60;
 /// Devices that stay signed up to one account; the oldest gives way.
 const DEVICES: u32 = 8;
 
+/// The book as it first was. A table that is new since stands here too; a change to one that was
+/// here goes into [`CHANGES`].
 const TABLES: &str = "
 CREATE TABLE IF NOT EXISTS nonces (
     nonce   TEXT PRIMARY KEY,
@@ -72,6 +74,21 @@ CREATE TABLE IF NOT EXISTS tables (
     opened  INTEGER NOT NULL
 ) STRICT;
 ";
+
+/// What changed in the book's tables since, in order. SQLite's `user_version` says how many of them
+/// a book has.
+const CHANGES: &[&str] = &["ALTER TABLE stories ADD COLUMN openings INTEGER NOT NULL DEFAULT 0"];
+
+fn bring_up(book: &Connection) -> rusqlite::Result<()> {
+    book.execute_batch(TABLES)?;
+    let has: u32 = book.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    for (now, change) in (1..).zip(CHANGES).skip(has as usize) {
+        book.execute_batch(&format!(
+            "BEGIN; {change}; PRAGMA user_version = {now}; COMMIT;"
+        ))?;
+    }
+    Ok(())
+}
 
 /// The book. Every call is one short transaction.
 pub struct Book(Mutex<Connection>);
@@ -123,8 +140,17 @@ pub struct Story {
     pub own_hero: Option<String>,
     /// The language it is told in.
     pub language: Language,
-    /// The table that played it last.
-    pub last_table: Option<String>,
+}
+
+/// One opening of a story: the account has one table at a time, so nobody else writes as it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Opening {
+    /// Whose story it is.
+    pub account: String,
+    /// The story.
+    pub story: String,
+    /// Which opening it is, from 1.
+    pub number: u32,
 }
 
 /// A table that runs, or that was about to when the lobby went down.
@@ -190,7 +216,7 @@ impl Book {
             .and_then(|()| book.pragma_update(None, "foreign_keys", true))
             // What is deleted is written over, not only let go.
             .and_then(|()| book.pragma_update(None, "secure_delete", true))
-            .and_then(|()| book.execute_batch(TABLES))
+            .and_then(|()| bring_up(&book))
             .map_err(told)?;
         Ok(Self(Mutex::new(book)))
     }
@@ -335,7 +361,7 @@ impl Book {
 
     fn find_story(&self, by: &'static str, account: &str, value: &str) -> Said<Option<Story>> {
         let sql = format!(
-            "SELECT id, adventure, own_hero, language, last_table FROM stories
+            "SELECT id, adventure, own_hero, language FROM stories
              WHERE account = ?1 AND {by} = ?2 AND ended = 0 AND deleting = 0"
         );
         let read = |row: &Row| {
@@ -344,7 +370,6 @@ impl Book {
                 adventure: row.get(1)?,
                 own_hero: row.get(2)?,
                 language: language(&row.get::<_, String>(3)?),
-                last_table: row.get(4)?,
             })
         };
         let book = self.lock();
@@ -413,8 +438,33 @@ impl Book {
                  SELECT ?1, ?2, ?3, ?4 WHERE (SELECT count(*) FROM tables) < ?5",
                 params![table.account, table.id, table.story, now, most],
             )?;
-            Ok(if put == 0 { Claim::Full } else { Claim::Yours })
+            if put == 0 {
+                return Ok(Claim::Full);
+            }
+            // A number of its own each time, whatever becomes of the table: what it writes lies
+            // apart from every other opening's.
+            book.execute(
+                "UPDATE stories SET openings = openings + 1 WHERE id = ?1",
+                [&table.story],
+            )?;
+            Ok(Claim::Yours)
         })
+    }
+
+    /// Which opening of which story `table` is; `None` for a table that is not in the book any
+    /// more, or plays no story.
+    pub fn opening(&self, table: &str) -> Said<Option<Opening>> {
+        let sql = "SELECT stories.account, stories.id, stories.openings
+                   FROM tables JOIN stories ON stories.id = tables.story WHERE tables.id = ?1";
+        let read = |row: &Row| {
+            Ok(Opening {
+                account: row.get(0)?,
+                story: row.get(1)?,
+                number: row.get(2)?,
+            })
+        };
+        let book = self.lock();
+        book.query_row(sql, [table], read).optional().map_err(told)
     }
 
     /// The table is ready at `link`: its story was played last by it. False when its account is
@@ -529,4 +579,25 @@ fn table_of(row: &Row) -> rusqlite::Result<Table> {
         story: row.get(2)?,
         link: row.get(3)?,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_older_book_is_brought_up_once() {
+        let file = std::env::temp_dir().join(format!("nat20-book-{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        Connection::open(&file)
+            .unwrap()
+            .execute_batch(TABLES)
+            .unwrap();
+        for _ in 0..2 {
+            let book = Book::open(&file).unwrap();
+            let asked = "SELECT COUNT(openings) FROM stories";
+            let stories = book.lock().query_row(asked, (), |row| row.get::<_, u32>(0));
+            assert_eq!(stories, Ok(0));
+        }
+    }
 }
