@@ -309,3 +309,28 @@ async fn an_app_gets_the_newest_build_it_can_talk_to() {
     })
     .await;
 }
+
+/// A lobby that went back to an earlier image (CON-167) leaves the table that runs alone, and does
+/// not hand that image a story the later one played.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rollback_opens_no_story_of_the_later_build() {
+    let mut world = World::new("rollback", false, 600).await;
+    world.lobby_of("tables:one", "old").await;
+    let lobby = world.lobby_of("tables:two", "old").await;
+    let reader = account(lobby.book(), "reader");
+    let opened = lobby.open(&reader, new("one"), Some("old")).await.unwrap();
+
+    let lobby = world.lobby_of("tables:one", "old").await;
+    let same = lobby.open(&reader, new("one"), Some("old")).await;
+    assert_eq!(same, Ok(opened), "its table still runs");
+    lobby.open(&reader, new("two"), Some("old")).await.unwrap();
+    let (_, asked) = world.cloud.seen().pop().unwrap();
+    assert_eq!(asked["config"]["image"], "tables:one");
+    for wires in [Some("old"), None] {
+        let refused = lobby.open(&reader, new("one"), wires).await;
+        assert_eq!(refused, Err(NotOpened::OtherBuild));
+    }
+
+    let lobby = world.lobby_of("tables:three", "old").await;
+    lobby.open(&reader, new("one"), Some("old")).await.unwrap();
+}

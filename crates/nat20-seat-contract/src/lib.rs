@@ -77,6 +77,7 @@ pub struct Nat20Seat {
     pub offer_list: OfferList,
     pub own_hero_list: OwnHeroList,
     pub story_list: StoryList,
+    pub open_query: OpenQuery,
     pub open_story: OpenStory,
     pub story_opened: StoryOpened,
     pub story_deleted: StoryDeleted,

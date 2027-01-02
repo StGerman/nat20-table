@@ -185,6 +185,17 @@ public enum Lobby {
         }
     }
 
+    /// What `POST /open` says beside its body, as the URL's query.
+    public struct OpenQuery: Equatable, Sendable, Codable {
+        /// Which table the app can talk to: the id of the wires it was built with, `cloud` in
+        /// `generated/nat20-seat.wires.json`. Without it, the lobby starts its newest table.
+        public let wires: String?
+
+        public init(wires: String? = nil) {
+            self.wires = wires
+        }
+    }
+
     /// Asks for a table. An account has one running at a time: asking for another saves the one that
     /// runs and puts it away first, and asking for the same one gives its link again.
     public enum OpenStory: Equatable, Sendable, Codable {

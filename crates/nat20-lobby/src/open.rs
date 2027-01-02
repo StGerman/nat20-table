@@ -76,19 +76,22 @@ impl Lobby {
                 (Some(story), language)
             }
         };
+        let id = story.as_ref().map(|story| story.id.clone());
+        let held = self.book.table(account)?;
+        if let Some(held) = &held
+            && held.story == id
+            && let Some(link) = &held.link
+            && self.talks(held.build, wires)?
+            && self.games.runs(&held.id).await?
+        {
+            let link = link.clone();
+            return Ok(StoryOpened { story: id, link });
+        }
         // A save of a later build is no story to an earlier one, which would end it.
         if story.as_ref().is_some_and(|story| story.build > build.id) {
             return Err(NotOpened::OtherBuild);
         }
-        let id = story.as_ref().map(|story| story.id.clone());
-        if let Some(held) = self.book.table(account)? {
-            if held.story == id
-                && let Some(link) = held.link
-                && self.talks(held.build, wires)?
-                && self.games.runs(&held.id).await?
-            {
-                return Ok(StoryOpened { story: id, link });
-            }
+        if let Some(held) = held {
             self.put_away(&held.id).await?;
             // It may have said that its story is over, or that another table played it last.
             if let Some(id) = &id {

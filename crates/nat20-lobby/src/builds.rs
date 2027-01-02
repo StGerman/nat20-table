@@ -17,8 +17,8 @@ const KEPT: i64 = 90 * 24 * 60 * 60;
 /// A build that was deployed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Build {
-    /// Which deploy it was: a later one has a higher number, one that went back to an older image
-    /// too.
+    /// Its age: a build that came later has a higher number. One that is deployed again keeps its
+    /// own, so a story that a later build played stays shut to it.
     pub id: i64,
     /// Its image.
     pub image: String,
@@ -36,19 +36,20 @@ impl Book {
     pub fn deployed(&self, wires: &str, image: &str) -> Said<()> {
         self.change(|book| {
             book.execute(
-                "INSERT INTO builds (wires, image) SELECT ?1, ?2 WHERE NOT EXISTS (
-                     SELECT 1 FROM builds WHERE id = (SELECT max(id) FROM builds)
-                     AND wires = ?1 AND image = ?2)",
+                "INSERT INTO builds (wires, image, turn)
+                 VALUES (?1, ?2, (SELECT coalesce(max(turn), 0) + 1 FROM builds))
+                 ON CONFLICT (wires, image) DO UPDATE SET turn = excluded.turn
+                 WHERE turn < (SELECT max(turn) FROM builds)",
                 [wires, image],
             )
         })
         .map(|_| ())
     }
 
-    /// The newest build that speaks `wires`; of them all, without.
+    /// The build deployed last of those that speak `wires`; of them all, without.
     pub fn build(&self, wires: Option<&str>) -> Said<Option<Build>> {
         let sql = "SELECT id, image FROM builds WHERE ?1 IS NULL OR wires = ?1
-                   ORDER BY id DESC LIMIT 1";
+                   ORDER BY turn DESC LIMIT 1";
         let read = |row: &rusqlite::Row| {
             Ok(Build {
                 id: row.get(0)?,
@@ -79,13 +80,13 @@ impl Book {
         .map(|_| ())
     }
 
-    /// What has to change in the images that are kept. The newest needs nobody: the lobby runs it.
+    /// What has to change in the images that are kept. The one deployed last needs nobody: the lobby runs it.
     fn to_keep(&self, now: i64) -> Said<Vec<Keep>> {
         let sql = "SELECT wires, want FROM (
                        SELECT wires, kept, CASE WHEN asked > ?1 AND wires IS NOT (
-                           SELECT wires FROM builds ORDER BY id DESC LIMIT 1) THEN (
+                           SELECT wires FROM builds ORDER BY turn DESC LIMIT 1) THEN (
                            SELECT image FROM builds WHERE builds.wires = apps.wires
-                           ORDER BY id DESC LIMIT 1) END AS want
+                           ORDER BY turn DESC LIMIT 1) END AS want
                        FROM apps)
                    WHERE want IS NOT kept ORDER BY wires";
         self.list(sql, [now - KEPT], |row| {

@@ -52,6 +52,9 @@
     "offer_list": {
       "$ref": "#/$defs/OfferList"
     },
+    "open_query": {
+      "$ref": "#/$defs/OpenQuery"
+    },
     "open_story": {
       "$ref": "#/$defs/OpenStory"
     },
@@ -123,6 +126,7 @@
     "offer_list",
     "own_hero_list",
     "story_list",
+    "open_query",
     "open_story",
     "story_opened",
     "story_deleted",
@@ -8458,6 +8462,19 @@
         "id",
         "name"
       ]
+    },
+    "OpenQuery": {
+      "description": "What `POST /open` says beside its body, as the URL's query.",
+      "type": "object",
+      "properties": {
+        "wires": {
+          "description": "Which table the app can talk to: the id of the wires it was built with, `cloud` in\n`generated/nat20-seat.wires.json`. Without it, the lobby starts its newest table.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
     },
     "OpenStory": {
       "description": "Asks for a table. An account has one running at a time: asking for another saves the one that\nruns and puts it away first, and asking for the same one gives its link again.",

@@ -9,12 +9,11 @@
 //! | `GET /heroes` | none | [`OwnHeroList`] |
 //! | `GET /art/{path}` | none | the picture |
 //! | `GET /stories` | none | [`StoryList`] |
-//! | `POST /open?wires=<id>` | [`OpenStory`] | [`StoryOpened`] |
+//! | `POST /open?wires=<id>` ([`OpenQuery`]) | [`OpenStory`] | [`StoryOpened`] |
 //! | `DELETE /stories/{id}` | none | [`StoryDeleted`] |
 //! | `DELETE /account` | none | [`AccountDeleted`] |
 //!
-//! `wires` says which table the app can talk to: the id of the wires it was built with, `cloud` in
-//! `generated/nat20-seat.wires.json`. All but the first two carry `Authorization: Bearer <account token>`. Any refusal answers
+//! All but the first two carry `Authorization: Bearer <account token>`. Any refusal answers
 //! [`LobbyError`] with an HTTP status of 4xx or 503. Nothing here says what a player view could
 //! not (Rule 3): a story is known by its title, its hero and the name of the place it stopped at.
 
@@ -138,6 +137,15 @@ pub struct StoryInfo {
     pub language: Language,
     /// When it was last opened or left: RFC 3339, in UTC.
     pub last_played: String,
+}
+
+/// What `POST /open` says beside its body, as the URL's query.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct OpenQuery {
+    /// Which table the app can talk to: the id of the wires it was built with, `cloud` in
+    /// `generated/nat20-seat.wires.json`. Without it, the lobby starts its newest table.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wires: Option<String>,
 }
 
 /// Asks for a table. An account has one running at a time: asking for another saves the one that

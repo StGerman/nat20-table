@@ -19,8 +19,8 @@ use axum::{
 };
 use nat20_seat_contract::{
     AccountDeleted, GameHeard, GameHero, GameLeft, GameReady, GameStore, Language, LobbyError,
-    LobbyErrorCode, OfferList, OpenStory, OwnHeroList, SignUp, SignUpNonce, SignedUp, StoryDeleted,
-    StoryList, StoryOpened,
+    LobbyErrorCode, OfferList, OpenQuery, OpenStory, OwnHeroList, SignUp, SignUpNonce, SignedUp,
+    StoryDeleted, StoryList, StoryOpened,
 };
 use nat20_table::{art, token};
 use serde::Deserialize;
@@ -279,14 +279,9 @@ async fn whole<T: Send + 'static>(
     tokio::spawn(what).await.map_err(|e| e.to_string())
 }
 
-#[derive(Deserialize)]
-struct WithWires {
-    wires: Option<String>,
-}
-
 async fn open(
     State(lobby): State<Arc<Lobby>>,
-    Query(app): Query<WithWires>,
+    Query(app): Query<OpenQuery>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Answer<StoryOpened> {
