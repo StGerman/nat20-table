@@ -989,7 +989,7 @@ pub enum CommandResult {
         /// Projected for the request's `viewer`.
         state: State,
         /// The party was here before, in this session or in the one it goes on with, and the
-        /// scene stands as they left it (API-128). Left out otherwise.
+        /// scene stands as they left it (API-128). For the DM only; left out otherwise.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         again: bool,
     },
