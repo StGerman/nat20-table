@@ -325,6 +325,48 @@ fn a_russian_full_stop_goes_after_the_quote() {
     assert_eq!(quoted(Lang::En, "Noted."), "\"Noted.\"");
 }
 
+/// A script names a trade by its id, whatever the clerk wrote for the question: one of his four
+/// (the cleric), one folded away in the book (the bard), and, by the book's own clerk, one on
+/// the screen from the first (the fighter). A trade the book does not have is skipped and said,
+/// and the visit goes on as if the script had said nothing there.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_script_names_a_trade_by_its_id() {
+    use nat20_table::arrivals::ByTheBook;
+    let book = Book::read(&repo()).expect("the book");
+    let named = |id: &str| vec![("trade".to_string(), Answer::Written(id.into()))];
+    for trade in ["cleric", "bard"] {
+        let fake = Arc::new(model(|_| ("Just as you say.".into(), "favour")));
+        let mut clerk = clerk(fake);
+        let answers = named(trade);
+        let played = script(&book, Lang::En, &mut clerk, &answers);
+        let (lines, made) = tokio::time::timeout(std::time::Duration::from_secs(20), played)
+            .await
+            .expect("the visit ends")
+            .expect("the book closes");
+        assert_eq!(made.trade, trade, "{lines:#?}");
+        assert!(
+            !lines.iter().any(|l| l.contains("not on offer")),
+            "{lines:#?}"
+        );
+    }
+    let (_, made) = script(&book, Lang::En, &mut ByTheBook, &named("fighter"))
+        .await
+        .expect("the book closes");
+    assert_eq!(made.trade, "fighter");
+    let (lines, made) = script(&book, Lang::En, &mut ByTheBook, &named("plumber"))
+        .await
+        .expect("the book closes");
+    let skipped = "(the script's answer at trade was not on offer; skipped)";
+    assert!(lines.iter().any(|l| l == skipped), "{lines:#?}");
+    let (_, unscripted) = script(&book, Lang::En, &mut ByTheBook, &[])
+        .await
+        .expect("the book closes");
+    assert_eq!(
+        made.trade, unscripted.trade,
+        "a skipped answer leaves the list as it was"
+    );
+}
+
 /// A script that never lets the book close is an error, not a visit.
 #[tokio::test]
 async fn a_script_that_loops_is_an_error() {
