@@ -22,7 +22,7 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 
 ## 1.0.0-dev.135, a scene carried into another (API-129, 2027-01-02)
 - Additive (protocol §2): `carry_scene{scene_id}`, by which the checks, hazards and endings of a scene the party passed by work in the loaded one, once; a saved scene (`save_roster`, `resume`) gains `endings` and `carried`.
-- Behaviour: a person placed with `place_creature` who is free and on their feet goes home when the party leaves; one the party left tied, yielded or down in another scene can't be placed (`bad_request`). An ending reached in a scene stays reached in the session that goes on from a save.
+- Behaviour: a person placed with `place_creature` who is free and on their feet goes home when the party leaves; one the party left tied, yielded or down in another scene can't be placed (`rejected`, the new reason `person_kept`). An ending reached in a scene stays reached in the session that goes on from a save.
 - New fixture `scene_carried.jsonl`, with the scene `left_ford`. Recorded again: `scene_as_left_people.jsonl`, whose saved scene now names the ending reached, and `errors.jsonl`, whose list of commands gains this one.
 - The seat wire is unchanged.
 
