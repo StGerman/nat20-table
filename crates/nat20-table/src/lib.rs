@@ -68,6 +68,7 @@ pub mod go_menu;
 pub mod guards;
 pub mod guide;
 mod heard_turns;
+pub mod hero_files;
 pub mod hero_party;
 pub mod hold_lines;
 pub mod home;
