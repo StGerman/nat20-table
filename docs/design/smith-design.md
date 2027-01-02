@@ -1,6 +1,6 @@
 # The smith («Кузнец»): design
 
-Status: Proposed. Lev, 2027-01-02, on table main 0bb5b86b and studio main 93b4807. Stas on `long-tail-scope.md` §9 (2027-01-02, 09:49Z): gear breaks for good, and «Делаем кузнеца в v1». Decision 0186; it stands on `long-tail-design.md` §3.1 and decision 0185. Zoya's board check and Vera's read are quoted in §6.
+Status: Accepted by Stas, 2027-01-02, 10:19Z (a card in the thread: «Чинит и продаёт»: the smith mends, and sells plain weapons and armor). Lev, 2027-01-02, on table main 0bb5b86b and studio main 93b4807. Stas on `long-tail-scope.md` §9 (2027-01-02, 09:49Z): gear breaks for good, and «Делаем кузнеца в v1». Decision 0186; it stands on `long-tail-design.md` §3.1 and decision 0185. Zoya's board check and Vera's read are quoted in §6.
 
 ## 1. Summary
 
@@ -16,9 +16,9 @@ The question: the smith is behind you, so is this fight worth your sword? The re
 | «Сколько он берёт?» | The Narrator reads the place's price |
 | «И кольчугу», with 1 GP left | Refused. Kit may hand him the coin first (`give`) |
 | «Торгуюсь» | The smith says why not, in his own words (§10), and the map's price stays |
-| «Куплю новый меч» | Question 1 |
+| «Куплю новый меч» | The smith sells him one at its SRD price (§14) |
 
-4 of 5; all five if question 1 is yes.
+All five.
 
 ## 3. What the world keeps
 
@@ -104,7 +104,7 @@ Her sketch of the person, not final text: **Gunnar («Гуннар», a working 
 | 1 | Table: contract, world and engine (§5), protocol §4, a fixture; after the long tail's T3 | M |
 | 2 | Table: the tool, the wake line, the lines of §6 and §7, the button | M |
 | 3 | Studio: the smith, the forge in Wendford's prose, his portrait; then the lock | S |
-| 4 | If question 1 is yes: `buy` | M |
+| 4 | Table: `buy` (§14): contract, engine, tool and lines | M |
 
 The long tail's C1 leaves mending callable without the spell. No app PR.
 
@@ -123,8 +123,10 @@ The long tail's C1 leaves mending callable without the spell. No app PR.
 - **Nobody goes:** an AI hero walks past with a worn sword. K5 counts it; the wake line is the first answer.
 - **The visit is nearly free** to a rich hero: its weight is the hour, and that there is one forge. The price is data.
 
-## 14. Question for Stas
+## 14. The one question, answered
 
-1. **A destroyed thing has no priced way back.** The only new sword today is one the Narrator lays down (`place_item`): free, at his word. The roster keeps the loss, and buying is the merchant milestone's (`things-scope.md` §4). Refinement: the smith also sells plain weapons, armour and shields at the registry's SRD value (`buy{actor, item}`, to `world`, reason `trade`); no stock, no selling. Cost: PR 4, and one line out of that milestone. Chain Mail is 75 GP, so lost mail comes back as something lesser. Recommendation: yes.
+Stas, 2027-01-02, 10:19Z: yes, he sells too.
+
+1. **A destroyed thing has no priced way back.** The only new sword today is one the Narrator lays down (`place_item`): free, at his word. The roster keeps the loss, and buying is the merchant milestone's (`things-scope.md` §4). Refinement: the smith also sells plain weapons, armour and shields at the registry's SRD value (`buy{actor, item}`, to `world`, reason `trade`); no stock, no selling. Cost: PR 4, and one line out of that milestone. Chain Mail is 75 GP, so lost mail comes back as something lesser. The recommendation was yes.
 
 The choice of carrier is decision 0186; the price and the hour are data and one constant, easy to turn round.
