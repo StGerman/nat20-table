@@ -3,6 +3,18 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.135, a scene carried into another (API-129, 2027-01-02)
+- Additive (protocol §2): `carry_scene{scene_id}`, by which the checks, hazards and endings of a scene the party passed by work in the loaded one, once; a saved scene (`save_roster`, `resume`) gains `endings` and `carried`.
+- Behaviour: a person placed with `place_creature` who is free and on their feet goes home when the party leaves; one the party left tied, yielded or down in another scene can't be placed (`rejected`, the new reason `person_kept`). An ending reached in a scene stays reached in the session that goes on from a save.
+- New fixture `scene_carried.jsonl`, with the scene `left_ford`. Recorded again: `scene_as_left_people.jsonl`, whose saved scene now names the ending reached, and `errors.jsonl`, whose list of commands gains this one.
+- The seat wire is unchanged.
+
+## 1.0.0-dev.134, a scene the party comes back to stands as they left it (API-128, 2027-01-02)
+- Additive (protocol §2, §2.1, §4.15): `load_scene`'s result gains an optional `again`; `save_roster`'s gains `scenes` and `came_to`, and `new_session{resume}` takes both; a scene file gains `on_load_with`, and a scene creature `with`, the person who must come along for the deed to be written or the creature to be there.
+- Behaviour, in a session with no campaign: a scene loaded again stands as the party left it, its dead dead, its foes wounded, tied or gone, its things where they lie, its checks and fights spent, and `stands` is not rolled again. Until now it was set up afresh from its file. A creature taken along may be carried back into the scene that first placed it (it was `bad_scene`).
+- New fixture `scene_as_left.jsonl`, with the scenes `left_yard`, `left_cellar` and `left_home`, and `scene_as_left_people.jsonl`, with `left_hall`: somebody freed, healed or given something elsewhere is so wherever an earlier visit left them, and one of the party who stayed behind keeps their level, and a save on a second visit has the scene as it stands then, so a torch picked up is not there twice. Recorded again: `hurt_person.jsonl`, whose green now takes a party in; `carry.jsonl`, whose refusal of a carried creature the scene also places now asks for a scene not yet visited; `margin_notes.jsonl`, `roster_dead.jsonl`, `site.jsonl` and `site_deeds.jsonl`, whose saves now hold the scenes left.
+- The seat wire is unchanged.
+
 ## The player's own hero in the cloud, and agent wire 5 (CON-129, CON-144, 2027-01-01)
 - Agent wire 5 (protocol §10): the arrivals book's clerk is an agent of his table, `clerk`, woken with the new kind `book`; his prompt is in the table's pack. The wire's version and hash change, so the app needs the phone library of this table. His link now carries `peer`, `via` and `pass`, and the book is visited from any network; `contract/seat/arrivals.jsonl` is the book with no model and is unchanged.
 - Additive (protocol §10.1): `GET /heroes`, `GET /art/{path}` and the refusal `hero_busy` (409).

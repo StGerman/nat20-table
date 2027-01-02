@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
-use nat20_api_contract::{Handle, Roster};
+use nat20_api_contract::{CameTo, Handle, LeftScene, Roster};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -224,6 +224,13 @@ pub struct SceneSave {
     pub flags: Vec<String>,
     /// The party as the engine saves it.
     pub roster: Roster,
+    /// The scenes the party has been in, as they left them (API-128). A save from before has
+    /// none: each loads from its file.
+    #[serde(default)]
+    pub left: Vec<LeftScene>,
+    /// Who came with the party into this scene (API-128).
+    #[serde(default)]
+    pub came_to: Option<CameTo>,
     /// The story's part of the table's state.
     pub table: Map<String, Value>,
     /// The loop's own.

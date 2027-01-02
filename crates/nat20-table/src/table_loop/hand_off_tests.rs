@@ -20,7 +20,7 @@ use crate::pack::read::{read_skeleton, read_text_scenes};
 use crate::roster::{Party, PartyChoice};
 use crate::scripted::{ScriptedPlayer, ScriptedPlayerPolicy, ScriptedSeat, SeatPolicy};
 use crate::state::{GameState, StopKind, TableOptions, write_out};
-use crate::tools::{FightTerms, TextSceneTerms};
+use crate::tools::{EndReason, FightTerms, TextSceneTerms};
 use crate::transcript::DmWake;
 
 /// The stat block of the foe the tests stand in the yard.
@@ -63,7 +63,9 @@ impl DmAgent for Walks {
                 return Ok(None);
             }
             if self.refuses {
-                let refused = tools.end_adventure("They walk away.", true).await?;
+                let refused = tools
+                    .end_adventure("They walk away.", EndReason::TurnedDown)
+                    .await?;
                 assert!(refused.ok, "{}", refused.text);
                 return Ok(None);
             }
@@ -76,7 +78,9 @@ impl DmAgent for Walks {
                     assert!(loaded.ok, "{}", loaded.text);
                 }
                 None => {
-                    let over = tools.end_adventure("The road ends here.", false).await?;
+                    let over = tools
+                        .end_adventure("The road ends here.", EndReason::Finished)
+                        .await?;
                     assert!(over.ok, "{}", over.text);
                 }
             }
@@ -358,7 +362,10 @@ impl TableLoop {
     async fn ends_after(&self, ending: &str) {
         let closed = self.dm_tools.end_scene(ending).await.expect("answered");
         assert!(closed.ok, "{}", closed.text);
-        let over = self.dm_tools.end_adventure("The end.", false).await;
+        let over = self
+            .dm_tools
+            .end_adventure("The end.", EndReason::Finished)
+            .await;
         let over = over.expect("answered");
         assert!(over.ok, "{}", over.text);
     }
@@ -403,7 +410,10 @@ async fn the_next_adventure_follows_only_a_run_that_ended_in_play() {
     let table = TableLoop::new(lo);
     table.loads("p1_quay", None).await;
     table.dm_tools.start_wake();
-    let refused = table.dm_tools.end_adventure("They walk away.", true).await;
+    let refused = table
+        .dm_tools
+        .end_adventure("They walk away.", EndReason::TurnedDown)
+        .await;
     assert!(refused.expect("answered").ok);
     assert!(!table.follows_on().await);
 
@@ -434,7 +444,10 @@ async fn a_party_all_down_goes_on_only_after_an_ending_that_closes() {
         table.dm_tools.start_wake();
         let hero = table.human().expect("the hero").0;
         // On their feet in a scene that is not the last, the adventure does not end.
-        let early = table.dm_tools.end_adventure("The end.", false).await;
+        let early = table
+            .dm_tools
+            .end_adventure("The end.", EndReason::Finished)
+            .await;
         assert!(!early.expect("answered").ok);
         table.beaten(&[&hero], |party| party.iter().all(fell)).await;
         let party = table.party_now().await;

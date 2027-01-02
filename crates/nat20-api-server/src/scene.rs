@@ -9,8 +9,8 @@ use std::{
 };
 
 use nat20_api_contract::{
-    ApiError, Consequence, Encounter, EndCombatReason, EndWhen, ErrorCode, Placement, PointFt,
-    SceneCreature, SceneFile, Side, SurrenderTrigger,
+    ApiError, Consequence, Encounter, EndCombatReason, EndWhen, ErrorCode, Hazard, Placement,
+    PointFt, ScenarioCheck, SceneCreature, SceneFile, Side, SurrenderTrigger,
 };
 
 use crate::{
@@ -165,6 +165,11 @@ fn check_deeds_and_endings(scene: &SceneFile) -> Result<(), ApiError> {
         if !loaded.insert(deed.as_str()) {
             return refused(format!("The scene's on_load names the deed {deed} twice."));
         }
+    }
+    if let Some(who) = &scene.on_load_with
+        && !is_snake_case(who)
+    {
+        return refused(format!("on_load_with {who:?} must be in snake_case."));
     }
     for deed in &scene.on_load_unless {
         check_deed(deed)?;
@@ -385,6 +390,23 @@ pub fn position(scene: &SceneFile, at: &Placement) -> PointFt {
     }
 }
 
+/// The way into a scene with no `party_start`, for a party that comes back to it (API-128): the
+/// anchor nearest to where its file first stood the party.
+pub fn way_back(scene: &SceneFile) -> Vec<String> {
+    let ours = scene.creatures.iter().find(|c| c.side == Side::Party);
+    let Some(stood) = ours.map(|c| position(scene, &c.at)) else {
+        return Vec::new();
+    };
+    let far = |a: &nat20_api_contract::Anchor| {
+        (a.position_ft.x_ft - stood.x_ft).hypot(a.position_ft.y_ft - stood.y_ft)
+    };
+    let near = scene
+        .anchors
+        .iter()
+        .min_by(|a, b| far(a).total_cmp(&far(b)));
+    near.map(|a| a.id.clone()).into_iter().collect()
+}
+
 /// Two creatures nearer than this, middle to middle on the ground, stand in one space, in feet.
 const ONE_SPACE_FT: f32 = 2.5;
 /// How many spaces beside an anchor are tried for one creature before it stands on the anchor.
@@ -474,6 +496,12 @@ fn check_creature(creature: &SceneCreature, anchors: &HashSet<String>) -> Result
             format!("{handle} can be tied up only with a stat block and off the party's side."),
         ));
     }
+    if let Some(with) = creature.with.as_ref().filter(|w| !is_snake_case(w)) {
+        return Err(error(
+            ErrorCode::BadScene,
+            format!("{handle}'s with {with:?} must be in snake_case."),
+        ));
+    }
     if let Some(npc) = &creature.npc {
         if !is_snake_case(npc) {
             return Err(error(
@@ -489,6 +517,33 @@ fn check_creature(creature: &SceneCreature, anchors: &HashSet<String>) -> Result
         }
     }
     Ok(())
+}
+
+/// Adds the checks of a `carried` scene, and the hazards they set off, to a scene's own
+/// (API-129). Of two checks with one id the scene's own stays: it is the same question, asked
+/// once.
+pub(crate) fn take_in(
+    checks: &mut Vec<ScenarioCheck>,
+    hazards: &mut Vec<Hazard>,
+    carried: &SceneFile,
+) {
+    for check in &carried.checks {
+        if !checks.iter().any(|c| c.id == check.id) {
+            checks.push(check.clone());
+        }
+    }
+    for hazard in &carried.hazards {
+        if !hazards.iter().any(|h| h.id == hazard.id) {
+            hazards.push(hazard.clone());
+        }
+    }
+}
+
+/// Whether both scenes have a hazard of one id that isn't the same hazard: a carried check would
+/// set off the wrong one.
+pub(crate) fn hazards_differ(here: &[Hazard], carried: &SceneFile) -> bool {
+    let differs = |h: &&Hazard| here.iter().any(|own| own.id == h.id && own != *h);
+    carried.hazards.iter().any(|h| differs(&h))
 }
 
 /// A deed id a scene writes: snake_case, as a card's `remember` (ENG-33), and never `scouted`,

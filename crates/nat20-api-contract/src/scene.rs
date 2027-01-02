@@ -62,6 +62,11 @@ pub struct SceneFile {
     /// none of `on_load` is (the Mill's `wenna_saved`, when Wenna died in the cellar). DM-only.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on_load_unless: Vec<String>,
+    /// The person, by `npc` id, who must have come with the party for `on_load` to be written
+    /// (API-128): nobody is remembered as saved whom the party left behind. Absent: it is
+    /// written whoever came. DM-only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_load_with: Option<String>,
     /// The ways this scene can end that earn story XP (API-79, own-hero design §6.3): the DM
     /// names one with `end_scene` when the story reaches it, and the engine gives the XP the
     /// file states. The DM picks a written ending and never sets an amount. DM-only.
@@ -148,6 +153,10 @@ pub struct SceneCreature {
     /// the party's side. It is untied or gets loose as anyone tied in play is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bound: Option<Binding>,
+    /// The person, by `npc` id, who must have come with the party for this creature to be placed
+    /// (API-128). Its own `npc` is allowed: then it is here only when they came. DM-only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub with: Option<String>,
 }
 
 /// How hurt a creature is when a scene places it.

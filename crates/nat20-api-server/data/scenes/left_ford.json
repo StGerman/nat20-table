@@ -1,0 +1,80 @@
+{
+    "id": "left_ford",
+    "description": "A ford the party passes by (API-129): its checks, the cold water one of them sets off and its ending are carried to where the party went.",
+    "anchors": [
+        {
+            "id": "bank",
+            "name": "the bank",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        }
+    ],
+    "creatures": [
+        {
+            "handle": "ferryman",
+            "monster": "commoner",
+            "side": "neutral",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 15.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            },
+            "npc": "test_ferryman"
+        }
+    ],
+    "party_start": [
+        "bank"
+    ],
+    "checks": [
+        {
+            "id": "ask_ferryman",
+            "test": {
+                "kind": "skill",
+                "skill": "persuasion"
+            },
+            "dc": 1,
+            "on_success": [
+                {
+                    "kind": "remember",
+                    "deed": "ferryman_told"
+                }
+            ]
+        },
+        {
+            "id": "wade",
+            "test": {
+                "kind": "skill",
+                "skill": "athletics"
+            },
+            "dc": 30,
+            "on_failure": [
+                {
+                    "kind": "hazard",
+                    "hazard_id": "cold_water"
+                }
+            ]
+        }
+    ],
+    "hazards": [
+        {
+            "id": "cold_water",
+            "save": {
+                "ability": "constitution",
+                "dc": 1
+            }
+        }
+    ],
+    "endings": [
+        {
+            "id": "over_the_ford",
+            "xp": 50
+        }
+    ]
+}

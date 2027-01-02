@@ -132,7 +132,12 @@ impl TableLoop {
     /// The story as it stands in this scene; the inner error is why it can't be kept.
     pub(super) async fn scene_kept(&self) -> Result<Result<SceneSave, String>, WakeError> {
         let saved = self.request("dm", json!({"cmd": "save_roster"})).await?;
-        let Some(CommandResult::SaveRoster { roster }) = saved.result else {
+        let Some(CommandResult::SaveRoster {
+            roster,
+            scenes: left,
+            came_to,
+        }) = saved.result
+        else {
             let why = saved.error.map(|e| e.message).unwrap_or_default();
             return Ok(Err(format!("the engine gave no roster: {why}")));
         };
@@ -161,6 +166,8 @@ impl TableLoop {
             dead,
             flags,
             roster,
+            left,
+            came_to,
             table: kept.table.story,
             turns: kept.turns.story,
             scenes: kept.scenes.story,
@@ -181,9 +188,10 @@ impl TableLoop {
         let scene = &save.scene;
         let here = self.dm_state().await?;
         let here = matches!(here, Some(State::Dm { scene_id: Some(here), .. }) if here == *scene);
-        // The scene an adventure starts in takes nobody in, and nobody has died before it.
-        if !here || !save.dead.is_empty() {
-            self.dm_tools.forget_played();
+        // The scene an adventure starts in takes nobody in, and nobody has died before it, unless
+        // the party came back to it.
+        if !here || !save.dead.is_empty() || !save.left.is_empty() {
+            self.dm_tools.starts_again(save.dm_tools.clone())?;
             self.game.engine.skip_all();
             let party: Vec<String> = save.party.iter().map(|h| h.0.clone()).collect();
             let loaded = self.dm_tools.load_scene(scene, Some(&party)).await?;

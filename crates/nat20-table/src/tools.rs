@@ -37,9 +37,14 @@ mod reach;
 mod reminders;
 #[cfg(test)]
 mod reminders_tests;
+mod road;
+#[cfg(test)]
+mod road_tests;
 mod sparing;
 
 pub use reminders::ONE_QUICK_DEED;
+pub(crate) use road::BEEN_HERE;
+pub use road::EndReason;
 pub use sparing::Spares;
 
 type Outcome = Result<ToolOutcome, String>;
@@ -55,7 +60,7 @@ pub const AI_FALLS_MAX: u32 = 2;
 // 0124).
 
 /// Commands that change the session. The rest only read it.
-const CHANGES: [&str; 34] = [
+const CHANGES: [&str; 35] = [
     "submit",
     "move",
     "end_turn",
@@ -67,6 +72,7 @@ const CHANGES: [&str; 34] = [
     "end_combat",
     "spawn",
     "load_scene",
+    "carry_scene",
     "end_scene",
     "place_creature",
     "start_fight",
@@ -1524,6 +1530,8 @@ pub struct ScenePasses {
     pub passed_over: Option<PassedOver>,
     /// The run's last scene.
     pub finale: Option<String>,
+    /// What the pack's road asks of the Narrator.
+    pub road: Road,
     /// The scene loaded last, as the loop knows it.
     pub current: Option<Box<dyn Fn() -> Option<String> + Send + Sync>>,
     /// Scenes that offer a Short Rest.
@@ -1586,6 +1594,19 @@ pub struct SurrenderTerms {
     pub leader_down: Option<String>,
 }
 
+/// What a pack's road asks of the Narrator, who may take it in any order (design
+/// `trust-the-narrator-design.md` §3).
+#[derive(Debug, Clone, Default)]
+pub struct Road {
+    /// The pack's scenes, in order.
+    pub scenes: Vec<String>,
+    /// Whether another pack follows this one at the same table (`then`), and so counts on what
+    /// happened in every scene of it (rule R9).
+    pub followed: bool,
+    /// Who a scene has only when they come along with the party, by scene id (rule R8).
+    pub come_along: HashMap<String, Vec<String>>,
+}
+
 #[derive(Default)]
 struct DmInner {
     loaded: Option<String>,
@@ -1602,9 +1623,18 @@ struct DmInner {
     dead: HashSet<String>,
     opened: bool,
     own_load: bool,
-    /// Every scene loaded this run (MAP-64): a scene loads once, so a played one is never
-    /// loaded again with its fight and people as they were before the party came.
+    /// Every scene loaded or carried this run.
     played: HashSet<String>,
+    /// The scenes carried into each scene, by its id (rule R7).
+    carried: HashMap<String, Vec<String>>,
+    /// Each scene as the party left it, by its id: what the engine doesn't keep.
+    left_as: HashMap<String, road::LeftAs>,
+    /// The party has been in the scene being played before.
+    returned: bool,
+    /// The scenes loaded without somebody who could have come along, once told.
+    along_asked: HashSet<String>,
+    /// How much the human had written when the table asked whether they are done here.
+    done_asked: Option<usize>,
     /// The body the running `drive` wake plays (AGT-199).
     driving: Option<Driving>,
     /// Who is here in the variant the engine rolled, and the scene it is of (API-98).
@@ -1625,8 +1655,12 @@ struct DmInner {
 
 crate::save::keeps!(DmInner {
     story: [played, person_of, dead],
+    story_since: [carried, left_as],
     scene: [
         loaded,
+        returned,
+        along_asked,
+        done_asked,
         rested_in,
         reminded,
         loaded_this_wake,
@@ -1742,9 +1776,12 @@ impl DmTools {
         self.with(|d| d.take_back_story(story))
     }
 
-    /// No scene counts as played.
-    pub(crate) fn forget_played(&self) {
-        self.with(|d| d.played.clear());
+    /// Puts back a save's part of the story, for a table that is to load its scene again.
+    pub(crate) fn starts_again(&self, story: serde_json::Map<String, Value>) -> Result<(), String> {
+        self.with(|d| {
+            d.loaded = None;
+            d.take_back_story(story)
+        })
     }
 
     /// The DM's tools on `game`, with the run's scene passes.
@@ -2024,7 +2061,8 @@ impl DmTools {
         let Some(text) = self.text_scene() else {
             return Ok(Vec::new());
         };
-        if self.with(|d| d.opened) || text.here.is_empty() {
+        // Coming back, the party finds who is still here (rule R2).
+        if self.with(|d| d.opened || d.returned) || text.here.is_empty() {
             return Ok(Vec::new());
         }
         let handles = self.scene_handles().await?;
@@ -2121,10 +2159,9 @@ impl DmTools {
         self.leave_for(scene_id, party, &[]).await
     }
 
-    /// Loads a scene, the party carried along. A scene the run passes over never loads: the next
-    /// one the run plays loads in its place with the same party, and the DM is told so. A scene
-    /// loads once a run (MAP-64): the engine would set a played one up afresh, its foes alive and
-    /// its people where they started, so loading it again is refused.
+    /// Loads a scene, the party carried along: any of the pack's, in any order, and one they come
+    /// back to stands as they left it (rules R1, R2). A scene the run passes over never loads: the
+    /// next one the run plays loads in its place with the same party, and the DM is told so.
     /// `released` are the captives the party lets go (rule C6).
     pub async fn leave_for(
         &self,
@@ -2184,30 +2221,35 @@ impl DmTools {
             "dm",
             cmd,
             |r| {
+                let (state, again) = match &r.result {
+                    Some(CommandResult::LoadScene { state, again, .. }) => {
+                        (format_dm_state(state), *again)
+                    }
+                    _ => ("loaded".into(), false),
+                };
                 self.with(|d| {
-                    d.loaded = Some(target.clone());
+                    d.walks(&target, again, party.unwrap_or_default());
                     d.played.insert(target.clone());
                     d.loaded_this_wake = true;
-                    scene_begins(d, party.unwrap_or_default());
                     d.own_load = true;
                 });
                 let company = seated.as_ref().map(|load| self.company_loaded(load));
-                let state = match &r.result {
-                    Some(CommandResult::LoadScene { state }) => format_dm_state(state),
-                    _ => "loaded".into(),
-                };
                 state + company.as_deref().unwrap_or_default()
             },
             // Checked inside the DM's permit: two loads queued in one wake see each other.
             Some(Box::pin(async {
-                if let Some(refused) = self.played_refusal(&target) {
-                    return Ok(Some(refused));
+                let waits = self.stands_in(&target);
+                if let Some(waits) = waits.or_else(|| self.finale_waits(&target)) {
+                    return Ok(Some(waits));
                 }
                 if let Some(moved) = self.company_moved(seated.as_ref()).await? {
                     return Ok(Some(moved));
                 }
                 let along = party.unwrap_or_default();
                 if let Some(asked) = self.unasked_captives(along, released).await? {
+                    return Ok(Some(asked));
+                }
+                if let Some(asked) = self.left_by_mistake(&target, along).await? {
                     return Ok(Some(asked));
                 }
                 self.rest_reminder().await
@@ -2228,23 +2270,6 @@ impl DmTools {
             ),
             ..loaded
         })
-    }
-
-    /// The refusal of a scene this run played already (MAP-64), counted as a retry; `None` for
-    /// one not played yet.
-    fn played_refusal(&self, target: &str) -> Option<ToolOutcome> {
-        if !self.with(|d| d.played.contains(target)) {
-            return None;
-        }
-        let why = format!("dm: load_scene {target}, a scene this run played already");
-        self.game.with(|s| s.retry("dm", &why));
-        Some(ToolOutcome::refused(
-            true,
-            &format!(
-                "played_scene: {target} was played already this run, and a scene loads once. Take an exit of {} to a scene not played yet, or narrate the way within this scene.",
-                self.current().unwrap_or_else(|| "this scene".into())
-            ),
-        ))
     }
 
     /// The party is leaving a scene that offers a Short Rest, nobody rested in it, and someone is
@@ -2486,9 +2511,9 @@ impl DmTools {
         let person = person.filter(|p| !p.is_empty());
         // A person stands under their own id, whatever handle the DM gave.
         let handle = person.unwrap_or(given_handle).to_string();
-        let text = self.text_scene();
+        let text = person.and_then(|p| self.text_of(p));
         if let Some(person) = person
-            && let Some(refused) = self.not_of_scene(person, text.as_ref())
+            && let Some(refused) = self.nobody_or_another(person, text.is_some())
         {
             return Ok(refused);
         }
@@ -2551,8 +2576,9 @@ impl DmTools {
             format!("{handle} is here{moved}")
         };
         let guard = name_guard(self.game.clone(), "place_creature", given);
-        // Placing a person is how the DM learns the world remembers them dead: that answer is no slip.
-        let asked = person.map(|_| &["person_dead"][..]);
+        // Placing a person is how the DM learns the world remembers them dead, or that the party left
+        // them elsewhere: neither answer is a slip.
+        let asked = person.map(|_| &["person_dead", "person_kept"][..]);
         let placed = send(&self.game, "dm", cmd, |_| ok, Some(guard), asked).await?;
         // The seat calls the creature by the DM's name, never by its handle.
         if placed.ok
@@ -2574,30 +2600,19 @@ impl DmTools {
         Ok(self.dead_or_refused(person, placed))
     }
 
-    /// The refusal of a person the scene's header does not list, or whom a creature here already
-    /// came to be. One it lists under later may walk in as themselves (AGT-208).
-    fn not_of_scene(&self, person: &str, text: Option<&TextSceneTerms>) -> Option<ToolOutcome> {
-        if text.is_some_and(|t| t.here.iter().chain(&t.later).any(|p| p == person)) {
+    /// The refusal of a person no scene of the adventure lists, or whom a creature here already
+    /// came to be. One of another scene may walk in here (rule R4), and the engine refuses whoever
+    /// the party left dead, tied or down elsewhere.
+    fn nobody_or_another(&self, person: &str, listed: bool) -> Option<ToolOutcome> {
+        if listed {
             return self.is_another(person, person);
         }
-        self.game.with(|s| {
-            s.retry(
-                "dm",
-                &format!("dm: place_creature person refused: {person}"),
-            )
-        });
-        let listed: Vec<&str> = text
-            .map(|t| t.here.iter().chain(&t.later).map(String::as_str).collect())
-            .unwrap_or_default();
-        let listed = if listed.is_empty() {
-            "nobody".into()
-        } else {
-            format!("only {}", listed.join(", "))
-        };
+        let why = format!("dm: place_creature person refused: {person}");
+        self.game.with(|s| s.retry("dm", &why));
         Some(ToolOutcome::refused(
             true,
             &format!(
-                "Not placed: {person} is not a person of this scene; its header lists {listed}. Place the creature without a person."
+                "Not placed: no scene's header lists a person {person}. Place the creature without a person."
             ),
         ))
     }
@@ -2646,10 +2661,17 @@ impl DmTools {
             .data
             .as_ref()
             .is_some_and(|d| d["reason"] == "person_dead");
+        // Tied, yielded or down where the party left them: the opening doesn't wait for them.
+        let kept = placed
+            .data
+            .as_ref()
+            .is_some_and(|d| d["reason"] == "person_kept");
+        if dead || kept {
+            self.with(|d| d.dead.insert(person.into()));
+        }
         if !dead {
             return placed;
         }
-        self.with(|d| d.dead.insert(person.into()));
         self.game.with(|s| {
             let line = format!("{person} is dead in this world and is not placed");
             s.log(RecordKind::System, &line, "table", About::default());
@@ -3103,14 +3125,15 @@ impl DmTools {
     /// A creature comes to be one of the scene's `later` people (MAP-45): from then on the seat
     /// calls it by that person's name. The engine learns nothing.
     pub async fn becomes(&self, handle: &str, person: &str) -> Outcome {
-        let text = self.text_scene();
-        let Some(text) = text.filter(|t| t.later.iter().any(|l| l == person)) else {
+        let texts = self.texts_here();
+        let of = |t: &&TextSceneTerms| t.later.iter().any(|l| l == person);
+        let Some(text) = texts.iter().find(of) else {
             self.game
                 .with(|s| s.retry("dm", &format!("dm: becomes refused: {person}")));
-            let later = self
-                .text_scene()
-                .map(|t| t.later.join(", "))
-                .unwrap_or_default();
+            let later = texts
+                .iter()
+                .flat_map(|t| t.later.iter().map(String::as_str));
+            let later = later.collect::<Vec<_>>().join(", ");
             let listed = if later.is_empty() {
                 "nobody under later".into()
             } else {
@@ -3879,23 +3902,15 @@ impl DmTools {
         Ok(closed && self.party_down().await?)
     }
 
-    /// The adventure's last exit has fired, or the human turned the adventure down for good
-    /// (`refused`, AGT-195): the closing narration, then the run ends. A table with no human plays
-    /// to the last scene.
-    pub async fn end_adventure(&self, text: &str, refused: bool) -> Outcome {
+    /// The story ends: told to its end, in whatever scene the human is done (rule R5), or turned
+    /// down for good (AGT-195), which only a human can do.
+    pub async fn end_adventure(&self, text: &str, reason: EndReason) -> Outcome {
         if self.game.with(|s| s.in_combat()) {
             return Ok(not_now("finish the fight first"));
         }
-        let refused = refused && self.game.with(|s| s.human.is_some());
-        let finale = self.passes.as_ref().and_then(|p| p.finale.clone());
-        if let Some(finale) = finale
-            && !refused
-            && self.current().as_deref() != Some(finale.as_str())
-            && !self.party_down().await?
-        {
-            return Ok(not_now(&format!(
-                "the adventure ends only after its last scene, {finale}: follow the scene's exit with load_scene first, or say refused when the human has turned the adventure down for good"
-            )));
+        let refused = reason == EndReason::TurnedDown && self.game.with(|s| s.human.is_some());
+        if !refused && let Some(waits) = self.not_over_yet().await? {
+            return Ok(waits);
         }
         let said = self.game.narrate(text, None).await?;
         if said.ok {
@@ -3928,6 +3943,8 @@ fn scene_begins(d: &mut DmInner, carried: &[String]) {
     d.opened = false;
     d.before_fight = None;
     d.ended_on = None;
+    d.returned = false;
+    d.done_asked = None;
 }
 
 /// A refusal with no word on retrying, as TS writes `{ ok: false, text }`.
@@ -4070,7 +4087,7 @@ mod tests {
         let options = TableOptions::new(gated.clone(), Some(Handle("bren".into())), Vec::new());
         let (game, _emits) = GameState::new(options);
         for _ in 0..5 {
-            // A scene loads once a run (MAP-64): each round is a fresh DM on the same table.
+            // Each round is a fresh DM on the same table.
             let dm = Arc::new(DmTools::new(game.clone(), None));
             dm.start_wake();
             let loading = tokio::spawn({
@@ -4089,56 +4106,6 @@ mod tests {
             assert!(!said.ok, "narrated over a fresh load: {}", said.text);
             assert!(said.text.contains("next wake"), "{}", said.text);
         }
-    }
-
-    /// A scene loads once a run (MAP-64). On the Mill's back-door route (road, cellar, yard,
-    /// storeroom) the storeroom's stair would load the cellar afresh, Gritch alive and Wenna tied
-    /// again: the load is refused, costs a retry, and the way home still loads.
-    #[tokio::test]
-    async fn a_played_scene_never_loads_again() {
-        let pack = crate::pack::studio().join("scenarios/the_silent_mill");
-        let engine = GameEngine::start("back-door", &pack, Some(1))
-            .await
-            .expect("the engine");
-        let options = TableOptions::new(Arc::new(engine), None, Vec::new());
-        let (game, _emits) = GameState::new(options);
-        let dm = DmTools::new(game.clone(), None);
-        let party: Vec<String> = ["bren", "torva", "kit", "ilsa"].map(String::from).to_vec();
-        assert!(
-            dm.load_scene("s1_village_green", None)
-                .await
-                .expect("loaded")
-                .ok
-        );
-        for scene in [
-            "s2_mill_road",
-            "s5_mill_cellar",
-            "s3_mill_yard",
-            "s4_captured_goblin",
-        ] {
-            dm.start_wake();
-            let loaded = dm.load_scene(scene, Some(&party)).await.expect("answered");
-            assert!(loaded.ok, "{scene}: {}", loaded.text);
-        }
-        dm.start_wake();
-        let again = dm
-            .load_scene("s5_mill_cellar", Some(&party))
-            .await
-            .expect("answered");
-        assert!(!again.ok);
-        assert_eq!(again.retryable, Some(true));
-        assert!(
-            again.text.starts_with("played_scene: s5_mill_cellar"),
-            "{}",
-            again.text
-        );
-        assert!(again.text.contains("s4_captured_goblin"), "{}", again.text);
-        assert_eq!(game.with(|s| s.retries("dm")), 1);
-        let home = dm
-            .load_scene("s6_wrap_up", Some(&party))
-            .await
-            .expect("answered");
-        assert!(home.ok, "{}", home.text);
     }
 
     /// The Mill's green, with Bren at the human's seat if `human`.
@@ -4175,9 +4142,13 @@ mod tests {
     async fn a_refused_adventure_ends_only_for_a_human() {
         for human in [true, false] {
             let (game, dm) = green(human).await;
-            let early = dm.end_adventure("The road goes on.", false).await;
+            let early = dm
+                .end_adventure("The road goes on.", EndReason::Finished)
+                .await;
             assert!(!early.expect("answered").ok);
-            let refused = dm.end_adventure("The road goes on.", true).await;
+            let refused = dm
+                .end_adventure("The road goes on.", EndReason::TurnedDown)
+                .await;
             let refused = refused.expect("answered");
             assert_eq!(refused.ok, human, "{}", refused.text);
             assert_eq!(game.with(|s| s.ended.is_some()), human);
@@ -4249,7 +4220,8 @@ mod tests {
     }
 
     /// Two loads of one scene queued in the same wake: the second waits for the DM's permit and
-    /// sees the first, so the scene loads once (Copilot on table #869).
+    /// sees the first, so the scene loads once (Copilot on table #869): loaded again, it would
+    /// start the visit over.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn two_queued_loads_of_one_scene_load_it_once() {
         let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");

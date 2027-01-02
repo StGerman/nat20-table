@@ -1,6 +1,17 @@
 {
     "id": "hurt_green",
     "description": "A person who is already hurt when the party meets them (API-124): a commoner at 2 of 4 Hit Points with a broken leg, beside a Paladin.",
+    "anchors": [
+        {
+            "id": "lane",
+            "name": "the lane",
+            "position_ft": {
+                "x_ft": -10.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        }
+    ],
     "creatures": [
         {
             "handle": "kit",
@@ -49,5 +60,8 @@
                 "injury": "broken_leg"
             }
         }
+    ],
+    "party_start": [
+        "lane"
     ]
 }

@@ -54,6 +54,12 @@ pub fn is_person(monster: &str) -> bool {
         .is_none_or(|m| m.creature_type != CreatureType::Beast)
 }
 
+/// The name its stat block gives it.
+pub fn display_name(monster: &str) -> Option<String> {
+    let id = monster_id(monster).ok()?;
+    MonstersRegistry::get(&id).map(|block| block.name.to_string())
+}
+
 /// Spawns the monster, unplaced. Nothing is left in the world if spawning fails.
 pub fn spawn(engine_state: &mut EngineState, monster: &str) -> Result<Entity, String> {
     let id = monster_id(monster)?;

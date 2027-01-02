@@ -1,0 +1,60 @@
+{
+    "id": "left_home",
+    "description": "The apprentice's home (API-128): the mother is at the door, and the deed is written, only when the apprentice came with the party Its `stands` is rolled at the first visit only.",
+    "anchors": [
+        {
+            "id": "door",
+            "name": "the door",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        }
+    ],
+    "creatures": [
+        {
+            "handle": "mother",
+            "monster": "commoner",
+            "side": "neutral",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 15.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            },
+            "npc": "test_mother",
+            "with": "test_apprentice"
+        },
+        {
+            "handle": "apprentice",
+            "monster": "commoner",
+            "side": "neutral",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 15.0,
+                    "y_ft": 5.0,
+                    "z_ft": 0.0
+                }
+            },
+            "npc": "test_apprentice",
+            "with": "test_apprentice"
+        }
+    ],
+    "party_start": [
+        "door"
+    ],
+    "on_load": [
+        "apprentice_home"
+    ],
+    "on_load_with": "test_apprentice",
+    "stands": [
+        "fire_lit",
+        "fire_out"
+    ]
+}

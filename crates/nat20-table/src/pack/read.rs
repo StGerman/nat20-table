@@ -2,6 +2,7 @@
 //! skeleton and every prose file in one text for its system prompt. Nothing here reaches a player:
 //! the pack is DM-only.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use indexmap::IndexMap;
@@ -28,6 +29,9 @@ pub struct PackText {
     pub text_scenes: IndexMap<String, TextScene>,
     /// Whether a scene of the pack that is no text lists written endings in its file (MAP-94).
     pub file_endings: bool,
+    /// Who each scene has only when they come along with the party (API-128): its file's
+    /// `on_load_with` and its creatures' `with`.
+    pub come_along: HashMap<String, Vec<String>>,
     /// The world's people's and places' Russian names, `id: name`; empty outside a campaign.
     pub place_names: Vec<String>,
 }
@@ -233,23 +237,34 @@ fn party_lines(adventure: &Adventure) -> Vec<String> {
     ]
 }
 
-/// Whether a scene of `adventure` that is no text lists written endings in its file (MAP-94).
-fn file_endings(
+/// What the table reads of the files of `adventure`'s scenes that are no text: whether one lists
+/// written endings (MAP-94), and who each has only when they come along (API-128).
+fn scene_files(
     dir: &Path,
     adventure: &Adventure,
     text_scenes: &IndexMap<String, TextScene>,
-) -> Result<bool, String> {
+) -> Result<(bool, HashMap<String, Vec<String>>), String> {
+    let (mut endings, mut come_along) = (false, HashMap::new());
     for scene in &adventure.scenes {
         let file = dir.join("scenes").join(format!("{}.json", scene.id));
         if text_scenes.contains_key(&scene.id) || !file.exists() {
             continue;
         }
         let json: serde_json::Value = read_json(&file)?;
-        if json["endings"].as_array().is_some_and(|e| !e.is_empty()) {
-            return Ok(true);
+        endings |= json["endings"].as_array().is_some_and(|e| !e.is_empty());
+        let creatures = json["creatures"].as_array().into_iter().flatten();
+        let with = creatures.map(|c| &c["with"]);
+        let mut who: Vec<String> = std::iter::once(&json["on_load_with"])
+            .chain(with)
+            .filter_map(|w| w.as_str().map(str::to_string))
+            .collect();
+        who.sort();
+        who.dedup();
+        if !who.is_empty() {
+            come_along.insert(scene.id.clone(), who);
         }
     }
-    Ok(false)
+    Ok((endings, come_along))
 }
 
 /// Reads the pack in `dir` whole, as the Narrator's prompt carries it.
@@ -344,10 +359,12 @@ pub fn read_pack_seated(
         }
         lines.push(file(&npc.prose)?);
     }
+    let (file_endings, come_along) = scene_files(dir, &adventure, &text_scenes)?;
     Ok(PackText {
         dir: dir.to_path_buf(),
         text: lines.join("\n"),
-        file_endings: file_endings(dir, &adventure, &text_scenes)?,
+        file_endings,
+        come_along,
         place_names: world_names(dir)?,
         adventure,
         text_scenes,

@@ -4,18 +4,22 @@
 //! rewritten: `seq` (from 1) and roll ids (`r<seq>`) are unique for the whole session.
 //! Projection happens on the way out.
 
-use std::{collections::HashMap, path::PathBuf};
+use std::{
+    collections::{BTreeMap, HashMap},
+    path::PathBuf,
+};
 
 use nat20_world as world;
 
 use nat20_ledger::{Asset, Entry, Holder, Holdings, Journal, Reason};
 
 use nat20_api_contract::{
-    ApiError, ArrivalPurse, Awaiting, CastSeat, CheckSpec, CombatOverReason, Command,
-    CommandResult, EndCombatReason, ErrorCode, Event, EventKind, Goods, Handle, HelpSpec,
-    HitDiceSpend, LedgerGoods, LedgerReason, Lodging, Mode, MoveTarget, NightView, OptionId, Pace,
-    PromptId, ROSTER_FORMAT, ReactionTrigger, RejectReason, RollId, RollView, Roster, RosterStart,
-    RosterWorld, SceneFile, State, TimeSpan, Visibility,
+    ApiError, ArrivalPurse, Awaiting, CameTo, CarriedScene, CastSeat, CheckSpec, CombatOverReason,
+    Command, CommandResult, EndCombatReason, ErrorCode, Event, EventKind, Goods, Handle, HelpSpec,
+    HitDiceSpend, LedgerGoods, LedgerReason, LeftCreature, LeftLife, LeftScene, Lodging, Mode,
+    MoveTarget, NightView, OptionId, Pace, PromptId, ROSTER_FORMAT, ReactionTrigger, RejectReason,
+    RollId, RollView, Roster, RosterStart, RosterWorld, SceneFile, Side, State, TimeSpan,
+    Visibility,
 };
 
 mod cards;
@@ -107,6 +111,19 @@ pub struct Session {
     /// them (API-122): the journey is its Blades', so each is built there and is dead, as the
     /// session that saw them fall left them.
     rides: Vec<Handle>,
+    /// Each scene as the party left it last, by scene id (API-128). Always empty with a
+    /// campaign: its road is laid afresh.
+    left_scenes: BTreeMap<String, LeftScene>,
+    /// The characters built again from a scene as it was left, as the record had them: what they
+    /// chose since is counted from there, not from the session's roster (API-128).
+    rebuilt: Vec<nat20_api_contract::RosterCharacter>,
+    /// The people of the story who came with the party into the loaded scene, sorted.
+    came: Vec<String>,
+    /// The scenes carried into the loaded one with `carry_scene` (API-129), in order.
+    carried: Vec<String>,
+    /// Who came into the scene the session this one goes on with was left in, until the party
+    /// is there or has gone elsewhere.
+    came_to: Option<CameTo>,
 }
 
 /// The dead of `roster`: those no scene builds again, and those a caravan on the road carries.
@@ -132,9 +149,40 @@ fn dead_of(roster: Option<&Roster>) -> (Vec<nat20_api_contract::RosterCharacter>
     }
 }
 
+/// The people of the story in `left`, as they are `now` where the party has them: their wounds
+/// and what they carry. Where they stood in that scene stays; the dead stay dead. Nobody is tied
+/// or gave up in two scenes: what holds somebody is told where it holds them.
+fn left_as_they_are(left: &mut LeftScene, now: &[LeftCreature]) {
+    let living = left.creatures.iter_mut();
+    for was in living.filter(|c| c.life != LeftLife::Dead && c.placed.npc.is_some()) {
+        let same = now.iter().find(|p| p.placed.npc == was.placed.npc);
+        if let Some(now) = same {
+            let stood = std::mem::replace(was, now.clone()).placed;
+            was.placed.handle = stood.handle;
+            was.placed.at = stood.at;
+            was.placed.stays = stood.stays;
+            was.placed.bound = None;
+            was.yielded = false;
+        }
+    }
+}
+
 impl Session {
     /// This session goes on with another, left in the middle (CON-149).
     pub fn goes_on(&mut self, resume: &nat20_api_contract::Resume) {
+        self.left_scenes = resume
+            .scenes
+            .iter()
+            .map(|left| (left.scene_id.clone(), left.clone()))
+            .collect();
+        for left in &resume.scenes {
+            let own = left.endings.iter().map(|e| (&left.scene_id, e));
+            let carried = left.carried.iter();
+            let carried = carried.flat_map(|c| c.endings.iter().map(|e| (&c.scene_id, e)));
+            self.endings_reached
+                .extend(own.chain(carried).map(|(scene, e)| format!("{scene}/{e}")));
+        }
+        self.came_to = resume.came_to.clone();
         self.left = Some(resume.clone());
     }
 
@@ -174,6 +222,11 @@ impl Session {
             site,
             endings_reached: std::collections::HashSet::new(),
             left: None,
+            left_scenes: BTreeMap::new(),
+            rebuilt: Vec::new(),
+            came: Vec::new(),
+            carried: Vec::new(),
+            came_to: None,
         };
         session.push(Pending {
             round: None,
@@ -233,6 +286,62 @@ impl Session {
         }
         let mut scene = scene::read(&self.data_dir, scene_id)?;
         seat_cast(&mut scene, cast)?;
+        self.people_as_they_are();
+        let Some(left) = self.left_scenes.get(scene_id).cloned() else {
+            return self.load_as(scene, None, party, join, released, viewer);
+        };
+        let stands = self.as_left(&scene, &left, party);
+        match self.load_as(stands, Some(&left), party, join, released, viewer) {
+            // The pack changed since the scene was left: it is as its file has it now.
+            Err(e) if matches!(e.code, ErrorCode::BadScene | ErrorCode::BadRoster) => {
+                self.load_as(scene, None, party, join, released, viewer)
+            }
+            loaded => loaded,
+        }
+    }
+
+    /// `scene` with whoever and whatever `left` says is there, in place of what its file places
+    /// (API-128). In a session's first scene the party stands where the file has it: nobody
+    /// carried it in, and the record has nobody who went on.
+    fn as_left(&self, scene: &SceneFile, left: &LeftScene, party: &[Handle]) -> SceneFile {
+        let was_left = |c: &nat20_api_contract::SceneCreature| {
+            let mut left = left.creatures.iter().map(|l| &l.placed);
+            left.any(|l| l.handle == c.handle || c.npc.is_some() && l.npc == c.npc)
+        };
+        let mut stands = scene.clone();
+        let first = self.game.is_none();
+        if stands.party_start.is_empty() && !party.is_empty() {
+            stands.party_start = crate::scene::way_back(scene);
+        }
+        // Nor has it whoever waits for somebody who had not come yet (`with`).
+        stands.creatures.retain(|c| {
+            let waits = c.with.is_some() && !party.contains(&c.handle);
+            (waits || first && c.side == Side::Party) && !was_left(c)
+        });
+        let stayed = left.creatures.iter().map(|c| c.placed.clone());
+        stands
+            .creatures
+            .extend(stayed.filter(|c| !party.contains(&c.handle)));
+        stands.spawns.retain(|s| !left.spawns.contains(&s.id));
+        for carried in &left.carried {
+            if let Ok(file) = scene::read(&self.data_dir, &carried.scene_id) {
+                scene::take_in(&mut stands.checks, &mut stands.hazards, &file);
+            }
+        }
+        stands
+    }
+
+    /// Loads `scene`, as its file has it or as `left` left it.
+    fn load_as(
+        &mut self,
+        mut scene: SceneFile,
+        left: Option<&LeftScene>,
+        party: &[Handle],
+        join: &[CastSeat],
+        released: &[Handle],
+        viewer: &Viewer,
+    ) -> Result<CommandResult, ApiError> {
+        let scene_id = scene.id.clone();
         // A caravan's party is the one `start_campaign` named: its pay, its travel and its
         // saved roster go by that list, so nobody joins it at a scene.
         if !join.is_empty() && self.campaign.is_some() {
@@ -271,7 +380,8 @@ impl Session {
             Some(game) => game.fallen_left(party),
             None => Vec::new(),
         };
-        let standing = self.without_the_dead(&scene, &left_here, &[]);
+        let leaving = self.leaving(&scene.id, party, released);
+        let standing = self.without_the_dead(&scene, left, leaving.as_ref(), &left_here, &[]);
         if let Viewer::Creature(handle) = viewer
             && !standing.creatures.iter().any(|c| c.handle.0 == *handle)
             && !party.iter().any(|h| h.0 == *handle)
@@ -281,16 +391,17 @@ impl Session {
                 format!("The viewer {handle} is not a creature in scene {scene_id}."),
             ));
         }
-        self.leave_for(&scene, party, released)?;
+        self.leave_for(&scene, left, party, released)?;
         Ok(CommandResult::LoadScene {
             state: self.state_for(viewer)?,
+            again: projection::again(viewer, left.is_some()),
         })
     }
 
     /// Loads a scene file already read and checked, carrying `party` in, and logs
     /// `scene_loaded`. Nothing changes on a refusal.
     fn enter_scene(&mut self, scene: &SceneFile, party: &[Handle]) -> Result<(), ApiError> {
-        self.leave_for(scene, party, &[])
+        self.leave_for(scene, None, party, &[])
     }
 
     /// Whether the party healed this person whole, so they are placed whole wherever they are
@@ -313,9 +424,20 @@ impl Session {
     fn without_the_dead<'a>(
         &self,
         scene: &'a SceneFile,
+        left: Option<&LeftScene>,
+        leaving: Option<&LeftScene>,
         left_here: &[nat20_api_contract::RosterCharacter],
         party: &[Handle],
     ) -> std::borrow::Cow<'a, SceneFile> {
+        // The body the party left here lies here (API-128).
+        let body = |c: &nat20_api_contract::SceneCreature| {
+            let mut stayed = left.iter().flat_map(|left| &left.creatures);
+            stayed.any(|was| was.placed.handle == c.handle && was.life == LeftLife::Dead)
+        };
+        let came = self.coming(&scene.id, party);
+        let not_along = |c: &nat20_api_contract::SceneCreature| {
+            c.with.as_ref().is_some_and(|with| !came.contains(with))
+        };
         let fights = |handle: &str| {
             let fighters = scene.encounters.iter().flat_map(|e| &e.participants);
             fighters.into_iter().any(|p| p.0 == handle)
@@ -342,8 +464,14 @@ impl Session {
             let same = c.npc.is_some() && self.card_npcs.get(&c.handle.0) == c.npc.as_ref();
             same && party.contains(&c.handle)
         };
-        let dead =
-            |c: &nat20_api_contract::SceneCreature| of_the_story(c) || fallen(c) || comes_along(c);
+        let kept_elsewhere = |c: &nat20_api_contract::SceneCreature| {
+            let npc = c.npc.as_ref().filter(|_| !fights(&c.handle.0));
+            npc.is_some_and(|npc| self.kept_elsewhere(&scene.id, leaving, npc))
+        };
+        let dead = |c: &nat20_api_contract::SceneCreature| {
+            let gone = of_the_story(c) || fallen(c) || not_along(c) || kept_elsewhere(c);
+            comes_along(c) || (gone && !body(c))
+        };
         let healed = |c: &nat20_api_contract::SceneCreature| {
             c.hurt.is_some() && self.was_healed(c.npc.as_deref())
         };
@@ -368,6 +496,211 @@ impl Session {
             spawn.creatures.retain(|c| !dead(c));
         }
         std::borrow::Cow::Owned(kept)
+    }
+
+    /// The people of the story who come into `scene_id` with this `party`, by `npc` id, sorted
+    /// (API-128). A session that goes on with another builds nobody but the party, so for the
+    /// scene that one was left in its word stands.
+    fn coming(&self, scene_id: &str, party: &[Handle]) -> Vec<String> {
+        let came_to = self.came_to.as_ref();
+        if let Some(came_to) = came_to.filter(|c| c.scene_id == scene_id) {
+            return came_to.people.clone();
+        }
+        let along = party.iter().filter_map(|h| self.card_npcs.get(&h.0));
+        let mut people: Vec<String> = along.cloned().collect();
+        people.sort();
+        people
+    }
+
+    /// The scene the party leaves for `scene_id`, as it leaves it (API-128). None with a
+    /// campaign, whose road is laid afresh each time (trust-the-narrator design R9), and for a
+    /// load of the scene the party stands in, which starts the same visit over.
+    fn leaving(&self, scene_id: &str, party: &[Handle], released: &[Handle]) -> Option<LeftScene> {
+        let leaves = |g: &&Game| self.campaign.is_none() && g.scene_id() != scene_id;
+        let game = self.game.as_ref().filter(leaves)?;
+        let mut left = game.as_left(party, released);
+        left.creatures
+            .retain(|c| !self.goes_home(&left.scene_id, c));
+        self.tells_what_ended(&mut left);
+        Some(left)
+    }
+
+    /// Writes into the record of the scene being played what the session keeps of it: its endings
+    /// reached and the scenes carried into it, with theirs (API-129).
+    fn tells_what_ended(&self, left: &mut LeftScene) {
+        left.endings = self.reached(&left.scene_id);
+        let carried = self.carried.iter();
+        left.carried = carried
+            .map(|scene_id| CarriedScene {
+                scene_id: scene_id.clone(),
+                endings: self.reached(scene_id),
+            })
+            .collect();
+    }
+
+    /// Whether a person the DM brought into this scene goes home when the party leaves it
+    /// (trust-the-narrator design R4): they are free and on their feet, and neither the scene's
+    /// file nor an earlier visit has them here, nor did they come with the party.
+    fn goes_home(&self, scene_id: &str, c: &LeftCreature) -> bool {
+        let Some(npc) = &c.placed.npc else {
+            return false;
+        };
+        if c.life != LeftLife::Up || c.placed.bound.is_some() || c.yielded {
+            return false;
+        }
+        let is_them = |def: &nat20_api_contract::SceneCreature| def.npc.as_ref() == Some(npc);
+        let before = self.left_scenes.get(scene_id);
+        let was_here = before.is_some_and(|l| l.creatures.iter().any(|c| is_them(&c.placed)));
+        let lives_here = scene::read(&self.data_dir, scene_id).is_ok_and(|file| {
+            let spawned = file.spawns.iter().flat_map(|s| &s.creatures);
+            file.creatures.iter().chain(spawned).any(is_them)
+        });
+        !(was_here || lives_here || self.came.contains(npc))
+    }
+
+    /// The endings of `scene_id` reached so far, by id, sorted.
+    fn reached(&self, scene_id: &str) -> Vec<String> {
+        let keys = self.endings_reached.iter();
+        let mut ids: Vec<String> = keys
+            .filter_map(|key| key.split_once('/').filter(|(scene, _)| *scene == scene_id))
+            .map(|(_, ending)| ending.to_owned())
+            .collect();
+        ids.sort();
+        ids
+    }
+
+    /// The checks rolled where `scene_id` was carried before the party ever came to it
+    /// (API-129).
+    fn rolled_elsewhere(&self, scene_id: &str, leaving: Option<&LeftScene>) -> Vec<String> {
+        let now = leaving.map(|l| l.scene_id.as_str());
+        let others = self.left_scenes.values();
+        others
+            .filter(|l| Some(l.scene_id.as_str()) != now)
+            .chain(leaving)
+            .filter(|l| l.carried.iter().any(|c| c.scene_id == scene_id))
+            .flat_map(|l| l.checks.iter().cloned())
+            .collect()
+    }
+
+    /// Brings the checks and endings of a scene the party passed by into the loaded one
+    /// (API-129). Nothing is logged. Nothing changes on a refusal.
+    pub fn carry_scene(
+        &mut self,
+        scene_id: &str,
+        viewer: &Viewer,
+    ) -> Result<CommandResult, ApiError> {
+        let refused = |why: String| Err(error(ErrorCode::BadRequest, why));
+        if *viewer != Viewer::Dm {
+            return Err(error(
+                ErrorCode::NotVisible,
+                "carry_scene is the DM's call; send it as dm.",
+            ));
+        }
+        let game = self.game.as_ref();
+        let game = game.ok_or_else(|| error(ErrorCode::NoScene, "Load a scene first."))?;
+        if game.mode() == Mode::Combat {
+            return Err(error(
+                ErrorCode::WrongMode,
+                "A fight is running; a scene is carried once it is over.",
+            ));
+        }
+        if self.campaign.is_some() {
+            return refused("A caravan's road decides its scenes; none is carried.".into());
+        }
+        if game.scene_id() == scene_id || self.left_scenes.contains_key(scene_id) {
+            return refused(format!(
+                "The party has been in {scene_id}, so it is not carried."
+            ));
+        }
+        let away = self.left_scenes.values().flat_map(|l| &l.carried);
+        let mut carried = self.carried.iter().chain(away.map(|c| &c.scene_id));
+        if carried.any(|c| c == scene_id) {
+            return refused(format!("{scene_id} was carried already."));
+        }
+        let file = scene::read(&self.data_dir, scene_id)?;
+        if scene::hazards_differ(game.hazards(), &file) {
+            return Err(error(
+                ErrorCode::BadScene,
+                format!("{scene_id} has a hazard by the id of another one here."),
+            ));
+        }
+        self.game_mut()?.take_in(&file);
+        self.carried.push(file.id);
+        self.decided = true;
+        Ok(CommandResult::CarryScene {
+            state: self.state_for(viewer)?,
+        })
+    }
+
+    /// A person two scenes have is one person: what was healed or hurt here is so wherever an
+    /// earlier visit left them (API-128).
+    fn people_as_they_are(&mut self) {
+        let Some(game) = &self.game else { return };
+        let people = game.people_now();
+        for left in self.left_scenes.values_mut() {
+            left_as_they_are(left, &people);
+        }
+    }
+
+    /// The scenes as the party left them, for a session that goes on with this one (API-128).
+    /// The one it stands in is as it is now, when it was there before: a thing picked up on this
+    /// visit is in the roster and lies there no more. At a first visit it is written down only
+    /// once something the scene's file doesn't know was reached or carried into it (API-129).
+    fn scenes_to_go_on(&self) -> Vec<LeftScene> {
+        let Some(game) = &self.game else {
+            return self.left_scenes.values().cloned().collect();
+        };
+        let here = game.scene_id();
+        let people = game.people_now();
+        let others = self.left_scenes.values().filter(|l| l.scene_id != here);
+        let mut scenes: Vec<LeftScene> = others.cloned().collect();
+        for left in &mut scenes {
+            left_as_they_are(left, &people);
+        }
+        let was = self.left_scenes.get(here);
+        let told = !self.carried.is_empty() || !self.reached(here).is_empty();
+        if was.is_some() || told && self.campaign.is_none() {
+            let mut now = game.as_it_stands(was);
+            self.tells_what_ended(&mut now);
+            scenes.push(now);
+        }
+        scenes.sort_by(|a, b| a.scene_id.cmp(&b.scene_id));
+        scenes
+    }
+
+    /// Whether the party left this person tied, given up or down in another scene, so they can't
+    /// be in `scene_id` (API-128). The scene the party is `leaving` counts as it is now, not as
+    /// an earlier visit left it.
+    fn kept_elsewhere(&self, scene_id: &str, leaving: Option<&LeftScene>, npc: &str) -> bool {
+        let now = leaving.map(|l| l.scene_id.as_str());
+        let others = self
+            .left_scenes
+            .values()
+            .filter(|l| l.scene_id != scene_id && Some(l.scene_id.as_str()) != now);
+        others.chain(leaving).flat_map(|l| &l.creatures).any(|c| {
+            c.placed.npc.as_deref() == Some(npc)
+                && (c.placed.bound.is_some() || c.yielded || c.life != LeftLife::Up)
+        })
+    }
+
+    /// The characters a load builds from: those the party left in the scene it comes back to, as
+    /// they were then (API-128), those built so before, and the roster's. Whoever comes with the
+    /// `party` was built already, and an earlier visit's record of them is older than that.
+    fn characters(
+        &self,
+        again: Option<&LeftScene>,
+        party: &[Handle],
+    ) -> Vec<nat20_api_contract::RosterCharacter> {
+        let stayed = again.iter().flat_map(|left| &left.creatures);
+        let stayed = stayed.filter(|c| !party.contains(&c.placed.handle));
+        let mut all: Vec<_> = stayed.filter_map(|c| c.character.clone()).collect();
+        let roster = self.roster.iter().flat_map(|r| &r.characters);
+        for saved in self.rebuilt.iter().chain(roster) {
+            if !all.iter().any(|c| c.handle == saved.handle) {
+                all.push(saved.clone());
+            }
+        }
+        all
     }
 
     /// The session keeps `left`, the party's dead a load left where they fell (API-122), for
@@ -421,6 +754,11 @@ impl Session {
     /// earlier scenes, and those here.
     fn sleep_wounds_off(&mut self, party: &[Handle]) {
         self.wounds.clear();
+        let rested = |c: &&mut LeftCreature| c.life == LeftLife::Up && c.injury.is_none();
+        let away = self.left_scenes.values_mut();
+        for c in away.flat_map(|l| &mut l.creatures).filter(rested) {
+            c.hp = None;
+        }
         let Some(game) = self.game.as_mut() else {
             return;
         };
@@ -432,11 +770,34 @@ impl Session {
         }
     }
 
+    /// Keeps the scene just left, and who was built again from the record of the one entered
+    /// (API-128).
+    fn keep_left(
+        &mut self,
+        leaving: Option<LeftScene>,
+        again: Option<&LeftScene>,
+        party: &[Handle],
+    ) {
+        let built = again.iter().flat_map(|left| &left.creatures);
+        let built = built.filter(|c| !party.contains(&c.placed.handle));
+        for character in built.filter_map(|c| c.character.clone()) {
+            self.rebuilt.retain(|r| r.handle != character.handle);
+            self.rebuilt.push(character);
+        }
+        let carried = again.iter().flat_map(|left| &left.carried);
+        self.carried = carried.map(|c| c.scene_id.clone()).collect();
+        if let Some(leaving) = leaving {
+            self.came_to = None;
+            self.left_scenes.insert(leaving.scene_id.clone(), leaving);
+        }
+    }
+
     /// `enter_scene`, with the captives in `released` let go first. Every captive the party
     /// does not take along gets its `left_behind` (API-118).
     fn leave_for(
         &mut self,
         scene: &SceneFile,
+        again: Option<&LeftScene>,
         party: &[Handle],
         released: &[Handle],
     ) -> Result<(), ApiError> {
@@ -444,13 +805,16 @@ impl Session {
             Some(game) => game.left_behind(party, released)?,
             None => Vec::new(),
         };
+        let leaving = self.leaving(&scene.id, party, released);
+        let came = self.coming(&scene.id, party);
         let from = self.game.as_ref().map(|g| g.scene_id().to_owned());
         // The party's dead whom this load leaves where they fell (API-122).
         let left_here = match &self.game {
             Some(game) => game.fallen_left(party),
             None => Vec::new(),
         };
-        let scene = self.without_the_dead(scene, &left_here, party);
+        let scene = self.without_the_dead(scene, again, leaving.as_ref(), &left_here, party);
+        let rolled = self.rolled_elsewhere(&scene.id, leaving.as_ref());
         let wounds = self.wounds_now();
         let scene = scene.as_ref();
         // The place NPCs stay as the party leaves them (API-48); a refused load puts the
@@ -461,15 +825,19 @@ impl Session {
             self.game.take(),
             scene,
             party,
-            self.roster.as_ref().map_or(&[][..], |r| &r.characters),
+            &self.characters(again, party),
+            again,
         ) {
             Ok(mut game) => {
                 if let Some(left) = &mut self.left {
                     game.keep_flags(std::mem::take(&mut left.flags));
                 }
+                game.rolled_before(&rolled);
                 self.game = Some(game);
                 self.npcs_here.clear();
                 self.keep_fallen(left_here);
+                self.keep_left(leaving, again, party);
+                self.came = came;
             }
             Err((previous, e)) => {
                 self.game = previous;
@@ -513,7 +881,9 @@ impl Session {
                 mode: Mode::Explore,
             },
         ));
-        self.pick_variant(&scene.stands);
+        if again.is_none() {
+            self.pick_variant(&scene.stands);
+        }
         self.npcs_arrive()?;
         // What every way into the scene shares, by the party carried in, after the people here
         // have arrived so they are the ones who saw it. A captive or a rescued neighbour brought
@@ -524,7 +894,9 @@ impl Session {
             .filter(|h| game.is_of_the_party(&h.0))
             .map(|h| h.0.clone())
             .collect();
-        let withheld = scene.on_load_unless.iter().any(|d| self.remembers(d));
+        let missing = |who: &String| !self.came.contains(who);
+        let withheld = scene.on_load_unless.iter().any(|d| self.remembers(d))
+            || scene.on_load_with.as_ref().is_some_and(missing);
         for deed in scene.on_load.iter().filter(|_| !withheld) {
             self.remember(deed, by.clone());
         }
@@ -1085,12 +1457,11 @@ impl Session {
                 "A fight is running; the scene ends once it is over.",
             ));
         }
-        let scene_id = game.scene_id().to_owned();
-        let file = scene::read(&self.data_dir, &scene_id)?;
-        let Some(written) = file.endings.iter().find(|e| e.id == ending).cloned() else {
+        let here = game.scene_id().to_owned();
+        let Some((scene_id, written)) = self.written_ending(&here, ending)? else {
             return Err(error(
                 ErrorCode::UnknownEnding,
-                format!("The scene {scene_id} has no ending {ending}."),
+                format!("The scene {here} has no ending {ending}."),
             ));
         };
         let key = format!("{scene_id}/{ending}");
@@ -1125,6 +1496,22 @@ impl Session {
             ending: ending.to_owned(),
             state: self.state_for(viewer)?,
         })
+    }
+
+    /// The ending `id` of the scene `here`, or of one carried into it (API-129), with the scene
+    /// whose ending it is.
+    fn written_ending(
+        &self,
+        here: &str,
+        id: &str,
+    ) -> Result<Option<(String, nat20_api_contract::SceneEnding)>, ApiError> {
+        for scene_id in std::iter::once(here).chain(self.carried.iter().map(String::as_str)) {
+            let file = scene::read(&self.data_dir, scene_id)?;
+            if let Some(written) = file.endings.into_iter().find(|e| e.id == id) {
+                return Ok(Some((scene_id.to_owned(), written)));
+            }
+        }
+        Ok(None)
     }
 
     /// Lets time pass out of combat at the DM's call (API-50): the world clock and the day's
@@ -1877,6 +2264,16 @@ impl Session {
                     format!("The world remembers {npc} dead; the dead are not placed again."),
                 ));
             }
+            // Somebody the party left tied, yielded or down lies where they were left (R4).
+            let here = self.game.as_ref().map_or("", |g| g.scene_id());
+            if self.kept_elsewhere(here, None, npc) {
+                return Err(rejected(
+                    RejectReason::PersonKept,
+                    format!(
+                        "The party left {npc} tied, down or captive in another scene, so they can't come here."
+                    ),
+                ));
+            }
         }
         let def = nat20_api_contract::SceneCreature {
             handle: handle.clone(),
@@ -1890,6 +2287,7 @@ impl Session {
             stays: false,
             hurt: hurt.clone().filter(|_| !self.was_healed(npc.as_deref())),
             bound: None,
+            with: None,
         };
         let result = self.game_mut()?.place_def(&def, monster, name.as_deref());
         // Like a spawn, placing is not a decision: a pending prompt keeps its id.
@@ -1988,6 +2386,8 @@ impl Session {
                     }),
                     contract_start: None,
                 },
+                scenes: self.scenes_to_go_on(),
+                came_to: self.came_here(),
             });
         }
         let world = match &saving {
@@ -2011,7 +2411,16 @@ impl Session {
                 world,
                 contract_start: self.contract_start.clone(),
             },
+            scenes: self.scenes_to_go_on(),
+            came_to: self.came_here(),
         })
+    }
+
+    /// Who came into the loaded scene with the party, for a session that goes on from it.
+    fn came_here(&self) -> Option<CameTo> {
+        let scene_id = self.game.as_ref()?.scene_id().to_owned();
+        let people = self.came.clone();
+        (!people.is_empty()).then_some(CameTo { scene_id, people })
     }
 
     /// What the engine waits on, with the prompt id to echo.
@@ -2600,8 +3009,38 @@ fn join_party(scene: &mut SceneFile, party: &[Handle], join: &[CastSeat]) -> Res
             stays: false,
             hurt: None,
             bound: None,
+            with: None,
         });
     }
     scene.creatures.splice(0..0, joined);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    fn maren(xp: u32) -> Value {
+        json!({"handle": "maren", "pregen": "cleric_l2", "level": 2, "xp": xp, "equipment": [],
+            "purse": {}, "exhaustion": 0, "malnutrition": 0, "days_without_food": 0})
+    }
+
+    /// Somebody the party brings along was built already: an older visit's record of them in the
+    /// scene they come to says nothing of who they are now (API-128).
+    #[test]
+    fn an_old_record_is_not_who_comes_along() {
+        let read = |v: Value| serde_json::from_value(v).expect("a character");
+        let mut session = Session::new(PathBuf::new(), "", 1, None, None);
+        session.rebuilt = vec![read(maren(600))];
+        let again: LeftScene = serde_json::from_value(json!({"scene_id": "hall", "creatures": [{
+            "placed": {"handle": "maren", "pregen": "cleric_l2", "side": "party",
+                "control": "client", "at": {"kind": "anchor", "anchor": "door"}},
+            "life": "up", "xp_paid": 0, "character": maren(300)}]}))
+        .expect("a scene");
+        let xp = |party: &[Handle]| session.characters(Some(&again), party)[0].xp;
+        assert_eq!(xp(&[Handle("maren".into())]), 600, "she comes along");
+        assert_eq!(xp(&[]), 300, "she stayed there");
+    }
 }

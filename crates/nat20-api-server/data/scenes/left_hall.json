@@ -1,0 +1,54 @@
+{
+    "id": "left_hall",
+    "description": "A hall where one of the party stays behind (API-128), with an ending that is worth a level.",
+    "anchors": [
+        {
+            "id": "door",
+            "name": "the door",
+            "position_ft": {
+                "x_ft": -15.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        }
+    ],
+    "creatures": [
+        {
+            "handle": "maren",
+            "pregen": "cleric_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 0.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "torva",
+            "pregen": "barbarian_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 5.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        }
+    ],
+    "party_start": [
+        "door"
+    ],
+    "endings": [
+        {
+            "id": "well_told",
+            "xp": 600
+        }
+    ]
+}

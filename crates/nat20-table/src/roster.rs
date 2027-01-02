@@ -425,7 +425,7 @@ pub async fn save_roster(
 pub async fn held_by(engine: &GameEngine) -> Result<Roster, String> {
     let answer = engine.request("dm", Command::SaveRoster).await?;
     let roster = match answer.result {
-        Some(CommandResult::SaveRoster { roster }) if answer.ok => roster,
+        Some(CommandResult::SaveRoster { roster, .. }) if answer.ok => roster,
         _ => {
             let why = answer.error.map(|e| e.message).unwrap_or_default();
             return Err(format!("the engine refused save_roster: {why}"));

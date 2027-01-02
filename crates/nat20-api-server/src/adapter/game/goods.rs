@@ -599,7 +599,7 @@ mod hand_tests {
     fn a_creature_that_moved_to_another_is_near_enough_to_give() {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
         let scene = scene::read(&data, "crowded_yard").unwrap();
-        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+        let Ok(mut game) = Game::load(None, &scene, &[], &[], None) else {
             panic!("crowded_yard loads");
         };
         let (bren, maren) = (game.entity("bren").unwrap(), game.entity("maren").unwrap());
@@ -632,7 +632,7 @@ mod hand_tests {
     fn a_creature_across_the_yard_is_out_of_reach() {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
         let scene = scene::read(&data, "crowded_yard").unwrap();
-        let Ok(game) = Game::load(None, &scene, &[], &[]) else {
+        let Ok(game) = Game::load(None, &scene, &[], &[], None) else {
             panic!("crowded_yard loads");
         };
         let refused = game.hand_to_hand("bren", "maren", "give").unwrap_err();

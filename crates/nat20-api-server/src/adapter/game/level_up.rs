@@ -191,6 +191,24 @@ impl Game {
         (*paid - before, before)
     }
 
+    /// The Experience Points this creature has paid so far (rule X2).
+    pub(super) fn paid_by(&self, creature: &SceneCreature) -> u32 {
+        let paid = match &creature.npc {
+            Some(npc) => self.paid.people.get(npc),
+            None => self.paid.creatures.get(&creature.entity),
+        };
+        paid.copied().unwrap_or_default()
+    }
+
+    /// A creature back in its scene has paid what it had paid when the party left it.
+    pub(super) fn keep_paid(&mut self, creature: Entity, npc: Option<&str>, xp: u32) {
+        let paid = match npc {
+            Some(npc) => self.paid.people.entry(npc.to_owned()).or_default(),
+            None => self.paid.creatures.entry(creature).or_default(),
+        };
+        *paid = xp.max(*paid);
+    }
+
     /// A scene's written ending gives each party character in the scene its story XP (API-79,
     /// own-hero design §6.3), the full amount each, not a share. Applies it through core and
     /// returns the `xp_awarded` entries (owner and DM) with reason `story`, and the handles

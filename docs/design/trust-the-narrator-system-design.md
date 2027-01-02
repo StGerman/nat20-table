@@ -44,19 +44,19 @@ struct LeftScene {
     checks: Vec<String>,          // rolled
     fights: Vec<String>,          // fought
     spawns: Vec<String>,          // placed
-    stands: Option<String>,       // the variant of this scene
 }
 struct LeftCreature {
-    creature: SceneCreature,      // as a scene file says it: side, place, hurt, bound, npc
-    hp: u32,
-    life: LeftLife,               // up, down, dead
+    placed: SceneCreature,        // as a scene file says it: side, place, bound, npc
+    hp: Option<u32>, injury: Option<Injury>,
+    life: LeftLife,               // up, knocked out, down, dead
     equipment: Vec<PregenItem>, coins: Coins, // all it has now, in place of its block's
     yielded: bool,
-    paid: u32,                    // Experience Points it has already given
+    xp_paid: u32,                 // Experience Points it has already given
+    character: Option<RosterCharacter>, // for one built from a pregen
 }
 ```
 
-The session keeps one per scene id and overwrites it each time the party leaves. A load of a scene with a record takes the place, the checks, the fights and the endings from the file and everything that can change from the record. `scene_loaded` says `again: true`.
+The session keeps one per scene id and overwrites it each time the party leaves. A load of a scene with a record takes the place, the checks, the fights and the endings from the file and everything that can change from the record. `load_scene`'s result says `again: true`: only the table needs it, and an event would change the seat wire. Which variant of `stands` the scene has is not rolled again, and the table remembers it (AGT-220).
 
 ### 3.2 Why written down and not kept alive
 
@@ -78,18 +78,18 @@ Written down. What it loses are effects that outlast ten minutes on somebody lef
 ### 3.4 Who came along (R8)
 
 - A scene file gains `on_load_with`: the person who must have come for its `on_load` to be written. A creature gains `with`, the same for its being placed.
-- Who came is who the load's `party` names, or `resume.came` in a session that goes on from a scene save.
+- Who came is who the load's `party` names, or `resume.came_to` in a session that goes on from a scene save.
 - Only one scene uses it today, the Mill's last. Its file changes in MAP-105's lock PR, so nobody is saved by going home without her from that day on, and not from the rewrite.
 
 ### 3.5 The save
 
-`save_roster` answers with `scenes` beside the roster, and the scene save keeps them as it is given them; `resume` takes `scenes` and `came` back. Both are optional, so a save of today opens, with no scene to come back to. `SCENE_FORMAT` stays.
+`save_roster` answers with `scenes` and `came_to` beside the roster, and the scene save keeps them as it is given them; `resume` takes both back. Both are optional, so a save of today opens, with no scene to come back to. `SCENE_FORMAT` stays.
 
 ## 4. The road and the end (R1, R4 to R7, R9)
 
-- `played_refusal` goes, except in a pack with a campaign.
-- `carry_scene{scene_id}` adds that scene's checks and endings to the one being played, under their own ids. An id both have is refused at `pack load`, not at the table. The engine refuses a scene already played or carried. The table answers with the scene's page, as it does for a loaded one, and marks it played.
-- `end_adventure{reason: finished | turned_down}`. Before the last scene, `finished` is refused once with "ask whether they are done here"; it is taken once the human has written something after that.
+- `played_refusal` goes: in a pack with a campaign the Narrator has no `load_scene` at all. The scene being played is refused, since the engine would start the visit over.
+- `carry_scene{scene_id}` adds that scene's checks and endings to the one being played, under their own ids. Of two with one id the scene's own stays: the Mill's yard and its captured goblin share three checks, the same question asked once. The engine refuses a scene already played or carried. The table marks it played and sends the Narrator to the scene's page, which its prompt already holds, and hands over the parts a page leaves out, who is in each of its variants.
+- `end_adventure{reason: finished | turned_down}`. Before the last scene, `finished` is refused once with "ask whether they are done here"; it is taken once the human has written something after that. A table nobody sits at plays to its last scene, as before (AGT-195).
 - **Before a pack another one follows** (`then`), a load of its last scene is refused with the names of the scenes neither played nor carried. Both ways out are in the refusal.
 - **Somebody left by mistake.** When the scene being loaded names a person in `on_load_with` who is here, alive and free, and the call does not list them, the table asks once: do they come, or do they stay? Today the next scene would place them all the same, so the slip never showed.
 
@@ -128,7 +128,7 @@ Written down. What it loses are effects that outlast ten minutes on somebody lef
 
 | Fault | Then |
 | --- | --- |
-| A record doesn't fit its scene file any more (the pack changed between two days) | The scene loads from the file, and the log says so. The story goes on |
+| A record doesn't fit its scene file any more (the pack changed between two days) | The scene loads from the file, and the result has no `again`. The story goes on |
 | A creature's place is taken or off the ground | The nearest free space, as for a party |
 | The foe that runs has no way | It stays, and its turn ends like any other. The Narrator hears it |
 | The Narrator names a fact that is not there | Refused with what does hold; a retry like the others |

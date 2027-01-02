@@ -173,6 +173,9 @@ pub enum RejectReason {
     /// `place_creature` with an `npc` the world remembers dead: the dead are not placed again
     /// (API-65).
     PersonDead,
+    /// `place_creature` with an `npc` the party left tied, yielded or down in another scene: they
+    /// are there (API-129).
+    PersonKept,
     /// `travel` by someone who doesn't drive the caravan: not its owner, or not in the party
     /// when an NPC owns it.
     NotDriver,

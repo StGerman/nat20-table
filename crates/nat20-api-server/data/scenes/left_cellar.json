@@ -1,0 +1,18 @@
+{
+    "id": "left_cellar",
+    "description": "Somewhere the party goes from left_yard (API-128).",
+    "anchors": [
+        {
+            "id": "steps",
+            "name": "the steps",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        }
+    ],
+    "party_start": [
+        "steps"
+    ]
+}

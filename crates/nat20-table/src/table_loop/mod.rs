@@ -61,7 +61,7 @@ use crate::seat::Waits;
 use crate::seat_lines::{event_line, told_line};
 use crate::state::{About, GameState, StopKind};
 use crate::suggest::Suggester;
-use crate::tools::{DmTools, PlayerTools, ScenePasses, TextSceneTerms};
+use crate::tools::{BEEN_HERE, DmTools, PlayerTools, ScenePasses, TextSceneTerms};
 use crate::transcript::{DmWake, Entry, FallbackCause, RecordKind, scene_line};
 use crate::view::tellable;
 use crate::words;
@@ -102,6 +102,8 @@ pub struct LoopOptions {
     pub scenes: HashMap<String, SceneChoice>,
     /// The run's last scene.
     pub finale: Option<String>,
+    /// What the pack's road asks of the Narrator.
+    pub road: crate::tools::Road,
     /// Scenes that offer a Short Rest.
     pub rests: HashSet<String>,
     /// The pack's `stat_blocks` list (AGT-24).
@@ -215,6 +217,7 @@ impl LoopOptions {
             seat,
             scenes: HashMap::new(),
             finale: None,
+            road: crate::tools::Road::default(),
             rests: HashSet::new(),
             stat_blocks: Vec::new(),
             text_scenes: HashMap::new(),
@@ -840,6 +843,7 @@ impl TableLoop {
                 });
             })),
             finale: options.finale,
+            road: options.road,
             current: Some(Box::new(move || {
                 current_book
                     .lock()
@@ -1553,9 +1557,13 @@ impl TableLoop {
             scene: scene_id.into(),
         });
         let variant = self.st(|st| st.who_stands.take());
-        let who = self.dm_tools.who_opens(variant).await?;
-        self.dm_tools.opens_with(scene_id, who.as_deref());
-        self.st(|st| st.who_untold = who);
+        if self.dm_tools.returned() {
+            lines.push(data(BEEN_HERE));
+        } else {
+            let who = self.dm_tools.who_opens(variant).await?;
+            self.dm_tools.opens_with(scene_id, who.as_deref());
+            self.st(|st| st.who_untold = who);
+        }
         if let Some(shows) = shows {
             lines.push(BriefingLine::PlacePicture { shows });
         }
@@ -2739,7 +2747,7 @@ mod variant_tests {
         });
         assert!(before.observed("dm", tracks).await.expect("a check").ok);
         let saved = before.observed("dm", json!({"cmd": "save_roster"})).await;
-        let Some(CommandResult::SaveRoster { roster }) = saved.expect("a roster").result else {
+        let Some(CommandResult::SaveRoster { roster, .. }) = saved.expect("a roster").result else {
             panic!("no roster");
         };
 

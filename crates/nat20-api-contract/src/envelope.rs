@@ -4,9 +4,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Ability, ApiError, Awaiting, Carries, Coins, EndRule, Event, Handle, LegView, LevelUpChoice,
-    Lodging, MarkKind, NightView, OptionId, Pace, Placement, PointFt, PromptId, Resume, RollId,
-    Roster, Sheet, Side, Site, Skill, State, SurrenderCondition, TimeSpan, V1, Viewer,
+    Ability, ApiError, Awaiting, CameTo, Carries, Coins, EndRule, Event, Handle, LeftScene,
+    LegView, LevelUpChoice, Lodging, MarkKind, NightView, OptionId, Pace, Placement, PointFt,
+    PromptId, Resume, RollId, Roster, Sheet, Side, Site, Skill, State, SurrenderCondition,
+    TimeSpan, V1, Viewer,
     state::{ActionOption, Driven, TurnBudget, UnavailableOption},
 };
 
@@ -545,8 +546,16 @@ pub enum Command {
     /// ending's story XP (`xp_awarded`, reason `story`). Out of a fight only. The DM's call:
     /// sent as `dm` only. The scene stays loaded.
     EndScene {
-        /// The ending id, from the scene file's `endings`.
+        /// The ending id, from the scene file's `endings`, or a carried scene's.
         ending: String,
+    },
+    /// What a scene the party passed by was worth happens in the loaded one (API-129, decision
+    /// 0182; protocol §2): its checks, their hazards and its endings work here from now on.
+    /// Nobody and nothing is placed by it. Once per scene, and never for one the party has been
+    /// in. Out of a fight only. The DM's call: sent as `dm` only.
+    CarryScene {
+        /// The scene whose checks and endings come here.
+        scene_id: String,
     },
     /// Speaks on the road card on the table (API-43; protocol §4.13): a Hired Blade's advice
     /// on a caravan card or vote on a Blade card, or a player owner's call on a caravan card
@@ -868,6 +877,10 @@ pub enum CommandResult {
     LoadScene {
         /// Projected for the request's `viewer`.
         state: State,
+        /// The party was here before, in this session or in the one it goes on with, and the
+        /// scene stands as they left it (API-128). For the DM only; left out otherwise.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        again: bool,
     },
     /// The current state.
     GetState {
@@ -1048,6 +1061,14 @@ pub enum CommandResult {
     SaveRoster {
         /// Write it to a file as is; `new_session{roster}` reads it back.
         roster: Roster,
+        /// The scenes of this session as the party left them, for `new_session{resume}` of a
+        /// session that goes on with this one (API-128), by scene id. Empty with a campaign.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        scenes: Vec<LeftScene>,
+        /// Who came with the party into the scene now loaded, for the same. Absent when nobody
+        /// did.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        came_to: Option<CameTo>,
     },
     /// The level-up's first open choice, or none when core needed no answer from the player.
     LevelUp {
@@ -1084,6 +1105,11 @@ pub enum CommandResult {
     EndScene {
         /// The ending id, also in the `scene_ended` event.
         ending: String,
+        /// Projected for the request's `viewer`.
+        state: State,
+    },
+    /// The state with the carried scene's checks in it.
+    CarryScene {
         /// Projected for the request's `viewer`.
         state: State,
     },

@@ -1,0 +1,207 @@
+{
+    "id": "left_yard",
+    "description": "A yard the party leaves and comes back to (API-128): three goblins that may yield at any moment, an apprentice tied to a post, a check, and a goblin that comes when the DM says.",
+    "creatures": [
+        {
+            "handle": "maren",
+            "pregen": "cleric_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": -15.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "bren",
+            "pregen": "fighter_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 0.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            },
+            "carries": {
+                "coins": {
+                    "cp": 0,
+                    "sp": 0,
+                    "ep": 0,
+                    "gp": 0,
+                    "pp": 0
+                },
+                "items": [
+                    {
+                        "item": "rope",
+                        "quantity": 1
+                    }
+                ]
+            }
+        },
+        {
+            "handle": "goblin_1",
+            "monster": "goblin_warrior",
+            "side": "hostile",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 5.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            },
+            "carries": {
+                "coins": {
+                    "cp": 0,
+                    "sp": 7,
+                    "ep": 0,
+                    "gp": 0,
+                    "pp": 0
+                },
+                "items": [
+                    {
+                        "item": "potion_of_healing",
+                        "quantity": 1
+                    }
+                ]
+            }
+        },
+        {
+            "handle": "goblin_2",
+            "monster": "goblin_warrior",
+            "side": "hostile",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 5.0,
+                    "y_ft": 5.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "goblin_3",
+            "monster": "goblin_warrior",
+            "side": "hostile",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 0.0,
+                    "y_ft": 5.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "apprentice",
+            "monster": "commoner",
+            "side": "neutral",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 0.0,
+                    "y_ft": 15.0,
+                    "z_ft": 0.0
+                }
+            },
+            "npc": "test_apprentice",
+            "bound": {
+                "with": "rope"
+            }
+        }
+    ],
+    "checks": [
+        {
+            "id": "creep_up",
+            "test": {
+                "kind": "skill",
+                "skill": "stealth"
+            },
+            "dc": 1,
+            "on_success": [
+                {
+                    "kind": "flag",
+                    "flag": "party_ambushes"
+                }
+            ]
+        }
+    ],
+    "encounters": [
+        {
+            "id": "yard",
+            "participants": [
+                "bren",
+                "maren",
+                "goblin_1",
+                "goblin_2",
+                "goblin_3"
+            ],
+            "surprise": {
+                "when_flag": "party_ambushes",
+                "surprised": "hostile"
+            },
+            "surrender": {
+                "creatures": [
+                    "goblin_1",
+                    "goblin_2",
+                    "goblin_3"
+                ],
+                "any_of": [
+                    {
+                        "kind": "standing_at_most",
+                        "count": 3
+                    }
+                ]
+            }
+        }
+    ],
+    "anchors": [
+        {
+            "id": "gate",
+            "name": "the gate",
+            "position_ft": {
+                "x_ft": -10.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        }
+    ],
+    "party_start": [
+        "gate"
+    ],
+    "spawns": [
+        {
+            "id": "fourth_comes",
+            "when": {
+                "kind": "dm"
+            },
+            "creatures": [
+                {
+                    "handle": "goblin_4",
+                    "monster": "goblin_warrior",
+                    "side": "hostile",
+                    "control": "scripted",
+                    "at": {
+                        "kind": "point",
+                        "point": {
+                            "x_ft": 40.0,
+                            "y_ft": 0.0,
+                            "z_ft": 0.0
+                        }
+                    }
+                }
+            ]
+        }
+    ]
+}

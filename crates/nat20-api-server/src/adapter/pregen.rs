@@ -626,7 +626,28 @@ fn renamed_item(item: &str) -> &str {
 
 /// Gives the character the file's items, equipping those with a slot, and its coins.
 fn outfit(engine: &mut EngineState, entity: Entity, file: &PregenFile) -> Result<(), String> {
-    for line in &file.equipment {
+    give(engine, entity, &file.equipment)?;
+    let money: MonetaryValue = file
+        .money
+        .parse()
+        .map_err(|_| format!("{} is not a coin amount such as 54 GP", file.money))?;
+    let held = systems::helpers::get_component::<Inventory>(&engine.world, entity)
+        .money()
+        .clone();
+    let _ = systems::inventory::remove_money(&mut engine.world, entity, held);
+    systems::inventory::add_money(&mut engine.world, entity, money);
+    // A slotless magic item works while carried.
+    systems::attunement::sync_carried(engine, entity);
+    Ok(())
+}
+
+/// Gives a creature the items of `equipment`, equipping those with a slot.
+pub(super) fn give(
+    engine: &mut EngineState,
+    entity: Entity,
+    equipment: &[nat20_api_contract::PregenItem],
+) -> Result<(), String> {
+    for line in equipment {
         let id: ItemId = parse(renamed_item(&line.item))?;
         if ItemsRegistry::get(&id).is_none() {
             return Err(format!("there is no item {}", line.item));
@@ -656,17 +677,6 @@ fn outfit(engine: &mut EngineState, entity: Entity, file: &PregenFile) -> Result
             }
         }
     }
-    let money: MonetaryValue = file
-        .money
-        .parse()
-        .map_err(|_| format!("{} is not a coin amount such as 54 GP", file.money))?;
-    let held = systems::helpers::get_component::<Inventory>(&engine.world, entity)
-        .money()
-        .clone();
-    let _ = systems::inventory::remove_money(&mut engine.world, entity, held);
-    systems::inventory::add_money(&mut engine.world, entity, money);
-    // A slotless magic item works while carried.
-    systems::attunement::sync_carried(engine, entity);
     Ok(())
 }
 

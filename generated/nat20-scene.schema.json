@@ -86,6 +86,13 @@
         "type": "string"
       }
     },
+    "on_load_with": {
+      "description": "The person, by `npc` id, who must have come with the party for `on_load` to be written\n(API-128): nobody is remembered as saved whom the party left behind. Absent: it is\nwritten whoever came. DM-only.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "party_start": {
       "description": "Anchor ids where creatures carried in by `load_scene{party}` are placed, in the order the\nparty lists them. An anchor may repeat, and the last one takes every creature past the\nlist: a creature whose anchor is taken, by the party before it or by a creature the scene\nplaces, stands in the first free space beside it, two abreast and 5 feet apart. Empty for a\nscene that takes no party.",
       "type": "array",
@@ -115,7 +122,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.133"
+    "version": "1.0.0-dev.135"
   },
   "$defs": {
     "Ability": {
@@ -959,6 +966,13 @@
         "stays": {
           "description": "A scripted creature that holds its place: it attacks what comes within its reach or range\nand never walks to an enemy out of it (decision 0174). DM-only: no view carries it.",
           "type": "boolean"
+        },
+        "with": {
+          "description": "The person, by `npc` id, who must have come with the party for this creature to be placed\n(API-128). Its own `npc` is allowed: then it is here only when they came. DM-only.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "additionalProperties": false,

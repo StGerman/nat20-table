@@ -107,6 +107,16 @@ pub fn injured(engine: &EngineState, entity: Entity) -> bool {
     })
 }
 
+/// The injury a scene gave it, while it lasts.
+pub fn injury(engine: &EngineState, entity: Entity) -> Option<Injury> {
+    let effects = engine.world.get::<&EffectManager>(entity).ok()?;
+    effects.values().find_map(|i| match i.effect_id.id() {
+        BROKEN_LEG => Some(Injury::BrokenLeg),
+        SICK => Some(Injury::Sick),
+        _ => None,
+    })
+}
+
 /// Core's effect for what ties a creature up.
 pub fn binding_effect(with: Bond) -> EffectId {
     match with {
