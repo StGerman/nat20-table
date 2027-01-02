@@ -1,8 +1,9 @@
 //! The art a seat may fetch (TS `game/src/seat-wire/art.ts`, CON-42): `GET /table/{id}/art/<path>`
 //! with `Authorization: Bearer <seat token>`, served only once this seat's own events have named the
-//! file: a place's picture, plans and chapter drawing once a scene opened there with them, a portrait
-//! once the character has seen that creature or met that person, the party map's sheets and pieces
-//! once the seat's map names them, the made hero's doodle once the arrivals book's page names it. A guessed name, or one not named yet, gets the same 404 as a
+//! file: a place's picture, plans, chapter drawing and model's pictures once a scene opened there
+//! with them, a portrait once the character has seen that creature or met that person, the party
+//! map's sheets and pieces once the seat's map names them, the made hero's doodle once the arrivals
+//! book's page names it. A guessed name, or one not named yet, gets the same 404 as a
 //! missing file, so the route says nothing a window was not told. The token never rides in the URL,
 //! so an address is the same across runs and caches; a URL that carries one is refused.
 
@@ -78,6 +79,10 @@ impl ArtGate {
             if let Some(drawing) = &place.drawing {
                 named.insert(drawing.light.clone());
                 named.insert(drawing.dark.clone());
+            }
+            if let Some(model) = &place.model {
+                named.insert(model.ground.clone());
+                named.extend(model.skins.values().map(|s| s.art.clone()));
             }
         }
         // The English seat sends the engine's name for a kind as the creature's `name`; only the
@@ -210,6 +215,9 @@ pub fn file_of(art: &str, roots: &ArtRoots) -> Option<PathBuf> {
         ["plans", w, f] if world(w) && file_of_kind(f, "-", ".jpg") => {
             Some(roots.worlds.join(w).join("places/plans").join(f))
         }
+        [kind @ ("ground" | "skins"), w, f] if world(w) && file_of_kind(f, "-", ".webp") => {
+            Some(roots.worlds.join(w).join("places").join(kind).join(f))
+        }
         ["chapter", w, theme @ ("light" | "dark"), f]
             if world(w) && file_of_kind(f, "_", ".webp") =>
         {
@@ -316,6 +324,11 @@ mod tests {
             ),
             ("map/wend/area-light.webp", "/w/wend/sheets/area-light.webp"),
             (
+                "ground/wend/mill-yard.webp",
+                "/w/wend/places/ground/mill-yard.webp",
+            ),
+            ("skins/wend/hedge.webp", "/w/wend/places/skins/hedge.webp"),
+            (
                 "map/wend/pieces/ru/dark/area.line.x.webp",
                 "/w/wend/sheets/pieces/ru/dark/area.line.x.webp",
             ),
@@ -330,6 +343,9 @@ mod tests {
         for art in [
             "places/wend/../secret.jpg",
             "places/wend/green.png",
+            "ground/wend/mill-yard.jpg",
+            "skins/wend/skins.json",
+            "skins/wend/../hedge.webp",
             "places/Wend/green.jpg",
             "chapter/wend/grey/mill_dog.webp",
             "map/wend/pieces/de/dark/x.webp",
@@ -371,7 +387,10 @@ mod tests {
             r#"{"kind":"situation","place":{"name":"Yard","plate":"p","plan":"wend/yard",
             "picture":{"art":"places/wend/mill-yard.jpg","focus":{"x":0.5,"y":0.5},"shows":"A yard."},
             "plan_art":{"light":"plans/wend/yard.jpg"},
-            "drawing":{"light":"chapter/wend/light/mill_dog.webp","dark":"chapter/wend/dark/mill_dog.webp"}},
+            "drawing":{"light":"chapter/wend/light/mill_dog.webp","dark":"chapter/wend/dark/mill_dog.webp"},
+            "model":{"frame_ft":{"west_ft":0,"east_ft":9,"south_ft":0,"north_ft":9},"ground":"ground/wend/yard.webp",
+            "solids":[],"skins":{"hedge":{"art":"skins/wend/hedge.webp","cut":true}},"lamps":[],
+            "around":{"land":"meadow","runs":[]}}},
             "positions":{"me":{"x_ft":0,"y_ft":0,"z_ft":0},"anchors":[],"creatures":{"wolf_2":{"x_ft":5,"y_ft":0,"z_ft":0}}},
             "situation":{"creatures":[{"conditions":[],"distance_ft":5,"handle":"wolf_2","health":"unhurt",
             "in_reach":true,"name":"Grey Wolf","side":"hostile"}],"down":[],"me":{"conditions":[],"effects":[],
@@ -387,6 +406,8 @@ mod tests {
             "plans/wend/yard.jpg",
             "chapter/wend/light/mill_dog.webp",
             "chapter/wend/dark/mill_dog.webp",
+            "ground/wend/yard.webp",
+            "skins/wend/hedge.webp",
             "portraits/bren.jpg",
             "portraits/wolf.jpg",
             "portraits/grey_wolf.jpg",

@@ -4,6 +4,7 @@
 //! - [`adventure`]: the skeleton's types and the rules its schema adds.
 //! - [`text_scene`]: a scene that is a text file with a YAML header (MAP-45).
 //! - [`place`]: what a skeleton scene says of its place, and a world's place records (MAP-39).
+//! - [`model`]: a place as a model, what stands there and what it wears (CON-159).
 //! - [`places`]: the place records checked against a pack, and the scene files written from them.
 //! - [`pick`]: which picture and plan of a scene's place the window shows (AGT-159, CON-30).
 //! - [`chapter`]: the drawing a new place opens its chapter page with (MAP-52).
@@ -23,6 +24,7 @@ pub mod deed_index;
 pub mod deeds;
 pub mod json;
 pub mod load;
+pub mod model;
 pub mod pick;
 pub mod place;
 pub mod places;
