@@ -7,13 +7,13 @@ use std::path::Path;
 use std::sync::Arc;
 
 use nat20_api_server::template::Fitted;
+use nat20_table::agent_wire::AgentWire;
 use nat20_table::agents::clerk::ModelClerk;
-use nat20_table::agents::clerk::OpenSession;
 use nat20_table::arrivals::{Answer, Book, Lang, Made, script};
 use nat20_table::live::MODEL;
 use nat20_table::made_hero::fitted;
 use nat20_table::prompts::Prompts;
-use nat20_table::responses::{DirectTransport, SessionHandle, SharedTransport};
+use nat20_table::responses::DirectTransport;
 
 /// The fixed answers in English, as `<moment>: <answer>` lines (moments as
 /// [`nat20_table::arrivals::Visit::moment`] names them): own words after the trade's "but", for
@@ -36,8 +36,10 @@ that_you: 2
 dictate: Высокая, худая, как мачта.\\nОжог на левой руке.
 ";
 
-/// One answer per line, `<moment>: <answer>`: a number picks that offer, anything else is own
-/// words (`\\n` inside a line splits dictated lines). A line with no moment is refused.
+/// One answer per line, `<moment>: <answer>`: a number picks that offer, `=<id>` the written
+/// answer of that id wherever it stands (`trade: =cleric`; his own answers differ at every
+/// visit, so a number does not name a trade), anything else is own words (`\\n` inside a line
+/// splits dictated lines). A line with no moment is refused.
 pub fn parse_answers(text: &str) -> Result<Vec<(String, Answer)>, String> {
     text.lines()
         .map(str::trim)
@@ -47,9 +49,10 @@ pub fn parse_answers(text: &str) -> Result<Vec<(String, Answer)>, String> {
                 .split_once(':')
                 .ok_or_else(|| format!("\"{l}\": expected <moment>: <answer>"))?;
             let answer = answer.trim();
-            let answer = match answer.parse::<usize>() {
-                Ok(n) => Answer::Pick(n),
-                Err(_) => Answer::Words(answer.replace("\\n", "\n")),
+            let answer = match (answer.parse::<usize>(), answer.strip_prefix('=')) {
+                (Ok(n), _) => Answer::Pick(n),
+                (_, Some(id)) => Answer::Written(id.trim().to_string()),
+                _ => Answer::Words(answer.replace("\\n", "\n")),
             };
             Ok((at.trim().to_string(), answer))
         })
@@ -67,11 +70,9 @@ pub async fn visit(
 ) -> Result<(Vec<String>, Made, Fitted, u32), String> {
     let book = Book::read(repo)?;
     let prompts = Prompts::from_files(&repo.join("prompts"))?;
-    let transport: SharedTransport = Arc::new(DirectTransport::new(token_file)?);
-    let open: OpenSession =
-        Arc::new(move |c, tools| SessionHandle::open(c, transport.clone(), tools));
-    let config = ModelClerk::session_config(&prompts, MODEL, effort);
-    let mut clerk = ModelClerk::new(config, &open);
+    let wire = AgentWire::here(Arc::new(DirectTransport::new(token_file)?));
+    wire.carry(&ModelClerk::pack(&prompts, MODEL, effort))?;
+    let mut clerk = ModelClerk::new(wire);
     let played = script(&book, lang, &mut clerk, answers).await;
     clerk.close().await;
     let (lines, made) = played?;
@@ -118,11 +119,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn answers_are_numbers_or_words_at_a_moment() {
+    fn answers_are_numbers_ids_or_words_at_a_moment() {
         assert_eq!(
-            parse_answers("name: 1\n\n origin : Own words \ndictate: A\\nB").unwrap(),
+            parse_answers("name: 1\ntrade: =cleric\n\n origin : Own words \ndictate: A\\nB")
+                .unwrap(),
             vec![
                 ("name".to_string(), Answer::Pick(1)),
+                ("trade".to_string(), Answer::Written("cleric".into())),
                 ("origin".to_string(), Answer::Words("Own words".into())),
                 ("dictate".to_string(), Answer::Words("A\nB".into())),
             ]

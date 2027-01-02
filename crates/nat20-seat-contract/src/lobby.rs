@@ -6,6 +6,8 @@
 //! | `GET /nonce` | none | [`SignUpNonce`] |
 //! | `POST /signup` | [`SignUp`] | [`SignedUp`] |
 //! | `GET /adventures?language=en` | none | [`OfferList`] |
+//! | `GET /heroes` | none | [`OwnHeroList`] |
+//! | `GET /art/{path}` | none | the picture |
 //! | `GET /stories` | none | [`StoryList`] |
 //! | `POST /open` | [`OpenStory`] | [`StoryOpened`] |
 //! | `DELETE /stories/{id}` | none | [`StoryDeleted`] |
@@ -18,7 +20,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::seat::Language;
+use crate::{seat::Language, table::SeatThemed};
 
 /// What the app puts in its ChatGPT sign-in, so the token that comes back is good for one sign-up
 /// here and for nobody who copied it.
@@ -77,6 +79,38 @@ pub struct OfferedHero {
     pub id: String,
     /// The character's name, in the language asked for.
     pub name: String,
+}
+
+/// The heroes the account made in the arrivals book, the newest first; the dead are not among
+/// them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct OwnHeroList {
+    /// The heroes.
+    pub heroes: Vec<OwnHero>,
+}
+
+/// One made hero, as their player sees them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct OwnHero {
+    /// What [`OpenStory::New`] takes.
+    pub id: String,
+    /// The hero's name.
+    pub name: String,
+    /// The species, in plain English (`hill dwarf`).
+    pub species: String,
+    /// The trade, in plain English (`fighter`).
+    pub trade: String,
+    /// The level they have reached.
+    pub level: u32,
+    /// Their pencil figure, as paths of `GET /art/`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doodle: Option<SeatThemed>,
+    /// Whether an adventure is behind them. One that names no hero ([`Offer::hero`]) begins only
+    /// with a hero who has none.
+    pub travelled: bool,
+    /// The story they are in, by id, while it has not ended: they begin no other until then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub story: Option<String>,
 }
 
 /// The account's stories that have not ended, the last played first.
@@ -183,8 +217,11 @@ pub enum LobbyErrorCode {
     NoAccount,
     /// The account has no such story: it ended, or was deleted (HTTP 404).
     NoStory,
-    /// No such adventure is offered, or the account has no such hero (HTTP 404).
+    /// No such adventure is offered, the account has no such hero, or the two don't go together; or
+    /// no such picture (HTTP 404).
     NotFound,
+    /// The hero is in a story that has not ended (HTTP 409).
+    HeroBusy,
     /// Too many requests from one address; a minute later it is fine (HTTP 429).
     TooMany,
     /// As many tables run as the lobby may start (HTTP 503). Nothing is lost: try again later.
