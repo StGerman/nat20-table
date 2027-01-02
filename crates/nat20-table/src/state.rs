@@ -493,7 +493,7 @@ pub struct TableState {
     /// woken to answer (AGT-221).
     calling: Option<(Handle, String)>,
     /// Whether the creature whose turn it is has called to a foe: once a turn.
-    called: bool,
+    called_to_a_foe: bool,
     /// Whom the human means to leave alive (rule K4).
     pub spares: crate::tools::Spares,
     talk_started: Instant,
@@ -583,7 +583,7 @@ crate::save::keeps!(TableState {
         declared_this_round,
         undone,
         calling,
-        called,
+        called_to_a_foe,
         spares,
         taken,
         playing,
@@ -727,7 +727,7 @@ impl GameState {
             declared_this_round: IndexMap::new(),
             undone: HashMap::new(),
             calling: None,
-            called: false,
+            called_to_a_foe: false,
             spares: Default::default(),
             talk_started: Instant::now(),
             taken: BTreeMap::new(),
@@ -1405,7 +1405,7 @@ impl TableState {
                     | EventKind::SceneLoaded { .. }
             ) {
                 self.calling = None;
-                self.called = false;
+                self.called_to_a_foe = false;
             }
         }
         if response.log_head < self.awaiting_head {
@@ -2073,13 +2073,13 @@ impl TableState {
 
     /// `who` calls to `foe` on its turn: kept for the Narrator.
     pub fn call_to(&mut self, who: &Handle, foe: &str) {
-        self.called = true;
+        self.called_to_a_foe = true;
         self.calling = Some((who.clone(), foe.to_owned()));
     }
 
     /// Whether the creature whose turn it is has called to a foe already.
     pub fn has_called(&self) -> bool {
-        self.called
+        self.called_to_a_foe
     }
 
     /// Takes the call `who` made on its turn, once.
