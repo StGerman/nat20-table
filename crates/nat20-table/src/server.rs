@@ -161,6 +161,22 @@ impl Tables {
         opened.map_err(|(_, Json(error))| error.message)
     }
 
+    /// Opens the story that was here when the server started, as its phone does by coming back.
+    pub async fn open_again(&self) -> Result<TableOpened, String> {
+        let kept = {
+            let registry = self.0.tables.lock().expect("registry lock");
+            registry.stories.values().next().cloned()
+        };
+        let story = kept.ok_or("no story is kept here")?;
+        let id = format!("t{}", story.table);
+        {
+            let _one = self.0.waking.lock().await;
+            open_story(&self.0, story).await?;
+        }
+        let table = shown(&self.0, &id).await;
+        table.ok_or_else(|| "its table is gone already".into())
+    }
+
     /// Waits until the relay has this server, `patience` at most: before that a phone that dials its
     /// key finds nobody. False when it has not, or the server was given no such way.
     pub async fn reachable(&self, patience: Duration) -> bool {
@@ -2180,26 +2196,25 @@ async fn show_table(
     headers: HeaderMap,
 ) -> AdminReply<TableOpened> {
     authorize(&shared, from, &headers)?;
+    let table = shown(&shared, &id).await;
+    let table = table.ok_or_else(|| not_found(&id))?;
+    Ok((StatusCode::OK, Json(table)))
+}
+
+/// What `/admin` says of table `id`, or of its story while no table plays it.
+async fn shown(shared: &Shared, id: &str) -> Option<TableOpened> {
     let (info, seat, phone, link) = {
         let registry = shared.tables.lock().expect("registry lock");
-        if let Some(story) = registry.asleep(&id).filter(|_| registry.get(&id).is_none()) {
-            return Ok((StatusCode::OK, Json(asleep(&shared, &id, story))));
-        }
-        let table = registry.get(&id).ok_or_else(|| not_found(&id))?;
-        (
-            info(table),
-            table.seat.clone(),
-            table.phone,
-            opened(&shared, table),
-        )
+        let Some(table) = registry.get(id) else {
+            return Some(asleep(shared, id, registry.asleep(id)?));
+        };
+        let link = opened(shared, table);
+        (info(table), table.seat.clone(), table.phone, link)
     };
-    Ok((
-        StatusCode::OK,
-        Json(TableOpened {
-            table: described(info, &seat, phone).await,
-            link,
-        }),
-    ))
+    Some(TableOpened {
+        table: described(info, &seat, phone).await,
+        link,
+    })
 }
 
 /// What `/admin` says of a story no table plays: it waits for its phone.

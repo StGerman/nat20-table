@@ -36,8 +36,10 @@ that_you: 2
 dictate: Высокая, худая, как мачта.\\nОжог на левой руке.
 ";
 
-/// One answer per line, `<moment>: <answer>`: a number picks that offer, anything else is own
-/// words (`\\n` inside a line splits dictated lines). A line with no moment is refused.
+/// One answer per line, `<moment>: <answer>`: a number picks that offer, `=<id>` the written
+/// answer of that id wherever it stands (`trade: =cleric`; his own answers differ at every
+/// visit, so a number does not name a trade), anything else is own words (`\\n` inside a line
+/// splits dictated lines). A line with no moment is refused.
 pub fn parse_answers(text: &str) -> Result<Vec<(String, Answer)>, String> {
     text.lines()
         .map(str::trim)
@@ -47,9 +49,10 @@ pub fn parse_answers(text: &str) -> Result<Vec<(String, Answer)>, String> {
                 .split_once(':')
                 .ok_or_else(|| format!("\"{l}\": expected <moment>: <answer>"))?;
             let answer = answer.trim();
-            let answer = match answer.parse::<usize>() {
-                Ok(n) => Answer::Pick(n),
-                Err(_) => Answer::Words(answer.replace("\\n", "\n")),
+            let answer = match (answer.parse::<usize>(), answer.strip_prefix('=')) {
+                (Ok(n), _) => Answer::Pick(n),
+                (_, Some(id)) => Answer::Written(id.trim().to_string()),
+                _ => Answer::Words(answer.replace("\\n", "\n")),
             };
             Ok((at.trim().to_string(), answer))
         })
@@ -118,11 +121,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn answers_are_numbers_or_words_at_a_moment() {
+    fn answers_are_numbers_ids_or_words_at_a_moment() {
         assert_eq!(
-            parse_answers("name: 1\n\n origin : Own words \ndictate: A\\nB").unwrap(),
+            parse_answers("name: 1\ntrade: =cleric\n\n origin : Own words \ndictate: A\\nB")
+                .unwrap(),
             vec![
                 ("name".to_string(), Answer::Pick(1)),
+                ("trade".to_string(), Answer::Written("cleric".into())),
                 ("origin".to_string(), Answer::Words("Own words".into())),
                 ("dictate".to_string(), Answer::Words("A\nB".into())),
             ]

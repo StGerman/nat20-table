@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## The lobby and a game's Machine: where a story is kept (CON-76, CON-150, 2027-01-01)
+- Additive (protocol §10.2): `POST /games/{table}/store` gives the Machine what it writes its story with and where it reads it from, `GameStore` and `UploadForm`.
+- Removed before any Machine ran: `GamePlay::Story.from`. The lobby knows which opening is the newest, so the order names none.
+- `contract/seat/lobby/machine.jsonl` shows the refusal; the rest is in `crates/nat20-lobby/tests/`. The hashes of the seat, relay and agent wires are unchanged.
+
 ## Engine contract unchanged, a captive gets no credit for the walk home (MAP-94, 2027-01-01)
 - No wire type changes. Behaviour (protocol §2.1): an `on_load` deed is `by` those carried in who are of the party's side. Until now it named everyone in `load_scene{party}`, so a goblin led home captive was remembered as one of those who saved Wenna.
 - Recorded again: `tied_person.jsonl`, where a freed apprentice was credited with bringing himself home.

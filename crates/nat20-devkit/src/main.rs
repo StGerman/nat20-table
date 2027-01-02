@@ -132,8 +132,9 @@ enum Cmd {
         #[arg(long, default_value = "en")]
         language: String,
         /// The answers, one per line as `<moment>: <answer>` (`origin: I was a ferryman's
-        /// daughter.`, `that_you: 2`): a number picks that offer, anything else is own words; the
-        /// fixed set for the language when absent.
+        /// daughter.`, `that_you: 2`, `trade: =cleric`): a number picks that offer, `=<id>` the
+        /// written answer of that id wherever it stands, anything else is own words; the fixed
+        /// set for the language when absent.
         #[arg(long)]
         answers: Option<PathBuf>,
         /// His effort.

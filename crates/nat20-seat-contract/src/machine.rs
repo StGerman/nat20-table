@@ -4,12 +4,15 @@
 //!
 //! | Route of the lobby | Body | Answer |
 //! |---|---|---|
+//! | `POST /games/{table}/store` | none | [`GameStore`] |
 //! | `POST /games/{table}/ready` | [`GameReady`] | [`GameHeard`] |
 //! | `POST /games/{table}/left` | [`GameLeft`] | [`GameHeard`] |
 //!
 //! Each carries `Authorization: Bearer <pass>`, the one this table's Machine was started with; any
 //! other gets 401 and `LobbyError`. A Machine outlives the lobby's deploys, so both ways only
 //! grow by optional fields, and a reader passes over what it does not know.
+
+use std::collections::BTreeMap;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -43,12 +46,32 @@ pub enum GamePlay {
         /// The player's own hero, when they brought one.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         hero: Option<String>,
-        /// The table that played it last, whose save it goes on from; absent for a new story.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        from: Option<String>,
     },
     /// A visit to the arrivals book.
     Arrivals {},
+}
+
+/// Where the story's record and its save lie, and the leave to add to them. Asked for before the
+/// table opens, and again when the leave is over.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct GameStore {
+    /// What this table writes with.
+    pub write: UploadForm,
+    /// A link to each piece of the story's newest opening before this one, in their order; none for
+    /// a story that is new.
+    #[serde(default)]
+    pub read: Vec<String>,
+}
+
+/// A form that uploads to one folder and no other, for a while (an S3 POST policy).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct UploadForm {
+    /// Where it is posted, as `multipart/form-data`.
+    pub url: String,
+    /// What the name of every upload (the field `key`) begins with; it ends in a slash.
+    pub folder: String,
+    /// The form's other fields, which come before its `file`.
+    pub fields: BTreeMap<String, String>,
 }
 
 /// A phone can sit down at the table now.
