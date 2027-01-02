@@ -617,12 +617,17 @@ fn party_tools(seated: Option<&str>) -> Vec<ToolDef> {
     vec![
         tool(
             "request_check",
-            "Ask a character for an ability check: one of the scene's checks by its id, or a skill with a DC from the ladder. The engine rolls and decides.",
+            "Ask a character for an ability check: one of the scene's checks by its id, a skill with a DC from the ladder, or words meant to move one creature (influence), whose DC the engine sets. The engine rolls and decides. In a fight it is the actor's action, on their own turn.",
             Shape::new(vec![
                 ("actor", handle_prop().describe("The character who tries.")),
                 ("check_id", string().optional().describe("A scene check's id.")),
                 ("skill", one_of(&skills).optional()),
                 ("dc", int().optional().describe(&format!("For a ladder check: {ladder}."))),
+                ("influence", handle_prop().optional().describe("For words meant to move a creature, a foe in a fight too: whom they are to move. Give the skill (deception, intimidation, persuasion, performance or animal_handling) and no dc.")),
+                ("much_to_lose", boolean().optional().describe("With influence: true when giving in would cost that creature much, as it would a leader.")),
+                ("because_roll", string().optional().describe("Advantage for a reason: the id of a check that succeeded in this scene and helps this one, such as r12 for the lie they believed. Each serves once.")),
+                ("because_down", handle_prop().optional().describe("Advantage for a reason, with influence: one of that creature's own side who is down, tied or has given up.")),
+                ("because_outnumbered", boolean().optional().describe("Advantage for a reason, with influence: true when the party on its feet is at least twice that creature's side.")),
                 ("tool", string().optional().describe("The item id of the tool they use, as on the sheet, such as thieves_tools for a lock; they must carry it. The engine adds what their training with it gives. Leave it out for a check with bare hands, and for a saving throw.")),
             ]),
         ),
@@ -913,21 +918,47 @@ async fn take_from(t: &DmTools, a: &Value) -> Outcome {
         .await
 }
 
-/// A scene's check by its id, or a skill with a DC from the ladder.
 async fn request_check(t: &DmTools, a: &Value) -> Outcome {
-    let tool = given(a, "tool");
-    if let Some(check) = given(a, "check_id") {
-        t.request_check(
-            text(a, "actor"),
-            &json!({"kind": "scenario", "check_id": check, "tool": tool}),
-        )
-        .await
-    } else if let (Some(skill), Some(dc)) = (given(a, "skill"), a.get("dc")) {
-        let check = json!({"kind": "ladder", "ability": ability_of(skill), "skill": skill, "dc": dc, "tool": tool});
-        t.request_check(text(a, "actor"), &check).await
-    } else {
-        Ok(refused("give a check_id, or a skill and a dc"))
+    match asked_check(a) {
+        Ok((check, because)) => {
+            t.request_check(text(a, "actor"), &check, because.as_ref())
+                .await
+        }
+        Err(why) => Ok(refused(why)),
     }
+}
+
+/// The check `a` asks for, a scene's by its id, a skill with a DC from the ladder, or words to
+/// move a creature, and the one reason it gives for Advantage.
+fn asked_check(a: &Value) -> Result<(Value, Option<Value>), &'static str> {
+    let tool = given(a, "tool");
+    let (skill, dc) = (given(a, "skill"), a.get("dc").filter(|dc| !dc.is_null()));
+    let check = match (given(a, "check_id"), given(a, "influence"), skill, dc) {
+        (Some(id), None, _, _) => json!({"kind": "scenario", "check_id": id, "tool": tool}),
+        (None, Some(_), _, Some(_)) => {
+            return Err("with influence the engine sets the dc: leave dc out");
+        }
+        (None, Some(target), Some(skill), None) => {
+            let much = a["much_to_lose"] == true;
+            json!({"kind": "influence", "target": target, "skill": skill, "much_to_lose": much})
+        }
+        (None, None, Some(skill), Some(dc)) => {
+            json!({"kind": "ladder", "ability": ability_of(skill), "skill": skill, "dc": dc, "tool": tool})
+        }
+        _ => return Err("give a check_id, or a skill and a dc, or influence and a skill"),
+    };
+    let mut reasons = [
+        given(a, "because_roll").map(|id| json!({"kind": "roll", "roll_id": id})),
+        given(a, "because_down").map(|who| json!({"kind": "down", "handle": who})),
+        (a["because_outnumbered"] == true).then(|| json!({"kind": "outnumbered"})),
+    ]
+    .into_iter()
+    .flatten();
+    let because = reasons.next();
+    if reasons.next().is_some() {
+        return Err("one reason for Advantage is enough: give one because");
+    }
+    Ok((check, because))
 }
 
 /// Help with a check, or for a creature at 0 Hit Points.
@@ -1578,6 +1609,31 @@ mod tests {
 
     /// Rule S6: the Narrator of a pack seated by role introduces its joiners at every table, an
     /// all-AI one too, where nobody goes their own way.
+    /// The three ways to ask for a check, and the one reason for Advantage (AGT-221).
+    #[test]
+    fn a_check_is_asked_one_way_with_one_reason() {
+        let ask = |a: Value| asked_check(&a);
+        let urged = json!({"actor": "kit", "influence": "gritch", "skill": "intimidation", "much_to_lose": true, "because_roll": "r12"});
+        let (check, because) = ask(urged).expect("asked");
+        assert_eq!(
+            check,
+            json!({"kind": "influence", "target": "gritch", "skill": "intimidation", "much_to_lose": true})
+        );
+        assert_eq!(because, Some(json!({"kind": "roll", "roll_id": "r12"})));
+        let (check, because) = ask(json!({"check_id": "door"})).expect("asked");
+        assert_eq!(check["check_id"], "door");
+        assert_eq!(because, None);
+        for wrong in [
+            json!({"influence": "gritch", "skill": "persuasion", "dc": 15}),
+            json!({"influence": "gritch"}),
+            json!({"check_id": "door", "influence": "gritch", "skill": "persuasion"}),
+            json!({"skill": "stealth"}),
+            json!({"influence": "gritch", "skill": "persuasion", "because_down": "snag", "because_outnumbered": true}),
+        ] {
+            assert!(ask(wrong.clone()).is_err(), "{wrong}");
+        }
+    }
+
     #[test]
     fn a_pack_seated_by_role_has_its_joiners_introduced_at_every_table() {
         for (human, company) in [(None, false), (None, true), (Some("bren"), false)] {

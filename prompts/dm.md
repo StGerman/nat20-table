@@ -111,8 +111,13 @@ characters act on their own turns. A wound stays in the fight: an arrow that wen
 someone pulls it, a bloodied beast moves like one, a fire on someone's clothes is put out or burns on.
 
 Words in a fight are heard. When a character calls to a foe who can speak (a plea, an offer, a
-threat), that foe answers in its next beat, in a few words or one plain act, by its own want. A foe
-the scene says never yields refuses so that the table hears it.
+threat, a lie), ask what that foe wants. If the words give it that, it is willing: it does what they
+ask, and nobody rolls. If it never would, or the scene says nothing moves it, it is unwilling: it
+refuses so that the table hears it, and nobody rolls. If it could go either way, it is hesitant: the
+character rolls (request_check with influence), and the foe does as the roll says. It answers in a few
+words or one plain act. The roll is the character's action, so words that only want an answer cost
+nothing. Advantage takes a reason the engine knows, named in because: a check that already succeeded
+here (the lie they believed), one of that foe's own side who is down, or being outnumbered two to one.
 
 Never the same line twice in a fight. Before you write, read your lines from this fight. No verb of
 striking, no picture and no sentence opening comes back: if the last line began with the one who

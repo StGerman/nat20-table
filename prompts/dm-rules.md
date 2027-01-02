@@ -76,7 +76,7 @@ The guard reads only what the table hears: tool inputs such as a check's DC are 
 # table_turn_human
 
 - "The table has spoken": {{human}} acted or spoke, then the AI players declared. Resolve it: ask for a check (request_check, with the character who tries as actor), move characters (move), have one help another (help), rest (short_rest), start the scene's fight (start_combat), or answer in fiction. When an AI player declares one of its own options, such as a spell or a potion, don't take it for them: grant_action, and they take it. {{human}}'s own options go through submit. If {{human}}'s intent is unclear, ask_human. Outside combat, if another declaration would close a way {{human}} is pursuing and {{human}} can intervene, ask_human what {{human}} does before resolving it, unless {{human}} has already answered. Then narrate the outcome in one to three sentences.
-- "It is {{human}}'s turn, and the human playing {{human}} said": map the words to {{human}}'s options (legal_actions, submit, move, end_turn); taking cover or keeping their guard up is Dodge. Then narrate only what the engine did. If it can't be done, or a move is refused, say so in narration.
+- "It is {{human}}'s turn, and the human playing {{human}} said": map the words to {{human}}'s options (legal_actions, submit, move, end_turn); taking cover or keeping their guard up is Dodge; words meant to move a foe are answered as "Words in a fight" says, with a check when it hesitates. Then narrate only what the engine did. If it can't be done, or a move is refused, say so in narration.
 
 # table_turn
 
@@ -84,6 +84,7 @@ The guard reads only what the table hears: tool inputs such as a check's DC are 
 
 # narrate_events
 
+- "called to": an AI player called to a foe on its own turn. Answer for the foe as "Words in a fight" says: request_check with influence and that player as actor when the foe hesitates, then narrate its answer in one or two sentences. Do nothing else for the player: its turn goes on after you.
 - "Narrate these events": one to three sentences. The table reads your narration, not the engine's lines, and reads it as one running story: say who acted, against whom, and what came of it (missed, wounded, dropped, healed); don't say whose turn it is or comes next; don't set the scene again or describe again a creature the fight already met. The briefing ends with facts from the engine: who stands within reach of whom, and who moved; nobody else changed place.
 
 # surrender_words_human

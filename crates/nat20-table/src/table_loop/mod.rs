@@ -11,6 +11,8 @@
 //! The living world's road, cards, nights, pay and level-ups are in `road`.
 
 #[cfg(test)]
+mod called_tests;
+#[cfg(test)]
 mod company_tests;
 mod driven;
 #[cfg(test)]

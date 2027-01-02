@@ -1053,6 +1053,32 @@ impl PlayerTools {
         })
     }
 
+    /// Calls to a foe on its own fight turn (AGT-221): said aloud, and the Narrator answers for the
+    /// foe before the turn goes on. Once a turn, since the table can't argue a fight to a halt.
+    pub async fn call_to(&self, foe: &str, words: &str) -> Outcome {
+        if let Some(held) = self.held(true, true) {
+            return Ok(held);
+        }
+        let foe = foe.trim();
+        if self.my_action().is_none() {
+            let why = "you call to a foe on your own turn in a fight; otherwise use say";
+            return Ok(self.answer(not_now(why)));
+        }
+        if foe.is_empty() || self.game.with(|s| s.party().iter().any(|p| p.0 == foe)) {
+            let why = "call_to is for a foe, by handle; a companion hears you through say";
+            return Ok(self.answer(not_now(why)));
+        }
+        if self.game.with(|s| s.has_called()) {
+            let why = "you have called to them this turn: act on the answer, or end your turn";
+            return Ok(self.answer(not_now(why)));
+        }
+        let out = self.game.speak(self.me(), words, Some(foe), false).await?;
+        if out.ok {
+            self.game.with(|s| s.call_to(&self.me, foe));
+        }
+        Ok(self.answer(out))
+    }
+
     /// A private note.
     pub fn note(&self, kind: &str, text: &str) -> ToolOutcome {
         let out = self.game.with(|s| s.note(self.me(), kind, text));
@@ -3189,26 +3215,25 @@ impl DmTools {
         .await
     }
 
-    /// A check from the scene or the SRD ladder; the engine rolls and decides (Rule 4).
-    pub async fn request_check(&self, actor: &str, check: &Value) -> Outcome {
-        let mut spec = if check["kind"] == "scenario" {
-            json!({"kind": "scenario", "check_id": check["check_id"]})
-        } else {
-            let mut spec =
-                json!({"kind": "ladder", "ability": check["ability"], "dc": check["dc"]});
-            let skill = &check["skill"];
-            if !(skill.is_null() || skill == "") {
-                spec["skill"] = skill.clone();
-            }
-            spec
-        };
-        if let Some(tool) = check["tool"].as_str().filter(|t| !t.is_empty()) {
-            spec["tool"] = json!(tool);
+    /// A check from the scene, the SRD ladder or the Influence rule, with Advantage for a fact the
+    /// engine knows (`because`); the engine rolls and decides (Rule 4).
+    pub async fn request_check(
+        &self,
+        actor: &str,
+        check: &Value,
+        because: Option<&Value>,
+    ) -> Outcome {
+        let mut spec = check.clone();
+        if let Some(fields) = spec.as_object_mut() {
+            fields.retain(|_, v| !v.is_null() && v != "");
         }
         if let Some(missing) = self.in_scene(actor).await? {
             return Ok(missing);
         }
-        let cmd = json!({"cmd": "request_check", "actor": actor, "check": spec});
+        let mut cmd = json!({"cmd": "request_check", "actor": actor, "check": spec});
+        if let Some(because) = because {
+            cmd["because"] = because.clone();
+        }
         self.send(cmd, |r| {
             let res = result(r);
             if res["cmd"] != "request_check" {
@@ -4420,7 +4445,10 @@ mod tests {
         dm.start_wake();
         assert!(dm.load_scene("tool_yard", None).await.expect("loaded").ok);
         let lock = json!({"kind": "scenario", "check_id": "chest_lock", "tool": "thieves_tools"});
-        let bare = dm.request_check("kit", &lock).await.expect("answered");
+        let bare = dm
+            .request_check("kit", &lock, None)
+            .await
+            .expect("answered");
         assert!(!bare.ok, "{}", bare.text);
         assert!(bare.text.contains("does not carry"), "{}", bare.text);
         let laid = dm
@@ -4430,10 +4458,16 @@ mod tests {
         assert!(laid.ok, "{}", laid.text);
         let taken = dm.pick_up("kit", "tools").await.expect("answered");
         assert!(taken.ok, "{}", taken.text);
-        let picked = dm.request_check("kit", &lock).await.expect("answered");
+        let picked = dm
+            .request_check("kit", &lock, None)
+            .await
+            .expect("answered");
         assert!(picked.ok, "{}", picked.text);
         let plain = json!({"kind": "ladder", "ability": "dexterity", "skill": "sleight_of_hand", "dc": 10, "tool": null});
-        let by_hand = dm.request_check("kit", &plain).await.expect("answered");
+        let by_hand = dm
+            .request_check("kit", &plain, None)
+            .await
+            .expect("answered");
         assert!(by_hand.ok, "{}", by_hand.text);
     }
 }

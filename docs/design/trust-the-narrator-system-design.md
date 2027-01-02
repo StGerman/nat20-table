@@ -101,7 +101,7 @@ Written down. What it loses are effects that outlast ten minutes on somebody lef
 - **Attitude** is core's between the two: Hostile, Neutral (`Indifferent`) or Friendly.
 - **`because`** is a field of `request_check` beside the check, so a scenario check may use a roll too. It is checked against three records: the session's rolls (a successful check of this scene, not spent), the scene's creatures, and the fight's numbers on their feet. A refusal says which of them does not hold. The name of the fact goes into `advantage_sources`.
 - **Spent and failed** are kept per scene, so a scene come back to still knows that the foe was not moved.
-- **The turn.** An AI player has `say_to{target, words}` in a fight, which hands its turn to the Narrator as the human's words do now. The Narrator rolls, or answers by what the foe wants, and gives the turn back. If no check was rolled, the action is still there.
+- **The turn.** An AI player has `call_to{foe, words}` in a fight, once a turn, which hands its turn to the Narrator as the human's words do now (`say_to` is already a field of its decision). The Narrator rolls, or answers by what the foe wants, and gives the turn back. If no check was rolled, the action is still there.
 
 ## 6. One by one out of a fight (F1 to F8)
 

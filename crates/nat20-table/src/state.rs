@@ -482,6 +482,11 @@ pub struct TableState {
     /// What an AI player declared before a fight that nothing came of: put to it on its first
     /// turn (design `what-never-worked-design.md`, rule P3).
     undone: HashMap<Handle, String>,
+    /// The AI player who called to a foe on the turn now running, and whom, until the Narrator is
+    /// woken to answer (AGT-221).
+    calling: Option<(Handle, String)>,
+    /// Whether the creature whose turn it is has called to a foe: once a turn.
+    called: bool,
     /// Whom the human means to leave alive (rule K4).
     pub spares: crate::tools::Spares,
     talk_started: Instant,
@@ -570,6 +575,8 @@ crate::save::keeps!(TableState {
         spoke_this_round,
         declared_this_round,
         undone,
+        calling,
+        called,
         spares,
         taken,
         playing,
@@ -710,6 +717,8 @@ impl GameState {
             spoke_this_round: HashSet::new(),
             declared_this_round: IndexMap::new(),
             undone: HashMap::new(),
+            calling: None,
+            called: false,
             spares: Default::default(),
             talk_started: Instant::now(),
             taken: BTreeMap::new(),
@@ -1380,6 +1389,15 @@ impl TableState {
                 self.spares.clear();
                 self.undone.clear();
             }
+            if matches!(
+                event.kind,
+                EventKind::TurnEnd { .. }
+                    | EventKind::CombatOver { .. }
+                    | EventKind::SceneLoaded { .. }
+            ) {
+                self.calling = None;
+                self.called = false;
+            }
         }
         if response.log_head < self.awaiting_head {
             return;
@@ -2034,6 +2052,24 @@ impl TableState {
     /// Takes what `who` declared before the fight and could not do, on its first turn in it.
     pub fn take_undone(&mut self, who: &Handle) -> Option<String> {
         self.undone.remove(who)
+    }
+
+    /// `who` calls to `foe` on its turn: kept for the Narrator.
+    pub fn call_to(&mut self, who: &Handle, foe: &str) {
+        self.called = true;
+        self.calling = Some((who.clone(), foe.to_owned()));
+    }
+
+    /// Whether the creature whose turn it is has called to a foe already.
+    pub fn has_called(&self) -> bool {
+        self.called
+    }
+
+    /// Takes the call `who` made on its turn, once.
+    pub fn take_call(&mut self, who: &Handle) -> Option<String> {
+        self.calling
+            .take_if(|(from, _)| from == who)
+            .map(|(_, foe)| foe)
     }
 
     /// The talk round so far.

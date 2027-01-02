@@ -575,7 +575,7 @@ impl TableLoop {
     async fn map_human_words(self: &Arc<Self>, text: &str, since: u64) -> Result<(), WakeError> {
         let human = self.human()?;
         self.game.declare(&human.0, text).await?;
-        let (acted, answered, narrated) = self.table(|s| (s.acted, s.dm_to_human, s.narrated_to));
+        let (acted, answered) = self.table(|s| (s.acted, s.dm_to_human));
         let options = self.st(|st| st.last_options.clone()).map_or_else(
             || "(call legal_actions)".to_string(),
             |o| format_options(&human, &o.options, o.budget.as_ref(), o.can_end_turn, None),
@@ -584,23 +584,7 @@ impl TableLoop {
             human: human.0.clone(),
             options,
         }];
-        // The DM's narration in this wake is about this turn: what follows waits for its own.
-        self.table(|s| s.hold = Some(turn_over(&human)));
-        let woke = self.wake_dm(DmWake::MapCombat, None, lines).await;
-        self.table(|s| s.hold = None);
-        woke?;
-        self.game.flush_holding(Some(turn_over(&human))).await?;
-        if self.table(|s| s.narrated_to) != narrated {
-            // What the DM's narration came after is told; the rest is narrated with the turn's end.
-            let new = self.new_events("dm", "brief").await?;
-            let told = self.table(|s| s.narrated_to);
-            let later: Vec<Event> = self
-                .tellable(&new)
-                .into_iter()
-                .filter(|e| super::seq(e) > told)
-                .collect();
-            self.st(|st| st.dm_backlog.extend(later));
-        }
+        self.answer_words(&human, lines).await?;
         let still = self.same_turn(&human, since).await?;
         let unchanged = self.table(|s| s.acted == acted && s.dm_to_human == answered);
         if unchanged && still && !self.st(|st| st.dm_wake_failed) {
@@ -620,6 +604,34 @@ impl TableLoop {
         }
         if still {
             self.offer_choices(true).await?;
+        }
+        Ok(())
+    }
+
+    /// Wakes the Narrator for the words `who` said on their turn in a fight, with `lines` under
+    /// them.
+    pub(super) async fn answer_words(
+        self: &Arc<Self>,
+        who: &Handle,
+        lines: Vec<BriefingLine>,
+    ) -> Result<(), WakeError> {
+        let narrated = self.table(|s| s.narrated_to);
+        // The DM's narration in this wake is about this turn: what follows waits for its own.
+        self.table(|s| s.hold = Some(turn_over(who)));
+        let woke = self.wake_dm(DmWake::MapCombat, None, lines).await;
+        self.table(|s| s.hold = None);
+        woke?;
+        self.game.flush_holding(Some(turn_over(who))).await?;
+        if self.table(|s| s.narrated_to) != narrated {
+            // What the DM's narration came after is told; the rest is narrated with the turn's end.
+            let new = self.new_events("dm", "brief").await?;
+            let told = self.table(|s| s.narrated_to);
+            let later: Vec<Event> = self
+                .tellable(&new)
+                .into_iter()
+                .filter(|e| super::seq(e) > told)
+                .collect();
+            self.st(|st| st.dm_backlog.extend(later));
         }
         Ok(())
     }

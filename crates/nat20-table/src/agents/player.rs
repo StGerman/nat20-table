@@ -296,7 +296,57 @@ fn seat_tools() -> Vec<ToolDef> {
             "The options you can take now, each with its id, cost and targets: on your turn in a fight, or when the DM lets you act.",
             Shape::empty(),
         ),
+        decision_tool(),
         tool(
+            "move",
+            "On your turn in a fight: walk to a place (its anchor id) or up to a creature (its handle). If it is farther than your movement, you walk as far as you can and the answer says you stopped short. Leaving an enemy's reach can provoke an Opportunity Attack.",
+            Shape::new(vec![
+                (
+                    "place",
+                    string().optional().describe("An anchor id from look."),
+                ),
+                ("creature", handle_prop().optional()),
+            ]),
+        ),
+        tool(
+            "take_in_hand",
+            "On your turn in a fight: take a weapon or a shield from your pack in hand, by its id; what it displaces goes to the pack. You attack only with what you hold, so a weapon to throw or shoot must be in hand first. Once a turn it is free, and one more weapon may go with an attack; a shield takes your action. The answer lists your options again.",
+            Shape::new(vec![(
+                "item",
+                string().describe("The item's id from your options or your sheet, such as javelin."),
+            )]),
+        ),
+        tool(
+            "call_to",
+            "On your turn in a fight: call to a foe who can speak, to frighten, persuade or deceive it. The DM answers for the foe, and may call for a check, which takes your action; then your turn goes on and your options come again. Once a turn. A line that asks nothing of a foe is say.",
+            Shape::new(vec![
+                ("foe", handle_prop()),
+                ("words", string().describe("What you say to it, in character.")),
+            ]),
+        ),
+        tool("end_turn", "End your turn in a fight.", Shape::empty()),
+        tool(
+            "react",
+            "Answer a reaction you were offered: the choice number to take it, or null to let it pass.",
+            Shape::new(vec![("choice", int().nullable())]),
+        ),
+        tool(
+            "say",
+            "Say a line aloud, in character; everyone at the table hears it. Never a number for your Hit Points or Armor Class: the others see only how hurt you look.",
+            Shape::new(vec![
+                ("text", string()),
+                (
+                    "to",
+                    handle_prop().optional().describe("Whom the line is for: a companion by handle, or someone else present (an NPC) by name or id. Leave it out for the whole party."),
+                ),
+            ]),
+        ),
+    ]
+}
+
+/// One option taken, with a line and the turn's end.
+fn decision_tool() -> ToolDef {
+    tool(
             "submit_decision",
             "Take one option from legal_actions. Name its targets by handle; a target marked (walks first) is out of reach and you walk to it first. Give a variant when the option lists them, and an aim (a creature or a place) for an area or an option that goes to a free space. In a fight you may add a line to say and end_turn: true, so one call takes the option, speaks and ends the turn; if the option is refused, nothing is said and the turn goes on.",
             Shape::new(vec![
@@ -341,44 +391,7 @@ fn seat_tools() -> Vec<ToolDef> {
                         .describe("true to end your turn after the option (and the line)."),
                 ),
             ]),
-        ),
-        tool(
-            "move",
-            "On your turn in a fight: walk to a place (its anchor id) or up to a creature (its handle). If it is farther than your movement, you walk as far as you can and the answer says you stopped short. Leaving an enemy's reach can provoke an Opportunity Attack.",
-            Shape::new(vec![
-                (
-                    "place",
-                    string().optional().describe("An anchor id from look."),
-                ),
-                ("creature", handle_prop().optional()),
-            ]),
-        ),
-        tool(
-            "take_in_hand",
-            "On your turn in a fight: take a weapon or a shield from your pack in hand, by its id; what it displaces goes to the pack. You attack only with what you hold, so a weapon to throw or shoot must be in hand first. Once a turn it is free, and one more weapon may go with an attack; a shield takes your action. The answer lists your options again.",
-            Shape::new(vec![(
-                "item",
-                string().describe("The item's id from your options or your sheet, such as javelin."),
-            )]),
-        ),
-        tool("end_turn", "End your turn in a fight.", Shape::empty()),
-        tool(
-            "react",
-            "Answer a reaction you were offered: the choice number to take it, or null to let it pass.",
-            Shape::new(vec![("choice", int().nullable())]),
-        ),
-        tool(
-            "say",
-            "Say a line aloud, in character; everyone at the table hears it. Never a number for your Hit Points or Armor Class: the others see only how hurt you look.",
-            Shape::new(vec![
-                ("text", string()),
-                (
-                    "to",
-                    handle_prop().optional().describe("Whom the line is for: a companion by handle, or someone else present (an NPC) by name or id. Leave it out for the whole party."),
-                ),
-            ]),
-        ),
-    ]
+        )
 }
 
 /// What a player does on the road, and between levels.
@@ -614,6 +627,10 @@ impl PlayerSeat {
                 .take_in_hand(s("item").unwrap_or(""), Some(&self.described))
                 .await?
                 .into(),
+            "call_to" => t
+                .call_to(s("foe").unwrap_or(""), s("words").unwrap_or(""))
+                .await?
+                .into(),
             "end_turn" => t.end_turn().await?.into(),
             "react" => t.react(args["choice"].as_i64()).await?.into(),
             "say" => t.say(s("text").unwrap_or(""), s("to")).await?.into(),
@@ -699,8 +716,9 @@ impl PlayerCalls {
         match self.seat.call(&self.tools, name, &args).await {
             Ok(done) => {
                 let ok = done.outcome.ok;
-                let settles =
-                    self.wake == PlayerWake::CombatTurn && ok && (done.ended || name == "end_turn");
+                let settles = self.wake == PlayerWake::CombatTurn
+                    && ok
+                    && (done.ended || matches!(name, "end_turn" | "call_to"));
                 self.over.fetch_or(settles, Ordering::SeqCst);
                 ToolResult {
                     text: done.outcome.text,
