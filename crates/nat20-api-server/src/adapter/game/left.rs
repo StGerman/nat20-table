@@ -16,30 +16,13 @@ use super::*;
 /// Damage and Healing: a Short Rest).
 const KNOCKED_OUT_SECONDS: f32 = 60.0 * 60.0;
 
-/// A person of the story on their feet: their Hit Points, none at the maximum, and their injury.
-pub struct PersonNow {
-    /// Who they are, by `npc` id.
-    pub npc: String,
-    /// Their Hit Points; none at the maximum.
-    pub hp: Option<u32>,
-    /// What ails them.
-    pub injury: Option<nat20_api_contract::Injury>,
-}
-
 impl Game {
-    /// The people of the story who are on their feet here.
-    pub fn people_now(&self) -> Vec<PersonNow> {
-        let up = |c: &&SceneCreature| life_state_name(&self.engine, c.entity) == "normal";
-        let people = self.scene.creatures.iter().filter(up);
+    /// The people of the story who are on their feet here, as they are now.
+    pub fn people_now(&self) -> Vec<LeftCreature> {
+        let people = self.scene.creatures.iter().filter(|c| c.npc.is_some());
         people
-            .filter_map(|c| {
-                let (hp, max, _) = hit_points(&self.engine, c.entity);
-                Some(PersonNow {
-                    npc: c.npc.clone()?,
-                    hp: (hp < max).then_some(hp),
-                    injury: conditions::injury(&self.engine, c.entity),
-                })
-            })
+            .filter_map(|c| self.creature_as_left(c))
+            .filter(|now| now.life == LeftLife::Up)
             .collect()
     }
 
@@ -78,14 +61,13 @@ impl Game {
     }
 
     /// The scene the party came back to as it stands now, `was` the record of their last visit:
-    /// without the party and those it carried `along`, unless the record had them here. A fight
-    /// that still runs was not fought to its end, so it can start again.
-    pub fn as_it_stands(&self, was: &LeftScene, along: &[Handle]) -> LeftScene {
+    /// without the party, which the roster builds, unless the record had them here. Whoever else
+    /// they brought along stays in it: nothing but this record keeps them. A fight that still runs
+    /// was not fought to its end, so it can start again.
+    pub fn as_it_stands(&self, was: &LeftScene) -> LeftScene {
         let stayed =
             |c: &SceneCreature| was.creatures.iter().any(|w| w.placed.handle.0 == c.handle);
-        let came = |c: &&SceneCreature| {
-            (c.side == Side::Party || along.iter().any(|h| h.0 == c.handle)) && !stayed(c)
-        };
+        let came = |c: &&SceneCreature| c.side == Side::Party && !stayed(c);
         let party = self.scene.creatures.iter().filter(came);
         let party: Vec<Handle> = party.map(|c| Handle(c.handle.clone())).collect();
         let mut now = self.as_left(&party, &[]);
