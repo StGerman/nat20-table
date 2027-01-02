@@ -60,6 +60,7 @@ pub(crate) fn load_pack_with(dir: &Path, characters: &Path) -> LoadReport {
     };
     report.title = Some(pack.adventure.title.clone());
     report.problems = file_problems(&pack);
+    report.problems.extend(matters_problems(&pack.adventure));
     report.problems.extend(company::problems(&pack, characters));
     let by_role = company::seated_by_role(&pack.text_scenes);
     if !by_role {
@@ -86,6 +87,21 @@ pub(crate) fn load_pack_with(dir: &Path, characters: &Path) -> LoadReport {
         engine_load(&pack, by_role.then_some(characters), &mut report);
     }
     report
+}
+
+/// Every scene says what in it is worth having and for whom (rule R6 of
+/// `docs/design/trust-the-narrator-design.md`): the line by which the Narrator carries it to where
+/// the party went.
+fn matters_problems(adventure: &Adventure) -> Vec<String> {
+    let silent = adventure.scenes.iter().filter(|s| s.matters.is_none());
+    silent
+        .map(|s| {
+            format!(
+                "scene {} has no matters: one line on what in it is worth having, and for whom",
+                s.id
+            )
+        })
+        .collect()
 }
 
 /// Every way through the skeleton goes on to its end (MAP-64). Every exit names a scene of the
@@ -615,7 +631,9 @@ mod tests {
         let at = scenes.iter().position(|s| s["id"] == "s3_mill_yard");
         scenes[at.expect("the yard")] = json!({"id": "s3_mill_yard"});
         std::fs::write(&file, mill.to_string()).expect("the skeleton");
-        let text = format!("---\nplace: mill_yard\ntitle: The mill yard\nlater: [snitt]\n{yard}");
+        let text = format!(
+            "---\nplace: mill_yard\ntitle: The mill yard\nmatters: Snitt, alive.\nlater: [snitt]\n{yard}"
+        );
         std::fs::write(dir.join("scenes/s3_mill_yard.md"), text).expect("the yard");
         if let Ok(adventure) = crate::pack::read::read_skeleton(&dir) {
             let world = pack_world(&dir, &adventure).expect("the world");
@@ -739,6 +757,21 @@ mod tests {
             route_problems(&adventure, &[]),
             vec![
                 "scene s4_captured_goblin has no way on along the route s1_village_green → s2_mill_road → s5_mill_cellar → s3_mill_yard → s4_captured_goblin: a scene loads once a run, and its every exit leads to a scene played already"
+            ]
+        );
+    }
+
+    /// A scene that doesn't say what matters in it is named (MAP-105).
+    #[test]
+    fn a_scene_says_what_matters_in_it() {
+        let pack = crate::pack::studio().join("scenarios/the_silent_mill");
+        let mut adventure = crate::pack::read::read_skeleton(&pack).expect("the Mill reads");
+        assert_eq!(matters_problems(&adventure), Vec::<String>::new());
+        adventure.scenes[1].matters = None;
+        assert_eq!(
+            matters_problems(&adventure),
+            [
+                "scene s2_mill_road has no matters: one line on what in it is worth having, and for whom"
             ]
         );
     }
