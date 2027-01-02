@@ -193,6 +193,7 @@ async fn replay(path: &Path) {
         remote: remote.then(made_up_remote),
         stories: None,
         account: None,
+        stall_rounds: None,
     })
     .await
     .unwrap();
@@ -268,6 +269,7 @@ async fn a_second_window_replaces_the_first() {
         remote: None,
         stories: None,
         account: None,
+        stall_rounds: None,
     })
     .await
     .unwrap();
