@@ -7,7 +7,10 @@
 use std::time::Duration;
 
 use cloud::{World, account, heard, of_link, sit_down, until};
-use nat20_lobby::{open::NotOpened, pieces::Piece};
+use nat20_lobby::{
+    open::NotOpened,
+    pieces::{Gained, Piece},
+};
 use nat20_runtime::{TableLine, TableWindow};
 use nat20_seat_contract::{Language, OpenStory, PACK_VERSIONS};
 use serde_json::json;
@@ -134,12 +137,32 @@ async fn a_hero_made_on_one_machine_sits_at_a_table_on_another() {
     });
     assert!(kept, "{build}");
     let story = opened.story.unwrap();
-    let again = lobby.open(&reader, OpenStory::Continue { story }).await;
-    let (phone, _seat, hello) = sit_down(&again.unwrap().link).await;
+    let again = || OpenStory::Continue {
+        story: story.clone(),
+    };
+    let second = lobby.open(&reader, again()).await;
+    let (phone, _seat, hello) = sit_down(&second.unwrap().link).await;
     assert!(hello.to_string().contains(&hero.name), "{hello}");
     phone.close().await;
     until("the last Machine goes", gone).await;
     assert_eq!(world.cloud.seen().len(), 3);
+
+    // Over, the story gives its hero back as it left them, and they are free for another.
+    let path = format!("characters/{}/last.md", now.hero.files.id);
+    let (from, text) = (0, "The end.".to_owned());
+    let files = vec![Gained { path, from, text }];
+    let last = Piece {
+        files,
+        ..Piece::default()
+    };
+    let name = format!("accounts/{reader}/{story}/000002/00099.json");
+    let last = serde_json::to_string(&last).unwrap();
+    world.objects.lock().unwrap().insert(name, last);
+    let over = lobby.open(&reader, again()).await;
+    assert_eq!(over.unwrap_err(), NotOpened::NoStory);
+    let now = book.heroes(&reader).unwrap().remove(0);
+    assert_eq!(now.story, None);
+    assert_eq!(now.hero.files.files["last.md"], "The end.");
 
     assert!(lobby.delete_account(&reader).await.unwrap());
     assert!(book.heroes(&reader).unwrap().is_empty());

@@ -128,6 +128,9 @@ pub struct GameLeft {
     /// Whether the story is over, and leaves the player's list.
     #[serde(default)]
     pub ended: bool,
+    /// The player's own hero as the story left them, when it is over: they are kept with its end, or not at all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hero: Option<GameHero>,
 }
 
 /// The lobby heard it.

@@ -11,8 +11,8 @@ use std::{
 };
 
 use nat20_seat_contract::{
-    GameHeard, GameLeft, GameOrder, GamePlay, GameReady, GameStore, TableSeat, TableSource,
-    UploadForm,
+    GameHeard, GameHero, GameLeft, GameOrder, GamePlay, GameReady, GameStore, TableSeat,
+    TableSource, UploadForm,
 };
 use nat20_table::{
     art::ArtRoots,
@@ -167,12 +167,12 @@ pub async fn run(
         return Ok(());
     };
     let now = tables.standing(&id).await.unwrap_or_default();
-    // Before the lobby hears that the story is over: until then the hero is in it.
-    keeper.finish(&now, &stop).await?;
+    let hero = keeper.finish(&now, &stop).await?;
     let left = GameLeft {
         place: last.place,
         title: (last.title != title).then_some(last.title),
         ended: ended(&now),
+        hero,
     };
     let GameHeard { .. } = lobby.call("left", &left).await?;
     Ok(())
@@ -201,11 +201,16 @@ impl Keeper<'_> {
         }
     }
 
-    /// Sends what is not sent yet, once the game has ended and the table stands as `now`.
-    async fn finish(&mut self, now: &Standing, stop: &CancellationToken) -> Result<(), String> {
+    /// Sends what is not sent yet, once the game has ended and the table stands as `now`, and gives
+    /// the hero of a story that is over.
+    async fn finish(
+        &mut self,
+        now: &Standing,
+        stop: &CancellationToken,
+    ) -> Result<Option<GameHero>, String> {
         match self {
             Keeper::Story(story) => story.finish(now, stop).await,
-            Keeper::Book(made) => made.send(now).await,
+            Keeper::Book(made) => made.send(now).await.map(|()| None),
         }
     }
 }
@@ -242,23 +247,18 @@ impl<'a> Story<'a> {
 
     /// Says that the story is over: the Machine it ended on was lost before the lobby heard of it.
     async fn ended_unheard(&self) -> Result<(), String> {
-        self.give_hero().await?;
-        let (place, title, ended) = (None, None, true);
         let left = GameLeft {
-            place,
-            title,
-            ended,
+            ended: true,
+            hero: self.hero()?,
+            ..GameLeft::default()
         };
         self.lobby.call::<GameHeard>("left", &left).await.map(drop)
     }
 
-    /// Gives the lobby the player's own hero, as the story left them.
-    async fn give_hero(&self) -> Result<(), String> {
-        let Some(hero) = &self.hero else {
-            return Ok(());
-        };
-        let hero = hero_files::read(&self.characters, hero)?;
-        self.lobby.call::<GameHeard>("hero", &hero).await.map(drop)
+    /// The player's own hero, as the story left them.
+    fn hero(&self) -> Result<Option<GameHero>, String> {
+        let read = |hero: &String| hero_files::read(&self.characters, hero);
+        self.hero.as_ref().map(read).transpose()
     }
 
     /// Sends a piece after every save.
@@ -277,8 +277,12 @@ impl<'a> Story<'a> {
     }
 
     /// Sends the last piece, for as long as [`LAST_PIECE`] says, or until Fly is about to take the
-    /// Machine; and the hero, when the story is over.
-    async fn finish(&mut self, now: &Standing, stop: &CancellationToken) -> Result<(), String> {
+    /// Machine; and gives the hero, when the story is over.
+    async fn finish(
+        &mut self,
+        now: &Standing,
+        stop: &CancellationToken,
+    ) -> Result<Option<GameHero>, String> {
         let since = Instant::now();
         while !self.send().await {
             let limit = match stop.is_cancelled() {
@@ -292,8 +296,8 @@ impl<'a> Story<'a> {
             tokio::time::sleep(Duration::from_secs(5)).await;
         }
         match ended(now) {
-            true => self.give_hero().await,
-            false => Ok(()),
+            true => self.hero(),
+            false => Ok(None),
         }
     }
 

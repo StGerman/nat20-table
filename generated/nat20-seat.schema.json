@@ -6946,6 +6946,17 @@
           "type": "boolean",
           "default": false
         },
+        "hero": {
+          "description": "The player's own hero as the story left them, when it is over: they are kept with its end, or not at all.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GameHero"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "place": {
           "description": "The name of the place the story stopped at, as the player's page has it.",
           "type": [

@@ -319,12 +319,10 @@ impl House {
         self.lobby.clear(table).await.unwrap();
     }
 
-    /// The Machine of `table` gives the lobby a hero called `name`.
-    async fn hero(&self, table: &str, name: &str, travelled: bool, dead: bool) {
+    /// The Machine of `table` gives the lobby a hero called `name`, whom its arrivals book made.
+    async fn hero(&self, table: &str, name: &str) {
         let pass = Passes::new(KEY).unwrap().of(table);
-        let hero = json!({"name": name, "species": "human", "trade": "fighter", "level": 1,
-            "travelled": travelled, "dead": dead,
-            "files": {"id": "wren", "files": {"build.json": "{}"}}});
+        let hero = hero(name, false, false);
         let path = format!("/games/{table}/hero");
         let (status, _) = self.ask("POST", &path, &pass, Some(&hero)).await;
         assert_eq!(status, 200);
@@ -339,6 +337,12 @@ impl House {
         let (_, body) = self.ask("GET", "/stories", token, None).await;
         body["stories"].as_array().unwrap().clone()
     }
+}
+
+fn hero(name: &str, travelled: bool, dead: bool) -> Value {
+    json!({"name": name, "species": "human", "trade": "fighter", "level": 1,
+        "travelled": travelled, "dead": dead,
+        "files": {"id": "wren", "files": {"build.json": "{}"}}})
 }
 
 /// Puts what is known in place of each `$NAME` in `value`.
@@ -641,8 +645,8 @@ async fn a_hero_is_in_one_story_at_a_time() {
         assert_eq!(status, 200);
         // Said twice, as after an answer that got lost, it is one hero; two visits may make two
         // of the same folder.
-        house.hero(&table(), name, false, false).await;
-        house.hero(&table(), name, false, false).await;
+        house.hero(&table(), name).await;
+        house.hero(&table(), name).await;
         house.left(&table(), &json!({"ended": true})).await;
         made.insert(0, house.heroes(&token).await[0]["id"].clone());
     }
@@ -671,13 +675,12 @@ async fn a_hero_is_in_one_story_at_a_time() {
     assert_eq!(house.stories(&token).await.len(), 1);
 
     // The story over, the hero is as it left them: not for a first adventure any more.
-    house.hero(&table(), "Wren", true, false).await;
-    house.left(&table(), &json!({"ended": true})).await;
+    let ended = |name, dead| json!({"ended": true, "hero": hero(name, true, dead)});
+    house.left(&table(), &ended("Wren", false)).await;
     let (status, _) = open("three", "the_lodgers_birthday", wren).await;
     assert_eq!(status, 404);
     assert_eq!(open("four", "the_silent_mill", wren).await.0, 200);
-    house.hero(&table(), "Wren", true, true).await;
-    house.left(&table(), &json!({"ended": true})).await;
+    house.left(&table(), &ended("Wren", true)).await;
     let living = house.heroes(&token).await;
     assert_eq!((&living[0]["id"], living.len()), (hale, 1));
 
@@ -687,7 +690,7 @@ async fn a_hero_is_in_one_story_at_a_time() {
     let account = &book.accounts().unwrap()[0].id;
     let story = opened["story"].as_str().unwrap();
     assert!(book.delete_story(account, story).unwrap());
-    house.hero(&table(), "Hale", true, true).await;
+    house.left(&table(), &ended("Hale", true)).await;
     house.lobby.finish_deletions().await.unwrap();
     assert_eq!(house.heroes(&token).await, living);
 

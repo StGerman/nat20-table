@@ -83,6 +83,7 @@ fn refuse(code: LobbyErrorCode, message: &str) -> Refusal {
 
 /// The lobby's routes.
 pub fn routes(lobby: Arc<Lobby>) -> Router {
+    let with_hero = DefaultBodyLimit::max(HERO);
     Router::new()
         .route("/nonce", get(nonce))
         .route("/signup", post(sign_up))
@@ -98,12 +99,9 @@ pub fn routes(lobby: Arc<Lobby>) -> Router {
         // story lost: they are not counted.
         .route("/games/{table}/store", post(store))
         .route("/games/{table}/ready", post(ready))
-        .route("/games/{table}/left", post(left))
         .layer(DefaultBodyLimit::max(BODY))
-        .route(
-            "/games/{table}/hero",
-            post(hero).layer(DefaultBodyLimit::max(HERO)),
-        )
+        .route("/games/{table}/left", post(left).layer(with_hero))
+        .route("/games/{table}/hero", post(hero).layer(with_hero))
         .with_state(lobby)
 }
 

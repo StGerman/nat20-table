@@ -221,6 +221,10 @@ fn told(error: rusqlite::Error) -> String {
 }
 
 /// What an account token is kept as.
+fn written(hero: &GameHero) -> Said<String> {
+    serde_json::to_string(hero).map_err(|e| e.to_string())
+}
+
 fn hash(token: &str) -> String {
     data_encoding::HEXLOWER.encode(&Sha256::digest(token.as_bytes()))
 }
@@ -433,22 +437,16 @@ impl Book {
         rows.into_iter().map(read).collect()
     }
 
-    /// Writes down the hero `table` leaves: the one its arrivals book made, or the one its story
-    /// was told of.
+    /// Writes down the hero the arrivals book of `table` made. A story's hero comes with its end
+    /// ([`Book::left`]).
     pub fn keep_hero(&self, table: &str, hero: &GameHero) -> Said<()> {
-        let kept = serde_json::to_string(hero).map_err(|e| e.to_string())?;
+        let kept = written(hero)?;
         self.change(|book| {
             book.execute(
                 "INSERT INTO heroes (id, account, made_at, hero, dead)
                  SELECT ?2, account, id, ?3, ?4 FROM tables WHERE id = ?1 AND story IS NULL
                  ON CONFLICT (made_at) DO UPDATE SET hero = excluded.hero, dead = excluded.dead",
                 params![table, nat20_table::token::fresh(), kept, hero.dead],
-            )?;
-            book.execute(
-                "UPDATE heroes SET hero = ?2, dead = ?3 WHERE id = (
-                     SELECT own_hero FROM stories JOIN tables ON stories.id = tables.story
-                     WHERE tables.id = ?1 AND stories.deleting = 0)",
-                params![table, kept, hero.dead],
             )
         })
         .map(|_| ())
@@ -580,9 +578,21 @@ impl Book {
         })
     }
 
-    /// What `table` says of its story as it puts it away. A story that is over leaves the list.
+    /// What `table` says of its story as it puts it away. A story that is over leaves the list, and
+    /// its hero is from then on as it left them: one that is deleted leaves them as it found them.
     pub fn left(&self, table: &str, left: &GameLeft, now: i64) -> Said<()> {
+        let hero = left.hero.as_ref().filter(|_| left.ended);
+        let hero = hero.map(|hero| Ok::<_, String>((written(hero)?, hero.dead)));
+        let hero = hero.transpose()?;
         self.change(|book| {
+            if let Some((hero, dead)) = hero {
+                book.execute(
+                    "UPDATE heroes SET hero = ?2, dead = ?3 WHERE id = (
+                         SELECT own_hero FROM stories JOIN tables ON stories.id = tables.story
+                         WHERE tables.id = ?1 AND stories.deleting = 0 AND stories.ended = 0)",
+                    params![table, hero, dead],
+                )?;
+            }
             book.execute(
                 "UPDATE stories SET place = coalesce(?2, place), title = coalesce(?3, title),
                      ended = ended OR ?4, last_played = ?5
