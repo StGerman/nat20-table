@@ -319,16 +319,16 @@ pub(crate) fn encounter_terms_problem(encounter: &Encounter, own: bool) -> Optio
             }
         }
     }
-    // What the fight's end writes (API-57): each deed once, counting only who fights in it. Any
-    // foe may give up or run, with no condition written for it (API-131).
-    let mut deeds = HashSet::new();
-    for rule in &encounter.on_end {
+    // What the fight's end writes (API-57): each rule once, counting only who fights in it. Two
+    // ends may write one deed. Any foe may give up or run, with no condition written for it
+    // (API-131).
+    for (i, rule) in encounter.on_end.iter().enumerate() {
         if let Err(e) = check_deed(&rule.remember) {
             return Some(e.message);
         }
-        if !deeds.insert(rule.remember.as_str()) {
+        if encounter.on_end[..i].contains(rule) {
             return Some(format!(
-                "Encounter {id}'s on_end names the deed {} twice.",
+                "Encounter {id}'s on_end has the same rule for the deed {} twice.",
                 rule.remember
             ));
         }
@@ -927,14 +927,15 @@ mod tests {
                 "every fight may end in a truce",
             ),
             (
-                "on_end deed twice",
+                "on_end rule twice",
                 |s| {
                     s["encounters"][0]["on_end"] = serde_json::json!([
-                        {"when": {"kind": "surrender", "yielded": ["goblin"]}, "remember": "spared"},
+                        {"when": {"kind": "won"}, "remember": "spared"},
+                        {"when": {"kind": "ran"}, "remember": "spared"},
                         {"when": {"kind": "won"}, "remember": "spared"}
                     ])
                 },
-                "names the deed spared twice",
+                "the same rule for the deed spared twice",
             ),
             (
                 "on_end deed grammar",
