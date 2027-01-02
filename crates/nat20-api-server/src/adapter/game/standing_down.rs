@@ -149,7 +149,7 @@ impl Game {
 
     /// The turn of a creature that runs: as far from its enemies as its Speed takes it, a Dash and
     /// on again, one step a call. At the end it is gone, unless an enemy stands beside it or it
-    /// can't run at all: then it tries again on its next turn. Whether it is such a creature.
+    /// has no way to go at all: then it tries again on its next turn. Whether it is such a creature.
     pub(super) fn run_away(&mut self, actor: Entity, round: usize) -> bool {
         let stuck = EffectId::new("nat20_core", INCAPACITATED);
         if !self.leavers.runs(actor) || systems::effects::has_effect(&self.engine, actor, &stuck) {
@@ -159,6 +159,11 @@ impl Game {
             Some((r, e, step)) if r == round && e == actor => step,
             _ => Flight::Run,
         };
+        // Held fast, or hemmed in with no way to go: not even the nearest enemy's distance helps.
+        if step == Flight::Run && self.ways(actor).is_empty() {
+            self.leave_turn(actor);
+            return true;
+        }
         let dash: ActionId = DASH.parse().expect("a valid action id");
         let (went, next) = match step {
             Flight::Run => (self.walk_off(actor), Flight::Dash),
@@ -182,6 +187,21 @@ impl Game {
         true
     }
 
+    /// Where a walk of all its movement ends, each way `actor` can go at all.
+    fn ways(&self, actor: Entity) -> Vec<Point3<f32>> {
+        let Some(here) = systems::geometry::get_foot_position(&self.engine.world, actor) else {
+            return Vec::new();
+        };
+        let reach = remaining_movement_m(&self.engine, actor);
+        (0..WAYS)
+            .map(|way| std::f32::consts::TAU * way as f32 / WAYS as f32)
+            .map(|angle| here + Vector3::new(angle.cos(), 0.0, angle.sin()) * reach)
+            .filter_map(|goal| systems::movement::walk(&self.engine, actor, &goal).ok())
+            .filter_map(|path| path.taken_path.end().copied())
+            .filter(|end| (end - here).norm() >= LEAST_RUN_M)
+            .collect()
+    }
+
     /// Has `actor` walk as far from its nearest enemy as its movement takes it. False when no walk
     /// takes it farther.
     fn walk_off(&mut self, actor: Entity) -> bool {
@@ -198,13 +218,9 @@ impl Game {
             let near = enemies.iter().map(|e| (p - e).norm());
             near.fold(f32::INFINITY, f32::min)
         };
-        let reach = remaining_movement_m(&self.engine, actor);
-        let goal = (0..WAYS)
-            .map(|way| std::f32::consts::TAU * way as f32 / WAYS as f32)
-            .map(|angle| here + Vector3::new(angle.cos(), 0.0, angle.sin()) * reach)
-            .filter_map(|goal| systems::movement::walk(&self.engine, actor, &goal).ok())
-            .filter_map(|path| path.taken_path.end().copied())
-            .filter(|end| (end - here).norm() >= LEAST_RUN_M && clear(end) > clear(&here))
+        let farther = self.ways(actor).into_iter();
+        let goal = farther
+            .filter(|end| clear(end) > clear(&here))
             .max_by(|a, b| clear(a).total_cmp(&clear(b)));
         let Some(goal) = goal else {
             return false;
@@ -302,10 +318,15 @@ mod tests {
         panic!("Bren's turn never comes");
     }
 
-    /// A foe held fast beside an enemy does not get away: it stays in the fight, does nothing
-    /// else, and runs as soon as it can.
+    /// A foe held fast does not get away, beside an enemy or far from every one: it stays in the
+    /// fight, does nothing else, and runs as soon as it can.
     #[test]
     fn a_foe_that_cannot_get_clear_stays_and_tries_again() {
+        stays_while_held(None);
+        stays_while_held(Some(Point3::new(12.0, 0.0, 12.0)));
+    }
+
+    fn stays_while_held(stands: Option<Point3<f32>>) {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
         let scene = scene::read(&data, "stand_down_yard").unwrap();
         crate::adapter::seed_dice(29);
@@ -314,6 +335,11 @@ mod tests {
         };
         game.start_combat("yard_fight").unwrap();
         let snag = game.entity("snag").unwrap();
+        if let Some(stands) = stands {
+            systems::geometry::teleport_to(&mut game.engine.world, snag, &stands);
+            let near = game.targets_of(snag).first().map(|t| t.distance_m);
+            assert!(near.is_some_and(|m| m > REACH_M), "{near:?}");
+        }
         let held = EffectId::new("nat20_core", RESTRAINED);
         systems::effects::add_permanent_effect(
             &mut game.engine,
