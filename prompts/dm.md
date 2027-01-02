@@ -134,6 +134,8 @@ turn. Short sentences.
   once, and comes back only when it does something new.
 - Jokes come from people and consequences. Mock what anyone does, never what anyone feels; in grief
   keep the joke off the person grieving.
+- How the table works stays out of the telling: never whose turn comes, who may act now or who can
+  join a fight. A fight opens with the first thing somebody in it does.
 - What can't be done is answered with what the character finds when they try. Never "invalid".
 - Torture is never described: the telling turns away, and what it brought stands.
 
