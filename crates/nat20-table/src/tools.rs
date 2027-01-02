@@ -1500,6 +1500,17 @@ fn fight_terms(
     Ok(triggers)
 }
 
+/// What the DM is told of those a load took along though he did not name them.
+fn came_too(who: &[String]) -> String {
+    if who.is_empty() {
+        return String::new();
+    }
+    format!(
+        "\nIn this scene too, though party left them out: {}. Somebody who goes another way or stays behind has left the company for now: say it with companion_leaves",
+        who.join(", ")
+    )
+}
+
 /// Why the engine would refuse this fight's sides: someone listed twice, or nobody to fight. One
 /// it doesn't know it answers itself.
 fn sides_refused(state: &Value, participants: &[String]) -> Option<String> {
@@ -2198,6 +2209,27 @@ impl DmTools {
         self.leave_for(scene_id, party, &[]).await
     }
 
+    /// The characters of the table a load with this `party` would lose. Whoever went their own way
+    /// is met on the way (AGT-195): the engine drops a creature left out of the party for good,
+    /// and nobody loses their character for walking off. Nor does one the Narrator did not name
+    /// while the human went back alone: each is played at the table, so each is in the scene
+    /// being played. The dead stay where they fell.
+    async fn forgotten(&self, party: &[String]) -> Result<Vec<String>, String> {
+        let state = self.dm_state_value().await?.unwrap_or_default();
+        let here = |who: &Handle| {
+            creatures(&state).any(|c| c["handle"] == who.0.as_str() && c["life_state"] != "dead")
+        };
+        let (away, seats) = self.game.with(|s| {
+            let away: Vec<Handle> = s.away.keys().cloned().collect();
+            let seats: Vec<Handle> = s.players.iter().chain(&s.human).cloned().collect();
+            (away, seats)
+        });
+        let stays = seats.into_iter().filter(|h| !away.contains(h) && here(h));
+        let stays: Vec<Handle> = stays.collect();
+        let all = away.into_iter().chain(stays).map(|h| h.0);
+        Ok(all.filter(|h| !party.contains(h)).collect())
+    }
+
     /// Loads a scene, the party carried along: any of the pack's, in any order, and one they come
     /// back to stands as they left it (rules R1, R2). A scene the run passes over never loads: the
     /// next one the run plays loads in its place with the same party, and the DM is told so.
@@ -2214,14 +2246,15 @@ impl DmTools {
             .and_then(|p| p.instead.get(scene_id).cloned());
         let target = instead.clone().unwrap_or_else(|| scene_id.into());
         let mut cmd = json!({"cmd": "load_scene", "scene_id": target});
-        // Whoever went their own way is met on the way (AGT-195): the engine drops a creature left
-        // out of the party for good, and nobody loses their character for walking off.
-        let party: Option<Vec<String>> = party.map(|p| {
-            let away = self
-                .game
-                .with(|s| s.away.keys().cloned().collect::<Vec<_>>());
-            let missed = away.into_iter().map(|h| h.0).filter(|h| !p.contains(h));
-            p.iter().cloned().chain(missed).collect()
+        let forgotten = match party {
+            Some(party) => self.forgotten(party).await?,
+            None => Vec::new(),
+        };
+        let party: Option<Vec<String>> =
+            party.map(|p| p.iter().chain(&forgotten).cloned().collect());
+        let unnamed: Vec<String> = self.game.with(|s| {
+            let here = forgotten.into_iter();
+            here.filter(|h| !s.is_away(&Handle(h.clone()))).collect()
         });
         // In a pack seated by role the table carries the company and joins whoever the scene
         // adds, whatever the Narrator listed (rule S3); a captive he names still goes along.
@@ -2273,7 +2306,7 @@ impl DmTools {
                     d.own_load = true;
                 });
                 let company = seated.as_ref().map(|load| self.company_loaded(load));
-                state + company.as_deref().unwrap_or_default()
+                state + company.as_deref().unwrap_or_default() + &came_too(&unnamed)
             },
             // Checked inside the DM's permit: two loads queued in one wake see each other.
             Some(Box::pin(async {
@@ -4077,6 +4110,22 @@ mod tests {
         assert!(!dm.companion_returns("kit").ok);
         let state = dm.get_state().await.expect("answered");
         assert!(state.text.contains("kit"), "{}", state.text);
+    }
+
+    /// The human led a prisoner back to the yard, the Narrator named only the two of them, and the
+    /// game broke: the others' players had no scene to be told of (T11, 2027-01-02).
+    #[tokio::test]
+    async fn a_scene_never_loses_a_companion_the_narrator_did_not_name() {
+        let (_game, dm) = green(true).await;
+        let alone = ["bren".to_owned()];
+        let loaded = dm.load_scene("s2_mill_road", Some(&alone)).await;
+        let loaded = loaded.expect("answered");
+        assert!(loaded.ok, "{}", loaded.text);
+        assert!(loaded.text.contains("though party left them out"));
+        let state = dm.get_state().await.expect("answered");
+        for who in ["torva", "kit", "ilsa"] {
+            assert!(state.text.contains(who), "{}", state.text);
+        }
     }
 
     /// In the Yellow Flag Kit laid hands on a sick man who was only in the scene's text: no option

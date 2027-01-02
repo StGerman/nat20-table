@@ -648,7 +648,8 @@ impl Session {
     /// The scenes as the party left them, for a session that goes on with this one (API-128).
     /// The one it stands in is as it is now, when it was there before: a thing picked up on this
     /// visit is in the roster and lies there no more. At a first visit it is written down only
-    /// once something the scene's file doesn't know was reached or carried into it (API-129).
+    /// for what the scene's file doesn't know: an ending reached, a scene carried into it
+    /// (API-129), or a prisoner the party brought, whom no roster keeps.
     fn scenes_to_go_on(&self) -> Vec<LeftScene> {
         let Some(game) = &self.game else {
             return self.left_scenes.values().cloned().collect();
@@ -661,7 +662,9 @@ impl Session {
             left_as_they_are(left, &people);
         }
         let was = self.left_scenes.get(here);
-        let told = !self.carried.is_empty() || !self.reached(here).is_empty();
+        let told = !self.carried.is_empty()
+            || !self.reached(here).is_empty()
+            || self.somebody_brought(game);
         if was.is_some() || told && self.campaign.is_none() {
             let mut now = game.as_it_stands(was);
             self.tells_what_ended(&mut now);
@@ -669,6 +672,21 @@ impl Session {
         }
         scenes.sort_by(|a, b| a.scene_id.cmp(&b.scene_id));
         scenes
+    }
+
+    /// Whether somebody stands in `game`'s scene whom its file doesn't place and who is not of
+    /// the party: a prisoner the party led in, say.
+    fn somebody_brought(&self, game: &Game) -> bool {
+        scene::read(&self.data_dir, game.scene_id()).is_ok_and(|file| {
+            let spawned = file.spawns.iter().flat_map(|s| &s.creatures);
+            let placed: std::collections::HashSet<&str> = file
+                .creatures
+                .iter()
+                .chain(spawned)
+                .map(|c| c.handle.0.as_str())
+                .collect();
+            game.strangers().any(|who| !placed.contains(who))
+        })
     }
 
     /// Whether the party left this person tied, given up or down in another scene, so they can't

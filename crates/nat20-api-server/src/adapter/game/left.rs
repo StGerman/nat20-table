@@ -101,6 +101,14 @@ impl Game {
         now
     }
 
+    /// The handles of whoever is here and not on the party's side.
+    pub fn strangers(&self) -> impl Iterator<Item = &str> {
+        let strangers = self.scene.creatures.iter();
+        strangers
+            .filter(|c| c.side != Side::Party)
+            .map(|c| c.handle.as_str())
+    }
+
     /// One creature as it is now; none for one that stands nowhere.
     fn creature_as_left(&self, c: &SceneCreature) -> Option<LeftCreature> {
         let world = &self.engine.world;
