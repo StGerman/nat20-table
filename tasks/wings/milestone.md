@@ -13,6 +13,7 @@ A creature can fly, and an area can stay where it was cast. Count of 2026-12-11 
 - **Zones and auras that persist**, difficult terrain among them: zones touch 12 items, auras 5.
 - **69 items land last with this box:** 54 monsters, 10 spells, 5 magic items.
 - **Things that wait for this box** (`held` in core's item seeds; the A5E ones are ITM-15): flight, the Broom of Flying and the Winged Boots; zones, the Eversmoking Bottle, the Wand of Web and the Wind Fan; nine A5E items (three of flight, six of zones).
+- **From Summons** (its design §12, accepted 2027-01-02): the Contract of Indentured Service's specter comes here with the Specter's block. Lasting areas take the effect with a place that ENG-66 builds, and no second one. Nine flying blocks land there first, on the ground between moves (rule V1): the Bat, the Hawk, the Owl, the Raven, the Imp, the Pseudodragon, the Sphinx of Wonder, the Sprite, the Air Elemental. This box replaces V1.
 - **Waits on** Walls and cover (`tasks/walls-and-cover/`): both are navmesh and geometry, and UPS-24 and UPS-25 move the geometry crates first.
 
 # Exit criterion
