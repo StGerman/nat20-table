@@ -120,9 +120,11 @@ impl Game {
     }
 
     /// Gives the creatures just spawned from the record `left` what it says of them. The scene
-    /// is theirs already. Nothing of it is news, so nothing is logged.
-    pub(super) fn stand_as_left(&mut self, left: &LeftScene) {
-        for was in &left.creatures {
+    /// is theirs already. Whoever came with the `party` is who they are now, whatever an earlier
+    /// visit says of them. Nothing of it is news, so nothing is logged.
+    pub(super) fn stand_as_left(&mut self, left: &LeftScene, party: &[Handle]) {
+        let stayed = |was: &&LeftCreature| !party.contains(&was.placed.handle);
+        for was in left.creatures.iter().filter(stayed) {
             let Ok(entity) = self.entity(&was.placed.handle.0) else {
                 continue;
             };
@@ -131,6 +133,9 @@ impl Game {
             }
             if was.character.is_none() {
                 self.hand_back(entity, was);
+            } else {
+                // The record they were built from has the picks they made in this session.
+                self.history.remove(&was.placed.handle.0);
             }
             if let Some(injury) = was.injury {
                 lay_injury(&mut self.engine, entity, injury);

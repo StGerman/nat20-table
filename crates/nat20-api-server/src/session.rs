@@ -114,6 +114,9 @@ pub struct Session {
     /// Each scene as the party left it last, by scene id (API-128). Always empty with a
     /// campaign: its road is laid afresh.
     left_scenes: BTreeMap<String, LeftScene>,
+    /// The characters built again from a scene as it was left, as the record had them: what they
+    /// chose since is counted from there, not from the session's roster (API-128).
+    rebuilt: Vec<nat20_api_contract::RosterCharacter>,
     /// The people of the story who came with the party into the loaded scene, sorted.
     came: Vec<String>,
     /// Who came into the scene the session this one goes on with was left in, until the party
@@ -193,6 +196,7 @@ impl Session {
             endings_reached: std::collections::HashSet::new(),
             left: None,
             left_scenes: BTreeMap::new(),
+            rebuilt: Vec::new(),
             came: Vec::new(),
             came_to: None,
         };
@@ -510,12 +514,13 @@ impl Session {
         })
     }
 
-    /// The characters a load builds from: the roster's, and those the party left in the scene it
-    /// comes back to, as they were then (API-128).
+    /// The characters a load builds from: those the party left in the scene it comes back to, as
+    /// they were then (API-128), those built so before, and the roster's.
     fn characters(&self, again: Option<&LeftScene>) -> Vec<nat20_api_contract::RosterCharacter> {
         let stayed = again.iter().flat_map(|left| &left.creatures);
         let mut all: Vec<_> = stayed.filter_map(|c| c.character.clone()).collect();
-        for saved in self.roster.iter().flat_map(|r| &r.characters) {
+        let roster = self.roster.iter().flat_map(|r| &r.characters);
+        for saved in self.rebuilt.iter().chain(roster) {
             if !all.iter().any(|c| c.handle == saved.handle) {
                 all.push(saved.clone());
             }
@@ -590,6 +595,26 @@ impl Session {
         }
     }
 
+    /// Keeps the scene just left, and who was built again from the record of the one entered
+    /// (API-128).
+    fn keep_left(
+        &mut self,
+        leaving: Option<LeftScene>,
+        again: Option<&LeftScene>,
+        party: &[Handle],
+    ) {
+        let built = again.iter().flat_map(|left| &left.creatures);
+        let built = built.filter(|c| !party.contains(&c.placed.handle));
+        for character in built.filter_map(|c| c.character.clone()) {
+            self.rebuilt.retain(|r| r.handle != character.handle);
+            self.rebuilt.push(character);
+        }
+        if let Some(leaving) = leaving {
+            self.came_to = None;
+            self.left_scenes.insert(leaving.scene_id.clone(), leaving);
+        }
+    }
+
     /// `enter_scene`, with the captives in `released` let go first. Every captive the party
     /// does not take along gets its `left_behind` (API-118).
     fn leave_for(
@@ -632,10 +657,7 @@ impl Session {
                 self.game = Some(game);
                 self.npcs_here.clear();
                 self.keep_fallen(left_here);
-                if let Some(leaving) = leaving {
-                    self.came_to = None;
-                    self.left_scenes.insert(leaving.scene_id.clone(), leaving);
-                }
+                self.keep_left(leaving, again, party);
                 self.came = came;
             }
             Err((previous, e)) => {

@@ -149,7 +149,7 @@ impl Game {
         game.place_creatures(scene, party.len(), &creatures);
         game.start_scene(scene, creatures, pregens);
         if let Some(left) = left {
-            game.stand_as_left(left);
+            game.stand_as_left(left, party);
         }
         Ok(game)
     }
