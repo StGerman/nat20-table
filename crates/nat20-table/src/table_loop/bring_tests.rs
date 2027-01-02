@@ -223,9 +223,33 @@ async fn a_creature_of_the_scene_turns_out_to_be_the_packs_person() {
         "{}",
         other.text
     );
+    // One creature is one person, and a person one creature, whichever way the Narrator asks.
+    let named = tools.is_somebody("snag", &["Dorn".to_owned()]).await;
+    let named = named.expect("answered");
+    assert!(
+        !named.ok && named.text.contains("is snitt already"),
+        "{}",
+        named.text
+    );
     let told = tools.narrate("“Snitt,” says the goblin.", None).await;
     assert!(told.expect("answered").ok);
     let met = people(&table).await;
     let names: Vec<_> = met.iter().map(|p| (p.name.as_str(), p.state)).collect();
     assert_eq!(names, [("Snitt", PersonState::Here)]);
+}
+
+/// Somebody named where they stand is called on "People" by the name they were given, in the
+/// letters it was given in.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_name_given_in_russian_stays_russian() {
+    let table = yard().await;
+    table.table(|s| s.names.language = Language::Ru);
+    let forms = ["Дорн".to_owned(), "Дорна".to_owned()];
+    let named = table.dm_tools.is_somebody("rik", &forms).await;
+    assert!(named.expect("answered").ok);
+    let told = table.dm_tools.narrate("— Дорн, — говорит он.", None).await;
+    assert!(told.expect("answered").ok);
+    let met = people(&table).await;
+    let names: Vec<_> = met.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["Дорн"]);
 }
