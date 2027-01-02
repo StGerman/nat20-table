@@ -1,6 +1,6 @@
 # Summons («Призыв»): scope
 
-Status: Proposed. Drafted 2027-01-02 on main 12744a10 at Stas's word of 2027-01-02 00:26 (Jerusalem), which put «Призыв и мелкие правила» first among the rule-bound boxes. Accepted when Stas says so. The system design is Lev's, `docs/design/summons-design.md`, in the same PR; the decision is 0183 (Proposed). No number, no task rows and no code before his yes.
+Status: Accepted 2027-01-02 (Stas, 10:27Z: «Да согласен», yes to the design's §16 as recommended). Drafted 2027-01-02 on main 12744a10 at Stas's word of 2027-01-02 00:26 (Jerusalem), which put «Призыв и мелкие правила» first among the rule-bound boxes. The system design is Lev's, `docs/design/summons-design.md`; the decision is 0183. No number (decision 0085); the rows are in `tasks/summons/`.
 
 Inputs: `tasks/summons/milestone.md`; `docs/roadmap.md`, section "SRD tier 1"; fork `StGerman/nat20` `master` at 4eb1188a; contract 1.0.0-dev.132; the SRD 5.2.1 pages of the entries below; `core/tests/data/` in the fork, whose `held` and `dropped` lines name this box; the sorted list of A5E items of 2026-12-25 in the project's shared files.
 
@@ -92,4 +92,4 @@ Agreed with the other thread on 2027-01-02:
 
 ## 9. Questions for Stas
 
-See the design, §"Decisions for Stas": one list for both pages.
+See the design, §"Decisions for Stas": one list for both pages. Answered 2027-01-02: yes to all five as recommended.

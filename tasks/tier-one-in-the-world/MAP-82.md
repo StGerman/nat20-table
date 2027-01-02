@@ -16,7 +16,7 @@ Lowest layer (decision 0080): a test with no model (`pack load`, `pack deeds`, t
 
 ## Status
 
-todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 10 (table #906). Waits on: DAT-14, API-98, Wings and Summons (no rows yet), and the long tail (`tasks/long-tail/`). Waits on MAP-87 too: the quest opens at `the_dyke` (decision 0163). The sphinx stands at the Dyke, not the customs house, with somebody who profits from it (World 8).
+todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 10 (table #906). Waits on: DAT-14, API-98, Wings (no rows yet), Summons for the Floating Disk (ENG-66, at the table with API-139, `tasks/summons/`), and the long tail (`tasks/long-tail/`). Waits on MAP-87 too: the quest opens at `the_dyke` (decision 0163). The sphinx stands at the Dyke, not the customs house, with somebody who profits from it (World 8).
 
 2027-01-01 (MAP-74): the people Magda hides go out over the flats without their coats, and the Free Host takes them in. Nobody has ever sent back for a coat: one of them may, here. The lodgers Simon empties out of Saltmouth's rooms go to her too (his people entry says so).
 

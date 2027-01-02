@@ -1,8 +1,8 @@
 # 0183. A called creature follows its caller's standing order
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2027-01-01
-- **Decided by:** not decided. Drafted by Lev Neiman with the design `docs/design/summons-design.md`, at Stas's ask in the Summons thread; Stas decides
+- **Decided by:** Stas, 2027-01-02, 10:27Z («Да согласен», on design §16's question 1), on Lev Neiman's recommendation in `docs/design/summons-design.md`
 
 ## Context
 
@@ -49,7 +49,7 @@ The turn is driven as a compelled body's is (decision 0157): the Narrator picks 
 
 ## Decision
 
-Proposed: A, with the order as the caller's own option. It beats B because the player directs in the place and the turn where they already direct their hero, and it costs no wake and no change to Rule 3. It beats C because the creature stays the player's.
+A, with the order as the caller's own option. It beats B because the player directs in the place and the turn where they already direct their hero, and it costs no wake and no change to Rule 3. It beats C because the creature stays the player's.
 
 ## Consequences
 

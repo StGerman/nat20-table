@@ -65,7 +65,7 @@ Scope §4 rows keep their numbers (7 is removed); design §15's N-rows are numbe
 Build order. One row per design §13 PR, except T2, split into four (server `held`, the loss deed, the engine's surrender, the table half). C1 is carried by ENG-62 and MON-24 in the bestiary; D1 is table #721; D2 is the PR that files these rows.
 
 - Gate: ENG-67 G0, 200 seeded fights of fight 2. Before it: ENG-69, the Giant Spider's Climb Speed and Spider Climb (core).
-- Core (fork): ENG-64 monster spellcasting and the Cultist Fanatic (C2); ENG-65 the Compelled effect for one turn, and Command (C3, decision 0157); ENG-66 Spiritual Weapon as an effect (C4).
+- Core (fork): ENG-64 monster spellcasting and the Cultist Fanatic (C2); ENG-65 the Compelled effect for one turn, and Command (C3, decision 0157); ENG-66 Spiritual Weapon as an effect (C4), built by Summons after ENG-121 (`tasks/summons/`).
 - Pin: API-72 (P).
 - Wire and server: API-73 scene reads and the scene gate (T1a); API-75 `held`, the warning, `by_hand` (T2); API-67 `on_loss`, `closed_by`, `pack_closed` (T2, moved from the backlog); API-76 the engine takes the surrender, `yielded` (T2); API-74 reads on a drawn scene (T1c); API-77 `certain` at an arrival (T4).
 - Table (after CON-55): AGT-172 header reader and the gate walk (T1b); AGT-173 T2's table half; AGT-174 a decision in a pack scene (T3); CON-83 the seat lines (T5); CON-84 `play --scene` (T6).

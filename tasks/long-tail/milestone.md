@@ -14,7 +14,7 @@ Each small rule that no other box carries works in the engine. Count of 2026-12-
 - **Climb and jump** went to Walls and cover (`tasks/walls-and-cover/`), with the 8 items that need only them (Stas, 2027-01-02).
 - **Things that wait for this box** (`held` in core's item seeds; the A5E ones are ITM-15): the Deck of Illusions, the Potion of Growth, the Robe of Useful Items. The A5E ones held here come after v1.0 (Stas, 2027-01-02: «Да»).
 - **From New trades** (`dropped` in core's `core/tests/data/classes/`): Enlarge/Reduce, Goodberry, Phantasmal Force; a Druid's change of a known form on a Long Rest, and gear dropped or worn in a form; a Monk's Dexterity for Grapple and Shove, and a deflected attack sent at someone other than the attacker; a Thief's spell from a magic item with Fast Hands.
-- **Waits on** the first core PR of Summons, for Split only.
+- **Waits on** ENG-121, the first core PR of Summons, for Split only.
 
 Scope `docs/scope/long-tail-scope.md`, design `docs/design/long-tail-design.md`, decision 0185: accepted 2027-01-02 on Stas's answers (A5E leftovers after v1.0; plain gear can be destroyed for good; a smith mends it, in v1). The smith has his own design (`docs/design/smith-design.md`, decision 0186, accepted the same day): he mends for coin, and sells plain weapons and armor.
 
@@ -40,13 +40,13 @@ No full game and no hours of Stas at the table.
 15 rows for the design's 17 PRs: each pin (T1, T2) is a PR of its own inside the contract task it feeds. Four more for the smith's four PRs.
 
 1. Core, side by side, waiting on nothing: ENG-113 worn gear, ENG-115 engulf, ENG-116 ethereal, ENG-117 size, ENG-118 the rolled table, ENG-119 Phantasmal Force, ENG-120 the seven clauses.
-2. Core, after another: ITM-21 made things (ENG-118); ENG-114 split (the first core PR of Summons); MON-30 the Black Pudding (ENG-113, ENG-114).
+2. Core, after another: ITM-21 made things (ENG-118); ENG-114 split (ENG-121, the first core PR of Summons); MON-30 the Black Pudding (ENG-113, ENG-114).
 3. Table: API-134 (first pin; worn gear, split, size), then API-135 (second pin; the cube, away, made things, the card).
 4. Beside them: API-136 the seeded fights, from the first pin to the second; CON-162 the lines, the seat and the two short scenes, after API-134.
 5. App: CON-163, after CON-162 and API-135.
 6. The smith, after API-134: API-137 his forge and the mending, then CON-164 the tool and the lines, API-138 what he sells, and MAP-117 the man himself in the studio.
 
-Critical path: Stas's word on the Summons design, its first core PR, ENG-114, API-134, API-135, CON-162's second scene and CON-163. One pin PR is open at a time across this box and Summons (scope §7).
+Critical path: ENG-121 of Summons, ENG-114, API-134, API-135, CON-162's second scene and CON-163. One pin PR is open at a time across this box and Summons (scope §7).
 
 # Status
 

@@ -10,7 +10,7 @@ state: todo
 
 No action can make an item, no made item can vanish when its time is up, and an option of a thing has no number of uses.
 
-Done: rules M1 to M3 and T2 (design §3.6), and core's half of a thrown card, I4 and I5 (§3.7): the draw, one card for each thrower, and its end. The Robe's unnamed patches are rolled when they are torn off (§13); its horse and mastiffs are told until Summons. Each SRD clause is tested or in `dropped` with its reason.
+Done: rules M1 to M3 and T2 (design §3.6), and core's half of a thrown card, I4 and I5 (§3.7): the draw, one card for each thrower, and its end. The Robe's unnamed patches are rolled when they are torn off (§13); its horse and mastiffs are told until Summons (of this and ITM-22, whichever merges second makes them real). Each SRD clause is tested or in `dropped` with its reason.
 
 Lowest layer (decision 0080): a test with no model (core); scope exit row 1.
 

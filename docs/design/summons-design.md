@@ -1,6 +1,6 @@
 # Summons («Призыв»): system design
 
-Status: Proposed. Lev Neiman, 2027-01-01 (UTC; the scope's 2027-01-02 is Jerusalem time), branch `table/summons-scope-and-design` at main 12744a10; fork `StGerman/nat20` `master` at 4eb1188a; contract 1.0.0-dev.132. Scope: `docs/scope/summons-scope.md` (Proposed, same branch: read it first, this page stands on it). The choice of who directs a called creature is decision 0183 (Proposed). Author's read: this page carries no verdict on itself. Zoya's board check and Vera's read of §10 are quoted in §18; Nina's references on choice 1 are in §17.
+Status: Accepted 2027-01-02 (Stas, 10:27Z: «Да согласен», yes to §16's five questions as recommended). Lev Neiman, 2027-01-01 (UTC; the scope's 2027-01-02 is Jerusalem time), branch `table/summons-scope-and-design` at main 12744a10; fork `StGerman/nat20` `master` at 4eb1188a; contract 1.0.0-dev.132. Scope: `docs/scope/summons-scope.md` (read it first, this page stands on it). The choice of who directs a called creature is decision 0183. Author's read: this page carries no verdict on itself. Zoya's board check and Vera's read of §10 are quoted in §18; Nina's references on choice 1 are in §17.
 
 ## 1. Summary
 
@@ -325,27 +325,27 @@ No mockups here; the screens are drawn after this page is read.
 
 ## 13. PRs
 
-`<id>` is the row id Yan files. Core PRs branch off `master`, merge with a merge commit, and do not stack across boxes (scope §7).
+The rows are in `tasks/summons/` (ENG-66 in `tasks/the-godmother/`). Core PRs branch off `master`, merge with a merge commit, and do not stack across boxes (scope §7).
 
-| PR | Branch | Lands | Waits on |
-|---|---|---|---|
-| 1 | `core/summons-<id>-called` | C1 to C7, O1 to O7 as a kit on a bare creature that calls a Wolf; a place in the order right after a named creature. First commit: one test, a wolf told to attack the farther of two foes goes for that one | scope and design accepted. C7 with it: the long tail's Split waits on this |
-| 2 | `core/summons-<id>-things` | P1 to P5: Spiritual Weapon (ENG-66, with the Fanatic's list), Flaming Sphere, Floating Disk, the Listening Quill's attacks | 1 |
-| 3 | `core/summons-<id>-familiars` | F1 to F6: Find Familiar, Wild Companion, Pact of the Chain, on the forms core has | 1 |
-| 4 | `core/summons-<id>-flyers` | V1; Bat, Hawk, Owl, Raven | 3; §16 question 2 |
-| 5 | `core/summons-<id>-chain-forms` | Imp, Pseudodragon, Sphinx of Wonder, Sprite, by the bestiary's rules | 4 |
-| 6 | `core/summons-<id>-items` | The roll on a table, if the long tail has not landed it; the three bags, the Staff of the Python, the Silver Raven, the Pipes of the Sewers; the Troll Limb | 1, 4 |
-| 7 | `core/summons-<id>-gem-a5e-clauses` | The Elemental Gem with its four elementals; the seven A5E items; the leftover clauses of §6; Shark Telepathy's seed line renamed to Water, the Contract's to Wings | 6 |
-| 8 | `core/summons-<id>-riding` | R1 to R5, the Otherworldly Steed, Find Steed, the saddle and the barding | 1; §16 question 3 |
-| 9 | `table/summons-<id>-pin-and-wire` | The pin after 1 to 3; §7's rows but riding, under Rule 1, with the familiar and the thing fixtures; the policy reads an order before its own; T1 to T3, T7 | 1 to 3 |
-| 10 | `table/summons-<id>-seat-and-agents` | §10's lines with Vera's answer; the `dm` paragraph and the `player` part; Dina's check (T6); T4, T5; Russian names | 9 |
-| 11 | `table/summons-<id>-pin-items` | The pin after 4 to 7; the bag's fixture; exit row 1 | 4 to 7 |
-| 12 | `app/called-on-the-map-and-dock` (nat20-app) | §11 but riding, against the canvas | 9; the screens drawn and accepted |
-| 13 | `table/summons-<id>-live-scene` | Exit rows 9 and 10, in the body | 10 to 12 |
-| 14 | `table/summons-<id>-pin-riding` | The pin after 8; `riding` and its options and events under Rule 1; the steed's fixture | 8, 9 |
-| 15 | `app/rider-and-mount` (nat20-app) | One token for two; the mount's lines in the dock | 14 |
+| PR | Row | Branch | Lands | Waits on |
+|---|---|---|---|---|
+| 1 | ENG-121 | `core/summons-eng-121-called` | C1 to C7, O1 to O7 as a kit on a bare creature that calls a Wolf; a place in the order right after a named creature. First commit: one test, a wolf told to attack the farther of two foes goes for that one | nothing. C7 with it: the long tail's Split waits on this |
+| 2 | ENG-66 | `core/summons-eng-66-things` | P1 to P5: Spiritual Weapon (ENG-66, with the Fanatic's list), Flaming Sphere, Floating Disk, the Listening Quill's attacks | 1 |
+| 3 | ENG-122 | `core/summons-eng-122-familiars` | F1 to F6: Find Familiar, Wild Companion, Pact of the Chain, on the forms core has | 1 |
+| 4 | MON-31 | `core/summons-mon-31-flyers` | V1; Bat, Hawk, Owl, Raven | 3 |
+| 5 | MON-32 | `core/summons-mon-32-chain-forms` | Imp, Pseudodragon, Sphinx of Wonder, Sprite, by the bestiary's rules | 4 |
+| 6 | ITM-22 | `core/summons-itm-22-items` | The roll on a table, if the long tail has not landed it; the three bags, the Staff of the Python, the Silver Raven, the Pipes of the Sewers; the Troll Limb | 1, 4 |
+| 7 | ITM-23 | `core/summons-itm-23-gem-a5e-clauses` | The Elemental Gem with its four elementals; the seven A5E items; the leftover clauses of §6; Shark Telepathy's seed line renamed to Water, the Contract's to Wings | 6 |
+| 8 | ENG-123 | `core/summons-eng-123-riding` | R1 to R5, the Otherworldly Steed, Find Steed, the saddle and the barding | 1 |
+| 9 | API-139 | `table/summons-api-139-pin-and-wire` | The pin after 1 to 3; §7's rows but riding, under Rule 1, with the familiar and the thing fixtures; the policy reads an order before its own; T1 to T3, T7 | 1 to 3 |
+| 10 | AGT-228 | `table/summons-agt-228-seat-and-agents` | §10's lines with Vera's answer; the `dm` paragraph and the `player` part; Dina's check (T6); T4, T5; Russian names | 9 |
+| 11 | API-140 | `table/summons-api-140-pin-items` | The pin after 4 to 7; the bag's fixture; exit row 1 | 4 to 7 |
+| 12 | CON-165 | `app/called-on-the-map-and-dock` (nat20-app) | §11 but riding, against the canvas | 9; the screens drawn and accepted |
+| 13 | AGT-229 | `table/summons-agt-229-live-scene` | Exit rows 9 and 10, in the body | 10, 11 |
+| 14 | API-141 | `table/summons-api-141-pin-riding` | The pin after 8; `riding` and its options and events under Rule 1; the steed's fixture | 8, 9 |
+| 15 | CON-166 | `app/rider-and-mount` (nat20-app) | One token for two; the mount's lines in the dock | 14 |
 
-15 PRs: 8 core, 5 table, 2 app, and none in the studio: MAP-77 places. PR 5 and PR 7 split by block if a review asks.
+The pin in PRs 9, 11 and 14 goes first as a PR of its own (Rule 5), so 18 are opened in all. 15 pieces: 8 core, 5 table, 2 app, and none in the studio: MAP-77 places. PR 5 and PR 7 split by block if a review asks.
 
 ## 14. Risks
 
@@ -375,7 +375,7 @@ Recommended, not a row: Stas plays one scene with a familiar of his own.
 
 ## 16. Decisions for Stas
 
-This page stands on a scope that is Proposed: read it first.
+Answered 2027-01-02: yes to all five as recommended (Stas: «Да согласен»). The questions stay as they were put.
 
 1. **A called creature follows a standing order that its caller gives as one of their own options, and the engine carries it out (decision 0183)?** Recommendation: yes. The other answers: a prompt of its own (B) adds a wake a creature a round, a second turn for the human, and a change to Rule 3's "an agent never chooses its viewer"; the Narrator (C) adds a Narrator wake a creature a turn and takes the creature out of the player's hands. Either drops rules O1 to O6 and exit row 5.
 2. **Flyers land now on rule V1, for the eight blocks of PRs 4 and 5 and the Air Elemental only?** Recommendation: yes. Cost: a familiar on the ground can be hit. The other answer: PRs 4 and 5 wait for Wings, the rust bag and the Silver Raven with them, and the litmus owl becomes a cat.
