@@ -31,6 +31,9 @@
     "game_ready": {
       "$ref": "#/$defs/GameReady"
     },
+    "game_store": {
+      "$ref": "#/$defs/GameStore"
+    },
     "hero_list": {
       "$ref": "#/$defs/HeroList"
     },
@@ -119,6 +122,7 @@
     "account_deleted",
     "lobby_error",
     "game_order",
+    "game_store",
     "game_ready",
     "game_left",
     "game_heard"
@@ -6933,13 +6937,6 @@
               "description": "The adventure's folder.",
               "type": "string"
             },
-            "from": {
-              "description": "The table that played it last, whose save it goes on from; absent for a new story.",
-              "type": [
-                "string",
-                "null"
-              ]
-            },
             "hero": {
               "description": "The player's own hero, when they brought one.",
               "type": [
@@ -6988,6 +6985,27 @@
       },
       "required": [
         "link"
+      ]
+    },
+    "GameStore": {
+      "description": "Where the story's record and its save lie, and the leave to add to them. Asked for before the\ntable opens, and again when the leave is over.",
+      "type": "object",
+      "properties": {
+        "read": {
+          "description": "A link to each piece of the story's newest opening before this one, in their order; none for\na story that is new.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "write": {
+          "description": "What this table writes with.",
+          "$ref": "#/$defs/UploadForm"
+        }
+      },
+      "required": [
+        "write"
       ]
     },
     "GoPurpose": {
@@ -14054,6 +14072,32 @@
           "type": "string",
           "const": "drained"
         }
+      ]
+    },
+    "UploadForm": {
+      "description": "A form that uploads to one folder and no other, for a while (an S3 POST policy).",
+      "type": "object",
+      "properties": {
+        "fields": {
+          "description": "The form's other fields, which come before its `file`.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "folder": {
+          "description": "What the name of every upload (the field `key`) begins with; it ends in a slash.",
+          "type": "string"
+        },
+        "url": {
+          "description": "Where it is posted, as `multipart/form-data`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "folder",
+        "fields"
       ]
     },
     "UsageRecord": {
