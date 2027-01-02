@@ -75,6 +75,10 @@ impl DmTools {
         }
         let handles: Vec<Handle> = handles.iter().map(|h| Handle(h.clone())).collect();
         if runs {
+            // Nothing changes under the eyes of somebody who is deciding.
+            if self.game.with(|s| s.surrender.is_some()) {
+                return Ok(self.offer_waits());
+            }
             let cmd = json!({"cmd": "stand_down", "handles": handles, "how": "run", "why": why});
             let list = names_of(&handles);
             let said = format!(
@@ -97,15 +101,20 @@ impl DmTools {
             return Ok(spent());
         }
         if let Some(open) = self.game.with(|s| s.surrender.clone()) {
-            let same = open.terms.same_kind(&terms)
-                && (handles.is_empty() || handles.iter().all(|h| open.handles.contains(h)));
-            if open.words && same {
-                return self.take(&terms, &handles).await;
+            // Their yes in words is to what was offered: to all of it, and to nothing else.
+            let all = open.handles.iter().all(|h| handles.contains(h))
+                && handles.iter().all(|h| open.handles.contains(h));
+            if open.words && open.terms.same_kind(&terms) {
+                if handles.is_empty() || all {
+                    return self.take(&open.terms, &open.handles).await;
+                }
+                return Ok(not_now(&format!(
+                    "the offer was {} {}; on a yes, call it for all of them",
+                    open.terms.named(),
+                    names_of(&open.handles)
+                )));
             }
-            return Ok(not_now(&format!(
-                "your offer waits on {}'s answer",
-                self.human_name()
-            )));
+            return Ok(self.offer_waits());
         }
         let Some(state) = self.dm_state_value().await? else {
             return Ok(not_now("the scene can't be read"));
@@ -140,6 +149,13 @@ impl DmTools {
         }
         let rest = handles.len() < standing.len();
         Ok(self.offer(terms, handles, rest, &human))
+    }
+
+    fn offer_waits(&self) -> ToolOutcome {
+        not_now(&format!(
+            "your offer waits on {}'s answer",
+            self.human_name()
+        ))
     }
 
     /// Whether the reason for `terms` is a check the human's character made: then they asked.

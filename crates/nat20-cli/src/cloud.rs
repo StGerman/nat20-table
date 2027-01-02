@@ -5,12 +5,14 @@
 use std::{net::Ipv4Addr, sync::Arc, time::Duration};
 
 use nat20_lobby::{
-    Later, Lobby, LobbyConfig, Records,
+    Lobby, LobbyConfig,
     book::Book,
     fly::{self, Fly, FlyConfig},
     machine::{self, LOBBY_VAR, MachineConfig, ORDER_VAR, PASS_VAR},
     pass::Passes,
-    routes, sign_in,
+    routes,
+    s3::{Bucket, Kept},
+    sign_in,
 };
 use nat20_table::{art::ArtRoots, home, remote::RemoteConfig};
 use tokio::net::TcpListener;
@@ -72,13 +74,14 @@ fn http() -> Result<reqwest::Client, String> {
     client.map_err(|e| format!("the HTTPS client did not start: {e}"))
 }
 
-/// Nothing leaves a game's Machine yet, so nothing is kept to delete (CON-76).
-struct NoRecords;
-
-impl Records for NoRecords {
-    fn delete<'a>(&'a self, _: &'a str, _: Option<&'a str>) -> Later<'a, ()> {
-        Box::pin(async { Ok(()) })
-    }
+/// The bucket the stories are kept in, and the lobby's key to it.
+fn bucket() -> Result<Bucket, String> {
+    Ok(Bucket::aws(
+        need("NAT20_BUCKET")?,
+        or("NAT20_BUCKET_REGION", "us-east-1"),
+        need("AWS_ACCESS_KEY_ID")?,
+        need("AWS_SECRET_ACCESS_KEY")?,
+    ))
 }
 
 fn book() -> Result<std::path::PathBuf, String> {
@@ -115,7 +118,10 @@ pub async fn lobby(port: u16, max_tables: u32) -> Result<(), String> {
     let lobby = Lobby::new(
         config,
         Arc::new(Fly::new(fly, http()?)),
-        Arc::new(NoRecords),
+        Arc::new(Kept {
+            bucket: bucket()?,
+            http: http()?,
+        }),
     )?;
     let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port));
     let listener = listener.await.map_err(|e| format!("cannot listen: {e}"))?;
