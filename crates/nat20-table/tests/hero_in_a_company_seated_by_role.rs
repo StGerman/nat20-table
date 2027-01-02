@@ -277,6 +277,15 @@ fn an_ai_player_plays_the_hero(repo: &Path, left: &str) {
     assert!(card.contains("Tall, and thin as a mast."), "{card}");
     assert!(!card.contains("## The company now"), "{card}");
     assert_eq!(cast.seat_names().get(left).map(String::as_str), Some("Ann"));
+    // The Narrator is told whose story it is: the adventure's "the human" is Ann.
+    assert_eq!(cast.heros_story(), Some(("Ann".into(), left.to_owned())));
+    let phone = ("ann", HeroAt::Phone);
+    let phone = live::cast_hero_without(repo, "the_first_hour", phone, nobody_dead);
+    assert_eq!(
+        phone.expect("the cast").heros_story(),
+        None,
+        "a person plays her"
+    );
 
     let players: Vec<Handle> = cast.ai.iter().map(|(h, _, _)| h.clone()).collect();
     let said = |text: &str| {
