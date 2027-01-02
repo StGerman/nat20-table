@@ -1,6 +1,6 @@
 # The long tail («Мелкие правила»): design
 
-Status: Proposed. Drafted by Lev 2027-01-02 on main 3e9ba2d and fork `master` 4eb1188. Scope: `docs/scope/long-tail-scope.md`. Decision: 0185. Zoya's board check and Vera's read are quoted in §5.
+Status: Accepted 2027-01-02 on Stas's answers to the scope's §9 (09:49Z). Drafted by Lev the same day on main 3e9ba2d and fork `master` 4eb1188. Scope: `docs/scope/long-tail-scope.md`. Decision: 0185. Zoya's board check and Vera's read are quoted in §5.
 
 ## 1. Summary
 
@@ -34,7 +34,7 @@ The question it puts: is this fight worth your sword?
 | W2 | A step is added to a nonmagical weapon that damages a corroding creature in melee or thrown; to nonmagical armour on a creature a corroding attack hits; and, on a failed DC 11 Dexterity save against Antennae, to one metal armour or weapon its target wears or carries, which the monster chooses (the option lists each). Reflexive Antennae is the same touch and the same choice, as a Reaction to a hit; left to its script, it takes the metal weapon that hit it, and on its own turn the armour first. Never to a natural weapon, a magic thing or a Shield (it has no Armor Class of its own that could fall to 10). |
 | W3 | A step takes 1 from the weapon's attack rolls or the armour's Armor Class. A weapon is destroyed at its fifth step, armour when it gives 10. It is then gone (`item_destroyed`) and cannot be mended. |
 | W4 | Mending takes every step off one thing. It takes a minute, so it is offered out of a fight only. Today it costs an action, in a fight too. |
-| W5 | The owner's event and sheet say in words the steps taken and left, and name Mending when someone in the company knows it. Others read that the thing is worn, with no count. |
+| W5 | The owner's event and sheet say in words the steps taken and left, and name Mending when someone in the company knows it. The smith Stas asked for adds his own line here (the smith's design, in the next PR). Others read that the thing is worn, with no count. |
 | W6 | When a fight starts with a creature that wears gear down, the Narrator's wake says so, so that he tells what the slime does to the floor before the first blow. The Gelatinous Cube has the same wake line: a sign comes before a death that could be avoided (bible, commandment 3). |
 
 In `dropped`: ammunition destroyed on a hit (arrows are not counted); eating through wood and metal, Destroy Metal, Iron Scent (told). Iron that a contract counts is taken by the card's `cargo` effect, never by the Narrator's word.
@@ -123,7 +123,7 @@ The owner's lines, «ты» in Russian. A name takes its pronoun from the sheet.
 | A weapon is worn | The slime eats into your longsword. It strikes a little worse now. Four more blows at the slime, and the sword will be gone. | Слизь въедается в твой длинный меч. Теперь он бьёт чуть хуже. Ещё четыре удара по слизи, и меча не станет. |
 | Armour is worn | The slime eats into your chain mail. It protects you a little less now. If the slime touches it five more times, the mail will be gone. | Слизь въедается в твою кольчугу. Теперь она защищает чуть хуже. Если слизь коснётся её ещё пять раз, кольчуги не станет. |
 | A Rust Monster touches it | The creature's feelers brush your longsword, and rust runs down the blade. It strikes a little worse now. Four more touches, and the sword will be gone. | Усы твари касаются твоего длинного меча, и по клинку бежит ржавчина. Теперь он бьёт чуть хуже. Ещё четыре касания, и меча не станет. |
-| Added to those three when someone in the company knows Mending | Ilsa can mend the damage with a spell after the fight. | После боя Ильза сможет всё починить заклинанием. |
+| Added to those three when someone in the company knows Mending | Maren can mend the damage with a spell after the fight. (The name is whoever knows it; no companion does today.) | После боя Марен сможет всё починить заклинанием. |
 | It is mended | Your longsword is whole again. | Твой длинный меч снова цел. |
 | It breaks | Your longsword snaps, eaten through. It is past mending. | Твой длинный меч, изъеденный насквозь, ломается. Починить его уже нельзя. |
 | You are inside the cube | You are inside the cube. There is no air, you can barely move, and it burns you again and again. You can try to tear yourself free. A friend beside the cube can try to pull you out. | Ты внутри куба. Дышать нечем, двигаться почти невозможно, и он жжёт тебя снова и снова. Ты можешь попробовать вырваться. Друг рядом с кубом может попробовать тебя вытащить. |
@@ -136,7 +136,7 @@ The owner's lines, «ты» in Russian. A name takes its pronoun from the sheet.
 
 **Vera**, second read, of these lines before the last change: "Slime and rust ruin my things, so I'd put the sword away and let Ilsa mend it later. If Kit is in the cube, I pull him out and burn my hands. The spider may return, so I'd stay near the others. The ogre is only a picture." Where she became a passenger: "Nowhere. I wouldn't close the laptop, but at 'it will be gone' I might have kept striking, for the wrong reason." Where she stopped believing: "He had no air and was burning. I pictured him coughing and gasping; this one lies there like luggage." After it the lines now name what will be gone and whose touch counts, Kit coughs, a blow replaced «порез», and the jelly is «студень», since she took it for the slime that ate the sword. She has not read those changes; they go to her with the real lines (scope, exit row 7).
 
-**Zoya**, board check: "No board row is broken. None of the nine owed deeds [is paid off]. Lines: the tone holds." Her four fixes are in: the caster that does not aim at the party (I3), the sign before the cube (W6), counted iron taken by a card's effect (§3.1), and a worn thing read as its base (W1). Ilsa as the mender is hers.
+**Zoya**, board check: "No board row is broken. None of the nine owed deeds [is paid off]. Lines: the tone holds." Her four fixes are in: the caster that does not aim at the party (I3), the sign before the cube (W6), counted iron taken by a card's effect (§3.1), and a worn thing read as its base (W1). Ilsa as the mender was hers; Stas chose a smith instead. Vera read the lines with Ilsa's name in them.
 
 ## 6. Contract
 
@@ -164,8 +164,8 @@ No view gains a creature's size: the step is a word. A worn thing's id is seen w
 ## 7. An AI player, and a company without Mending
 
 - **An AI player** does not remember why its sword is worse. W5 puts the cause, the count and the cure on its sheet, which it reads every turn, and it can change weapons on its own turn (AGT-203). Whether it does is counted in X3.
-- **A company without Mending** keeps every step for good and cannot buy another sword: buying is the merchant milestone's (`things-scope.md` §4). Today that is every company, since no companion's build has the cantrip.
-- **A smith** who mends for coin needs a price on a place, a command, a tool for the Narrator and content: the first shop, built for three monsters. It is out; Ilsa learning Mending is the cheaper way (scope §9, question 3).
+- **A company without Mending**, which today is every company of ours, goes to a smith (Stas, 2027-01-02). Whether it can also buy another sword is that design's question; until then buying is the merchant milestone's (`things-scope.md` §4).
+- **The smith** has his own design and decision, in the next PR. Nothing on this page waits for him.
 
 ## 8. When a check fails, and when the model is silent
 
@@ -201,7 +201,7 @@ Each core PR is its own branch off `master`. All run at once, but C2, C3 and C8.
 | T6 | The seeded fights; beside T3 | M |
 | A1 | App: the Away tray, a worn thing on the sheet, three words on a token | M |
 
-One small studio PR, if Stas takes Ilsa's Mending. Rows and prices are Yan's.
+C1 leaves mending callable without the spell, for the smith. His own PRs are in his design. Rows and prices are Yan's.
 
 ## 11. Exit rows
 
@@ -222,4 +222,4 @@ These refine the scope's rows 3, 4, 8 and 5.
 
 ## 13. Questions for Stas
 
-All three are in the scope, §9: the A5E leftovers, gear destroyed for good, and how a company mends its gear. This design assumes the recommended answers. One choice is made here and is easy to turn round: the Robe's unnamed patches are rolled when they are torn off, so each is a surprise (the SRD allows that or rolling them all when the Robe is found).
+Stas answered all three (scope, §9): the A5E leftovers come after v1.0, gear can be destroyed for good, and a smith mends it. One choice is made here and is easy to turn round: the Robe's unnamed patches are rolled when they are torn off, so each is a surprise (the SRD allows that or rolling them all when the Robe is found).

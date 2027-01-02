@@ -1,8 +1,8 @@
 # 0185. A worn thing is an item of its own, and a creature that is away has no place in a player's view
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2027-01-02
-- **Decided by:** nobody yet. Lev's recommendation in the long tail design (`/lev design long-tail`); Stas decides with his `/lgtm` on the PR that brings it
+- **Decided by:** Stas, 2027-01-02, by his answers to the scope's three questions (`docs/scope/long-tail-scope.md` §9), on Lev's recommendation in the long tail design (`/lev design long-tail`). He was not asked about 1C, 2B and 3A one by one
 
 ## Context
 

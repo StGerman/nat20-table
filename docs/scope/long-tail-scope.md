@@ -1,6 +1,6 @@
 # The long tail («Мелкие правила»): scope
 
-Status: Proposed. Drafted 2027-01-02 on main 3e9ba2d at Stas's word (2027-01-01, 22:26Z: «Призыв и мелкие правила» first among the rule-bound boxes). The system design is `docs/design/long-tail-design.md`, with decision 0185, in the same PR. No task rows and no code before Stas accepts both. No number (decision 0085).
+Status: Accepted 2027-01-02 on Stas's answers to §9 (09:49Z). Drafted the same day on main 3e9ba2d at Stas's word (2027-01-01, 22:26Z: «Призыв и мелкие правила» first among the rule-bound boxes). The system design is `docs/design/long-tail-design.md`, with decision 0185, in the same PR. No number (decision 0085).
 Inputs: `tasks/long-tail/milestone.md`; what core itself says it leaves out, `held` and `dropped` in `core/tests/data/` of the fork at 4eb1188; the SRD 5.2.1 pages of each entry; `tasks/backlog/ITM-15.md`; `tasks/tier-one-in-the-world/MAP-78.md`.
 
 ## 1. Goal
@@ -49,7 +49,7 @@ And seven clauses that core left out of things already in the game:
 - **20 stat-block clauses that stay told by the Narrator.** They were marked `long-tail`; this page closes them as `none`: burrowing and tunnels (4), Magic Resistance against magic that is not a spell (4), three spells of the Lamia and one of the Priest above level 2, the Dryad's Tree Stride, the Mule's load, setting objects alight or sticking to them (3), the Basilisk's own reflection, the daily worsening of the Mummy's curse and the Death Dog's bite (2: no cure exists at these levels, so a hero would be dead on their feet with nothing to do about it).
 - **Gear dropped or worn in a Beast's shape:** it merges with the body, as now. The SRD lets the Druid choose; core keeps one of its three answers.
 - **Spells above level 2.**
-- **The A5E leftovers:** question 1.
+- **The A5E leftovers:** after v1.0 (§9, answer 1).
 
 ## 5. What Stas would type
 
@@ -77,7 +77,7 @@ Each row names its lowest layer (decision 0080).
 8. Two short all-AI scenes, one with the Gray Ooze and the Ochre Jelly, one with the card and the shrunken wolf: the Narrator contradicts the engine nowhere (Dina): a live run smaller than an exit run.
 9. The app shows that a creature is enlarged or reduced, a worn thing and a creature that is away, next to the canvas, light and dark: app test and screenshots.
 
-No full game and no hours of Stas at the table. Placing the twelve in Wend is MAP-78, MAP-79 and MAP-82, not this box. MAP-83 (the Ghost, the Specter) and MAP-85 (the Will-o'-Wisp) then wait on Wings and no longer on this box; their files say so once Stas accepts.
+No full game and no hours of Stas at the table. Placing the twelve in Wend is MAP-78, MAP-79 and MAP-82, not this box. MAP-83 (the Ghost, the Specter) and MAP-85 (the Will-o'-Wisp) wait on Wings and no longer on this box.
 
 ## 7. With Summons
 
@@ -90,11 +90,13 @@ Agreed between the two threads on 2027-01-01 and 02:
 
 ## 8. Cost
 
-- Stas: one read with `/lgtm` (this page and the design, one PR), the three answers below, 0 hours at the table.
+- Stas: one read with `/lgtm` (this page and the design, one PR), the answers below, 0 hours at the table.
 - Work: the design's PR list prices it.
 
-## 9. Questions for Stas
+## 9. Stas's answers
 
-1. **The A5E leftovers: now or after v1.0?** Twelve items from the other rulebook wait here, such as the Seven-Sided Coin, the Hungry Quasit and a bottle of ether, with small parts of about ten more. Nearly each one needs a rule of its own. The gate for v1.0 is the SRD; A5E is not in it. Recommendation: after v1.0. If now, the box grows by about a half.
-2. **Can a hero's sword or armour be destroyed for good?** By the SRD yes: a plain weapon after five bites, chain mail after six touches, leather at the first touch, because it gives so little to begin with. Magic things are safe. Recommendation: yes, by the book, with the Narrator showing what the slime does before the first blow.
-3. **How does a company mend its gear?** The Mending cantrip does it, and no companion knows it today; only some of the templates for the player's own hero do. A smith who mends for coin would be the first shop in the game, built for three monsters. Recommendation: no smith until the merchant milestone; Ilsa learns Mending in place of Ray of Frost. She is the company's quartermaster, so its gear is her business, and two attack cantrips remain (Zoya's choice). A company that Ilsa has left mends nothing.
+Asked 2027-01-01, answered 2027-01-02, 09:49Z. The questions stand as they were asked.
+
+1. **The A5E leftovers: now or after v1.0?** Twelve items from the other rulebook wait here, such as the Seven-Sided Coin, the Hungry Quasit and a bottle of ether, with small parts of about ten more. Nearly each one needs a rule of its own. The gate for v1.0 is the SRD; A5E is not in it. Recommendation: after v1.0. If now, the box grows by about a half. **Stas: «Да»: after v1.0.**
+2. **Can a hero's sword or armour be destroyed for good?** By the SRD yes: a plain weapon after five bites, chain mail after six touches, leather at the first touch, because it gives so little to begin with. Magic things are safe. Recommendation: yes, by the book, with the Narrator showing what the slime does before the first blow. **Stas: «Да, по SRD».**
+3. **How does a company mend its gear?** The Mending cantrip does it, and no companion knows it today; only some of the templates for the player's own hero do. A smith who mends for coin would be the first shop in the game, built for three monsters. Recommendation: no smith until the merchant milestone; Ilsa learns Mending in place of Ray of Frost. She is the company's quartermaster, so its gear is her business, and two attack cantrips remain (Zoya's choice). A company that Ilsa has left mends nothing. **Stas: «Делаем кузнеца в v1»: against the recommendation, a smith comes in v1.** Ilsa's cantrips stay as they are. How the smith works has its own design, in the next PR; the rules on this page don't wait for it.
