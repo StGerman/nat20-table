@@ -470,7 +470,9 @@ impl DmTools {
         let is_one = self
             .game
             .with(|s| s.names.people.npcs.iter().any(|n| n.id == handle));
-        if let Some(who) = already.or(is_one.then(|| handle.to_string())) {
+        let met = || self.game.with(|s| s.met.who_is(handle).map(str::to_owned));
+        let already = already.or(is_one.then(|| handle.to_string()));
+        if let Some(who) = already.or_else(met) {
             return Ok(ToolOutcome::refused(
                 true,
                 &format!("{handle} is {who} already: a person has one name."),
