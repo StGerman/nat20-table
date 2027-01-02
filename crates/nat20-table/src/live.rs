@@ -2200,6 +2200,26 @@ mod tests {
         assert_eq!(page, [osric, wenna, snitt, gritch]);
     }
 
+    /// Foes give up one by one (API-131): the first is Snitt and stays Snitt when another follows,
+    /// unless he died before he said who he was.
+    #[test]
+    fn the_first_goblin_who_gives_up_stays_snitt() {
+        let (names, mut met) = (mill_names(), PeopleMet::default());
+        opens(&mut met, &names, "s3_mill_yard");
+        let yields = |who: &str| serde_json::json!({"kind": "surrendered", "handles": [who]});
+        let dies = serde_json::json!({"kind": "life_state", "target": "goblin_3", "state": "dead"});
+        happens(&mut met, &names, yields("goblin_3"));
+        happens(&mut met, &names, dies);
+        happens(&mut met, &names, yields("goblin_2"));
+        happens(&mut met, &names, yields("goblin_1"));
+        met.told(&names.people, "— Снитт, — называет он себя.");
+        let here = person("Снитт", PersonState::Here, None);
+        let page = listed(&mut met, &names, &[("goblin_2", "unhurt")]);
+        assert_eq!(page, [here]);
+        let other = met.turns_out("snitt", "goblin_1").expect_err("one body");
+        assert!(other.contains("goblin_2"), "{other}");
+    }
+
     /// A goblin knocked out and spared gives no surrender: Snitt is only a name until he is the
     /// one goblin left. The party takes him along, and a creature that another scene gives his
     /// handle to is not him.
