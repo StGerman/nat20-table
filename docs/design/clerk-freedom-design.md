@@ -129,7 +129,7 @@ His calls run on the player's phone, so a lost line in the middle of a turn is a
 
 The book always closes, and the player is never told that a line was the book's.
 
-**The visit keeps a record.** Today a visit has no run folder and no tape, and a turn that falls back leaves one line on the server's console. With his lines the model's, nobody could read afterwards how he did. A visit on the model gets a run folder like a game's: the seat's tape, what each agent read, `suggestions.jsonl`, and each turn of his with whether the book stood in and why. Run records stay out of every repo, as always.
+**The visit keeps a record.** Today a visit has no run folder and no tape, and a turn that falls back leaves one line on the server's console. With his lines the model's, nobody could read afterwards how he did. A visit on the model gets a run folder like a game's: the seat's tape, what each agent read, `suggestions.jsonl`, and each turn of his with whether the book stood in and why. Run records stay out of every repo, as always. The record is for reading, not a save: a visit still ends when the server stops (§12).
 
 ## 7. What it costs
 
@@ -203,4 +203,5 @@ Her board check: nothing is added. "The other column" stands while the leaving l
 - **His guess of he or she from a name.** The book makes it only for its own three written names, so on the model it never happens. His leave to guess (own-hero design §4.1) stays as it is written.
 - **The clerk's model.** Measured in exit row 6, moved only by a decision of its own.
 - **Where the new trades' pay-offs hang** (§11): on the trade or on his line. It is open since 0147 and belongs with the new trades' rows.
+- **A visit that goes on after the server stops.** An open book is held in the server's memory only, so a stop loses it: on 2027-01-02 an update of the table on Stas's Mac lost his half-written hero. The record of §6 does not bring a visit back. It holds what a return would stand on, every line said and every answer given in order, and a freer clerk makes that the only way back, since his lines can't be written a second time the same. Whether a visit should return, and how, belongs with the thread that builds the own hero.
 - **Anything after "Sign."**: the build, the face, the doodle.
