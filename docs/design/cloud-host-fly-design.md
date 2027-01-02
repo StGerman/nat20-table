@@ -42,9 +42,9 @@ iPhone ──HTTPS──► lobby (Fly app nat20-lobby: nat20 lobby, scales to z
 - **Heartbeat and idle limit.** The phone's seat is the heartbeat; the Machine itself watches it (CON-74). Thirty minutes with no phone stops the table (R6): its last piece is stored, the story waits (`saves-design.md` §6) and the Machine exits.
 - **Tidying.** As the lobby starts and every 10 minutes while it is awake, it compares the tables in its book with the Machines in `nat20-tables`. A Machine that is no account's table is stopped; a table whose Machine is gone gives its place back; deletions that could not be finished go on (§2).
 - **At most 12 hours a Machine.** Then the story is put away as if the player had left, and Continue opens it on a new one. A game that hangs ends itself after 14, by a thread that waits for nothing else, so no game needs the lobby to end.
-- **Once a day somebody asks.** The lobby sleeps when nobody plays, so a tiny scheduled Machine asks it for a nonce every day, and it tidies. This replaces the ten-minute reconciler with its heartbeat (changed 2027-01-01, CON-100, Claude): Fly schedules nothing shorter than an hour, and a heartbeat would keep the lobby awake through every game.
+- **Once a day somebody asks.** The lobby sleeps when nobody plays, so a GitHub workflow in nat20-infra asks it for a nonce every day, and it tidies. This replaces the ten-minute reconciler with its heartbeat (changed 2027-01-01, CON-100, Claude): Fly schedules nothing shorter than an hour, and a heartbeat would keep the lobby awake through every game.
 - **Caps.** At most N open games across the service (`--max-tables`, 8 to start) and one per account; past it, `/open` answers `host_busy`. Eight Machines that never stopped would cost about $26 a month.
-- **Spending alert.** Fly's own billing alert, and a budget alert on the AWS account for S3 (`deploy/aws/`).
+- **Spending alert.** Fly's own billing alert, and a budget alert on the AWS account for S3 (`aws/` in nat20-infra).
 
 ## 4. Deploy
 
@@ -56,7 +56,7 @@ iPhone ──HTTPS──► lobby (Fly app nat20-lobby: nat20 lobby, scales to z
 - **Two checks before anybody is given a build:** the image is not made unless it loads every adventure from its own files, and a lobby that does not answer on it goes back to the image before.
 - **What it does not catch:** a deploy starts the lobby anew, so a table that was just being opened has to be asked for again, which loses nothing; and an adventure that is newer than an old app's image is offered to that app too, and answers `unavailable`.
 - **Rollback:** `deploy.sh` with an earlier image, and the workflow `cloud` disabled until main is mended, or the next merge deploys it again. Games already open keep whatever they started on.
-- No SSH, no OS, no Terraform for the host. Fly config lives in the repo as `deploy/fly/`. The S3 bucket, its keys and the budget alert are one small Terraform file (`deploy/aws/`), applied once by Stas.
+- No SSH, no OS, no Terraform for the host. Fly config lives in the repo as `deploy/fly/`. The S3 bucket, its user and the budget alert are one small Terraform file, which lies with the whole first setup in the private repository [StGerman/nat20-infra](https://github.com/StGerman/nat20-infra), `aws/` (Stas, 2027-01-02): nothing there depends on a commit of the table.
 
 ## 5. Admin (R10)
 
@@ -74,7 +74,7 @@ At 1,000 games a month the service averages fewer than 3 games at once. The next
 
 ## 7. What changes in the rows
 
-CON-77 (deploys that keep games) becomes: image by digest, the lobby's new-game image, no generations. CON-78 (the host) becomes: `deploy/fly/` and `deploy/aws/`. New rows: the off-machine journal to S3 with deletion by account; the reconciler, caps and spending alerts. The 0140 rows replace the relay wire. All of them go in one rows PR after this one.
+CON-77 (deploys that keep games) becomes: image by digest, the lobby's new-game image, no generations. CON-78 (the host) becomes: `deploy/fly/` and nat20-infra's `aws/`. New rows: the off-machine journal to S3 with deletion by account; the reconciler, caps and spending alerts. The 0140 rows replace the relay wire. All of them go in one rows PR after this one.
 
 ## 8. Regions
 
