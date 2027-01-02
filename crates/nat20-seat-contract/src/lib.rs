@@ -33,6 +33,7 @@ pub mod agent;
 pub mod briefing;
 pub mod lobby;
 pub mod machine;
+pub mod model;
 pub mod pack;
 pub mod relay;
 pub mod seat;
@@ -44,6 +45,7 @@ pub use agent::*;
 pub use briefing::*;
 pub use lobby::*;
 pub use machine::*;
+pub use model::*;
 pub use pack::*;
 pub use relay::*;
 pub use seat::*;
@@ -80,6 +82,7 @@ pub struct Nat20Seat {
     pub account_deleted: AccountDeleted,
     pub lobby_error: LobbyError,
     pub game_order: GameOrder,
+    pub game_store: GameStore,
     pub game_ready: GameReady,
     pub game_left: GameLeft,
     pub game_heard: GameHeard,

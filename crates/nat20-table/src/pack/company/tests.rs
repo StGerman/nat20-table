@@ -56,17 +56,17 @@ impl Small {
         );
         small.write(
             "scenes/p1_quay.md",
-            "---\nplace: cork_outer_quay\ntitle: The outer quay\ncompany: []\nendings:\n  - {id: off_the_island, xp: 50}\n---\n\nThe quay.\n",
+            "---\nplace: cork_outer_quay\ntitle: The outer quay\nmatters: What is there.\ncompany: []\nendings:\n  - {id: off_the_island, xp: 50}\n---\n\nThe quay.\n",
         );
         small.write(
             "scenes/p2_gate.md",
             &format!(
-                "---\nplace: wendmouth_quay_gate\ntitle: The gate\ncompany: [saltmouth]\nendings:\n  - {{id: signed, xp: 50, remember: signed_the_paper}}\n---\n\nThe gate.\n\n{PAPER}\n"
+                "---\nplace: wendmouth_quay_gate\ntitle: The gate\nmatters: What is there.\ncompany: [saltmouth]\nendings:\n  - {{id: signed, xp: 50, remember: signed_the_paper}}\n---\n\nThe gate.\n\n{PAPER}\n"
             ),
         );
         small.write(
             "scenes/p3_yard.md",
-            "---\nplace: halfway_yard\ntitle: The yard\ncompany: [saltmouth, halfway]\nhere: [show_owner]\nendings:\n  - {id: yard_won, xp: 200, remember: yard_won}\n  - {id: yard_lost, xp: 250, remember: yard_lost}\ncloses: [yard_lost]\n---\n\nThe yard.\n",
+            "---\nplace: halfway_yard\ntitle: The yard\nmatters: What is there.\ncompany: [saltmouth, halfway]\nhere: [show_owner]\nendings:\n  - {id: yard_won, xp: 200, remember: yard_won}\n  - {id: yard_lost, xp: 250, remember: yard_lost}\ncloses: [yard_lost]\n---\n\nThe yard.\n",
         );
         for companion in &made_hero::COMPANY {
             small.companion(&studio, companion.handle);

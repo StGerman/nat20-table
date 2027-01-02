@@ -95,7 +95,7 @@ monster,nat20_core::monster.gibbering_mouther,Gibbering Mouther,,MAP-75
 monster,nat20_core::monster.gnoll_warrior,Gnoll Warrior,,MAP-69
 monster,nat20_core::monster.goat,Goat,,MAP-69
 monster,nat20_core::monster.goblin_boss,Goblin Boss,,
-monster,nat20_core::monster.goblin_minion,Goblin Minion,,MAP-69
+monster,nat20_core::monster.goblin_minion,Goblin Minion,,
 monster,nat20_core::monster.goblin_warrior,Goblin Warrior,,
 monster,nat20_core::monster.gold_dragon_wyrmling,Gold Dragon Wyrmling,,MAP-75
 monster,nat20_core::monster.gray_ooze,Gray Ooze,,MAP-78

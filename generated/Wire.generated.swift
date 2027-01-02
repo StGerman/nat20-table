@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "8dccd9c205db6ca5427d28e0f95803f4097a4f3461cb6874bf60dc4bd5d89bb5"
+    public static let hash = "c9553934789514b7ec69d1f3090d2604b4d7140f8e28dc79cbb3cc7c5ee2efed"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -6016,6 +6016,19 @@ public enum Wire {
         }
     }
 
+    /// What lies past a model's frame.
+    public struct SeatAround: Equatable, Sendable, Codable {
+        /// The land around.
+        public let land: SeatLand
+        /// The roads and waters that run off the frame.
+        public let runs: [SeatRun]
+
+        public init(land: SeatLand, runs: [SeatRun]) {
+            self.land = land
+            self.runs = runs
+        }
+    }
+
     /// A road card as the human's world view has it.
     public struct SeatCard: Equatable, Sendable, Codable {
         /// The choices.
@@ -6263,6 +6276,51 @@ public enum Wire {
         }
     }
 
+    /// An edge of a model's frame.
+    public enum SeatEdge: Hashable, Sendable, Codable {
+        /// The north edge.
+        case north
+        /// The east edge.
+        case east
+        /// The south edge.
+        case south
+        /// The west edge.
+        case west
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .north: "north"
+            case .east: "east"
+            case .south: "south"
+            case .west: "west"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "north": self = .north
+            case "east": self = .east
+            case "south": self = .south
+            case "west": self = .west
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+
     /// Where the eye goes in a picture.
     public struct SeatFocus: Equatable, Sendable, Codable {
         /// Across, from the left.
@@ -6273,6 +6331,114 @@ public enum Wire {
         public init(x: Double, y: Double) {
             self.x = x
             self.y = y
+        }
+    }
+
+    /// The hour of a place, as its light is drawn.
+    public enum SeatHour: Hashable, Sendable, Codable {
+        /// First light: the watch of dawn.
+        case morning
+        /// Full day, and any time nobody states.
+        case day
+        /// Low sun: the watch of evening. Still `day` in `daylight`.
+        case evening
+        /// The night and the small hours.
+        case night
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .morning: "morning"
+            case .day: "day"
+            case .evening: "evening"
+            case .night: "night"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "morning": self = .morning
+            case "day": self = .day
+            case "evening": self = .evening
+            case "night": self = .night
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+
+    /// A light that burns in a place once it is dark.
+    public struct SeatLamp: Equatable, Sendable, Codable {
+        /// Where its flame is.
+        public let atFt: PointFt
+        /// How far its light reaches.
+        public let reachFt: Double
+
+        public init(atFt: PointFt, reachFt: Double) {
+            self.atFt = atFt
+            self.reachFt = reachFt
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case atFt = "at_ft"
+            case reachFt = "reach_ft"
+        }
+    }
+
+    /// The land around a place.
+    public enum SeatLand: Hashable, Sendable, Codable {
+        /// Grass.
+        case meadow
+        /// Trees.
+        case wood
+        /// Open water.
+        case water
+        /// Nothing: a room, with the dark around it.
+        case indoors
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .meadow: "meadow"
+            case .wood: "wood"
+            case .water: "water"
+            case .indoors: "indoors"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "meadow": self = .meadow
+            case "wood": self = .wood
+            case "water": self = .water
+            case "indoors": self = .indoors
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
         }
     }
 
@@ -6525,6 +6691,41 @@ public enum Wire {
         }
     }
 
+    /// A place as a model. Points are `[east, north]` in feet; heights are above the ground.
+    public struct SeatModel: Equatable, Sendable, Codable {
+        /// What lies past the frame.
+        public let around: SeatAround
+        /// The ground the model covers, north up. Every solid and lamp is inside it.
+        public let frameFt: SeatPlanFrame
+        /// The art path of the ground's one picture, which covers the whole frame. It has no light,
+        /// shadow or standing thing painted in.
+        public let ground: String
+        /// The lights that burn here once it is dark.
+        public let lamps: [SeatLamp]
+        /// The skins the solids wear, by the name a solid calls them.
+        public let skins: [String: SeatSkin]
+        /// What stands there.
+        public let solids: [SeatSolid]
+
+        public init(around: SeatAround, frameFt: SeatPlanFrame, ground: String, lamps: [SeatLamp], skins: [String: SeatSkin], solids: [SeatSolid]) {
+            self.around = around
+            self.frameFt = frameFt
+            self.ground = ground
+            self.lamps = lamps
+            self.skins = skins
+            self.solids = solids
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case around
+            case frameFt = "frame_ft"
+            case ground
+            case lamps
+            case skins
+            case solids
+        }
+    }
+
     /// A place's picture.
     public struct SeatPicture: Equatable, Sendable, Codable {
         /// Its art path, `places/<world>/<file>`, fetched at the table's art route (`GET /art/…` on the
@@ -6549,10 +6750,16 @@ public enum Wire {
         public let daylight: SeatDaylight?
         /// The drawing the place's chapter page opens with (MAP-52), as art paths.
         public let drawing: SeatThemed?
+        /// The hour here now (CON-159), for the light a window draws the place in; `daylight` is
+        /// `night` exactly when this is. Absent from a table that does not say.
+        public let hour: SeatHour?
         /// The place record's id (MAP-39), when the scene names one: never the scene id.
         public let id: String?
         /// What the party sees on arrival, in the run's language.
         public let look: String?
+        /// The place as a model (CON-159): what stands there, for a window that draws it itself.
+        /// Absent when the place has none yet; its painted plan stands then.
+        public let model: SeatModel?
         /// Its name, as the seat calls it.
         public let name: String
         /// The picture the table picked when the scene opened (AGT-159); absent when none fits.
@@ -6566,11 +6773,13 @@ public enum Wire {
         /// Its plate's key.
         public let plate: String
 
-        public init(daylight: SeatDaylight? = nil, drawing: SeatThemed? = nil, id: String? = nil, look: String? = nil, name: String, picture: SeatPicture? = nil, plan: String, planArt: SeatPlanArt? = nil, planFrameFt: SeatPlanFrame? = nil, plate: String) {
+        public init(daylight: SeatDaylight? = nil, drawing: SeatThemed? = nil, hour: SeatHour? = nil, id: String? = nil, look: String? = nil, model: SeatModel? = nil, name: String, picture: SeatPicture? = nil, plan: String, planArt: SeatPlanArt? = nil, planFrameFt: SeatPlanFrame? = nil, plate: String) {
             self.daylight = daylight
             self.drawing = drawing
+            self.hour = hour
             self.id = id
             self.look = look
+            self.model = model
             self.name = name
             self.picture = picture
             self.plan = plan
@@ -6582,8 +6791,10 @@ public enum Wire {
         private enum CodingKeys: String, CodingKey {
             case daylight
             case drawing
+            case hour
             case id
             case look
+            case model
             case name
             case picture
             case plan
@@ -6606,7 +6817,7 @@ public enum Wire {
         }
     }
 
-    /// The ground a painted plan covers, in feet.
+    /// The ground a painted plan or a model covers, in feet.
     public struct SeatPlanFrame: Equatable, Sendable, Codable {
         /// The east edge.
         public let eastFt: Double
@@ -6693,6 +6904,70 @@ public enum Wire {
         }
     }
 
+    /// A road or a water that runs off a frame's edge.
+    public struct SeatRun: Equatable, Sendable, Codable {
+        /// The edge it crosses.
+        public let edge: SeatEdge
+        /// Where on that edge it begins: feet east on the north and south edges, feet north on the
+        /// west and east ones.
+        public let fromFt: Double
+        /// What runs there.
+        public let kind: SeatRunKind
+        /// Where it ends, past `from_ft`.
+        public let toFt: Double
+
+        public init(edge: SeatEdge, fromFt: Double, kind: SeatRunKind, toFt: Double) {
+            self.edge = edge
+            self.fromFt = fromFt
+            self.kind = kind
+            self.toFt = toFt
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case edge
+            case fromFt = "from_ft"
+            case kind
+            case toFt = "to_ft"
+        }
+    }
+
+    /// What runs off a frame.
+    public enum SeatRunKind: Hashable, Sendable, Codable {
+        /// A road or a path.
+        case road
+        /// A river, a stream or the sea.
+        case water
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .road: "road"
+            case .water: "water"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "road": self = .road
+            case "water": self = .water
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+
     /// The search line: one line for all the fallen, while out of a fight a fallen foe lies in the
     /// place and the human has not searched (CON-58).
     public struct SeatSearch: Equatable, Sendable, Codable {
@@ -6729,6 +7004,200 @@ public enum Wire {
             self.shown = shown
             self.things = things
             self.told = told
+        }
+    }
+
+    /// A picture a solid wears.
+    public struct SeatSkin: Equatable, Sendable, Codable {
+        /// Its art path.
+        public let art: String
+        /// Whether its clear parts are cut away, so that the shadow follows the drawing's outline.
+        public let cut: Bool
+        /// How many feet across one copy of it covers, for a picture that repeats. It repeats both
+        /// ways in its own proportions, from the face's lower west or south corner; along a `line` it
+        /// repeats lengthwise only and is stretched to the height. Absent, it is stretched over each
+        /// face once, a gabled wall counting as the box around it.
+        public let spanFt: Double?
+
+        public init(art: String, cut: Bool, spanFt: Double? = nil) {
+            self.art = art
+            self.cut = cut
+            self.spanFt = spanFt
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case art
+            case cut
+            case spanFt = "span_ft"
+        }
+    }
+
+    /// One thing that stands in a place, tagged by its `shape`.
+    public enum SeatSolid: Equatable, Sendable, Codable {
+        /// Four walls under a pitched roof.
+        case house(HouseBody)
+        /// A thing that runs along a line: a hedge, a fence, a wall of a room.
+        case line(LineBody)
+        /// A thing with upright sides and a flat top: a cart, a trough, a table.
+        case box(BoxBody)
+        /// A flat thing that stands on its edge: a gate's leaf, a wheel, a tree cut out of its picture.
+        case board(BoardBody)
+        /// A `shape` this build does not know: skipped by a reader, never sent.
+        case unknown(String)
+
+        /// Four walls under a pitched roof.
+        public struct HouseBody: Equatable, Sendable, Codable {
+            /// Its four corners, in order around it. The ridge runs along the first edge, from the
+            /// first corner to the second.
+            public let footprintFt: [[Double]]
+            /// The skin of the two walls under the gables.
+            public let gable: String
+            /// How high the ridge stands.
+            public let ridgeFt: Double
+            /// The roof's skin.
+            public let roof: String
+            /// How high the walls stand, to the eaves.
+            public let wallFt: Double
+            /// The long walls' skin.
+            public let walls: String
+
+            public init(footprintFt: [[Double]], gable: String, ridgeFt: Double, roof: String, wallFt: Double, walls: String) {
+                self.footprintFt = footprintFt
+                self.gable = gable
+                self.ridgeFt = ridgeFt
+                self.roof = roof
+                self.wallFt = wallFt
+                self.walls = walls
+            }
+
+            private enum CodingKeys: String, CodingKey {
+                case footprintFt = "footprint_ft"
+                case gable
+                case ridgeFt = "ridge_ft"
+                case roof
+                case wallFt = "wall_ft"
+                case walls
+            }
+        }
+
+        /// A thing that runs along a line: a hedge, a fence, a wall of a room.
+        public struct LineBody: Equatable, Sendable, Codable {
+            /// How high it stands.
+            public let heightFt: Double
+            /// The line's points, two or more.
+            public let pointsFt: [[Double]]
+            /// Its skin.
+            public let skin: String
+            /// How thick it is, half to each side of the line.
+            public let thickFt: Double
+
+            public init(heightFt: Double, pointsFt: [[Double]], skin: String, thickFt: Double) {
+                self.heightFt = heightFt
+                self.pointsFt = pointsFt
+                self.skin = skin
+                self.thickFt = thickFt
+            }
+
+            private enum CodingKeys: String, CodingKey {
+                case heightFt = "height_ft"
+                case pointsFt = "points_ft"
+                case skin
+                case thickFt = "thick_ft"
+            }
+        }
+
+        /// A thing with upright sides and a flat top: a cart, a trough, a table.
+        public struct BoxBody: Equatable, Sendable, Codable {
+            /// Its outline, three points or more, in order around it.
+            public let footprintFt: [[Double]]
+            /// How high it stands.
+            public let heightFt: Double
+            /// The sides' skin, and the top's when `top` is absent.
+            public let skin: String
+            /// The top's own skin.
+            public let top: String?
+
+            public init(footprintFt: [[Double]], heightFt: Double, skin: String, top: String? = nil) {
+                self.footprintFt = footprintFt
+                self.heightFt = heightFt
+                self.skin = skin
+                self.top = top
+            }
+
+            private enum CodingKeys: String, CodingKey {
+                case footprintFt = "footprint_ft"
+                case heightFt = "height_ft"
+                case skin
+                case top
+            }
+        }
+
+        /// A flat thing that stands on its edge: a gate's leaf, a wheel, a tree cut out of its picture.
+        public struct BoardBody: Equatable, Sendable, Codable {
+            /// How high above the ground it begins: 0 for what stands on it.
+            public let baseFt: Double
+            /// One end of its foot.
+            public let fromFt: [Double]
+            /// How tall it is, from there.
+            public let heightFt: Double
+            /// Its skin, stretched over it once.
+            public let skin: String
+            /// How thick it is: 0 for a cut-out.
+            public let thickFt: Double
+            /// The other end.
+            public let toFt: [Double]
+
+            public init(baseFt: Double, fromFt: [Double], heightFt: Double, skin: String, thickFt: Double, toFt: [Double]) {
+                self.baseFt = baseFt
+                self.fromFt = fromFt
+                self.heightFt = heightFt
+                self.skin = skin
+                self.thickFt = thickFt
+                self.toFt = toFt
+            }
+
+            private enum CodingKeys: String, CodingKey {
+                case baseFt = "base_ft"
+                case fromFt = "from_ft"
+                case heightFt = "height_ft"
+                case skin
+                case thickFt = "thick_ft"
+                case toFt = "to_ft"
+            }
+        }
+
+        private enum TagKey: String, CodingKey {
+            case shape = "shape"
+        }
+
+        public init(from decoder: Decoder) throws {
+            let tag = try decoder.container(keyedBy: TagKey.self).decode(String.self, forKey: .shape)
+            switch tag {
+            case "house": self = .house(try HouseBody(from: decoder))
+            case "line": self = .line(try LineBody(from: decoder))
+            case "box": self = .box(try BoxBody(from: decoder))
+            case "board": self = .board(try BoardBody(from: decoder))
+            default: self = .unknown(tag)
+            }
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: TagKey.self)
+            switch self {
+            case .house(let body):
+                try container.encode("house", forKey: .shape)
+                try body.encode(to: encoder)
+            case .line(let body):
+                try container.encode("line", forKey: .shape)
+                try body.encode(to: encoder)
+            case .box(let body):
+                try container.encode("box", forKey: .shape)
+                try body.encode(to: encoder)
+            case .board(let body):
+                try container.encode("board", forKey: .shape)
+                try body.encode(to: encoder)
+            case .unknown(let tag): try container.encode(tag, forKey: .shape)
+            }
         }
     }
 
