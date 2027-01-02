@@ -15,6 +15,7 @@ use super::{
     deeds::json_files,
     from_json,
     json::Json,
+    model::read_skins,
     place::{AnchorKind, AnchorUsed, Feet, PlaceAnchor, PlaceRecord, Spot},
     read_json,
 };
@@ -375,10 +376,19 @@ fn clearance(at: Feet, prop: &PlaceAnchor) -> f64 {
         .footprint_ft
         .clone()
         .unwrap_or_else(|| vec![(prop.position_ft.x_ft, prop.position_ft.y_ft)]);
+    match to_outline(at, &poly) {
+        (true, _) => 0.0,
+        (false, edge) => edge,
+    }
+}
+
+/// Whether a point lies inside an outline, and how far it is from the outline's nearest edge, in
+/// feet. An outline of one or two points has no inside.
+pub(super) fn to_outline(at: Feet, poly: &[(f64, f64)]) -> (bool, f64) {
     let (x, y) = (at.x_ft, at.y_ft);
     let mut inside = false;
     let mut best = f64::INFINITY;
-    let mut j = poly.len() - 1;
+    let mut j = poly.len().saturating_sub(1);
     for i in 0..poly.len() {
         let (xi, yi) = poly[i];
         let (xj, yj) = poly[j];
@@ -394,7 +404,7 @@ fn clearance(at: Feet, prop: &PlaceAnchor) -> f64 {
         best = best.min((x - (xi + t * dx)).hypot(y - (yi + t * dy)));
         j = i;
     }
-    if inside && poly.len() >= 3 { 0.0 } else { best }
+    (inside && poly.len() >= 3, best)
 }
 
 /// The place rules of one pack (MAP-39, design §8.2): every scene of a pack that plays in a world
@@ -421,6 +431,8 @@ pub fn pack_place_problems(
     };
     let (places, read) = read_place_records(world);
     problems.extend(read);
+    let (skins, skin_faults) = read_skins(world);
+    problems.extend(skin_faults);
     let map_places = map_place_ids(world);
     let place_ids: BTreeSet<String> = places.keys().cloned().collect();
     for place in places.values() {
@@ -431,6 +443,10 @@ pub fn pack_place_problems(
             &place_ids,
             people,
         ));
+        if let Some(model) = &place.model {
+            let faults = model.file_problems(world, &skins);
+            problems.extend(faults.iter().map(|f| format!("place {}: {f}", place.id)));
+        }
     }
     let world_name = world
         .file_name()

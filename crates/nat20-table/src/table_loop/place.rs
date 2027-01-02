@@ -11,7 +11,7 @@ use serde_json::json;
 
 use super::{TableLoop, WakeError};
 use crate::pack::chapter::{ChapterFacts, chapter_drawing, chapter_place};
-use crate::pack::pick::{facts_of, pick_picture, plan_at, seat_place};
+use crate::pack::pick::{facts_of, pick_picture, place_at, seat_place};
 use crate::seat_map::{MapInput, same_map, seat_map_of};
 use crate::transcript::RecordKind;
 
@@ -88,7 +88,7 @@ impl TableLoop {
             }
             _ => (&[][..], &[][..], None),
         };
-        let facts = facts_of(creatures, flags, world, &deeds, scene.inside.as_deref());
+        let facts = facts_of(creatures, flags, world, &deeds, Some(scene));
         let picture = pick_picture(scene, &facts);
         let at = world.map(|w| &w.at);
         let drawing = self.chapter.as_ref().and_then(|book| {
@@ -102,7 +102,7 @@ impl TableLoop {
                 chapter_drawing(book, &place, &facts)
             })
         });
-        let place = seat_place(scene, picture, facts.daylight, drawing);
+        let place = seat_place(scene, picture, facts.hour, drawing);
         self.places(|p| {
             if let Some(inside) = &scene.inside {
                 p.opened.insert(inside.clone());
@@ -160,8 +160,8 @@ impl TableLoop {
         Ok(())
     }
 
-    /// The scene's place as the seat sees it now: its painted plan follows the clock, so a watch
-    /// passed in the same scene swaps the day plan for the night one (MAP-39). The picture stays
+    /// The scene's place as the seat sees it now: its hour and its painted plan follow the clock, so
+    /// a watch passed in the same scene swaps the day plan for the night one (MAP-39). The picture stays
     /// the one picked as the scene opened.
     pub(super) fn place_now(&self, scene: &str, player: Option<&State>) -> Option<SeatPlace> {
         // A scene held behind a road card shows no place yet, not even its last visit's (AGT-100).
@@ -178,7 +178,7 @@ impl TableLoop {
         let Some(pictures) = self.pictures.get(scene) else {
             return Some(place);
         };
-        match plan_at(&place, pictures, watch) {
+        match place_at(&place, pictures, watch) {
             Some(now) => {
                 self.places(|p| p.shown.insert(scene.into(), now.clone()));
                 Some(now)
@@ -306,8 +306,8 @@ mod tests {
     use indexmap::IndexMap;
     use nat20_api_contract::{CommandResult, Handle};
     use nat20_seat_contract::{
-        Language, SeatDaylight, SeatFocus, SeatPicture, SeatPlace, SeatPlanArt, SeatPlanFrame,
-        TableEvent,
+        Language, SeatDaylight, SeatFocus, SeatHour, SeatPicture, SeatPlace, SeatPlanArt,
+        SeatPlanFrame, TableEvent,
     };
 
     use crate::agents::{DmAgent, Seat, WakeResult};
@@ -376,6 +376,8 @@ mod tests {
             look: look.into(),
             pictures: vec![],
             plans: vec![],
+            model: None,
+            hour: None,
             people: IndexMap::new(),
             anchors: IndexMap::new(),
         }
@@ -470,6 +472,8 @@ mod tests {
             plan_frame_ft: None,
             drawing: None,
             daylight: Some(SeatDaylight::Day),
+            hour: Some(SeatHour::Day),
+            model: None,
         };
         let yard = SeatPlace {
             name: "The yard".into(),
@@ -494,6 +498,8 @@ mod tests {
             }),
             drawing: None,
             daylight: Some(SeatDaylight::Day),
+            hour: Some(SeatHour::Day),
+            model: None,
         };
         assert_eq!(order, vec![Some(green), None, Some(yard), None]);
         let told = openings

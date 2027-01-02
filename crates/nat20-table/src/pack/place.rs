@@ -2,7 +2,10 @@
 //! place anchors it shows and the start points of its own. The place records themselves are read
 //! by [`super::places`].
 
+use nat20_seat_contract::SeatPlanFrame;
 use serde::{Deserialize, Serialize};
+
+use super::model::Model;
 
 /// A point in feet, in a place's frame.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -254,6 +257,40 @@ pub struct Frame {
     pub north_ft: f64,
 }
 
+impl Frame {
+    /// Whether a point lies on it, its edges included.
+    pub fn holds(&self, x_ft: f64, y_ft: f64) -> bool {
+        (self.west_ft..=self.east_ft).contains(&x_ft)
+            && (self.south_ft..=self.north_ft).contains(&y_ft)
+    }
+
+    /// What is wrong with it for a place with these anchors: it holds each of them but a way off
+    /// the plan, so no token stands off the sheet.
+    pub fn problems(&self, anchors: &[PlaceAnchor]) -> Vec<String> {
+        let mut out = Vec::new();
+        if self.east_ft <= self.west_ft || self.north_ft <= self.south_ft {
+            out.push("east past west and north past south".into());
+        }
+        for a in anchors.iter().filter(|a| a.kind != AnchorKind::Edge) {
+            if !self.holds(a.position_ft.x_ft, a.position_ft.y_ft) {
+                out.push(format!("holds anchor {}", a.id));
+            }
+        }
+        out
+    }
+}
+
+impl From<Frame> for SeatPlanFrame {
+    fn from(f: Frame) -> Self {
+        Self {
+            west_ft: f.west_ft,
+            east_ft: f.east_ft,
+            south_ft: f.south_ft,
+            north_ft: f.north_ft,
+        }
+    }
+}
+
 /// One painted plan of a place.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -322,11 +359,27 @@ pub struct PlaceRecord {
     /// Its painted plans.
     #[serde(default)]
     pub plans: Vec<Plan>,
+    /// The place as a model (CON-159). A place with one needs no painted plans.
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub model: Option<Model>,
 }
 
 /// Whether `text` is a picture's file name: `<name>.jpg`, lower-case letters, digits and `-`.
 fn jpg(text: &str) -> bool {
-    text.strip_suffix(".jpg").is_some_and(|stem| {
+    picture_file(text, ".jpg")
+}
+
+/// The same for a model's pictures, `<name>.webp`.
+pub fn webp(text: &str) -> bool {
+    picture_file(text, ".webp")
+}
+
+fn picture_file(text: &str, ending: &str) -> bool {
+    text.strip_suffix(ending).is_some_and(|stem| {
         !stem.is_empty()
             && stem
                 .bytes()
@@ -380,19 +433,21 @@ impl PlaceRecord {
             p.problems(&format!("plans.{i}"), &self.anchors, &mut check);
         }
         // Every place has a map (Stas, 2026-12-17; MAP-56): "Who's where" never stands on a blank
-        // page. The app dims the light night plan on a dark sheet, so none is drawn night-dark.
+        // page. A model is one too (CON-159). The app dims the light night plan on a dark sheet, so none is drawn night-dark.
         for (time, theme, name) in [
             (Time::Day, Theme::Light, "day light"),
             (Time::Day, Theme::Dark, "day dark"),
             (Time::Night, Theme::Light, "night light"),
         ] {
+            let has = |p: &Plan| p.time == time && p.theme == theme;
             check(
-                self.plans
-                    .iter()
-                    .any(|p| p.time == time && p.theme == theme),
+                self.model.is_some() || self.plans.iter().any(has),
                 "plans".into(),
                 &format!("a {name} plan"),
             );
+        }
+        if let Some(model) = &self.model {
+            out.extend(model.problems(&self.anchors));
         }
         out
     }
@@ -470,19 +525,8 @@ impl Plan {
         let p = self;
         check(jpg(&p.file), format!("{at}.file"), JPG);
         check(p.time != Time::Any, format!("{at}.time"), "day or night");
-        let f = p.frame_ft;
-        check(
-            f.east_ft > f.west_ft && f.north_ft > f.south_ft,
-            format!("{at}.frame_ft"),
-            "east past west and north past south",
-        );
-        for a in anchors.iter().filter(|a| a.kind != AnchorKind::Edge) {
-            let (x, y) = (a.position_ft.x_ft, a.position_ft.y_ft);
-            check(
-                (f.west_ft..=f.east_ft).contains(&x) && (f.south_ft..=f.north_ft).contains(&y),
-                format!("{at}.frame_ft"),
-                &format!("holds anchor {}", a.id),
-            );
+        for fault in p.frame_ft.problems(anchors) {
+            check(false, format!("{at}.frame_ft"), &fault);
         }
     }
 }
@@ -520,6 +564,7 @@ mod tests {
             }],
             pictures: vec![],
             plans,
+            model: None,
         }
     }
 
@@ -562,6 +607,31 @@ mod tests {
             plan(Time::Night, Theme::Light, 40.0),
         ]);
         assert_eq!(all.problems(), Vec::<String>::new());
+    }
+
+    /// A model is a map too (CON-159): a place with one needs no painted plans, and the model's
+    /// own faults are the record's.
+    #[test]
+    fn a_place_with_a_model_needs_no_plans() {
+        let model = |anchor: &str| {
+            serde_json::from_str(&format!(
+                r#"{{"frame_ft":{{"west_ft":-10,"east_ft":40,"south_ft":-10,"north_ft":10}},"ground":"lane.webp",
+                "solids":[{{"shape":"box","anchor":"{anchor}","skin":"stone"}}],"around":{{"land":"wood"}}}}"#
+            ))
+            .expect("a model")
+        };
+        let mut lane = record(vec![]);
+        lane.anchors[0].kind = AnchorKind::Prop;
+        lane.anchors[0].footprint_ft = Some(vec![(29.0, -1.0), (31.0, -1.0), (30.0, 1.0)]);
+        lane.anchors[0].solid = Some(true);
+        lane.anchors[0].height_ft = Some(4.0);
+        lane.model = Some(model("stone"));
+        assert_eq!(lane.problems(), Vec::<String>::new());
+        lane.model = Some(model("tree"));
+        assert_eq!(
+            lane.problems(),
+            ["model.solids.0: the place has no anchor tree".to_string()]
+        );
     }
 
     /// A plan's frame holds every anchor but an edge, so no token stands off the painted sheet.

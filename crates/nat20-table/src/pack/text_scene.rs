@@ -7,6 +7,7 @@ use std::path::Path;
 
 use indexmap::IndexMap;
 use nat20_api_contract::{EndRule, EndWhen, Light, SceneEnding};
+use nat20_seat_contract::SeatHour;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -123,6 +124,14 @@ pub struct Header {
         skip_serializing_if = "Option::is_none"
     )]
     pub light: Option<Light>,
+    /// The hour the scene plays at, for a run with no world clock (CON-159): `morning`, `day`,
+    /// `evening` or `night`; absent is day. Where a clock runs, the clock says it.
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub hour: Option<SeatHour>,
     /// The written endings that give story XP (API-79), in the engine's scene-file type.
     #[serde(default)]
     pub endings: Vec<SceneEnding>,
@@ -492,6 +501,9 @@ fn entry_of(scene: &TextScene) -> Json {
     let npcs: Vec<&String> = h.here.iter().chain(&h.later).collect();
     entry.insert("npcs".into(), json!(npcs));
     entry.insert("place".into(), json!(h.place));
+    if let Some(hour) = h.hour {
+        entry.insert("hour".into(), json!(hour));
+    }
     if let Some(rest) = h.rest {
         entry.insert("rest".into(), json!(rest));
     }
@@ -786,6 +798,19 @@ mod tests {
             "- **Three** goblins (`hill_goblin`).\n- Their rat (`tame_rat`)."
         );
         assert_eq!(stands["wolves"], "- Two wolves (`grey_wolf`).");
+    }
+
+    /// A scene states its hour for a run with no world clock (CON-159), and the Narrator reads it
+    /// where the window takes it from.
+    #[test]
+    fn a_scenes_hour_reaches_its_entry_and_an_unknown_one_is_refused() {
+        let text = YARD.replacen("---\n", "---\nhour: evening\n", 1);
+        let scene = parse("s3", &text).expect("a scene");
+        let entry = entry_of(&scene);
+        assert_eq!(entry.get("hour").and_then(Json::as_str), Some("evening"));
+        assert!(super::told(&text).contains("hour: evening"));
+        let noon = text.replace("evening", "noon");
+        assert!(parse("s3", &noon).unwrap_err()[0].contains("noon"));
     }
 
     /// A scene without `stands` is told whole, byte for byte.
