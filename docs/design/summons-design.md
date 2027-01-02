@@ -94,7 +94,7 @@ Each is a statement a test with no model can check. Numbers are SRD 5.2.1's.
 | C1 | A called creature has one caller and one source. It is of its caller's side and a friend to its caller's friends. It is never a hero: it keeps no fight going, and takes no XP and no share (as allies, rules A5 and A6 of the allies design). |
 | C2 | It appears in a free space where its entry says (§6), or the nearest free one; with none, the call is refused and spends nothing. |
 | C3 | Its turn comes right after its caller's, with no roll, when its entry says so; a familiar rolls its own Initiative. Called in a fight, it acts from its next place in the order. |
-| C4 | It ends at 0 Hit Points, when its time runs out, when its caller dismisses it at the entry's cost, and, only where its entry says so, when its caller calls anew (Find Familiar, Find Steed) or dies. Up to three creatures from one bag stand at once. It leaves what it carried on the ground. Each end logs one `called_gone` with its reason. Nothing else removes it: not a scene change, not its caller falling. |
+| C4 | It ends at 0 Hit Points, when its time runs out, when its caller dismisses it at the entry's cost, and, only where its entry says so, when its caller calls anew (Find Steed; a familiar changes its form instead, rule F1) or dies. Up to three creatures from one bag stand at once. It leaves what it carried on the ground. Each end logs one `called_gone` with its reason. Nothing else removes it: not a scene change, not its caller falling. |
 | C5 | It goes where its caller goes: a `load_scene` that carries the caller carries it, named in `party` or not, and so do `travel` and a night. Its clocks run as its caller's do. |
 | C6 | A blow it strikes on its caller's order is its caller's in every deed that blow writes. One it strikes by its default is its own, by its handle, so a person who remembers says "your company was there" and not "by your hand", as for an ally's blow (allies design, rule A7). A check it makes writes its deed by its caller. Its own death writes no deed, unless it is a person a scene placed (`npc`): that one writes `killed_<npc>` as today. |
 | C7 | The same kit serves who has no caller: a creature can enter a running fight with no caller, at a named creature's place in the order, on a named creature's side, with Hit Points and a size it is given instead of its block's; and a creature can leave a fight without dying (no death, no loot, no deed). Split, in the long tail, needs all of it. |
@@ -103,7 +103,7 @@ Each is a statement a test with no model can check. Numbers are SRD 5.2.1's.
 
 | Id | Rule |
 |---|---|
-| O1 | An order is an option of the caller: offered on the caller's turn and out of a fight, while the caller is not Incapacitated and the creature is within its entry's range (100 feet for a familiar, 60 for the python). It costs what the entry says: nothing, a Bonus Action (the bag), or the Attack action's one attack (the Chain's `strike`). |
+| O1 | An order is an option of the caller: offered on the caller's turn and out of a fight, while the caller is not Incapacitated and the creature is within its entry's range (100 feet for a familiar, 60 for the python). That range is for telling it what to do and never holds back `dismiss`, which is offered at any distance unless the entry asks for touch (the raven). It costs what the entry says: nothing, a Bonus Action (the bag), or the Attack action's one attack (the Chain's `strike`). |
 | O2 | Five orders: `attack` (a named enemy, or any), `help` (against a named enemy), `go` (to a creature, an anchor or a spot, and wait there), `heel`, `dismiss`. A creature that cannot attack is not offered `attack`. |
 | O3 | An order stands until its caller gives another, until its object is down or gone, or until its caller is Incapacitated or dead. The bag's creature keeps an order for its next turn only. |
 | O4 | With an order, on its turn the creature walks as far as the order needs, takes the one action, and ends its turn. After `help`, if leaving provokes no Opportunity Attack (the owl's Flyby), it goes back toward its caller with the movement left. |
@@ -116,8 +116,8 @@ Each is a statement a test with no model can check. Numbers are SRD 5.2.1's.
 | Id | Rule |
 |---|---|
 | P1 | Spiritual Weapon and Flaming Sphere are a lasting effect on their caster with a place within the spell's range. They have no Hit Points, no turn and no space of their own, and nothing targets them. |
-| P2 | While one lasts its caster has one more Bonus Action option: move it (the weapon 20 feet, the sphere 30) and, for the weapon, make the melee spell attack against one creature within 5 feet of it. The cast makes the weapon's first attack. |
-| P3 | A creature that ends its turn within 5 feet of the sphere makes a Dexterity save against the caster's spell save DC: 2d6 Fire damage, half on a success, 1d6 more for each slot level above 2. Moved into a creature's space, the sphere stops and that creature saves at once. It sheds Bright Light for 20 feet and Dim Light for 20 more. What it sets alight is the Narrator's to tell. |
+| P2 | While one lasts its caster has one more Bonus Action option: move it (the weapon 20 feet, the sphere 30) and, for the weapon, make the melee spell attack against one creature within 5 feet of it: 1d8 and the caster's spellcasting modifier in Force damage, 1d8 more for each slot level above 2. The cast makes the weapon's first attack. |
+| P3 | A creature that ends its turn within 5 feet of the sphere makes a Dexterity save against the caster's spell save DC: 2d6 Fire damage, half on a success, 1d6 more for each slot level above 2. Moved into a creature's space, the sphere stops for the turn and that creature saves at once. It sheds Bright Light for 20 feet and Dim Light for 20 more. What it sets alight is the Narrator's to tell. |
 | P4 | It is gone with its Concentration or after a minute: the mark, the option and its `called` line go together, with one `called_gone`. |
 | P5 | Floating Disk is told: its words on the cast and a named effect on the caster for an hour (New trades' rules N1 and N2), also as a Ritual. |
 
@@ -141,7 +141,7 @@ Each is a statement a test with no model can check. Numbers are SRD 5.2.1's.
 | R2 | A mounted rider is in the mount's space and moves only with it: the rider's `move` moves both and spends the mount's movement. |
 | R3 | A controlled mount acts on its rider's turn, at its rider's Initiative. Its own action is one of Dash, Disengage and Dodge, offered among the rider's options at no cost to the rider. It may move and act on the turn it is mounted. |
 | R4 | When the mount is moved against its will, or rider or mount is knocked Prone, the rider makes a DC 10 Dexterity save or lands Prone in a free space within 5 feet of the mount. |
-| R5 | Unridden, the steed is a called creature that acts right after its caller; its one power of the day is one more order. Its numbers read its caller's and the slot's level (the block of SRD page 130). It ends at 0 Hit Points and when its caller dies. |
+| R5 | Unridden, the steed is a called creature that acts right after its caller; its one power of the day is one more order. Its numbers read its caller's and the slot's level (the block of SRD page 130). It ends at 0 Hit Points and when its caller dies. While its caller is Incapacitated it protects them: its `guard` strikes back at whoever attacked its caller, too. |
 
 **The table (table tests).**
 
@@ -165,7 +165,7 @@ Each is a statement a test with no model can check. Numbers are SRD 5.2.1's.
 | Elemental Gem | its elemental, by the broken gem | right after | guard | an hour; a Bonus Action |
 | Silver Raven | a Raven where it is thrown, up to 60 feet | right after | guard | 12 hours, or a Magic action beside it: a figurine again, for two days |
 | Staff of the Python | a Giant Constrictor Snake within 10 feet | right after | guard | a Bonus Action: a staff again, whole, in an hour. At 0 Hit Points the staff is destroyed |
-| Pipes of the Sewers | Swarms of Rats the Narrator places when he judges rats are near; each within 30 feet saves (Wisdom, DC 15) or answers to the piper | own Initiative | guard | the piper stops playing, or it starts a turn over 30 feet away |
+| Pipes of the Sewers | playing is a Magic action, and a Bonus Action then spends 1 to 3 charges, a Swarm of Rats for each, which the Narrator places when he judges rats are near (else the charge is wasted); each within 30 feet saves (Wisdom, DC 15) or answers to the piper | own Initiative | guard | a round in which the piper does not play, or it starts a turn over 30 feet away |
 | Find Steed | the Otherworldly Steed within 30 feet; its type is the cast's variant | right after; ridden, rule R3 | guard | its caller's death |
 | Spiritual Weapon, Flaming Sphere | a thing within 60 feet (P1 to P4) | no turn | stays | Concentration |
 | Floating Disk | told (P5) | | | an hour |
@@ -173,7 +173,7 @@ Each is a statement a test with no model can check. Numbers are SRD 5.2.1's.
 
 Leftover clauses. The wight's Zombie and the shadow's Shadow rise hours after the fight, so no turn is theirs: the death leaves a named effect on the corpse, the DM's state shows it, and the Narrator may place the risen one in a later scene with `called_by`. Nobody counts the hours. The Listening Quill's attacks are a thing that strikes once at the end of its owner's turn. The Unliving Rune and the Seeds' shrub and tree are calls like the rows above; their terms are read in PR 7. The Contract's specter goes to Wings with the Specter's own block, which flies and passes through things.
 
-Dropped, each with a note in its account: the choice of a familiar's type (it is Fey; nothing but Divine Sense reads it); dismissing a familiar for good; the Octopus (Water); the Earth Elemental's Earth Glide (Walls); the Water Elemental's swimming and Whelm (Water); a mount that ignores its rider (no such block at tier 1).
+Dropped, each with a note in its account: the choice of a familiar's type (it is Fey; nothing but Divine Sense reads it); dismissing a familiar for good; the Octopus (Water); the sphere's way over a barrier or a pit (Walls); the Earth Elemental's Earth Glide (Walls); the Water Elemental's swimming and Whelm (Water); a mount that ignores its rider (no such block at tier 1).
 
 ## 7. Contract
 
