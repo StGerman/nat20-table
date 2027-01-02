@@ -1308,7 +1308,7 @@ impl Game {
         // Advantage of a Help is spent by the check it was for.
         self.drain();
         let event = match tool {
-            Some(tool) => systems::tools::check(&mut self.engine, entity, tool, &dc, None)
+            Some(tool) => systems::tools::check(&mut self.engine, entity, tool, &dc, None, None)
                 .expect("check_tool passed the tool"),
             None => systems::d20::check(&mut self.engine, entity, &dc),
         };
