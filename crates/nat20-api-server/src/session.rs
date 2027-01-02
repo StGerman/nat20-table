@@ -643,24 +643,29 @@ impl Session {
     }
 
     /// The scenes as the party left them, for a session that goes on with this one (API-128).
-    /// The one it stands in again is as it is now: a thing picked up on this visit is in the
-    /// roster and lies there no more.
+    /// The one it stands in is as it is now, when it was there before: a thing picked up on this
+    /// visit is in the roster and lies there no more. At a first visit it is written down only
+    /// once something the scene's file doesn't know was reached or carried into it (API-129).
     fn scenes_to_go_on(&self) -> Vec<LeftScene> {
         let Some(game) = &self.game else {
             return self.left_scenes.values().cloned().collect();
         };
+        let here = game.scene_id();
         let people = game.people_now();
-        let scenes = self.left_scenes.values().map(|left| {
-            if left.scene_id == game.scene_id() {
-                let mut now = game.as_it_stands(left);
-                self.tells_what_ended(&mut now);
-                return now;
-            }
-            let mut left = left.clone();
-            left_as_they_are(&mut left, &people);
-            left
-        });
-        scenes.collect()
+        let others = self.left_scenes.values().filter(|l| l.scene_id != here);
+        let mut scenes: Vec<LeftScene> = others.cloned().collect();
+        for left in &mut scenes {
+            left_as_they_are(left, &people);
+        }
+        let was = self.left_scenes.get(here);
+        let told = !self.carried.is_empty() || !self.reached(here).is_empty();
+        if was.is_some() || told && self.campaign.is_none() {
+            let mut now = game.as_it_stands(was);
+            self.tells_what_ended(&mut now);
+            scenes.push(now);
+        }
+        scenes.sort_by(|a, b| a.scene_id.cmp(&b.scene_id));
+        scenes
     }
 
     /// Whether the party left this person tied, given up or down in another scene, so they can't
