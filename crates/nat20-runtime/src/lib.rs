@@ -24,6 +24,7 @@ mod briefing;
 mod cache;
 mod clock;
 mod line;
+mod names;
 mod pack;
 mod relay;
 mod session;

@@ -18,7 +18,7 @@ use hyper::{Request, StatusCode, header};
 use hyper_util::rt::TokioIo;
 use iroh::{
     Endpoint, EndpointAddr, EndpointId, RelayConfig, RelayMap, RelayMode, RelayUrl, Watcher,
-    endpoint::{Connection, RecvStream, SendStream, presets},
+    endpoint::{BindError, Connection, RecvStream, SendStream, presets},
 };
 use tokio::{
     io::Join,
@@ -30,6 +30,8 @@ use tokio_tungstenite::{
     WebSocketStream,
     tungstenite::{self, Message, protocol::WebSocketConfig},
 };
+
+use crate::names;
 
 /// What a phone and a table server say they speak.
 pub const ALPN: &[u8] = b"fineprint/1";
@@ -150,6 +152,18 @@ pub struct TableWindow {
 /// One stream of the connection.
 type Stream = Join<RecvStream, SendStream>;
 
+/// This phone's end of a line to `to`. Its key is a new one each time.
+async fn bind(to: &TableAddress, ways: Ways) -> Result<Endpoint, BindError> {
+    let relay = RelayConfig::from(to.via.clone()).with_auth_token(to.pass.clone());
+    let mut builder = Endpoint::builder(presets::Minimal)
+        .relay_mode(RelayMode::Custom(RelayMap::from(relay)))
+        .dns_resolver(names::of_the_device());
+    if ways == Ways::RelayOnly {
+        builder = builder.clear_ip_transports();
+    }
+    builder.bind().await
+}
+
 /// How the endpoint stands with its relay, `via`.
 async fn relay_now(endpoint: &Endpoint, via: &RelayUrl) -> String {
     let relays = endpoint.home_relay_status().get();
@@ -198,19 +212,11 @@ impl TableLine {
     /// Dials the server that holds the address's key. The phone's own key is a new one each time:
     /// the seat token says who may sit.
     pub async fn dial(to: &TableAddress, ways: Ways) -> Result<Self, NoLine> {
-        let relay = RelayConfig::from(to.via.clone()).with_auth_token(to.pass.clone());
-        let mut builder = Endpoint::builder(presets::Minimal)
-            .relay_mode(RelayMode::Custom(RelayMap::from(relay)));
         let mut server = EndpointAddr::new(to.peer).with_relay_url(to.via.clone());
-        match ways {
-            Ways::Any => {
-                if let Some(near) = to.near {
-                    server = server.with_ip_addr(near);
-                }
-            }
-            Ways::RelayOnly => builder = builder.clear_ip_transports(),
+        if let (Ways::Any, Some(near)) = (ways, to.near) {
+            server = server.with_ip_addr(near);
         }
-        let endpoint = match builder.bind().await {
+        let endpoint = match bind(to, ways).await {
             Ok(endpoint) => endpoint,
             Err(e) => return Err(NoLine(format!("no endpoint on this device: {e:#}"))),
         };
@@ -418,5 +424,15 @@ mod tests {
             NotAnAddress
         );
         assert!(!format!("{home:?}").contains("the-pass"));
+    }
+
+    /// On some networks iroh's own lookup never ends (`names.rs`).
+    #[tokio::test]
+    async fn a_phone_asks_itself_where_the_relay_is() {
+        let to = TableAddress::new(PEER, VIA, "the-pass", "mac.local", 8765).unwrap();
+        let endpoint = bind(&to, Ways::Any).await.unwrap();
+        let names = format!("{:?}", endpoint.dns_resolver().unwrap());
+        assert!(names.contains("DeviceNames"), "{names}");
+        endpoint.close().await;
     }
 }

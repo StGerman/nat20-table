@@ -21,6 +21,8 @@ indexmap = { workspace = true }
 # The phone's way to a table by its key (CON-102, decision 0142).
 iroh = { workspace = true }
 jiff = { workspace = true }
+# iroh's lookup error is built with it (`names.rs`); iroh brings it already.
+n0-error = "1.0"
 # The agent wire's types: what a wake says.
 nat20-seat-contract = { workspace = true }
 # Agent turns (decision 0123, agent harness design §3, step R2): `rig-agent`'s sans-I/O `AgentRun`
