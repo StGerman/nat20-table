@@ -225,6 +225,7 @@ pub fn people_of(state: &State, names: &SeatNames, met: &PeopleMet) -> Vec<Perso
                 ..nobody(&n.id, PersonState::Heard)
             }
         }));
+        out.extend(met.listed_made_up(names, others));
     } else {
         // No world keeps whom the party met, so the table's own record does.
         out.extend(met.listed(names, others));
@@ -358,7 +359,8 @@ impl Known<'_> {
     /// The pack's own NPCs a scene places (the Silent Mill's reeve and miller): here while they
     /// stand in the scene, as the engine has them; the world's own are `listed` already.
     fn placed(&self, listed: &HashSet<String>) -> Vec<Person> {
-        let own = self.book.npcs.iter().filter(|n| !listed.contains(&n.id));
+        let own = self.book.npcs.iter();
+        let own = own.filter(|n| !n.made_up && !listed.contains(&n.id));
         own.filter_map(|n| {
             let health = self.in_scene.get(n.id.as_str()).copied()?;
             let state = if health == HealthBand::Down {

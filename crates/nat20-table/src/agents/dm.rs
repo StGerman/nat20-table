@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use nat20_api_contract::BestiaryEntry;
 use nat20_seat_contract::{Language, NarratorVoice, PackAgent};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -36,7 +37,7 @@ use crate::responses::{
 };
 use crate::state::{RoadStep, ToolOutcome};
 use crate::tools::{
-    DmTools, DriveStep, EndReason, FightTerms, OwnMoveSpec, SurrenderTerms, why_of,
+    Bringing, DmTools, DriveStep, EndReason, FightTerms, OwnMoveSpec, SurrenderTerms, why_of,
 };
 use crate::transcript::DmWake;
 
@@ -232,7 +233,6 @@ fn fight_terms() -> Vec<(&'static str, Prop)> {
 /// What the DM's tool list depends on.
 struct ToolsFor<'a> {
     human: Option<&'a str>,
-    creatures: bool,
     text_scenes: bool,
     endings: bool,
     goods: bool,
@@ -247,9 +247,7 @@ struct ToolsFor<'a> {
 fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
     let human = f.human.unwrap_or("undefined");
     let mut list = scene_tools(f.human, human);
-    if f.creatures {
-        list.extend(creature_tools(f.text_scenes));
-    }
+    list.extend(creature_tools(f.text_scenes));
     if f.endings {
         list.push(end_scene_tool());
     }
@@ -398,16 +396,24 @@ fn why_props(seated: Option<&str>) -> Vec<(&'static str, Prop)> {
 
 /// Creatures and fights the scene doesn't hold, for an adventure that lists creatures for them.
 fn creature_tools(text_scenes: bool) -> Vec<ToolDef> {
-    let mut place = vec![
-        ("entry", string().describe("An entry of the adventure's creature list.")),
-        ("handle", string().describe("A new handle: letters, digits and _, such as bandit_1.")),
+    let person = if text_scenes {
+        "The person this creature is, by id: one of the scene's `here`, one of `later` when they come in as themselves, somebody of another scene whom the story brings here, or somebody you made up before. A person stands under their own id: it is the creature's handle from then on, whatever handle you give."
+    } else {
+        "The person this creature is, by id: one of the adventure's people whom the story brings here, or somebody you made up before. A person stands under their own id: it is the creature's handle from then on, whatever handle you give."
+    };
+    let new_person = || {
+        array(string()).optional().describe("Only for somebody you make up now: every form of their name as you will write it, each with a capital letter, the one the table calls them by first (Jory Pell, Jory; in Russian every case: Марта, Марты, Марте, Марту, Мартой). They are a person of the story from then on: their wounds and their death stay, and the player's page of people has them once you say the name.")
+    };
+    let place = vec![
+        ("entry", string().describe("An entry of the adventure's own list, or a creature of the bestiary by its id.")),
+        ("handle", string().describe("A new handle: the kind and a number, in letters, digits and _, such as bandit_1.")),
         ("place", string().optional().describe("A place in the scene (anchor id).")),
         ("beside", handle_prop().optional().describe("A creature to stand beside.")),
-        ("name", string().optional().describe("What the table calls it, in the language you narrate in (such as «Пиклер»); without it, the list entry's name.")),
+        ("name", string().optional().describe("What the table calls it, in the language you narrate in (such as «Пиклер»); without it, the entry's name. With new_person: who they are in a word or two («возница»), for the player's page of people.")),
+        ("side", one_of(&["hostile", "neutral"]).optional().describe("For a creature of the bestiary: hostile unless you say neutral; a person is neutral unless you say hostile. The adventure's own entries have theirs.")),
+        ("person", string().optional().describe(person)),
+        ("new_person", new_person()),
     ];
-    if text_scenes {
-        place.push(("person", string().optional().describe("The person this creature is, by id: one of the scene's `here`, one of `later` when they come in as themselves, or somebody of another scene whom the story brings here. Never anyone else. A person stands under their own id: it is the creature's handle from then on, whatever handle you give.")));
-    }
     let mut fight = vec![(
         "participants",
         array(handle_prop()).describe("Every creature in the fight."),
@@ -415,16 +421,21 @@ fn creature_tools(text_scenes: bool) -> Vec<ToolDef> {
     if text_scenes {
         fight.extend(fight_terms());
     }
-    let mut list = vec![
+    let becomes = if text_scenes {
+        "A creature here turns out to be a person. With person, one of the people a text scene's header lists under `later` (the goblin that yields is Snitt from then on); somebody of `later` who walks in as themselves is placed with place_creature's person instead. With new_person, somebody you make up (the guard tells his name). Say it once; the table calls the creature by that name from then on."
+    } else {
+        "A creature here turns out to be somebody with a name of their own (the guard tells it): give new_person. Say it once; the table calls the creature by that name from then on."
+    };
+    vec![
         tool(
             "place_creature",
-            "Bring in a creature the scene doesn't hold, from the adventure's list of creatures, when the story needs one (a wolf drawn by blood, a bandit on the road). Give the list entry, a new handle such as bandit_1, and a place or a creature to stand beside. In a fight it joins with its own initiative.",
+            "Bring in a creature or a person the scene doesn't hold, when the story needs one (a wolf drawn by blood, a carter on the road). Give the entry, a new handle such as bandit_1, and a place or a creature to stand beside. In a fight it joins with its own initiative. The engine refuses a creature of the bestiary this party couldn't face and says what still fits.",
             Shape::new(place),
         ),
         tool(
             "start_fight",
             format!(
-                "Start a fight the scene's encounters don't hold, among creatures present: someone of the party and someone against them, every one standing. A neutral creature you name turns hostile and stays so: the fight is the attack on it, or its attack on the party. The engine rolls Initiative and plays the monsters. {} ends only when one side is down.",
+                "Start a fight the scene's encounters don't hold, among creatures present: someone of the party and someone against them, every one standing. A neutral creature you name turns hostile and stays so: the fight is the attack on it, or its attack on the party. The engine rolls Initiative and plays the monsters. {} ends when one side is down, or sooner by your stand_down and end_combat.",
                 if text_scenes {
                     "Without terms it"
                 } else {
@@ -433,18 +444,21 @@ fn creature_tools(text_scenes: bool) -> Vec<ToolDef> {
             ),
             Shape::new(fight),
         ),
-    ];
-    if text_scenes {
-        list.push(tool(
+        tool(
             "becomes",
-            "In a text scene: a creature comes to be one of the people its header lists under `later` (the goblin that yields is Snitt from then on). Somebody of `later` who walks in as themselves is placed with place_creature's person instead. Say it once; the table calls the creature by that person's name from then on.",
+            becomes,
             Shape::new(vec![
                 ("handle", handle_prop().describe("The creature.")),
-                ("person", string().describe("The person's id, from the header's `later`.")),
+                (
+                    "person",
+                    string()
+                        .optional()
+                        .describe("The person's id, from the header's `later`."),
+                ),
+                ("new_person", new_person()),
             ]),
-        ));
-    }
-    list
+        ),
+    ]
 }
 
 /// The road's cards, and time passing.
@@ -869,21 +883,33 @@ fn text<'a>(a: &'a Value, key: &str) -> &'a str {
     str_arg(a, key).unwrap_or("")
 }
 
-/// Brings in a creature from the adventure's list.
+/// Brings in a creature, or somebody made up.
 async fn place_creature(t: &DmTools, a: &Value) -> Outcome {
     let (place, beside) = (given(a, "place"), given(a, "beside"));
     if place.is_some() == beside.is_some() {
         return Ok(refused("give either a place or a creature to stand beside"));
     }
-    t.place_creature(
-        text(a, "entry"),
-        text(a, "handle"),
+    t.place_creature(Bringing {
+        entry: text(a, "entry"),
+        handle: text(a, "handle"),
         place,
-        if place.is_some() { None } else { beside },
-        str_arg(a, "name"),
-        str_arg(a, "person"),
-    )
+        near: if place.is_some() { None } else { beside },
+        name: given(a, "name"),
+        person: given(a, "person"),
+        new_person: &strings(&a["new_person"]),
+        side: given(a, "side"),
+    })
     .await
+}
+
+/// A creature here comes to be one of the story's people, or somebody made up.
+async fn becomes(t: &DmTools, a: &Value) -> Outcome {
+    let new = strings(&a["new_person"]);
+    match (given(a, "person"), new.is_empty()) {
+        (Some(person), true) => t.becomes(text(a, "handle"), person).await,
+        (None, false) => t.is_somebody(text(a, "handle"), &new).await,
+        _ => Ok(refused("give either person or new_person")),
+    }
 }
 
 /// Starts a fight the scene's encounters don't hold.
@@ -1139,6 +1165,10 @@ impl DmCalls {
                 if name == NARRATE && outcome.ok && !fact.is_empty() {
                     said = format!("{said}; {}", self.remember(fact).text);
                 }
+                // Whom the Narrator made up outlives this scene's session (rule B4).
+                if let Some(somebody) = self.tools.just_made_up() {
+                    self.remember(&somebody);
+                }
                 let settling = (dm_wake_name(self.wake), counts_as);
                 let settles = outcome.ok && DM_SETTLE_ON.contains(&settling);
                 self.over.fetch_or(settles, Ordering::SeqCst);
@@ -1178,7 +1208,7 @@ impl DmSeat {
             "spawn" => t.spawn(str_of("spawn_id")).await,
             "place_creature" => place_creature(t, a).await,
             "start_fight" => start_fight(t, a).await,
-            "becomes" => t.becomes(str_of("handle"), str_of("person")).await,
+            "becomes" => becomes(t, a).await,
             "pick_card" => t.pick_card(str_of("card"), str_of("reason")).await,
             "own_move_or_answer" => own_move_or_answer(t, a).await,
             "pass_time" => t.pass_time(&a["span"]).await,
@@ -1299,6 +1329,8 @@ pub struct ModelDmConfig {
     pub wire: Option<AgentWire>,
     /// Whether the pack runs the living world (M9, AGT-80).
     pub living_world: bool,
+    /// The engine's own creatures, which it may bring in (AGT-223).
+    pub bestiary: Vec<BestiaryEntry>,
     /// The run's language, which the prompt names (CON-82).
     pub language: Language,
 }
@@ -1316,6 +1348,7 @@ impl ModelDmConfig {
             turn_timeout_ms: None,
             wire: None,
             living_world: false,
+            bestiary: Vec::new(),
             language: Language::En,
         }
     }
@@ -1347,7 +1380,6 @@ impl ModelDm {
         let system_prompt = prompts.write(&prompt)?;
         let defs = defs(&ToolsFor {
             human,
-            creatures: !pack.adventure.stat_blocks.is_empty(),
             text_scenes: !pack.text_scenes.is_empty(),
             endings: has_endings(pack),
             goods: pack.adventure.format_version >= GOODS_SINCE,
@@ -1696,7 +1728,6 @@ mod tests {
         for (human, company) in [(None, false), (None, true), (Some("bren"), false)] {
             let defs = defs(&ToolsFor {
                 human,
-                creatures: true,
                 text_scenes: true,
                 endings: true,
                 goods: true,
@@ -1715,7 +1746,6 @@ mod tests {
         for goods in [false, true] {
             let defs = defs(&ToolsFor {
                 human: Some("bren"),
-                creatures: true,
                 text_scenes: false,
                 endings: false,
                 goods,
@@ -1798,6 +1828,12 @@ mod tests {
             let mut config = ModelDmConfig::new(table.human.as_deref(), &[], "m", "medium");
             config.living_world = table.living;
             config.language = table.language;
+            config.bestiary = vec![BestiaryEntry {
+                monster: "rat".into(),
+                name: "Rat".into(),
+                challenge_rating: "0".into(),
+                xp: 10,
+            }];
             let party = &mut table.pack.adventure.party;
             (party[0].oath, party[0].oath_ru) = (Some("I will.".into()), None);
             keep(dm_prompt(&prompts(), &table.pack, &config).expect("the prompt"));

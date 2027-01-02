@@ -208,6 +208,9 @@ pub struct PackPerson {
     /// The scenes that have them.
     #[serde(default)]
     pub stands: Vec<Stand>,
+    /// The Narrator made them up (rule B4): they have no place in the pack.
+    #[serde(default)]
+    pub made_up: bool,
 }
 
 /// What the seat knows of people beyond the engine's view (AGT-107): the run-language lines the
@@ -330,6 +333,20 @@ impl SeatNames {
     pub fn learn(&mut self, handle: &str, name: &str) {
         if self.ru() {
             self.ru.insert(handle.into(), name.into());
+        }
+    }
+
+    /// A creature the Narrator brought in with no name, under a handle that doesn't say what it is
+    /// (`big_one`): a Russian seat calls it by its kind, `monster`.
+    pub fn learn_kind(&mut self, handle: &str, monster: &str) {
+        let creatures = &ru_dictionary().creatures;
+        let (stem, number) = stem_of(handle);
+        if creatures.contains_key(stem) || creatures.contains_key(kind_of(stem)) {
+            return;
+        }
+        if let Some(kind) = creatures.get(monster) {
+            let name = number.map_or_else(|| kind.clone(), |n| format!("{kind} {n}"));
+            self.learn(handle, &name);
         }
     }
 

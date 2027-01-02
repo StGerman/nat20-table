@@ -123,7 +123,7 @@ Written down. What it loses are effects that outlast ten minutes on somebody lef
 - **Core:** the SRD's XP Budget per Character as a rule of the registry (`rules.json`), beside the levels' table.
 - **The cap** counts foes on their feet, and refuses by adding the new one's XP to theirs. The refusal's message names the highest Challenge Rating and the XP that still fit. Only a creature the pack doesn't name is measured: the table says so with `capped`, since the engine doesn't read the pack. A neutral one is held to the Challenge Rating alone, so that a hall full of foes still has room for a servant.
 - **`bestiary`** is a read of the registry, without our own stories' creatures, asked once per session by the table and put into the Narrator's tool as a list with Challenge Ratings. That is about 153 short names. It sits in the part of the prompt that never changes, so it is cached.
-- **A made-up person** is an id the table makes from the name, kept in the story's part of the save with the name's forms. "People" reads the pack's people and then these.
+- **A made-up person** is an id the table makes from the name, kept in the story's part of the save with the name's forms. "People" reads the pack's people and then these, once the human has heard the name. One who stands here already is named with `becomes`, in the table alone.
 
 ## 8. What can go wrong, and what then
 

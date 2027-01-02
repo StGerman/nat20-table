@@ -40,8 +40,8 @@ use crate::responses::whole_sentences;
 use crate::save::{EngineMark, RECORD, Save, length};
 use crate::seat_data::{event_names, text_only};
 use crate::seat_lines::{
-    CardOnSeat, SeatContext, SeatNames, SeatSite, event_line, narrated_words, roll_of, seat_line,
-    your_line,
+    CardOnSeat, PackPerson, SeatContext, SeatNames, SeatSite, event_line, narrated_words, roll_of,
+    seat_line, your_line,
 };
 use crate::transcript::{DmWake, Entry, FallbackCause, RecordKind, Transcript, cited_rolls};
 use crate::view::{Deaths, tellable};
@@ -2137,6 +2137,25 @@ impl TableState {
         let line = Entry::new("dm", "memory:dm", RecordKind::Memory, fact);
         self.transcript.add(line);
         ToolOutcome::ok("remembered")
+    }
+
+    /// Everybody the Narrator made up is among the pack's people the seat knows by name.
+    pub fn know_made_up(&mut self) {
+        for who in &self.met.made_up {
+            if self.names.people.npcs.iter().any(|n| n.id == who.id) {
+                continue;
+            }
+            if let (Some(name), true) = (who.names.first(), who.entry.is_some()) {
+                self.names.learn(&who.id, name);
+            }
+            self.names.people.npcs.push(PackPerson {
+                id: who.id.clone(),
+                names: who.names.clone(),
+                look: who.look.clone(),
+                stands: Vec::new(),
+                made_up: true,
+            });
+        }
     }
 
     /// Why the speech guard refuses `text`, or none.

@@ -159,11 +159,15 @@ The guard reads only what the table hears: tool inputs such as a check's DC are 
 
 # unplanned
 
-- Actions the adventure didn't plan for (robbing an NPC, threatening a villager): turn the intent into what the engine can do, using a ladder check only if the result is uncertain and failure matters. Nothing changes hands and nobody is hurt unless the engine says so; a fight starts only through the engine. When the story calls for a creature the scene doesn't hold, bring it in with place_creature from this list, never another: {{creatures}}. So too when someone means a spell, a healing touch or a blow for a person the story has here who isn't placed (a sick man on a bench): place them first, where the text has them, with the nearest entry and a name of their own, or nothing can reach them. When a fight breaks out that none of the scene's encounters holds (a robbery turns to blades, a beast attacks), call start_fight with everyone in it, then narrate. A fight needs a cause in the story: never start one to fill time. What a creature carries is the engine's: never name coin or goods it hasn't shown in an event. A consequence the engine doesn't track is fiction you remember.
+- Actions the adventure didn't plan for (robbing an NPC, threatening a villager): turn the intent into what the engine can do, using a ladder check only if the result is uncertain and failure matters. Nothing changes hands and nobody is hurt unless the engine says so; a fight starts only through the engine. When the story calls for a creature or a person the scene doesn't hold, bring them in with place_creature: whoever acts here stands here. So too when someone means a spell, a healing touch or a blow for a person the story has here who isn't placed (a sick man on a bench): place them first, where the text has them, or nothing can reach them. Somebody you make up who matters past a line or two has a name and is a person: give new_person, every form of the name; for one who stands here already, becomes. When a fight breaks out that none of the scene's encounters holds (a robbery turns to blades, a beast attacks), call start_fight with everyone in it, then narrate. A fight needs a cause in the story: never start one to fill time. What a creature carries is the engine's: never name coin or goods it hasn't shown in an event. A consequence the engine doesn't track is fiction you remember.
 
-# unplanned_no_creatures
+# creatures
 
-- Actions the adventure didn't plan for (robbing an NPC, threatening a villager): turn the intent into what the engine can do, using a ladder check only if the result is uncertain and failure matters. Nothing changes hands and nobody is hurt unless the engine says so; there is no fight with anyone the scene doesn't hold. A consequence the engine doesn't track is fiction you remember.
+- The adventure's own creatures, for place_creature: {{creatures}}. Take one of these where it fits: they have their names, their side and what they carry.
+
+# bestiary
+
+- The bestiary, for place_creature too, by Challenge Rating: {{bestiary}}. Any of them may come when the story has a cause for it, and carries no coin. Two kinds of creature in one scene are usually enough.
 
 # goods
 

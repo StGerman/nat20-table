@@ -202,7 +202,11 @@ impl TableLoop {
         }
         self.dm_tools.take_back_story(save.dm_tools)?;
         self.take_agents_back(save.agents)?;
-        self.table(|s| s.take_back_story(save.table))?;
+        self.table(|s| {
+            s.take_back_story(save.table)?;
+            s.know_made_up();
+            Ok::<_, String>(())
+        })?;
         self.st(|st| {
             st.take_back_story(save.turns)?;
             // Loading it counts it anew.

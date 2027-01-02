@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use nat20_api_contract::{
-    Awaiting, Command, CommandResult, EventKind, Handle, Response, Sheet, State,
+    Awaiting, BestiaryEntry, Command, CommandResult, EventKind, Handle, Response, Sheet, State,
 };
 use nat20_seat_contract::BriefingLine;
 use serde::{Deserialize, Serialize};
@@ -33,6 +33,7 @@ use crate::things::{goes_in_hand, things_of};
 use crate::transcript::{DmWake, RecordKind};
 use crate::view::{format_dm_state, format_options, format_state};
 
+mod bring;
 mod reach;
 mod reminders;
 #[cfg(test)]
@@ -43,6 +44,7 @@ mod road_tests;
 mod sparing;
 mod terms;
 
+pub use bring::Bringing;
 pub use terms::{Terms, why_of};
 
 pub use reminders::ONE_QUICK_DEED;
@@ -1566,8 +1568,10 @@ pub struct ScenePasses {
     pub current: Option<Box<dyn Fn() -> Option<String> + Send + Sync>>,
     /// Scenes that offer a Short Rest.
     pub rests: HashSet<String>,
-    /// The pack's `stat_blocks` list (API-33, AGT-24): the only creatures the DM may place.
+    /// The pack's `stat_blocks` list (API-33, AGT-24): creatures with names, coin and a side.
     pub stat_blocks: Vec<StatBlock>,
+    /// Every other creature the DM may place, if the party could face it (AGT-223).
+    pub bestiary: Vec<BestiaryEntry>,
     /// The pack's text scenes (MAP-45), by id.
     pub text_scenes: HashMap<String, TextSceneTerms>,
 }
@@ -1683,6 +1687,8 @@ struct DmInner {
     ended_on: Option<String>,
     /// Who made each check that succeeded, by its roll (rule F5).
     won: HashMap<String, Handle>,
+    /// Somebody the Narrator just made up, for its memory (rule B4).
+    made_up: Option<String>,
 }
 
 crate::save::keeps!(DmInner {
@@ -1714,7 +1720,7 @@ crate::save::keeps!(DmInner {
         ended_on,
         won,
     ],
-    not_saved: [],
+    not_saved: [made_up],
 });
 
 /// A body the Narrator plays on a turn that is not its owner's (protocol §4.22, decision 0157).
@@ -2532,125 +2538,6 @@ impl DmTools {
         )))
     }
 
-    /// Brings in one creature from the pack's `stat_blocks` list (AGT-24): the DM names only the
-    /// entry, a new handle and where it stands (a place, or beside a creature).
-    pub async fn place_creature(
-        &self,
-        entry: &str,
-        given_handle: &str,
-        place: Option<&str>,
-        near: Option<&str>,
-        name: Option<&str>,
-        person: Option<&str>,
-    ) -> Outcome {
-        let person = person.filter(|p| !p.is_empty());
-        // A person stands under their own id, whatever handle the DM gave.
-        let handle = person.unwrap_or(given_handle).to_string();
-        let text = person.and_then(|p| self.text_of(p));
-        if let Some(person) = person
-            && let Some(refused) = self.nobody_or_another(person, text.is_some())
-        {
-            return Ok(refused);
-        }
-        // One who stands there already is not placed twice.
-        if let Some(person) = person
-            && self.scene_handles().await?.iter().any(|h| h == person)
-        {
-            return Ok(ToolOutcome::ok(&format!(
-                "{person} stands in the scene already, under that handle: nothing to place."
-            )));
-        }
-        // A person has their own stat block and coin, whatever entry the DM named: in the first
-        // live Yellow Flag every person stood as a weretiger with an empty purse (MAP-71).
-        let own = person.and_then(|p| text.as_ref()?.blocks.get(p));
-        let entry = own.map_or(entry, String::as_str);
-        let list = self.stat_blocks();
-        let Some(found) = list.iter().find(|s| s.id == entry) else {
-            if list.is_empty() {
-                return Ok(not_now(
-                    "this adventure lists no creatures to bring in; only the scene's own spawns",
-                ));
-            }
-            let ids: Vec<&str> = list.iter().map(|s| s.id.as_str()).collect();
-            return Ok(plain_refusal(&format!(
-                "no creature {entry} in the adventure's list: {}",
-                ids.join(", ")
-            )));
-        };
-        let at = match self.stands_at(place, near).await? {
-            Ok(at) => at,
-            Err(refused) => return Ok(refused),
-        };
-        let given = name.map(str::trim).filter(|g| !g.is_empty());
-        // A person is called by their own name unless the DM gives another.
-        let block = value(found);
-        let called = given
-            .map(str::to_string)
-            .or_else(|| {
-                person
-                    .and_then(|p| text.as_ref().and_then(|t| t.names.get(p).cloned()))
-                    .filter(|n| !n.is_empty())
-            })
-            .or_else(|| {
-                block["name"]
-                    .as_str()
-                    .map(str::to_string)
-                    .filter(|n| !n.is_empty())
-            });
-        let cmd = self.place_command(&handle, &block, value(&at), called.as_deref(), person);
-        let in_combat = self.game.with(|s| s.in_combat());
-        let moved = match person {
-            Some(person) if given_handle != person => format!(
-                ". A person stands under their own id: the handle is {person}, not {given_handle}"
-            ),
-            _ => String::new(),
-        };
-        let ok = if in_combat {
-            format!("{handle} is here and joins the fight; initiative rolled{moved}")
-        } else {
-            format!("{handle} is here{moved}")
-        };
-        let guard = name_guard(self.game.clone(), "place_creature", given);
-        // Placing a person is how the DM learns the world remembers them dead: that answer is no slip.
-        let asked = person.map(|_| &["person_dead"][..]);
-        let placed = send(&self.game, "dm", cmd, |_| ok, Some(guard), asked).await?;
-        // The seat calls the creature by the DM's name, never by its handle.
-        if placed.ok
-            && let Some(given) = given
-        {
-            self.game.with(|s| s.names.learn(&handle, given));
-        }
-        let Some(person) = person else {
-            return Ok(placed);
-        };
-        if placed.ok {
-            if given.is_none()
-                && let Some(called) = &called
-            {
-                self.game.with(|s| s.names.learn(&handle, called));
-            }
-            return Ok(placed);
-        }
-        Ok(self.dead_or_refused(person, placed))
-    }
-
-    /// The refusal of a person no scene of the adventure lists, or whom a creature here already
-    /// came to be. One of another scene may walk in here (rule R4), and the engine refuses whoever
-    /// the party left dead, tied or down elsewhere.
-    fn nobody_or_another(&self, person: &str, listed: bool) -> Option<ToolOutcome> {
-        if listed {
-            return self.is_another(person, person);
-        }
-        let why = format!("dm: place_creature person refused: {person}");
-        self.game.with(|s| s.retry("dm", &why));
-        Some(ToolOutcome::refused(
-            true,
-            &format!(
-                "Not placed: no scene's header lists a person {person}. Place the creature without a person."
-            ),
-        ))
-    }
-
     /// The refusal when the scene has this person already, as a creature other than `handle`.
     fn is_another(&self, person: &str, handle: &str) -> Option<ToolOutcome> {
         let taken = self.with(|d| {
@@ -3038,11 +2925,6 @@ impl DmTools {
 
     /// A fight among creatures present that no scene encounter fits (API-34).
     pub async fn start_fight(&self, participants: &[String], terms: &FightTerms) -> Outcome {
-        if self.stat_blocks().is_empty() {
-            return Ok(not_now(
-                "this adventure holds no fights beyond its scenes' encounters",
-            ));
-        }
         if let Some(refused) = self.fights_the_one_who_left(participants) {
             return Ok(refused);
         }
@@ -3076,43 +2958,6 @@ impl DmTools {
         // fight's sides are answered here, as a retry, before the engine sees them.
         let start = reminders::Start::Fight(participants.to_vec(), terms.clone());
         self.starts(start, cmd, Some(participants)).await
-    }
-
-    /// The engine's `place_creature` for `block` under `handle`. The one who left the company
-    /// stands only as neutral, whatever their entry says (rule O3).
-    fn place_command(
-        &self,
-        handle: &str,
-        block: &Value,
-        at: Value,
-        called: Option<&str>,
-        person: Option<&str>,
-    ) -> Value {
-        let side = if self.the_one_who_left() == Some(handle) {
-            json!("neutral")
-        } else {
-            block["side"].clone()
-        };
-        let mut cmd = json!({
-            "cmd": "place_creature",
-            "handle": handle,
-            "monster": block["monster"],
-            "side": side,
-            "at": at,
-        });
-        if let Some(called) = called {
-            cmd["name"] = json!(called);
-        }
-        if !block["carries"].is_null() {
-            cmd["carries"] = block["carries"].clone();
-        }
-        if !block["hurt"].is_null() {
-            cmd["hurt"] = block["hurt"].clone();
-        }
-        if let Some(person) = person {
-            cmd["npc"] = json!(person);
-        }
-        cmd
     }
 
     /// The pack's person with `role: left`, in a pack seated by role.
@@ -3654,13 +3499,9 @@ impl DmTools {
             .filter(|h| h != actor)
             .collect();
         self.game.with(|s| s.grants.insert(Handle(actor.into())));
-        let place = if self.stat_blocks().is_empty() {
-            String::new()
-        } else {
-            format!(
-                " If {actor} means it for someone else the story has here, place them now with place_creature."
-            )
-        };
+        let place = format!(
+            " If {actor} means it for someone else the story has here, place them now with place_creature."
+        );
         Ok(ToolOutcome::ok(&format!(
             "{actor} may take one action once you are done. It reaches only who stands in the scene: {}.{place}",
             others.join(", ")
@@ -4231,14 +4072,13 @@ mod tests {
         assert!(nobody.text.contains("in targets"), "{}", nobody.text);
 
         let placed = dm
-            .place_creature(
-                "townsman",
-                "sick_man",
-                None,
-                Some("kit"),
-                Some("Sick man"),
-                None,
-            )
+            .place_creature(Bringing {
+                entry: "townsman",
+                handle: "sick_man",
+                near: Some("kit"),
+                name: Some("Sick man"),
+                ..Bringing::default()
+            })
             .await
             .expect("answered");
         assert!(placed.ok, "{}", placed.text);

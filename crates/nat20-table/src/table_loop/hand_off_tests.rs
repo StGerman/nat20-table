@@ -20,7 +20,7 @@ use crate::pack::read::{read_skeleton, read_text_scenes};
 use crate::roster::{Party, PartyChoice};
 use crate::scripted::{ScriptedPlayer, ScriptedPlayerPolicy, ScriptedSeat, SeatPolicy};
 use crate::state::{GameState, StopKind, TableOptions, write_out};
-use crate::tools::{EndReason, FightTerms, TextSceneTerms};
+use crate::tools::{Bringing, EndReason, FightTerms, TextSceneTerms};
 use crate::transcript::DmWake;
 
 /// The stat block of the foe the tests stand in the yard.
@@ -313,9 +313,12 @@ impl TableLoop {
         let mut fighting: Vec<String> = Vec::new();
         for victim in victims {
             let ogre = format!("ogre_by_{victim}");
-            let placed = self
-                .dm_tools
-                .place_creature(OGRE, &ogre, None, Some(victim), None, None);
+            let placed = self.dm_tools.place_creature(Bringing {
+                entry: OGRE,
+                handle: &ogre,
+                near: Some(victim),
+                ..Bringing::default()
+            });
             let placed = placed.await.expect("answered");
             assert!(placed.ok, "{victim}: {}", placed.text);
             fighting.push(ogre);
