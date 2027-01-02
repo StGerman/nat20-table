@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2027-01-02
-- **Decided by:** not decided. Stas asked for it in the project chat on 2027-01-02, in the book with a hero he had named «Уизли»: «А как насчет больше свободы для нашего Клерка?». The option below is Claude's proposal; how far the clerk is freed is Stas's pick (design §10, question 1).
+- **Decided by:** Stas, decision card in the project thread, 2027-01-02 ("Все его реплики", over "Без своих вопросов" and "Только имя"), after his ask in the project chat the same day, in the book with a hero he had named «Уизли»: «А как насчет больше свободы для нашего Клерка?». How it is done is Claude's proposal, and the design waits for his read; whether the frame stays written is still his to say (design §10, question 3).
 
 ## Context
 
@@ -31,7 +31,7 @@ His line on every answer, his words for each question, and a question of his own
 
 ## Decision
 
-C is proposed, as `docs/design/clerk-freedom-design.md` has it (rules F1 to F4, K1 to K8). It is built in steps that each play alone, so B is its first step and the work can stop there.
+C, Stas's pick, as `docs/design/clerk-freedom-design.md` has it (rules F1 to F4, K1 to K8). It is built in steps that each play alone, so B is its first step and the work can stop there.
 
 ## Consequences
 
