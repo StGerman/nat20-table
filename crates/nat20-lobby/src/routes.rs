@@ -18,8 +18,9 @@ use axum::{
     routing::{delete, get, post},
 };
 use nat20_seat_contract::{
-    AccountDeleted, GameHeard, GameLeft, GameReady, Language, LobbyError, LobbyErrorCode,
-    OfferList, OpenStory, SignUp, SignUpNonce, SignedUp, StoryDeleted, StoryList, StoryOpened,
+    AccountDeleted, GameHeard, GameLeft, GameReady, GameStore, Language, LobbyError,
+    LobbyErrorCode, OfferList, OpenStory, SignUp, SignUpNonce, SignedUp, StoryDeleted, StoryList,
+    StoryOpened,
 };
 use nat20_table::token;
 use serde::Deserialize;
@@ -31,7 +32,8 @@ use crate::{Lobby, book::NONCE_LIFE, now, open::NotOpened, sign_in::NoSignIn};
 /// The largest body: an ID token is a few KB.
 const BODY: usize = 32 * 1024;
 
-/// How often a lobby that is awake goes on with the deletions it could not finish.
+/// How often a lobby that is awake goes on with the deletions it could not finish and looks for
+/// tables that are nobody's.
 const FINISH: Duration = Duration::from_secs(10 * 60);
 
 /// A refusal, as it is answered.
@@ -82,6 +84,7 @@ pub fn routes(lobby: Arc<Lobby>) -> Router {
         .layer(middleware::from_fn_with_state(lobby.clone(), limited))
         // The tables' Machines may share one address, and a table that can't say how it left is a
         // story lost: they are not counted.
+        .route("/games/{table}/store", post(store))
         .route("/games/{table}/ready", post(ready))
         .route("/games/{table}/left", post(left))
         .layer(DefaultBodyLimit::max(BODY))
@@ -97,8 +100,10 @@ pub async fn serve(
     let (finishing, ended) = (lobby.clone(), stop.clone());
     tokio::spawn(ended.run_until_cancelled_owned(async move {
         loop {
-            if let Err(why) = finishing.finish_deletions().await {
-                eprintln!("nat20-lobby: {why}");
+            for done in [finishing.finish_deletions().await, finishing.tidy().await] {
+                if let Err(why) = done {
+                    eprintln!("nat20-lobby: {why}");
+                }
             }
             tokio::time::sleep(FINISH).await;
         }
@@ -276,6 +281,18 @@ fn its_machine(lobby: &Lobby, table: &str, headers: &HeaderMap) -> Result<(), Re
     known
         .then_some(())
         .ok_or_else(|| refuse(LobbyErrorCode::NoAccount, why))
+}
+
+async fn store(
+    State(lobby): State<Arc<Lobby>>,
+    Path(table): Path<String>,
+    headers: HeaderMap,
+) -> Answer<GameStore> {
+    its_machine(&lobby, &table, &headers)?;
+    let opening = lobby.book.opening(&table)?;
+    let opening =
+        opening.ok_or_else(|| refuse(LobbyErrorCode::NoStory, "This table plays no story now."))?;
+    Ok(Json(lobby.records.store(&opening).await?))
 }
 
 async fn ready(

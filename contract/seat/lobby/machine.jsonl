@@ -3,3 +3,4 @@
 {"lobby":{"method":"POST","path":"/games/t1/ready","token":"$PASS","body":{"place":"the mill yard"}},"answer":{"status":400,"body":{"code":"bad_request","message":"Not a request this lobby reads."}}}
 {"lobby":{"method":"POST","path":"/games/t1/ready","token":"$PASS","body":{"link":"nat20://cloud/t1"}},"answer":{"status":200,"body":{"wanted":false}}}
 {"lobby":{"method":"POST","path":"/games/t1/left","token":"$PASS","body":{"place":"the mill yard","ended":false,"from_a_later_build":1}},"answer":{"status":200,"body":{"wanted":false}}}
+{"lobby":{"method":"POST","path":"/games/t1/store","token":"$PASS"},"answer":{"status":404,"body":{"code":"no_story","message":"This table plays no story now."}}}

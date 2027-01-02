@@ -212,3 +212,19 @@ async fn nobody_is_left_behind_by_a_slip() {
     party.push("bertil_pell".into());
     ok(dm.load_scene("s2_mill_road", Some(&party)).await);
 }
+
+/// Only somebody dead, or kept where the party left them, is not waited for: a slip in the call
+/// leaves the scene without its person, and the Narrator places them again.
+#[tokio::test]
+async fn a_person_whose_call_was_wrong_is_still_to_come() {
+    let (_game, dm) = mill(true, |_| {}).await;
+    let waits = |data: Value| {
+        let mut refused = ToolOutcome::refused(true, "no");
+        refused.data = Some(data);
+        let _ = dm.dead_or_refused("asa", refused);
+        dm.with(|d| !d.dead.remove("asa"))
+    };
+    assert!(waits(json!({"code": "bad_request"})));
+    assert!(!waits(json!({"code": "rejected", "reason": "person_kept"})));
+    assert!(!waits(json!({"code": "rejected", "reason": "person_dead"})));
+}
