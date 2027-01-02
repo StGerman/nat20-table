@@ -124,7 +124,7 @@ The owner's lines, «ты» in Russian. A name takes its pronoun from the sheet.
 | Armour is worn | The slime eats into your chain mail. It protects you a little less now. If the slime touches it five more times, the mail will be gone. | Слизь въедается в твою кольчугу. Теперь она защищает чуть хуже. Если слизь коснётся её ещё пять раз, кольчуги не станет. |
 | A Rust Monster touches it | The creature's feelers brush your longsword, and rust runs down the blade. It strikes a little worse now. Four more touches, and the sword will be gone. | Усы твари касаются твоего длинного меча, и по клинку бежит ржавчина. Теперь он бьёт чуть хуже. Ещё четыре касания, и меча не станет. |
 | Added to those three when someone in the company knows Mending | Maren can mend the damage with a spell after the fight. (The name is whoever knows it; no companion does today.) | После боя Марен сможет всё починить заклинанием. |
-| It is mended | Your longsword is whole again. | Твой длинный меч снова цел. |
+| It is mended | Your longsword is as good as before. | Твой длинный меч снова как прежде. |
 | It breaks | Your longsword snaps, eaten through. It is past mending. | Твой длинный меч, изъеденный насквозь, ломается. Починить его уже нельзя. |
 | You are inside the cube | You are inside the cube. There is no air, you can barely move, and it burns you again and again. You can try to tear yourself free. A friend beside the cube can try to pull you out. | Ты внутри куба. Дышать нечем, двигаться почти невозможно, и он жжёт тебя снова и снова. Ты можешь попробовать вырваться. Друг рядом с кубом может попробовать тебя вытащить. |
 | The option to pull | Pull Kit out of the cube. Your hands will burn even if you fail. | Вытащить Кита из куба. Руки обожжёт, даже если не выйдет. |
