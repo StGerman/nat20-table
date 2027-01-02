@@ -16,4 +16,6 @@ Lowest layer (decision 0080): a test with no model (`pack load`, `pack deeds`, t
 
 ## Status
 
-todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 9 (table #906). Waits on: DAT-14, Summons (`tasks/summons/`, no rows yet); the Homunculus also flies (Wings).
+todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 9 (table #906). Waits on: DAT-14, Summons (`tasks/summons/`): API-139 for a caster and the Floating Disk, API-140 for the pipes, the bag, the troll's hand and the other items, API-141 for Find Steed; the Homunculus also flies (Wings).
+
+2027-01-02, from the Summons design (accepted that day; §4.3, §8, §18): this row places a scroll of Find Steed or a horse for sale, since nobody at tier 1 has the slot. It also answers what a familiar is in Wend (Zoya: a beast somebody keeps) and whether Mother Sedge calls one.

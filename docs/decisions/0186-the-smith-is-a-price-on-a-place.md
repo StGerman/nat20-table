@@ -1,8 +1,8 @@
 # 0186. The smith is a price on a place, as the inn is
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2027-01-02
-- **Decided by:** nobody yet. That there is a smith in v1 is Stas's (thread, 2027-01-02, 09:49Z: «Делаем кузнеца в v1»). How he is built is Lev's recommendation in `docs/design/smith-design.md` (`/lev design smith`); Stas decides with his `/lgtm` on the PR that brings it
+- **Decided by:** Stas, 2027-01-02: that there is a smith in v1 (thread, 09:49Z: «Делаем кузнеца в v1»), and then his design, with plain weapons and armor for sale (card, 10:19Z: «Чинит и продаёт»), on Lev's recommendation in `docs/design/smith-design.md` (`/lev design smith`)
 
 ## Context
 
@@ -57,8 +57,8 @@ B. It is the only option where the price is the world's and the payment and the 
 - Core's mending must be callable without the spell (the long tail's C1), so the rule stays in core (Rule 5).
 - The smith works in a campaign only. A pack played at a site has none; its wear travels in the roster.
 - Wendford gets the forge, and Zoya drafts its smith (design §10).
-- Whether the smith also sells a plain replacement for a destroyed thing is open (design §14, question 1). It does not change this choice.
-- Rows follow from `docs/design/smith-design.md` §11; the ids are Yan's.
+- The smith also sells a plain replacement for a destroyed thing, at its SRD price (design §14): `buy{actor, item}`, to `world`, reason `trade`. No stock, no selling to him; the rest of the shop stays the merchant milestone's.
+- Rows: API-137, CON-164, MAP-117 and API-138 (design §11).
 
 ## Revisit when
 
