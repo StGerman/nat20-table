@@ -7,6 +7,7 @@
 //! out are empty, and the rules the schema adds to its shape ([`problems`]) are checked after.
 
 use indexmap::IndexMap;
+use nat20_seat_contract::SeatHour;
 use serde::{Deserialize, Serialize};
 
 use super::company::NpcRole;
@@ -583,6 +584,14 @@ pub struct Scene {
         skip_serializing_if = "Option::is_none"
     )]
     pub place: Option<String>,
+    /// The hour the scene plays at, for a run with no world clock (CON-159): `morning`, `day`,
+    /// `evening` or `night`; absent is day. Where a clock runs, the clock says it.
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub hour: Option<SeatHour>,
     /// The place anchors this scene shows.
     #[serde(default)]
     pub anchors_used: Vec<AnchorUsed>,
