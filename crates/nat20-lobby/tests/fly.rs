@@ -2,6 +2,8 @@
 //! (CON-77, CON-104): the lobby makes one, a phone that knows only the link's key and a relay sits
 //! down at it, and it goes when the phone is gone. No model, nothing off this machine.
 
+use std::sync::Arc;
+
 use cloud::{KEY, TOKEN, World, account, between, http, sit_down, until};
 use nat20_lobby::{
     open::NotOpened,
@@ -10,6 +12,7 @@ use nat20_lobby::{
 };
 use nat20_seat_contract::{Language, OpenStory};
 use serde_json::{Value, json};
+use tokio::sync::Notify;
 
 mod cloud;
 
@@ -333,4 +336,32 @@ async fn a_rollback_opens_no_story_of_the_later_build() {
 
     let lobby = world.lobby_of("tables:three", "old").await;
     lobby.open(&reader, new("one"), Some("old")).await.unwrap();
+}
+
+/// A later build may save a story although `/open` failed (CON-167): Fly's answer that its Machine
+/// was made got lost, and the Machine had been told to go on. The story is then not for an earlier one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_machine_that_saved_before_its_open_failed_counts() {
+    let mut world = World::new("lost", false, 600).await;
+    let lobby = world.lobby_of("tables:one", "old").await;
+    let reader = account(lobby.book(), "reader");
+    let opened = lobby.open(&reader, new("one"), None).await.unwrap();
+    lobby.open(&reader, new("two"), None).await.unwrap();
+
+    let lobby = world.lobby_of("tables:two", "new").await;
+    let lost = Arc::new(Notify::new());
+    *world.cloud.loses.lock().unwrap() = Some(lost.clone());
+    let (asked, who) = (lobby.clone(), reader.clone());
+    let opening = tokio::spawn(async move { asked.open(&who, new("one"), Some("new")).await });
+    let second = format!("accounts/{reader}/{}/000002/", opened.story.unwrap());
+    until("the later build saves", || {
+        let objects = world.objects.lock().unwrap();
+        objects.keys().any(|name| name.starts_with(&second))
+    })
+    .await;
+    lost.notify_one();
+    let failed = opening.await.unwrap();
+    assert!(matches!(failed, Err(NotOpened::Failed(_))), "{failed:?}");
+    let refused = lobby.open(&reader, new("one"), Some("old")).await;
+    assert_eq!(refused, Err(NotOpened::OtherBuild));
 }

@@ -29,6 +29,7 @@ use nat20_lobby::{
 use nat20_runtime::{Heard, TableAddress, TableLine, TableWindow, Ways};
 use nat20_table::{art::ArtRoots, remote::RemoteConfig};
 use serde_json::{Value, json};
+use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
 pub const KEY: &str = "0123456789abcdef0123456789abcdef";
@@ -49,6 +50,8 @@ pub struct Cloud {
     /// Makes Machines whose game never starts.
     broken: bool,
     idle: Duration,
+    /// Set, the next Machine is made, and the answer that says so gets lost when this is told.
+    pub loses: Mutex<Option<Arc<Notify>>>,
     /// The made heroes' folder of this process, where a test makes some.
     heroes: Option<PathBuf>,
 }
@@ -145,6 +148,11 @@ async fn create(
         }
         there.state(&of, "destroyed");
     });
+    let loses = cloud.loses.lock().unwrap().take();
+    if let Some(lost) = loses {
+        lost.notified().await;
+        return Err(StatusCode::BAD_GATEWAY);
+    }
     Ok(Json(json!({"id": id, "state": "created"})))
 }
 
@@ -283,6 +291,7 @@ impl World {
             made: Mutex::default(),
             broken,
             idle: Duration::from_secs(idle_s),
+            loses: Mutex::default(),
             heroes: std::env::var_os("NAT20_CHARACTERS_DIR").map(PathBuf::from),
         });
         let api = Router::new()

@@ -193,7 +193,7 @@ pub struct Story {
     pub language: Language,
     /// A table of it has opened: one that never did is on no list, and holds no hero.
     pub opened: bool,
-    /// The build that played it last ([`crate::builds::Build::id`]); 0 before any did.
+    /// The build that may have saved it last ([`crate::builds::Build::id`]); 0 before any.
     pub build: i64,
 }
 
@@ -576,6 +576,18 @@ impl Book {
         book.query_row(sql, [table], read).optional().map_err(told)
     }
 
+    /// `table` may write saves of its story from now on, so no earlier build opens it again.
+    pub fn may_save(&self, table: &str) -> Said<()> {
+        self.change(|book| {
+            book.execute(
+                "UPDATE stories SET build = (SELECT build FROM tables WHERE id = ?1)
+                 WHERE id = (SELECT story FROM tables WHERE id = ?1)",
+                [table],
+            )
+        })
+        .map(|_| ())
+    }
+
     /// The table is ready at `link`: its story was played last by it. False when its account is
     /// being deleted meanwhile, and the table has to go.
     pub fn ready(&self, table: &str, link: &str, now: i64) -> Said<bool> {
@@ -589,8 +601,7 @@ impl Book {
                 return Ok(false);
             }
             book.execute(
-                "UPDATE stories SET last_table = ?1, last_played = ?2,
-                     build = (SELECT build FROM tables WHERE id = ?1)
+                "UPDATE stories SET last_table = ?1, last_played = ?2
                  WHERE id = (SELECT story FROM tables WHERE id = ?1)",
                 params![table, now],
             )?;

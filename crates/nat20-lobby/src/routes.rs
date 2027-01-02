@@ -384,6 +384,10 @@ async fn ready(
     its_machine(&lobby, &table, &headers)?;
     let GameReady { link } = read(&body)?;
     let wanted = lobby.games.ready(&table, link);
+    if wanted {
+        // Before it is told so: whatever becomes of `/open`, it may save from here on.
+        lobby.book.may_save(&table)?;
+    }
     Ok(Json(GameHeard { wanted }))
 }
 
