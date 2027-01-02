@@ -74,6 +74,15 @@ enum Started {
 struct Machine {
     id: String,
     state: String,
+    #[serde(default)]
+    config: Option<Made>,
+}
+
+/// What a Machine was made with.
+#[derive(Debug, Deserialize)]
+struct Made {
+    #[serde(default)]
+    metadata: HashMap<String, String>,
 }
 
 impl Machine {
@@ -239,10 +248,6 @@ impl Games for Fly {
             match &game.play {
                 // The clerk's calls go over the relay wire, which iroh does not carry (CON-129).
                 GamePlay::Arrivals {} => return Err("no arrivals book in the cloud yet".into()),
-                // Its save is on a Machine that is gone (CON-150).
-                GamePlay::Story { from: Some(_), .. } => {
-                    return Err("no story goes on in the cloud yet".into());
-                }
                 GamePlay::Story { .. } => {}
             }
             let (ready, link) = oneshot::channel();
@@ -278,6 +283,15 @@ impl Games for Fly {
 
     fn runs<'a>(&'a self, table: &'a str) -> Later<'a, bool> {
         Box::pin(async move { Ok(self.of(table).await?.iter().any(Machine::plays)) })
+    }
+
+    fn all(&self) -> Later<'_, Vec<String>> {
+        Box::pin(async move {
+            let there: Vec<Machine> = self.ask(Method::GET, String::new(), None).await?.read()?;
+            // Any other Machine of the app is no table.
+            let table = |m: Machine| m.config?.metadata.remove(TABLE);
+            Ok(there.into_iter().filter_map(table).collect())
+        })
     }
 
     fn stop<'a>(&'a self, table: &'a str) -> Later<'a, ()> {
