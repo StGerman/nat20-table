@@ -142,6 +142,10 @@ pub struct EncounterView {
     /// whether the two sides have made peace. Left out while false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub truce_available: bool,
+    /// The creatures of the running fight that will run on their next turn
+    /// (`stand_down{run}`, API-131), in the order they were named. Left out when there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub running_away: Vec<Handle>,
     /// The side the scene would have surprised if this encounter started now (decision D4). Left
     /// out when it would surprise nobody.
     #[serde(default, skip_serializing_if = "Option::is_none")]

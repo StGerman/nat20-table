@@ -106,6 +106,7 @@ mod shoves;
 mod sparing;
 mod spent;
 mod spots;
+mod standing_down;
 #[cfg(test)]
 mod things_file;
 mod wear;
@@ -302,7 +303,12 @@ pub enum Wait {
         cause: Option<TriggerCause>,
     },
     /// Combat ended with this side standing.
-    CombatOver { winner: Option<Side> },
+    CombatOver {
+        /// The side left standing, if any.
+        winner: Option<Side>,
+        /// How it ended.
+        reason: CombatOverReason,
+    },
 }
 
 /// The logged event a reaction answers: the mover's `moved` (an Opportunity Attack), or else
@@ -379,6 +385,7 @@ struct OptionEntry {
 enum Awaiting {
     CombatOver {
         winner: Option<Side>,
+        reason: CombatOverReason,
     },
     Action {
         actor: Entity,
@@ -435,8 +442,8 @@ pub struct Game {
     wounds: HashMap<String, u32>,
     keys: RollKeys,
     global_seen: usize,
-    /// Set when combat ended by itself: the side left standing, if any.
-    winner: Option<Option<Side>>,
+    /// Set when combat ended by itself: the side left standing, if any, and how.
+    winner: Option<(Option<Side>, CombatOverReason)>,
     scripted_turn: Option<(usize, Entity, usize)>,
     /// Which of its one action and one bonus action under rule T1 (MON-25) the scripted creature
     /// whose turn it is (round, creature) has already used: `[action, bonus action]`.
@@ -444,6 +451,8 @@ pub struct Game {
     /// How far the scripted creature whose turn it is (round, creature) has got with its walk to
     /// an enemy out of its reach (MON-29).
     approach: Option<(usize, Entity, policy::Approach)>,
+    /// Who has left the running fight while the rest fight on (API-131).
+    leavers: standing_down::Leavers,
     /// Scene flags set this session; they outlive the scene that set them.
     flags: BTreeSet<String>,
     /// The spell each creature concentrated on when the log last caught up, so a Concentration
@@ -554,6 +563,7 @@ impl Game {
             scripted_turn: None,
             scripted_block: None,
             approach: None,
+            leavers: Default::default(),
             flags: BTreeSet::new(),
             concentrating: HashMap::new(),
             shown: HashMap::new(),
@@ -627,14 +637,22 @@ impl Game {
     }
 
     /// Works out what a scene fight's end writes (API-57): `None` for a fight that is not the
-    /// scene's, that the party did not win, or where no `on_end` rule holds. `surrendered` are the
-    /// creatures that gave up, if it ended so; one that could have and was knocked out counts too.
-    fn end_deeds(&self, winner: Option<Side>, surrendered: &[Entity]) -> Option<FightEnd> {
+    /// scene's, or where no `on_end` rule holds. `surrendered` and `fled` are the creatures that
+    /// gave up or ran as it ended; those that left it before count with them (API-131), and so
+    /// does one that could have given up and was knocked out.
+    fn end_deeds(
+        &self,
+        winner: Option<Side>,
+        surrendered: &[Entity],
+        fled: &[String],
+        agreed: bool,
+    ) -> Option<FightEnd> {
         let encounter = self
             .scene_encounter
             .as_ref()
             .and_then(|id| self.scene.encounters.iter().find(|e| e.id == *id))?;
-        if winner != Some(Side::Party) {
+        let won = winner == Some(Side::Party);
+        if !won && !agreed {
             return None;
         }
         // The DM's own fight writes its deed only once no foe stands in the scene (API-65): a
@@ -647,8 +665,14 @@ impl Game {
         {
             return None;
         }
-        let mut yielded: Vec<String> = surrendered.iter().map(|e| self.handle_of(*e)).collect();
+        let gave_up = surrendered.iter().chain(&self.leavers.yielded);
+        let mut yielded: Vec<String> = gave_up.map(|e| self.handle_of(*e)).collect();
+        let mut ran: Vec<String> = fled.to_vec();
+        ran.extend(self.leavers.ran.iter().map(|gone| gone.handle.clone()));
+        let to_the_end = won && yielded.is_empty() && ran.is_empty();
         yielded.extend(self.taken_alive(encounter));
+        let named =
+            |counted: &[Handle], left: &[String]| counted.iter().any(|h| left.contains(&h.0));
         let deed = encounter
             .on_end
             .iter()
@@ -657,10 +681,11 @@ impl Game {
                 EndWhen::Surrender { yielded: counted } if own && counted.is_empty() => {
                     !yielded.is_empty()
                 }
-                EndWhen::Surrender { yielded: counted } => {
-                    counted.iter().any(|h| yielded.contains(&h.0))
-                }
-                EndWhen::Won {} => true,
+                EndWhen::Surrender { yielded: counted } => named(counted, &yielded),
+                EndWhen::Ran { who } if who.is_empty() => !ran.is_empty(),
+                EndWhen::Ran { who } => named(who, &ran),
+                EndWhen::Agreed {} => agreed,
+                EndWhen::Won {} => to_the_end,
             })?
             .remember
             .clone();
@@ -2196,6 +2221,7 @@ impl Game {
         self.scripted_turn = None;
         self.scripted_block = None;
         self.approach = None;
+        self.leavers = Default::default();
         self.drain();
         self.log_initiative();
         self.advance();
@@ -2839,9 +2865,9 @@ impl Game {
             .collect()
     }
 
-    /// Ends the running fight early, for a reason its scene encounter allows. The caller has
-    /// checked that a fight is running.
-    pub fn end_combat(&mut self, reason: EndCombatReason) -> Result<(), ApiError> {
+    /// Ends the running fight early, for a reason its scene encounter allows, or by what both sides
+    /// `agreed` on. The caller has checked that a fight is running.
+    pub fn end_combat(&mut self, reason: EndCombatReason, agreed: bool) -> Result<(), ApiError> {
         let (Some(core_id), Some(found)) = (
             self.running_encounter(),
             self.scene_encounter
@@ -2853,13 +2879,15 @@ impl Game {
                 "There is no combat in this scene to end.",
             ));
         };
-        let (surrendering, winner, reason) = self.early_end(found, reason)?;
+        let (surrendering, winner, reason) = self.early_end(found, reason, agreed)?;
         let participants = self.fighters(&core_id);
         let fleeing = if reason == CombatOverReason::Fled {
             self.standing_foes(&participants)
         } else {
             Vec::new()
         };
+
+        let fled: Vec<String> = fleeing.iter().map(|e| self.handle_of(*e)).collect();
 
         let round = self.round();
         self.drain();
@@ -2872,7 +2900,7 @@ impl Game {
             self.make_peace(&participants);
         }
         if reason == CombatOverReason::Fled {
-            let handles = fleeing.iter().map(|e| Handle(self.handle_of(*e))).collect();
+            let handles = fled.iter().cloned().map(Handle).collect();
             self.pending
                 .push(Pending::public(round, EventKind::Fled { handles }));
         }
@@ -2888,7 +2916,7 @@ impl Game {
             .creatures
             .retain(|c| !fleeing.contains(&c.entity));
         self.stand_up();
-        self.fight_end = self.end_deeds(winner, &surrendering);
+        self.fight_end = self.end_deeds(winner, &surrendering, &fled, agreed);
         self.pending.push(combat_over(round, winner, reason));
         self.pending.extend(xp);
         self.encounter = None;
@@ -2905,6 +2933,7 @@ impl Game {
         &self,
         found: &Encounter,
         reason: EndCombatReason,
+        agreed: bool,
     ) -> Result<(Vec<Entity>, Option<Side>, CombatOverReason), ApiError> {
         let id = &found.id;
         Ok(match reason {
@@ -2927,11 +2956,11 @@ impl Game {
                 (Vec::new(), None, CombatOverReason::Scenario)
             }
             EndCombatReason::Truce => {
-                if !self.truce_holds() {
+                if !agreed && !self.truce_holds() {
                     return Err(rejected(
                         RejectReason::ConditionNotMet,
                         format!(
-                            "No whole round of {id} has passed without a blow struck, so it is no truce yet."
+                            "No whole round of {id} has passed without a blow struck, so it is no truce yet, unless both sides agreed on one: then say why."
                         ),
                     ));
                 }
@@ -3059,6 +3088,10 @@ impl Game {
                 EncounterView {
                     id: e.id.clone(),
                     truce_available: running == Some(e.id.as_str()) && self.truce_holds(),
+                    running_away: match running {
+                        Some(id) if id == e.id => self.running_away(),
+                        _ => Vec::new(),
+                    },
                     surprises: self.scene_surprise(&e.id).filter(|_| running.is_none()),
                     running: running == Some(e.id.as_str()),
                     surrender_available: holding.is_some(),
@@ -3120,6 +3153,7 @@ impl Game {
             .iter()
             .filter_map(|h| self.entity(&h.0).ok())
             .filter(|e| life_state_name(&self.engine, *e) == "normal")
+            .filter(|e| !self.leavers.yielded.contains(e))
             .collect()
     }
 
@@ -3190,7 +3224,8 @@ impl Game {
             return false;
         }
         let down = |e: Entity| {
-            !systems::health::is_alive(&self.engine.world, e)
+            self.leavers.yielded.contains(&e)
+                || !systems::health::is_alive(&self.engine.world, e)
                 || life_state_name(&self.engine, e) != "normal"
         };
         condition.any_of.iter().any(|trigger| match trigger {
@@ -3204,7 +3239,9 @@ impl Game {
             SurrenderTrigger::StandingAtMost { count } => {
                 creatures.iter().filter(|e| !down(**e)).count() as u32 <= *count
             }
-            SurrenderTrigger::LeaderDown { handle } => self.entity(&handle.0).is_ok_and(down),
+            SurrenderTrigger::LeaderDown { handle } => {
+                self.leavers.ran(&handle.0) || self.entity(&handle.0).is_ok_and(down)
+            }
         })
     }
 
@@ -3767,7 +3804,7 @@ impl Game {
     pub fn wait(&self) -> Wait {
         match self.awaiting() {
             Awaiting::Nothing => Wait::Idle,
-            Awaiting::CombatOver { winner } => Wait::CombatOver { winner },
+            Awaiting::CombatOver { winner, reason } => Wait::CombatOver { winner, reason },
             Awaiting::Action { actor } => Wait::Action {
                 actor: self.handle_of(actor),
             },
@@ -4172,7 +4209,10 @@ impl Game {
                 self.log_driven_turn(actor);
             }
             match self.awaiting() {
-                Awaiting::Action { actor } if self.control_of(actor) == Some(Control::Scripted) => {
+                Awaiting::Action { actor }
+                    if self.control_of(actor) == Some(Control::Scripted)
+                        || self.leavers.runs(actor) =>
+                {
                     self.scripted_action(actor);
                 }
                 Awaiting::Reaction {
@@ -4223,6 +4263,10 @@ impl Game {
         if self.follow_order(actor) {
             return;
         }
+        let round = self.round().map_or(0, |r| r as usize);
+        if self.run_away(actor, round) {
+            return;
+        }
         let holds = self.scene.allies.contains(&actor);
         if !holds && self.follow_turning(actor) {
             return;
@@ -4234,11 +4278,6 @@ impl Game {
             self.hold_action(actor);
             return;
         }
-        let round = self
-            .encounter
-            .and_then(|id| self.engine.encounter(&id))
-            .map(|enc| enc.round())
-            .unwrap_or(0);
         let taken = match self.scripted_turn {
             Some((r, e, n)) if r == round && e == actor => n,
             _ => 0,
@@ -4812,6 +4851,9 @@ impl Game {
         let (party, hostile) = (standing(Side::Party), standing(Side::Hostile));
         let round = Some(running.round() as u32);
         let holds_a_hero = self.fight_holds_a_hero(&participants);
+        // The last foe gave up or ran, or else fell.
+        let reason = self.leavers.last.take().filter(|_| party && !hostile);
+        let reason = reason.unwrap_or(CombatOverReason::SideDown);
         if party && (hostile || holds_a_hero) {
             return false;
         }
@@ -4823,16 +4865,15 @@ impl Game {
             None
         };
         self.drain();
-        let xp = self.award_xp(&participants, winner, CombatOverReason::SideDown, &[]);
+        let xp = self.award_xp(&participants, winner, reason, &[]);
         systems::combat::end_encounter(&mut self.engine, &encounter);
         self.drain();
         self.log_let_go();
         self.stand_up();
-        self.fight_end = self.end_deeds(winner, &[]);
-        self.pending
-            .push(combat_over(round, winner, CombatOverReason::SideDown));
+        self.fight_end = self.end_deeds(winner, &[], &[], false);
+        self.pending.push(combat_over(round, winner, reason));
         self.pending.extend(xp);
-        self.winner = Some(winner);
+        self.winner = Some((winner, reason));
         true
     }
 
@@ -4868,8 +4909,8 @@ impl Game {
     }
 
     fn awaiting(&self) -> Awaiting {
-        if let Some(winner) = self.winner {
-            return Awaiting::CombatOver { winner };
+        if let Some((winner, reason)) = self.winner {
+            return Awaiting::CombatOver { winner, reason };
         }
         let Some(encounter) = self.encounter else {
             return Awaiting::Nothing;
@@ -4910,7 +4951,7 @@ impl Game {
                 "in explore mode; start_combat first".into()
             }
             Awaiting::Nothing => "not waiting on anyone".into(),
-            Awaiting::CombatOver { winner } => match winner {
+            Awaiting::CombatOver { winner, .. } => match winner {
                 Some(side) => format!("done, combat is over and the {} side won", side_word(*side)),
                 None => "done, combat is over with nobody standing".into(),
             },

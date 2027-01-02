@@ -3,6 +3,12 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.137, foes give up, run or come to terms one by one (API-131, 2027-01-02)
+- Additive (protocol §4.4): `stand_down{handles, how: yield | run, why}`; `end_combat` gains `why`, with which a `truce` waits for no quiet round; the DM's `EncounterView` gains `running_away`; an `on_end` rule's `when` gains `ran{who?}` and `agreed`.
+- Behaviour, and a change of meaning: `won` holds only when nobody of the other side gave up or ran; it held for any party win. `surrender{yielded}` holds for whoever gave up during the fight too, and needs no surrender condition in the scene: each name must be a participant, where it had to be in the condition (fewer `bad_scene`). `awaiting: combat_over` carries the reason in the event; it always said `side_down`. `because: {kind: down}` counts a foe that ran.
+- New fixture `stand_down.jsonl`, with the scene `stand_down_yard`. Recorded again, for their messages only: `errors.jsonl`, whose list of commands gains this one, `truce.jsonl` and `word_won.jsonl`.
+- The seat wire is unchanged: `why` is in no event, and a foe that leaves is told by `surrendered` and `fled`.
+
 ## 1.0.0-dev.136, a foe can be urged, and Advantage names its fact (API-130, 2027-01-02)
 - Additive (protocol §4.3): `request_check` gains the check kind `influence{target, skill, much_to_lose?}`, whose DC the engine sets, and `because`, the fact that gives Advantage: a check that succeeded, one of the target's side who is out of it, or being twice their number. The engine checks the fact. A saved scene's creature gains `unmoved`.
 - Behaviour: `request_check` is served in a fight, where an ability check takes the actor's action on its own turn; it was `not_implemented`. A check's log entries carry the round.

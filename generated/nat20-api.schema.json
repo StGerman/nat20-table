@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.136"
+    "version": "1.0.0-dev.137"
   },
   "$defs": {
     "Ability": {
@@ -1320,7 +1320,7 @@
           ]
         },
         {
-          "description": "One of the target's own side in this scene is down, dead or has given up. Only for an\n`influence` check.",
+          "description": "One of the target's own side in this scene is down, dead, has given up, or ran from the\nlast fight here. Only for an\n`influence` check.",
           "type": "object",
           "properties": {
             "handle": {
@@ -1975,6 +1975,24 @@
             "cmd": {
               "type": "string",
               "const": "end_combat"
+            },
+            "state": {
+              "description": "Projected for the request's `viewer`.",
+              "$ref": "#/$defs/State"
+            }
+          },
+          "required": [
+            "cmd",
+            "state"
+          ]
+        },
+        {
+          "description": "The state after the foes stood down, in explore mode when that ended the fight.",
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "stand_down"
             },
             "state": {
               "description": "Projected for the request's `viewer`.",
@@ -3445,6 +3463,13 @@
           "description": "Whether this encounter is the fight running now.",
           "type": "boolean"
         },
+        "running_away": {
+          "description": "The creatures of the running fight that will run on their next turn\n(`stand_down{run}`, API-131), in the order they were named. Left out when there are none.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Handle"
+          }
+        },
         "surprises": {
           "description": "The side the scene would have surprised if this encounter started now (decision D4). Left\nout when it would surprise nobody.",
           "anyOf": [
@@ -3497,7 +3522,7 @@
           "const": "scenario"
         },
         {
-          "description": "Both sides have stood down: a truce, a parley that held, foes that spare the fallen.\nAccepted in any fight once a whole round has passed with no blow (an attack, a saving\nthrow, a damage roll or damage taken), as the DM's `truce_available` shows; never listed in\n`end_reasons`. Nobody wins: every participant not on the party's side becomes `neutral`,\nand each stays where it is.",
+          "description": "Both sides have stood down: a truce, a parley that held, foes that spare the fallen.\nAccepted in any fight once a whole round has passed with no blow (an attack, a saving\nthrow, a damage roll or damage taken), as the DM's `truce_available` shows, or at once when\n`end_combat` says `why`; never listed in `end_reasons`. Nobody wins: every participant not on the party's side becomes `neutral`,\nand each stays where it is.",
           "type": "string",
           "const": "truce"
         }
@@ -3523,10 +3548,10 @@
       ]
     },
     "EndWhen": {
-      "description": "When an `on_end` rule holds. Every rule needs the party to have won.",
+      "description": "When an `on_end` rule holds. Every rule but `agreed` needs the party to have won.",
       "oneOf": [
         {
-          "description": "At least one of `yielded` is in the party's hands alive: the fight ended by\n`end_combat{reason:\"surrender\"}` and the `surrendered` event names it, or the party won\nand it lies knocked out. The encounter must declare a surrender condition, and each\nhandle must be one of its `creatures`.",
+          "description": "At least one of `yielded` is in the party's hands alive: it gave up in this fight, by\n`stand_down{yield}` or `end_combat{surrender}`, however the rest of it ended, or the\nfight's surrender condition names it and it lies knocked out. Each handle must be a\nparticipant.",
           "type": "object",
           "properties": {
             "kind": {
@@ -3547,7 +3572,42 @@
           ]
         },
         {
-          "description": "`combat_over` names the party as the winner, for any reason.",
+          "description": "At least one of `who` got away: it ran in this fight, by `stand_down{run}` or\n`end_combat{fled}`, however the rest of it ended (API-131).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "ran"
+            },
+            "who": {
+              "description": "The creatures whose flight counts, each a participant; none means any of them.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Handle"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "The two sides came to terms: `end_combat{truce}` with `why` (API-131). Nobody wins.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "agreed"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "The party won, and nobody gave up or ran in this fight (API-131).",
           "type": "object",
           "properties": {
             "kind": {
@@ -9296,7 +9356,7 @@
           ]
         },
         {
-          "description": "Ends the running fight early, only for a reason its encounter allows: `surrender` while\nits surrender condition holds, `scenario` or `fled` when it lists that end reason, `truce`\nin any fight once a whole round has passed with no blow struck. A fight that ends by itself\n(a side is down) needs no `end_combat`: the scene is already back in explore mode.",
+          "description": "Ends the running fight early, only for a reason its encounter allows: `surrender` while\nits surrender condition holds, `scenario` or `fled` when it lists that end reason, `truce`\nin any fight once a whole round has passed with no blow struck, or at once with `why`. A\nfight that ends by itself (nobody of a side is left in it) needs no `end_combat`: the scene\nis already back in explore mode.",
           "type": "object",
           "properties": {
             "cmd": {
@@ -9306,11 +9366,53 @@
             "reason": {
               "description": "Why combat ends.",
               "$ref": "#/$defs/EndCombatReason"
+            },
+            "why": {
+              "description": "With `truce`, what the two sides agreed on (API-131): the fight then ends at once,\nwith no quiet round before it. `bad_request` with any other reason.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/StandDownWhy"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
             "cmd",
             "reason"
+          ]
+        },
+        {
+          "description": "Takes some of the foes out of the running fight while the rest fight on, for `dm` only\n(API-131; protocol §4.4): they give up, or run on their next turn. The engine's log keeps\n`why` with the request; no player's view has it.",
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "stand_down"
+            },
+            "handles": {
+              "description": "Who: hostile creatures of the fight, on their feet, each once.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Handle"
+              }
+            },
+            "how": {
+              "description": "What they do.",
+              "$ref": "#/$defs/StandDown"
+            },
+            "why": {
+              "description": "What moved them.",
+              "$ref": "#/$defs/StandDownWhy"
+            }
+          },
+          "required": [
+            "cmd",
+            "handles",
+            "how",
+            "why"
           ]
         },
         {
@@ -9800,7 +9902,7 @@
               "const": "start_fight"
             },
             "end_reasons": {
-              "description": "Other early ends `end_combat` accepts for this fight: `scenario` or `fled`. Not with\n`on_end` (`bad_request`): a flight is a party win and would write the `won` deed. A\n`truce` needs no listing and is never listed.",
+              "description": "Other early ends `end_combat` accepts for this fight: `scenario` or `fled`. Not with\n`on_end` (`bad_request`): one by one, foes run with `stand_down`. A `truce` needs no\nlisting and is never listed.",
               "type": "array",
               "items": {
                 "$ref": "#/$defs/EndCombatReason"
@@ -11903,6 +12005,62 @@
         "aim",
         "point",
         "distance_ft"
+      ]
+    },
+    "StandDown": {
+      "description": "How foes leave a fight that goes on (API-131).",
+      "oneOf": [
+        {
+          "description": "They give up now: `neutral`, out of the Initiative order, and captives, as after\n`end_combat{surrender}`.",
+          "type": "string",
+          "const": "yield"
+        },
+        {
+          "description": "They run: on its next turn each goes as far from its enemies as its Speed and a Dash take\nit, open to Opportunity Attacks on the way. On its feet with no enemy beside it when that\nturn ends, it leaves the scene; else it tries again on its next one.",
+          "type": "string",
+          "const": "run"
+        }
+      ]
+    },
+    "StandDownWhy": {
+      "description": "What moved a foe to stop fighting (API-131): what the DM answers for.",
+      "oneOf": [
+        {
+          "description": "An ability check of this session that succeeded.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "roll"
+            },
+            "roll_id": {
+              "description": "The check's roll.",
+              "$ref": "#/$defs/RollId"
+            }
+          },
+          "required": [
+            "kind",
+            "roll_id"
+          ]
+        },
+        {
+          "description": "It was willing without a roll: what it wanted, and what it got.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "wanted"
+            },
+            "text": {
+              "description": "In a few words, 200 characters at most.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ]
+        }
       ]
     },
     "State": {

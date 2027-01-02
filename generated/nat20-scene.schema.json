@@ -122,7 +122,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.136"
+    "version": "1.0.0-dev.137"
   },
   "$defs": {
     "Ability": {
@@ -599,7 +599,7 @@
           "const": "scenario"
         },
         {
-          "description": "Both sides have stood down: a truce, a parley that held, foes that spare the fallen.\nAccepted in any fight once a whole round has passed with no blow (an attack, a saving\nthrow, a damage roll or damage taken), as the DM's `truce_available` shows; never listed in\n`end_reasons`. Nobody wins: every participant not on the party's side becomes `neutral`,\nand each stays where it is.",
+          "description": "Both sides have stood down: a truce, a parley that held, foes that spare the fallen.\nAccepted in any fight once a whole round has passed with no blow (an attack, a saving\nthrow, a damage roll or damage taken), as the DM's `truce_available` shows, or at once when\n`end_combat` says `why`; never listed in `end_reasons`. Nobody wins: every participant not on the party's side becomes `neutral`,\nand each stays where it is.",
           "type": "string",
           "const": "truce"
         }
@@ -625,10 +625,10 @@
       ]
     },
     "EndWhen": {
-      "description": "When an `on_end` rule holds. Every rule needs the party to have won.",
+      "description": "When an `on_end` rule holds. Every rule but `agreed` needs the party to have won.",
       "oneOf": [
         {
-          "description": "At least one of `yielded` is in the party's hands alive: the fight ended by\n`end_combat{reason:\"surrender\"}` and the `surrendered` event names it, or the party won\nand it lies knocked out. The encounter must declare a surrender condition, and each\nhandle must be one of its `creatures`.",
+          "description": "At least one of `yielded` is in the party's hands alive: it gave up in this fight, by\n`stand_down{yield}` or `end_combat{surrender}`, however the rest of it ended, or the\nfight's surrender condition names it and it lies knocked out. Each handle must be a\nparticipant.",
           "type": "object",
           "properties": {
             "kind": {
@@ -649,7 +649,42 @@
           ]
         },
         {
-          "description": "`combat_over` names the party as the winner, for any reason.",
+          "description": "At least one of `who` got away: it ran in this fight, by `stand_down{run}` or\n`end_combat{fled}`, however the rest of it ended (API-131).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "ran"
+            },
+            "who": {
+              "description": "The creatures whose flight counts, each a participant; none means any of them.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Handle"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "The two sides came to terms: `end_combat{truce}` with `why` (API-131). Nobody wins.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "agreed"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "The party won, and nobody gave up or ran in this fight (API-131).",
           "type": "object",
           "properties": {
             "kind": {

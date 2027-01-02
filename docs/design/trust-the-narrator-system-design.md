@@ -108,14 +108,15 @@ Written down. What it loses are effects that outlast ten minutes on somebody lef
 | The call | In the engine |
 | --- | --- |
 | `stand_down{yield}` | the foes become `neutral` and leave the fight (core's `remove_participant`); `surrendered` names them; they are captives as now |
-| `stand_down{run}` | the foe is marked. On its next turn the scripted player walks it along the longest way from those who can strike it, with Dash, through core's own walk, so blows of opportunity are core's. On its feet at the end of that turn, it leaves, and `fled` names it |
+| `stand_down{run}` | the foe is marked, and the DM's view names it. On its next turn the engine plays it, whoever's control it is under: away from its nearest enemy as far as its Speed goes, Dash, and on, through core's own walk, so blows of opportunity are core's. On its feet and clear of everybody at the end of that turn, it leaves, and `fled` names it. Held or hemmed in, it stays and tries again |
 | `end_combat{truce, why}` | as the truce of today, without the quiet round |
 
 - The fight ends by itself when no foe is left in it: with `surrender` if any of the last gave up, else with `fled`.
 - **XP** is counted once, at the end, from a list the fight keeps of who left and how. F8's shares are today's.
 - **Deeds** read the same list: `surrender` if one named in the rule gave up, `ran` if one got away, `agreed` after a truce with a reason, `won` only when the list is empty. The first rule that holds writes, as today, so a file decides what matters most by its order.
 - **The human's word** (F5) is asked by the table before the call reaches the engine, by the question that exists for a surrender.
-- A creature that runs has no way out on the map: our maps have no doors out. "The longest way" is the anchor of the scene farthest by foot from the party. What the table sees is a token that goes for the edge and is gone.
+- A creature that runs has no way out on the map: our maps have no doors out. It goes wherever takes it farthest from its nearest enemy. What the table sees is a token that goes for the edge and is gone.
+- `why` stays in the log of requests: an event that carried it would change the seat wire, and no player may read it anyway.
 
 ## 7. Who may appear (B1 to B4)
 

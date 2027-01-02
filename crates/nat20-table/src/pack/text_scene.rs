@@ -42,9 +42,13 @@ pub struct Find {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OnEndWhen {
-    /// The fight ended in surrender.
+    /// A foe gave up, however the rest of the fight ended.
     Surrender,
-    /// Any other party win.
+    /// A foe ran and got away (API-131).
+    Ran,
+    /// The two sides came to terms (API-131).
+    Agreed,
+    /// The party won, and nobody gave up or ran.
     Won,
 }
 
@@ -599,8 +603,8 @@ pub fn expand_seated(dir: &Path, raw: &Json, table: Option<&super::characters::T
     }
 }
 
-/// The header's `on_end` as the engine's rules: a surrender rule names nobody, so any surrender
-/// counts.
+/// The header's `on_end` as the engine's rules: a surrender or flight rule names nobody, so any
+/// foe's counts.
 pub fn end_rules(header: &Header) -> Vec<EndRule> {
     header
         .on_end
@@ -608,6 +612,8 @@ pub fn end_rules(header: &Header) -> Vec<EndRule> {
         .map(|rule| EndRule {
             when: match rule.when {
                 OnEndWhen::Surrender => EndWhen::Surrender { yielded: vec![] },
+                OnEndWhen::Ran => EndWhen::Ran { who: vec![] },
+                OnEndWhen::Agreed => EndWhen::Agreed {},
                 OnEndWhen::Won => EndWhen::Won {},
             },
             remember: rule.remember.clone(),
@@ -718,6 +724,21 @@ mod tests {
         assert_eq!(
             serde_json::to_value(end_rules(&scene.header)).unwrap(),
             json!([{"when": {"kind": "surrender"}, "remember": "snitt_yielded"}])
+        );
+    }
+
+    /// Every way out of a fight may have its deed (API-131); a header names nobody, so any foe's
+    /// flight counts.
+    #[test]
+    fn a_fights_rules_name_a_flight_and_a_deal() {
+        let ways = "  - when: ran\n    remember: one_got_away\n  - when: agreed\n    remember: deal_struck\nchecks:";
+        let scene = parse("s3", &YARD.replace("checks:", ways)).unwrap();
+        assert_eq!(
+            serde_json::to_value(&end_rules(&scene.header)[1..]).unwrap(),
+            json!([
+                {"when": {"kind": "ran"}, "remember": "one_got_away"},
+                {"when": {"kind": "agreed"}, "remember": "deal_struck"}
+            ])
         );
     }
 

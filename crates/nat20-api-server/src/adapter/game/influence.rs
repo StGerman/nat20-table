@@ -201,12 +201,15 @@ impl Game {
             return refuse(format!("{} is no foe of the actor's.", foe.handle));
         }
         if let Fact::Down { handle } = because {
+            if self.leavers.ran(handle) {
+                return Ok(format!("{handle} ran"));
+            }
             let fallen = self.entity(handle)?;
             let out =
                 self.yielded.contains(&fallen) || life_state_name(&self.engine, fallen) != "normal";
             if fallen == foe.entity || !self.was_foe(fallen) || !out {
                 return refuse(format!(
-                    "{handle} gives no Advantage: it must be another of {}'s side who is down or has given up.",
+                    "{handle} gives no Advantage: it must be another of {}'s side who is down, ran or has given up.",
                     foe.handle
                 ));
             }

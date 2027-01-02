@@ -254,11 +254,27 @@ pub enum Command {
     },
     /// Ends the running fight early, only for a reason its encounter allows: `surrender` while
     /// its surrender condition holds, `scenario` or `fled` when it lists that end reason, `truce`
-    /// in any fight once a whole round has passed with no blow struck. A fight that ends by itself
-    /// (a side is down) needs no `end_combat`: the scene is already back in explore mode.
+    /// in any fight once a whole round has passed with no blow struck, or at once with `why`. A
+    /// fight that ends by itself (nobody of a side is left in it) needs no `end_combat`: the scene
+    /// is already back in explore mode.
     EndCombat {
         /// Why combat ends.
         reason: EndCombatReason,
+        /// With `truce`, what the two sides agreed on (API-131): the fight then ends at once,
+        /// with no quiet round before it. `bad_request` with any other reason.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        why: Option<StandDownWhy>,
+    },
+    /// Takes some of the foes out of the running fight while the rest fight on, for `dm` only
+    /// (API-131; protocol §4.4): they give up, or run on their next turn. The engine's log keeps
+    /// `why` with the request; no player's view has it.
+    StandDown {
+        /// Who: hostile creatures of the fight, on their feet, each once.
+        handles: Vec<Handle>,
+        /// What they do.
+        how: StandDown,
+        /// What moved them.
+        why: StandDownWhy,
     },
     /// Places the creatures of a spawn the scene declares `when: dm`, each at its own placement.
     /// A spawn is placed at most once per scene (`rejected` / `already_spawned`); one the engine
@@ -488,8 +504,8 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         surrender: Option<SurrenderCondition>,
         /// Other early ends `end_combat` accepts for this fight: `scenario` or `fled`. Not with
-        /// `on_end` (`bad_request`): a flight is a party win and would write the `won` deed. A
-        /// `truce` needs no listing and is never listed.
+        /// `on_end` (`bad_request`): one by one, foes run with `stand_down`. A `truce` needs no
+        /// listing and is never listed.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         end_reasons: Vec<EndCombatReason>,
         /// What the world remembers when the fight ends, as a scene encounter's `on_end`, with
@@ -803,7 +819,8 @@ pub enum CheckReason {
         /// The check's roll.
         roll_id: RollId,
     },
-    /// One of the target's own side in this scene is down, dead or has given up. Only for an
+    /// One of the target's own side in this scene is down, dead, has given up, or ran from the
+    /// last fight here. Only for an
     /// `influence` check.
     Down {
         /// That creature, not the target itself.
@@ -861,10 +878,39 @@ pub enum EndCombatReason {
     Scenario,
     /// Both sides have stood down: a truce, a parley that held, foes that spare the fallen.
     /// Accepted in any fight once a whole round has passed with no blow (an attack, a saving
-    /// throw, a damage roll or damage taken), as the DM's `truce_available` shows; never listed in
-    /// `end_reasons`. Nobody wins: every participant not on the party's side becomes `neutral`,
+    /// throw, a damage roll or damage taken), as the DM's `truce_available` shows, or at once when
+    /// `end_combat` says `why`; never listed in `end_reasons`. Nobody wins: every participant not on the party's side becomes `neutral`,
     /// and each stays where it is.
     Truce,
+}
+
+/// How foes leave a fight that goes on (API-131).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StandDown {
+    /// They give up now: `neutral`, out of the Initiative order, and captives, as after
+    /// `end_combat{surrender}`.
+    Yield,
+    /// They run: on its next turn each goes as far from its enemies as its Speed and a Dash take
+    /// it, open to Opportunity Attacks on the way. On its feet with no enemy beside it when that
+    /// turn ends, it leaves the scene; else it tries again on its next one.
+    Run,
+}
+
+/// What moved a foe to stop fighting (API-131): what the DM answers for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum StandDownWhy {
+    /// An ability check of this session that succeeded.
+    Roll {
+        /// The check's roll.
+        roll_id: RollId,
+    },
+    /// It was willing without a roll: what it wanted, and what it got.
+    Wanted {
+        /// In a few words, 200 characters at most.
+        text: String,
+    },
 }
 
 /// One response line written by the engine, answering exactly one [`Request`].
@@ -1005,6 +1051,11 @@ pub enum CommandResult {
     },
     /// The state after combat ended, in explore mode.
     EndCombat {
+        /// Projected for the request's `viewer`.
+        state: State,
+    },
+    /// The state after the foes stood down, in explore mode when that ended the fight.
+    StandDown {
         /// Projected for the request's `viewer`.
         state: State,
     },

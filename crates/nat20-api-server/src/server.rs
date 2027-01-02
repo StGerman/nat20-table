@@ -340,6 +340,10 @@ fn dm_only(command: &Command, viewer: &Viewer, in_combat: bool) -> Result<(), Ap
         {
             "influence and because are the DM's to send; send them as dm."
         }
+        // What moves a foe to stop is the story's to say (§4.4).
+        Command::StandDown { .. } if *viewer != Viewer::Dm => {
+            "stand_down is the DM's to send; send it as dm."
+        }
         // When a hold has run its course is the story's to say (§4.22).
         Command::Release { .. } if *viewer != Viewer::Dm => {
             "release is the DM's to send; send it as dm."
@@ -424,7 +428,8 @@ fn play(
             alerted,
         } => session.start_combat(encounter_id, *alerted, viewer),
         Command::GetState => session.state(viewer),
-        Command::EndCombat { reason } => session.end_combat(*reason, viewer),
+        Command::EndCombat { reason, why } => session.end_combat(*reason, why.as_ref(), viewer),
+        Command::StandDown { handles, how, why } => session.stand_down(handles, *how, why, viewer),
         Command::LegalActions { actor } => session.legal_actions(&actor.0, viewer),
         Command::Submit { .. } => submit(session, command, viewer),
         Command::React {

@@ -15,11 +15,11 @@ use nat20_ledger::{Asset, Entry, Holder, Holdings, Journal, Reason};
 
 use nat20_api_contract::{
     ApiError, ArrivalPurse, Awaiting, CameTo, CarriedScene, CastSeat, CheckReason, CheckSpec,
-    CombatOverReason, Command, CommandResult, EndCombatReason, ErrorCode, Event, EventKind, Goods,
-    Handle, HelpSpec, HitDiceSpend, LedgerGoods, LedgerReason, LeftCreature, LeftLife, LeftScene,
-    Lodging, Mode, MoveTarget, NightView, OptionId, Pace, PromptId, ROSTER_FORMAT, ReactionTrigger,
-    RejectReason, RollId, RollView, Roster, RosterStart, RosterWorld, SceneFile, Side, State,
-    TimeSpan, Visibility,
+    Command, CommandResult, EndCombatReason, ErrorCode, Event, EventKind, Goods, Handle, HelpSpec,
+    HitDiceSpend, LedgerGoods, LedgerReason, LeftCreature, LeftLife, LeftScene, Lodging, Mode,
+    MoveTarget, NightView, OptionId, Pace, PromptId, ROSTER_FORMAT, ReactionTrigger, RejectReason,
+    RollId, RollView, Roster, RosterStart, RosterWorld, SceneFile, Side, StandDown, StandDownWhy,
+    State, TimeSpan, Visibility,
 };
 
 mod cards;
@@ -47,6 +47,9 @@ struct Prompt {
     /// The event a reaction answers (the log head for an action prompt).
     event_seq: u64,
 }
+
+/// The longest `why` a foe's change of heart may take, in characters.
+const WHY_MAX: usize = 200;
 
 pub struct Session {
     data_dir: PathBuf,
@@ -1747,8 +1750,18 @@ impl Session {
     pub fn end_combat(
         &mut self,
         reason: EndCombatReason,
+        why: Option<&StandDownWhy>,
         viewer: &Viewer,
     ) -> Result<CommandResult, ApiError> {
+        if let Some(why) = why {
+            if reason != EndCombatReason::Truce {
+                return Err(error(
+                    ErrorCode::BadRequest,
+                    "Only a truce says why: the other ends are the scene's.",
+                ));
+            }
+            self.check_why(why)?;
+        }
         let game = self.game_mut()?;
         if game.mode() == Mode::Explore {
             let message = if matches!(game.wait(), Wait::CombatOver { .. }) {
@@ -1758,11 +1771,55 @@ impl Session {
             };
             return Err(error(ErrorCode::WrongMode, message));
         }
-        let result = game.end_combat(reason);
+        let result = game.end_combat(reason, why.is_some());
         self.after_decision(result)?;
         Ok(CommandResult::EndCombat {
             state: self.state_for(viewer)?,
         })
+    }
+
+    /// Takes some foes out of the running fight, for what the DM says moved them (API-131).
+    pub fn stand_down(
+        &mut self,
+        handles: &[Handle],
+        how: StandDown,
+        why: &StandDownWhy,
+        viewer: &Viewer,
+    ) -> Result<CommandResult, ApiError> {
+        self.check_why(why)?;
+        let result = self.game_mut()?.stand_down(handles, how);
+        self.after_decision(result)?;
+        Ok(CommandResult::StandDown {
+            state: self.state_for(viewer)?,
+        })
+    }
+
+    /// Checks what the DM answers for: a check that did succeed, or what the foe wanted, in words.
+    fn check_why(&self, why: &StandDownWhy) -> Result<(), ApiError> {
+        match why {
+            StandDownWhy::Roll { roll_id: id } => {
+                let worked = self.log.iter().any(|event| {
+                    matches!(&event.kind, EventKind::CheckResolved { roll_id, success: true, .. } if roll_id == id)
+                });
+                if worked {
+                    return Ok(());
+                }
+                Err(rejected(
+                    RejectReason::ConditionNotMet,
+                    format!("{} is no check of this session that succeeded.", id.0),
+                ))
+            }
+            StandDownWhy::Wanted { text } => {
+                let length = text.trim().chars().count();
+                if (1..=WHY_MAX).contains(&length) {
+                    return Ok(());
+                }
+                Err(error(
+                    ErrorCode::BadRequest,
+                    format!("Say what they wanted and got, in 1 to {WHY_MAX} characters."),
+                ))
+            }
+        }
     }
 
     pub fn state(&self, viewer: &Viewer) -> Result<CommandResult, ApiError> {
@@ -2430,10 +2487,7 @@ impl Session {
                 },
                 None => Awaiting::Idle,
             },
-            Wait::CombatOver { winner } => Awaiting::CombatOver {
-                winner,
-                reason: CombatOverReason::SideDown,
-            },
+            Wait::CombatOver { winner, reason } => Awaiting::CombatOver { winner, reason },
             Wait::Action { actor } => Awaiting::Action {
                 prompt_id,
                 actor: Handle(actor),
