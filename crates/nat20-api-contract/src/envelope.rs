@@ -446,6 +446,9 @@ pub enum Command {
         /// The item on the ground, by its handle.
         item: Handle,
     },
+    /// Every creature the SRD's stat blocks hold, for `place_creature` (API-132; protocol §4.10).
+    /// The DM's command. It is the same for the whole session, rolls nothing and logs nothing.
+    Bestiary,
     /// Places one monster the scene file doesn't list, for a story beat no authored spawn fits
     /// (API-33, decision 0035; protocol §4.10). The DM's command: the game's DM tool takes the
     /// stat block and its `carries` from the pack's `stat_blocks` list, never from the DM's own
@@ -482,6 +485,12 @@ pub enum Command {
         /// pack's `stat_blocks` entry. Never on the party's side.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         hurt: Option<crate::Hurt>,
+        /// Refuse it if the party couldn't face it (API-132): a Challenge Rating above the
+        /// party's level, or, for a foe, more Experience Points than the SRD's High budget for this
+        /// party leaves beside the foes on their feet (`rejected`, `condition_not_met`). For a creature
+        /// no pack entry names; never on the party's side.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        capped: bool,
     },
     /// Starts a fight no authored encounter fits, among creatures present (API-34, decision
     /// 0035; protocol §4.4). The DM's command, and the one exception to "participants come from
@@ -884,6 +893,19 @@ pub enum EndCombatReason {
     Truce,
 }
 
+/// One creature of the [`Command::Bestiary`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct BestiaryEntry {
+    /// The stat block id, as `place_creature`'s `monster`.
+    pub monster: String,
+    /// What the stat block calls it.
+    pub name: String,
+    /// Its Challenge Rating, as the SRD writes it: `1/4`, `2`.
+    pub challenge_rating: String,
+    /// What it is worth in Experience Points.
+    pub xp: u32,
+}
+
 /// How foes leave a fight that goes on (API-131).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -1111,6 +1133,11 @@ pub enum CommandResult {
     StartFight {
         /// Projected for the request's `viewer`.
         state: State,
+    },
+    /// What `place_creature` can place.
+    Bestiary {
+        /// By Challenge Rating, then by id.
+        creatures: Vec<BestiaryEntry>,
     },
     /// The state after the creature is placed.
     PlaceCreature {

@@ -160,7 +160,8 @@ A scene creature with `pregen: "<id>"` is built from the build whose `id` is `<i
 | `pick_up` | `actor`, `item` (a ground item's handle) | `{}` | DM, out of combat (§4.19) |
 | `lay_mark` | `by`, `effect`, `handle`, `name`, `kind: sound\|image`, `near`, `toward?`, `ft?` | `State` | DM (§4.24) |
 | `notice_mark` | `mark`, `noticed[]` | `State` | DM, out of combat (§4.24) |
-| `place_creature` | `handle`, `monster`, `side`, `at`, `name?`, `carries?`, `npc?`, `stays?`, `hurt?` | `{state, handle}` | DM (§4.10) |
+| `bestiary` | | `{creatures: [{monster, name, challenge_rating, xp}]}` | DM (§4.10) |
+| `place_creature` | `handle`, `monster`, `side`, `at`, `name?`, `carries?`, `npc?`, `stays?`, `hurt?`, `capped?` | `{state, handle}` | DM (§4.10) |
 | `start_fight` | `participants[]`, `surprised?`, `surrender?`, `end_reasons?`, `on_end?` | `State` | DM, for a fight no authored encounter fits, under the terms the DM names (§4.4) |
 | `start_campaign` | `party[]`, `human?` (the human's creature, a party member) | `State` with `world` | game loop as DM, once (§4.11) |
 | `travel` | `actor`, `to?` (place or road id), `pace: fast\|normal\|slow` | `{leg, state}` | the caravan's driver, as itself (§4.11) |
@@ -339,8 +340,11 @@ Out of combat (`wrong_mode` in a fight), between two creatures within 5 feet of 
 
 ### 4.10 Creatures the scene file doesn't list
 
-`place_creature{handle, monster, side, at, name?, carries?, npc?, stays?, hurt?}` places one monster for a story beat no authored spawn fits (API-33, decision 0035). It is the DM's command; a player's tools never bind it. The game's DM tool takes `monster`, `carries` and `hurt` only from the pack's `stat_blocks` list in `adventure.json`, so the coin a creature carries is authored, never named by the DM; the engine doesn't read `adventure.json` and trusts its single client for that, as for everything else (§5).
+`place_creature{handle, monster, side, at, name?, carries?, npc?, stays?, hurt?, capped?}` places one monster for a story beat no authored spawn fits (API-33, decision 0035). It is the DM's command; a player's tools never bind it. The game's DM tool takes `monster`, `carries` and `hurt` only from the pack's `stat_blocks` list in `adventure.json`, so the coin a creature carries is authored, never named by the DM; the engine doesn't read `adventure.json` and trusts its single client for that, as for everything else (§5).
 
+- **Any creature of the SRD** (API-132, decision 0182). `bestiary` lists the SRD's stat blocks, the weakest first, each with its Challenge Rating and what it is worth; our own blocks (`nat20_demo::`) belong to the stories that name them and are not in it. The DM only (`not_visible`). It reads the registry, so it is the same all session, and it logs nothing.
+- **`capped: true`** refuses a creature this party couldn't face (`rejected`, `condition_not_met`): one whose Challenge Rating is above the highest level in the party, and a hostile one that would take the foes on their feet over the SRD's High XP budget for the characters in the scene, standing or not. The message says what still fits. The client sends it for a creature no entry of the pack names; an authored one is never measured, since the scene answers for it. On the party's side it is `bad_request`.
+- **Somebody the DM makes up** is a person like any other: an `npc` id the client makes from their name is enough, and the engine keeps their wounds, and their death as `killed_<npc>`.
 - **Checked before anything changes:**
   - `handle` must be a plain name that no creature of the scene, no spawn of the scene file and no item on its ground (§4.19) uses, and not `dm` or `world`; otherwise `bad_request`.
   - `name`, when given, is one line of at most 40 characters with no control characters (`bad_request`).

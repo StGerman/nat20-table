@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.138, any creature the party can face (API-132, 2027-01-02)
+- Additive (protocol §4.10): `bestiary`, the SRD's stat blocks with their Challenge Ratings and Experience Points; `place_creature` gains `capped`, which refuses a creature above the party's level or a foe over the SRD's High budget for it, and says what fits.
+- New fixture `bestiary.jsonl`. It holds no list, which grows with core. Recorded again: `errors.jsonl`, whose list of commands gains this one.
+- The seat wire is unchanged.
+
 ## 1.0.0-dev.137, foes give up, run or come to terms one by one (API-131, 2027-01-02)
 - Additive (protocol §4.4): `stand_down{handles, how: yield | run, why}`; `end_combat` gains `why`, with which a `truce` waits for no quiet round; the DM's `EncounterView` gains `running_away`; an `on_end` rule's `when` gains `ran{who?}` and `agreed`.
 - Behaviour, and a change of meaning: `won` holds only when nobody of the other side gave up or ran; it held for any party win. `surrender{yielded}` holds for whoever gave up during the fight too, and needs no surrender condition in the scene: each name must be a participant, where it had to be in the condition (fewer `bad_scene`). `awaiting: combat_over` carries the reason in the event; it always said `side_down`. `because: {kind: down}` counts a foe that ran.

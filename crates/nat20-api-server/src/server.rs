@@ -340,6 +340,10 @@ fn dm_only(command: &Command, viewer: &Viewer, in_combat: bool) -> Result<(), Ap
         {
             "influence and because are the DM's to send; send them as dm."
         }
+        // What could turn up is the story's to know (§4.10).
+        Command::Bestiary if *viewer != Viewer::Dm => {
+            "bestiary is the DM's to send; send it as dm."
+        }
         // What moves a foe to stop is the story's to say (§4.4).
         Command::StandDown { .. } if *viewer != Viewer::Dm => {
             "stand_down is the DM's to send; send it as dm."
@@ -479,6 +483,9 @@ fn play(
         | Command::PickUp { .. } => things(session, command),
         Command::LayMark { .. } => session.lay_mark(command, viewer),
         Command::NoticeMark { mark, noticed } => session.notice_mark(&mark.0, noticed, viewer),
+        Command::Bestiary => Ok(CommandResult::Bestiary {
+            creatures: crate::adapter::monster::bestiary(),
+        }),
         Command::PlaceCreature { .. } => session.place_creature(command, viewer),
         Command::StartFight { .. } => session.start_fight(command, viewer),
         Command::Mention { npcs } => session.mention(npcs, viewer),

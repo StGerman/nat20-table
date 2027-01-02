@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.137"
+    "version": "1.0.0-dev.138"
   },
   "$defs": {
     "Ability": {
@@ -754,6 +754,36 @@
             "kind"
           ]
         }
+      ]
+    },
+    "BestiaryEntry": {
+      "description": "One creature of the [`Command::Bestiary`].",
+      "type": "object",
+      "properties": {
+        "challenge_rating": {
+          "description": "Its Challenge Rating, as the SRD writes it: `1/4`, `2`.",
+          "type": "string"
+        },
+        "monster": {
+          "description": "The stat block id, as `place_creature`'s `monster`.",
+          "type": "string"
+        },
+        "name": {
+          "description": "What the stat block calls it.",
+          "type": "string"
+        },
+        "xp": {
+          "description": "What it is worth in Experience Points.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "monster",
+        "name",
+        "challenge_rating",
+        "xp"
       ]
     },
     "Binding": {
@@ -2240,6 +2270,27 @@
           "required": [
             "cmd",
             "state"
+          ]
+        },
+        {
+          "description": "What `place_creature` can place.",
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "bestiary"
+            },
+            "creatures": {
+              "description": "By Challenge Rating, then by id.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/BestiaryEntry"
+              }
+            }
+          },
+          "required": [
+            "cmd",
+            "creatures"
           ]
         },
         {
@@ -9821,12 +9872,29 @@
           ]
         },
         {
+          "description": "Every creature the SRD's stat blocks hold, for `place_creature` (API-132; protocol §4.10).\nThe DM's command. It is the same for the whole session, rolls nothing and logs nothing.",
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "bestiary"
+            }
+          },
+          "required": [
+            "cmd"
+          ]
+        },
+        {
           "description": "Places one monster the scene file doesn't list, for a story beat no authored spawn fits\n(API-33, decision 0035; protocol §4.10). The DM's command: the game's DM tool takes the\nstat block and its `carries` from the pack's `stat_blocks` list, never from the DM's own\nwords. The engine refuses an unknown stat block, a taken handle and an anchor the scene\ndoesn't have, and puts the creature on the nearest free spot within 10 feet of `at`. The\ncreature takes `side` whatever its faction: the engine sets attitudes to match (MON-11).\nDuring a fight it joins it, as a spawn does. It is gone with the scene, like the scene's\nown creatures.",
           "type": "object",
           "properties": {
             "at": {
               "description": "Where it is placed: an anchor of this scene or a point.",
               "$ref": "#/$defs/Placement"
+            },
+            "capped": {
+              "description": "Refuse it if the party couldn't face it (API-132): a Challenge Rating above the\nparty's level, or, for a foe, more Experience Points than the SRD's High budget for this\nparty leaves beside the foes on their feet (`rejected`, `condition_not_met`). For a creature\nno pack entry names; never on the party's side.",
+              "type": "boolean"
             },
             "carries": {
               "description": "Coin and items it carries, from the pack's `stat_blocks` entry. DM-only until looted.",

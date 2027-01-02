@@ -2246,6 +2246,7 @@ impl Session {
             npc,
             stays,
             hurt,
+            capped,
         } = command
         else {
             unreachable!("the server dispatches place_creature here");
@@ -2313,7 +2314,11 @@ impl Session {
             bound: None,
             with: None,
         };
-        let result = self.game_mut()?.place_def(&def, monster, name.as_deref());
+        let game = self.game_mut()?;
+        if *capped {
+            game.can_be_faced(monster, *side)?;
+        }
+        let result = game.place_def(&def, monster, name.as_deref());
         // Like a spawn, placing is not a decision: a pending prompt keeps its id.
         self.push_entries();
         result?;
