@@ -488,6 +488,11 @@ pub fn sheet(viewer: &Viewer, sheet: Sheet) -> Option<Sheet> {
     }
 }
 
+/// Whether the loaded scene stands as the party left it, which is the DM's to know (the §5 table).
+pub fn again(viewer: &Viewer, again: bool) -> bool {
+    again && *viewer == Viewer::Dm
+}
+
 /// Whether `viewer` may list `actor`'s options, with their `unavailable` reasons and the turn's
 /// `budget`: its owner and the DM only (Rule 3, the §5 table), as for a sheet.
 pub fn lists_options(viewer: &Viewer, actor: &str) -> bool {
