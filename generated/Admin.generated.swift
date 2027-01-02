@@ -99,8 +99,8 @@ public enum Admin {
 
     /// Who plays the clerk of the arrivals book.
     public enum ArrivalsClerk: Hashable, Sendable, Codable {
-        /// The model, with `prompts/clerk.md`; the phone at the table makes his calls (decision
-        /// 0105), so the table's link carries the relay's token.
+        /// The model, with `prompts/clerk.md`: an agent of the table that thinks on the phone
+        /// (decision 0140), so the table's link carries the relay's token.
         case model
         /// The book alone, no model: he asks in his usual order and answers own words with his pen
         /// word. For tests and a table with no phone signed in.

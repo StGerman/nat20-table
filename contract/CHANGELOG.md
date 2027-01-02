@@ -32,6 +32,12 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - New fixture `scene_as_left.jsonl`, with the scenes `left_yard`, `left_cellar` and `left_home`, and `scene_as_left_people.jsonl`, with `left_hall`: somebody freed, healed or given something elsewhere is so wherever an earlier visit left them, and one of the party who stayed behind keeps their level, and a save on a second visit has the scene as it stands then, so a torch picked up is not there twice. Recorded again: `hurt_person.jsonl`, whose green now takes a party in; `carry.jsonl`, whose refusal of a carried creature the scene also places now asks for a scene not yet visited; `margin_notes.jsonl`, `roster_dead.jsonl`, `site.jsonl` and `site_deeds.jsonl`, whose saves now hold the scenes left.
 - The seat wire is unchanged.
 
+## The player's own hero in the cloud, and agent wire 5 (CON-129, CON-144, 2027-01-01)
+- Agent wire 5 (protocol §10): the arrivals book's clerk is an agent of his table, `clerk`, woken with the new kind `book`; his prompt is in the table's pack. The wire's version and hash change, so the app needs the phone library of this table. His link now carries `peer`, `via` and `pass`, and the book is visited from any network; `contract/seat/arrivals.jsonl` is the book with no model and is unchanged.
+- Additive (protocol §10.1): `GET /heroes`, `GET /art/{path}` and the refusal `hero_busy` (409).
+- Additive (protocol §10.2): `POST /games/{table}/hero` with `GameHero`; `GameStore.hero`; `GameLeft.hero`. Removed before any Machine ran: `GamePlay::Story.hero`, which `GameStore.hero` says.
+- New lines in `contract/seat/lobby/story.jsonl` and `machine.jsonl`. The hashes of the seat and relay wires are unchanged.
+
 ## The lobby and a game's Machine: where a story is kept (CON-76, CON-150, 2027-01-01)
 - Additive (protocol §10.2): `POST /games/{table}/store` gives the Machine what it writes its story with and where it reads it from, `GameStore` and `UploadForm`.
 - Removed before any Machine ran: `GamePlay::Story.from`. The lobby knows which opening is the newest, so the order names none.

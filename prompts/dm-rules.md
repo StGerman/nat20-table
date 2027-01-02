@@ -10,6 +10,10 @@ A human plays {{human}}; AI players play {{players}}.
 
 AI players play every character: {{players}}. No human sits at this table.
 
+# seats_hero
+
+AI players play every character: {{players}}. No human sits at this table. The story follows {{hero}}, who sits at the handle {{seat}}: where the adventure says "the human", it means {{hero}}, and their AI player answers for them. What the adventure keeps for the human (a question put to them alone, a choice that is theirs, a moment that waits for them) you bring to {{hero}} yourself, in narration, and you take the answer from what their player says or declares next.
+
 # pronouns
 
 Pronouns: {{who}}; keep to them in every language.

@@ -150,7 +150,7 @@ fn doodle_file(id: &str, roots: &ArtRoots, folders: &[PathBuf]) -> Option<PathBu
 }
 
 /// The figure of a character by what their folder says: people, how they are spoken of, trade.
-fn figure_of(folder: &Path, id: &str) -> Option<String> {
+pub(crate) fn figure_of(folder: &Path, id: &str) -> Option<String> {
     let header = characters::read_character_in(folder, id).ok()?.header;
     let build: Value = pack::read_json(&folder.join(id).join("build.json")).ok()?;
     let pronoun = match header.pronouns.as_deref()?.split('/').next()? {
@@ -173,7 +173,7 @@ fn plain_id(id: &str) -> bool {
 }
 
 /// `nat20_core::species.hill_dwarf` → `hill dwarf`.
-fn plain_word(id: &str) -> String {
+pub(crate) fn plain_word(id: &str) -> String {
     id.rsplit(['.', ':']).next().unwrap_or(id).replace('_', " ")
 }
 

@@ -300,6 +300,26 @@ impl Cast {
         Some(ru.unwrap_or(next.title))
     }
 
+    /// The made hero an AI player plays, as (name, seat handle): the one the Narrator takes the
+    /// adventure's "the human" to mean. None with a person at the table, or with no made hero.
+    pub fn heros_story(&self) -> Option<(String, String)> {
+        let seat = self.hero_seat.as_ref().filter(|_| self.human.is_none())?;
+        let names = self.names.get(seat);
+        let name = names.and_then(|n| n.first()).unwrap_or(&seat.0);
+        Some((name.clone(), seat.0.clone()))
+    }
+
+    /// The seats whose character is not the handle's own, each with the character's name: a made
+    /// hero's, whoever plays them. The other players hear such a seat by this name (AGT-227).
+    pub fn called(&self) -> HashMap<Handle, String> {
+        let hero = self.hero_seat.as_ref().and_then(|seat| {
+            // The name on the hero's card, as [`Cast::seat_names`] reads it.
+            let name = self.names.get(seat)?.get(1)?;
+            (!name.eq_ignore_ascii_case(&seat.0)).then(|| (seat.clone(), name.clone()))
+        });
+        hero.into_iter().collect()
+    }
+
     /// How the seat names each party member: the name on its card.
     pub fn seat_names(&self) -> BTreeMap<String, String> {
         self.names
@@ -1292,6 +1312,7 @@ pub(crate) fn table_options(
     let mut table = TableOptions::new(engine.clone(), cast.human.clone(), ai.clone());
     table.seated = seated;
     table.record_inputs = true;
+    table.called = cast.called();
     table.names = Some(SeatNames::new(
         language,
         cast.seat_ru_names(language)?,
@@ -1473,6 +1494,7 @@ fn narrator(
         &options.dm.0,
         &options.dm.1,
     );
+    config.hero = cast.heros_story();
     config.wire = Some(agents.clone());
     config.living_world = cast.campaign.is_some();
     config.bestiary = bestiary.to_vec();
