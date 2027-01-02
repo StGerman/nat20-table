@@ -1698,7 +1698,7 @@
           "type": "object",
           "properties": {
             "again": {
-              "description": "The party was here before, in this session or in the one it goes on with, and the\nscene stands as they left it (API-128). Left out otherwise.",
+              "description": "The party was here before, in this session or in the one it goes on with, and the\nscene stands as they left it (API-128). For the DM only; left out otherwise.",
               "type": "boolean"
             },
             "cmd": {
