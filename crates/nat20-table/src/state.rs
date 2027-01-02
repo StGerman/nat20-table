@@ -2145,7 +2145,7 @@ impl TableState {
             if self.names.people.npcs.iter().any(|n| n.id == who.id) {
                 continue;
             }
-            if let (Some(name), true) = (who.names.first(), who.entry.is_some()) {
+            if let Some(name) = who.names.first() {
                 self.names.learn(&who.id, name);
             }
             self.names.people.npcs.push(PackPerson {

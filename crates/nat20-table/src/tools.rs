@@ -2544,7 +2544,11 @@ impl DmTools {
             let mut of = d.person_of.iter();
             of.find(|(_, who)| who == person).map(|(h, _)| h.clone())
         });
-        let taken = taken.filter(|t| t != handle)?;
+        let met = || {
+            self.game
+                .with(|s| s.met.body_here(person).map(str::to_owned))
+        };
+        let taken = taken.or_else(met).filter(|t| t != handle)?;
         self.game
             .with(|s| s.retry("dm", &format!("dm: person refused: {person} is {taken}")));
         Some(ToolOutcome::refused(

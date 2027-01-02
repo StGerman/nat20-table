@@ -161,6 +161,20 @@ impl PeopleMet {
         });
     }
 
+    /// The living creature of the scene being played `id` is, as far as the table knows.
+    pub fn body_here(&self, id: &str) -> Option<&str> {
+        let body = self.people.get(id)?.body.as_ref()?;
+        let lives = body.scene == self.scene && !self.dead.contains(&body.handle);
+        lives.then_some(body.handle.as_str())
+    }
+
+    /// Who the creature `handle` of the scene being played is, when it is somebody.
+    pub fn who_is(&self, handle: &str) -> Option<&str> {
+        let ids = self.people.keys().map(String::as_str);
+        ids.into_iter()
+            .find(|id| self.body_here(id) == Some(handle))
+    }
+
     /// The pack's people the scene being played has creatures for, each with those creatures.
     pub fn own_here(&self, book: &PeopleBook) -> Vec<(String, Vec<String>)> {
         let here = book.npcs.iter().filter_map(|who| {
@@ -174,14 +188,10 @@ impl PeopleMet {
     /// several: the first who gives up, or whom the Narrator says. They are that one from then on;
     /// one who died before anybody heard the name was not them. `Err` says who they are already.
     pub fn turns_out(&mut self, id: &str, handle: &str) -> Result<(), String> {
-        let met = self.people.get(id);
-        let body = met.and_then(|m| m.body.as_ref());
-        let lives = |b: &&Body| b.scene == self.scene && !self.dead.contains(&b.handle);
-        if let Some(is) = body.filter(lives).filter(|b| b.handle != handle) {
-            let is = &is.handle;
+        if let Some(is) = self.body_here(id).filter(|is| *is != handle) {
             return Err(format!("{id} is {is} already: a person is one creature."));
         }
-        if met.is_some_and(|m| m.dead && m.named) {
+        if self.people.get(id).is_some_and(|m| m.dead && m.named) {
             return Err(format!("{id} is dead."));
         }
         self.is_body(id, handle);
