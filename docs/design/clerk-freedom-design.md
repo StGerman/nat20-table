@@ -1,6 +1,6 @@
 # The clerk's own lines, and the suggester at the book: design
 
-- **Status:** Proposed (2027-01-02). How far the clerk is freed is decided: all of §4 (Stas, decision card in the project thread, 2027-01-02, "Все его реплики"). Questions 2 and 3 of §10 are open. Nothing here is built, and no row is written before Stas's yes to the design. Decisions: [0189](../decisions/0189-the-clerk-says-his-own-lines-and-the-table-keeps-the-form.md), [0190](../decisions/0190-after-the-clerks-line-the-suggester-offers-the-replies.md).
+- **Status:** Proposed (2027-01-02). How far the clerk is freed is decided: all of §4 (Stas, decision card in the project thread, 2027-01-02, "Все его реплики"). Questions 2 and 3 of §10 stand on Claude's advice until he says otherwise: he has seen both and answered neither. Nothing here is built, and no row is written before Stas's yes to the design. Decisions: [0189](../decisions/0189-the-clerk-says-his-own-lines-and-the-table-keeps-the-form.md), [0190](../decisions/0190-after-the-clerks-line-the-suggester-offers-the-replies.md).
 - **Asked for by Stas** (2027-01-02, in the book with a hero he had named «Уизли», under the line «Уизли Второй. Долги остались от первого»): «А как насчет больше свободы для нашего Клерка?» ("How about more freedom for our Clerk?"), and seven minutes later: «Еще своими словами не работает и добавить поддержку подсказчика» ("Also own words don't work, and add support for the suggester").
 - **Changes:** `creation-and-prologue-design.md` §4.1 ("A written answer gets its written line", the questions said as written, his two written questions), §4.2 ("Written lines") and §4.3 ("After every 'but' the screen offers one written objection"). His leave to join two questions (§4.1) goes: it was never built, and a move asks one field. Decision 0147 stands: the answers to his questions stay his.
 - **Not in it:** the own words that did not leave the phone that day. The phone had lost the table (it changed networks at 13:31, and the words were typed at 13:36), so nothing in the book refused them. The own-hero thread owns that.
@@ -187,8 +187,8 @@ Exit rows (decision 0080: each names its lowest layer):
 ## 10. Questions for Stas
 
 1. **How far is he freed?** Answered by Stas on the card (2027-01-02): (a), all of §4: his line on every answer, his words for the questions, his own questions to any trade. Not taken: (b) his lines and his questions, with his own questions left as the three written ones; (c) only the name. It is built in the order of §9, so that it can stop after any step.
-2. **Who writes the replies after his line?** The suggester of the scenes (this design), or the clerk himself in the same turn as his line (cheaper by one call, and he would then write both sides of the argument). Claude's advice: the suggester.
-3. **Does the frame stay written?** "I ask, you answer.", "That you?", "Sign.", the reading, "Don't ask for a second. The ink's not mine to waste.", "Come back and tell me how it ends." Claude's advice: yes, all of it.
+2. **Who writes the replies after his line?** The suggester of the scenes (this design), or the clerk himself in the same turn as his line (cheaper by one call, and he would then write both sides of the argument). Claude's advice: the suggester. Not yet Stas's word: the design stands on it, and it is one step of §9 to change.
+3. **Does the frame stay written?** "I ask, you answer.", "That you?", "Sign.", the reading, "Don't ask for a second. The ink's not mine to waste.", "Come back and tell me how it ends." Claude's advice: yes, all of it. Not yet Stas's word: the design stands on it, and freeing a line of the frame later is a change to one rule (K7).
 
 ## 11. Zoya's read
 

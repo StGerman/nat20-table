@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2027-01-02
-- **Decided by:** not decided. Stas asked in the own-hero thread on 2027-01-02: «добавить поддержку подсказчика» ("add support for the suggester"), of the arrivals book. The option below is Claude's proposal (design §10, question 2).
+- **Decided by:** not decided. Stas asked in the own-hero thread on 2027-01-02: «добавить поддержку подсказчика» ("add support for the suggester"), of the arrivals book. The option below is Claude's proposal (design §10, question 2): Stas has seen the question and not answered it, and the design stands on it until he does.
 
 ## Context
 
