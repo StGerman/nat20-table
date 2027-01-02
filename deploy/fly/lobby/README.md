@@ -39,6 +39,6 @@ here is ever written into a file.
 app build that goes with it: `contract/seat/goldens/wire.json` here and the app's
 `Packages/TableKit/Tests/Goldens/wire.json` have to be the same. Games that run stay on their image.
 
-- Back: `deploy.sh registry.fly.io/nat20-lobby:<label>`; labels: `fly releases --image --app nat20-lobby`.
+- Back: `deploy.sh registry.fly.io/nat20-tables:<label>`; labels: `fly releases --image --app nat20-lobby`.
 - Who signed up, and what runs: `fly ssh console --app nat20-lobby -C "nat20 accounts"`.
 - A game's log: `fly logs --app nat20-tables`. No log has a link, a pass or a token.

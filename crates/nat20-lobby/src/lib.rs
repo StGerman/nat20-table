@@ -4,7 +4,7 @@
 //! for the one they open. It plays nothing itself and never sees a game.
 //!
 //! - [`sign_in`]: whether an ID token is good for a sign-up here (decision 0139).
-//! - [`book`]: the accounts, their stories and the tables that run, in one SQLite file.
+//! - [`book`]: the accounts, their heroes and stories and the tables that run, in one SQLite file.
 //! - [`open`]: how a table is opened, put away and deleted.
 //! - [`routes`]: the HTTP routes, with the wire types of `nat20-seat-contract`'s `lobby`.
 //!
@@ -58,7 +58,8 @@ pub trait Games: Send + Sync {
 
 /// Where the records and the saves of the tables lie.
 pub trait Records: Send + Sync {
-    /// What the table of `opening` reads the story from, and what it writes with.
+    /// What the table of `opening` reads the story from, and what it writes with. The player's own
+    /// hero is the book's ([`Book::hero_at`]).
     fn store<'a>(&'a self, opening: &'a Opening) -> Later<'a, GameStore>;
     /// Deletes everything kept for `story` of `account`, or for all of the account. What is gone
     /// already is fine.

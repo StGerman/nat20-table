@@ -1,5 +1,5 @@
-//! The lobby's book: the accounts, their stories and the tables that run, in one SQLite file on
-//! the lobby's volume (decision 0141). One process writes it.
+//! The lobby's book: the accounts, their heroes and stories and the tables that run, in one SQLite
+//! file on the lobby's volume (decision 0141). One process writes it.
 //!
 //! No token is in it: an account's is kept as its hash, and a story's links go with their table.
 //! A link of a table that runs is, so a second device is given the same one; it opens that table
@@ -10,7 +10,7 @@ use std::{
     sync::{Mutex, MutexGuard},
 };
 
-use nat20_seat_contract::{GameLeft, Language, StoryInfo};
+use nat20_seat_contract::{GameHero, GameLeft, HeroFiles, Language, OwnHero, StoryInfo};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 use sha2::{Digest, Sha256};
 
@@ -60,6 +60,13 @@ CREATE TABLE IF NOT EXISTS stories (
     ended       INTEGER NOT NULL DEFAULT 0,
     deleting    INTEGER NOT NULL DEFAULT 0,
     UNIQUE (account, request)
+) STRICT;
+CREATE TABLE IF NOT EXISTS heroes (
+    id      TEXT PRIMARY KEY,
+    account TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    made_at TEXT NOT NULL UNIQUE,
+    hero    TEXT NOT NULL,
+    dead    INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 CREATE TABLE IF NOT EXISTS spent_requests (
     account TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
@@ -129,6 +136,34 @@ pub struct NewStory {
     pub language: Language,
 }
 
+/// A made hero as the lobby keeps them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hero {
+    /// What the account knows them by.
+    pub id: String,
+    /// The hero, as the last table left them.
+    pub hero: GameHero,
+    /// The story they are in, while it has not ended.
+    pub story: Option<String>,
+}
+
+impl Hero {
+    /// The hero as the player's list has them.
+    pub fn listed(self) -> OwnHero {
+        let Hero { id, hero, story } = self;
+        OwnHero {
+            id,
+            name: hero.name,
+            species: hero.species,
+            trade: hero.trade,
+            level: hero.level,
+            doodle: hero.doodle,
+            travelled: hero.travelled,
+            story,
+        }
+    }
+}
+
 /// A story as the lobby opens it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Story {
@@ -140,6 +175,8 @@ pub struct Story {
     pub own_hero: Option<String>,
     /// The language it is told in.
     pub language: Language,
+    /// A table of it has opened: one that never did is on no list, and holds no hero.
+    pub opened: bool,
 }
 
 /// One opening of a story: the account has one table at a time, so nobody else writes as it.
@@ -184,6 +221,10 @@ fn told(error: rusqlite::Error) -> String {
 }
 
 /// What an account token is kept as.
+fn written(hero: &GameHero) -> Said<String> {
+    serde_json::to_string(hero).map_err(|e| e.to_string())
+}
+
 fn hash(token: &str) -> String {
     data_encoding::HEXLOWER.encode(&Sha256::digest(token.as_bytes()))
 }
@@ -361,7 +402,7 @@ impl Book {
 
     fn find_story(&self, by: &'static str, account: &str, value: &str) -> Said<Option<Story>> {
         let sql = format!(
-            "SELECT id, adventure, own_hero, language FROM stories
+            "SELECT id, adventure, own_hero, language, last_table IS NOT NULL FROM stories
              WHERE account = ?1 AND {by} = ?2 AND ended = 0 AND deleting = 0"
         );
         let read = |row: &Row| {
@@ -370,12 +411,56 @@ impl Book {
                 adventure: row.get(1)?,
                 own_hero: row.get(2)?,
                 language: language(&row.get::<_, String>(3)?),
+                opened: row.get(4)?,
             })
         };
         let book = self.lock();
         book.query_row(&sql, [account, value], read)
             .optional()
             .map_err(told)
+    }
+
+    /// The living heroes of `account`, the newest first.
+    pub fn heroes(&self, account: &str) -> Said<Vec<Hero>> {
+        // A story that never opened is on no list, and holds nobody.
+        let sql = "SELECT heroes.id, heroes.hero, (
+                       SELECT stories.id FROM stories WHERE own_hero = heroes.id
+                       AND last_table IS NOT NULL AND ended = 0 AND deleting = 0)
+                   FROM heroes WHERE account = ?1 AND dead = 0 ORDER BY rowid DESC";
+        let rows = self.list(sql, [account], |row| {
+            Ok((row.get(0)?, row.get::<_, String>(1)?, row.get(2)?))
+        })?;
+        let read = |(id, hero, story): (_, String, _)| {
+            let hero = serde_json::from_str(&hero).map_err(|e| format!("a hero: {e}"))?;
+            Ok(Hero { id, hero, story })
+        };
+        rows.into_iter().map(read).collect()
+    }
+
+    /// Writes down the hero the arrivals book of `table` made. A story's hero comes with its end
+    /// ([`Book::left`]).
+    pub fn keep_hero(&self, table: &str, hero: &GameHero) -> Said<()> {
+        let kept = written(hero)?;
+        self.change(|book| {
+            book.execute(
+                "INSERT INTO heroes (id, account, made_at, hero, dead)
+                 SELECT ?2, account, id, ?3, ?4 FROM tables WHERE id = ?1 AND story IS NULL
+                 ON CONFLICT (made_at) DO UPDATE SET hero = excluded.hero, dead = excluded.dead",
+                params![table, nat20_table::token::fresh(), kept, hero.dead],
+            )
+        })
+        .map(|_| ())
+    }
+
+    /// The player's own hero of the story `table` plays, when it has one.
+    pub fn hero_at(&self, table: &str) -> Said<Option<HeroFiles>> {
+        let sql = "SELECT heroes.hero FROM tables JOIN stories ON stories.id = tables.story
+                   JOIN heroes ON heroes.id = stories.own_hero WHERE tables.id = ?1";
+        let kept: Option<String> = self.list(sql, [table], |row| row.get(0))?.pop();
+        let read = |kept: String| serde_json::from_str::<GameHero>(&kept).map(|hero| hero.files);
+        kept.map(read)
+            .transpose()
+            .map_err(|e| format!("a hero: {e}"))
     }
 
     /// Writes down a story to begin. Asked again with its request, it is the same story, and none
@@ -493,9 +578,21 @@ impl Book {
         })
     }
 
-    /// What `table` says of its story as it puts it away. A story that is over leaves the list.
+    /// What `table` says of its story as it puts it away. A story that is over leaves the list, and
+    /// its hero is from then on as it left them: one that is deleted leaves them as it found them.
     pub fn left(&self, table: &str, left: &GameLeft, now: i64) -> Said<()> {
+        let hero = left.hero.as_ref().filter(|_| left.ended);
+        let hero = hero.map(|hero| Ok::<_, String>((written(hero)?, hero.dead)));
+        let hero = hero.transpose()?;
         self.change(|book| {
+            if let Some((hero, dead)) = hero {
+                book.execute(
+                    "UPDATE heroes SET hero = ?2, dead = ?3 WHERE id = (
+                         SELECT own_hero FROM stories JOIN tables ON stories.id = tables.story
+                         WHERE tables.id = ?1 AND stories.deleting = 0 AND stories.ended = 0)",
+                    params![table, hero, dead],
+                )?;
+            }
             book.execute(
                 "UPDATE stories SET place = coalesce(?2, place), title = coalesce(?3, title),
                      ended = ended OR ?4, last_played = ?5
