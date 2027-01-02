@@ -246,7 +246,8 @@ fn the_test_pack_scenes_write_deeds() {
 /// (design §4.1): the yard's two outcomes, the cellar's marker, the boss's death. The green's
 /// and the wrap-up's people stand in their scenes as creatures, so each one's death is a deed
 /// too (ENG-36): the reeve, the miller and Wenna. What the party chose is written too (MAP-94):
-/// Gritch fought or paid, the goblin who gave up, and the purse.
+/// Gritch fought or paid and what became of him, the goblin who gave up, and the purse; and for
+/// the quest that follows (MAP-115), a yard nobody fought and an ask turned down.
 #[test]
 fn the_mill_writes_its_deeds_into_the_wend_world() {
     let mill = studio().join("scenarios/the_silent_mill");
@@ -259,6 +260,11 @@ fn the_mill_writes_its_deeds_into_the_wend_world() {
                 "yard_to_the_end",
                 "wenna_saved",
                 "promised_snitt_his_freedom",
+                "promised_gritch_his_freedom",
+                "left_gritch_bound",
+                "let_gritch_go",
+                "left_the_yard_unfought",
+                "turned_the_mill_down",
                 "killed_gritch",
                 "killed_osric_hale",
                 "killed_bertil_pell",
