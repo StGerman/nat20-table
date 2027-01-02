@@ -63,6 +63,7 @@ async fn a_party_is_checked_before_its_table_opens_and_plays_at_one_table() {
         remote: None,
         stories: None,
         account: None,
+        stall_rounds: None,
     })
     .await
     .unwrap();

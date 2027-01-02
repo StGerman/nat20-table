@@ -21,7 +21,7 @@ pub fn dm_prompt(
     config: &ModelDmConfig,
 ) -> Result<Vec<PromptPiece>, String> {
     let human = config.human.as_deref();
-    let mut prompt = opening(pack, human, &config.players, config.language);
+    let mut prompt = opening(pack, config);
     prompt.extend(how_the_table_works(human));
     prompt.push(paragraph(RULES, "may_hear", &[]));
     prompt.extend(why_woken(human));
@@ -43,21 +43,28 @@ fn seated(human: Option<&str>, part: &str) -> PromptPiece {
     }
 }
 
+/// Who plays whom: a human and the AI players, the AI players alone, or the AI players with a
+/// made hero among them, whom the adventure's "the human" then means.
+fn seats(config: &ModelDmConfig) -> PromptPiece {
+    let players = config.players.join(", ");
+    let players = ("players", players.as_str());
+    match (config.human.as_deref(), &config.hero) {
+        (Some(h), _) => sentence(RULES, "seats_human", &[("human", h), players]),
+        (None, Some((hero, seat))) => {
+            let values = [("hero", hero.as_str()), ("seat", seat.as_str()), players];
+            sentence(RULES, "seats_hero", &values)
+        }
+        (None, None) => sentence(RULES, "seats", &[players]),
+    }
+}
+
 /// The game, who plays whom, their pronouns and oaths, and the run's language.
-fn opening(
-    pack: &PackText,
-    human: Option<&str>,
-    players: &[String],
-    language: Language,
-) -> Vec<PromptPiece> {
-    let players = players.join(", ");
+fn opening(pack: &PackText, config: &ModelDmConfig) -> Vec<PromptPiece> {
+    let language = config.language;
     let party = &pack.adventure.party;
     let mut opening = vec![
         paragraph(RULES, "opening", &[("title", &pack.adventure.title)]),
-        match human {
-            Some(h) => sentence(RULES, "seats_human", &[("human", h), ("players", &players)]),
-            None => sentence(RULES, "seats", &[("players", &players)]),
-        },
+        seats(config),
     ];
     opening.extend(pronouns(party));
     opening.extend(party.iter().filter_map(|p| oath(p, language)));

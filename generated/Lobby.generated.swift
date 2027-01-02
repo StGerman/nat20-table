@@ -78,8 +78,11 @@ public enum Lobby {
         case noAccount
         /// The account has no such story: it ended, or was deleted (HTTP 404).
         case noStory
-        /// No such adventure is offered, or the account has no such hero (HTTP 404).
+        /// No such adventure is offered, the account has no such hero, or the two don't go together; or
+        /// no such picture (HTTP 404).
         case notFound
+        /// The hero is in a story that has not ended (HTTP 409).
+        case heroBusy
         /// Too many requests from one address; a minute later it is fine (HTTP 429).
         case tooMany
         /// As many tables run as the lobby may start (HTTP 503). Nothing is lost: try again later.
@@ -98,6 +101,7 @@ public enum Lobby {
             case .noAccount: "no_account"
             case .noStory: "no_story"
             case .notFound: "not_found"
+            case .heroBusy: "hero_busy"
             case .tooMany: "too_many"
             case .hostBusy: "host_busy"
             case .unavailable: "unavailable"
@@ -113,6 +117,7 @@ public enum Lobby {
             case "no_account": self = .noAccount
             case "no_story": self = .noStory
             case "not_found": self = .notFound
+            case "hero_busy": self = .heroBusy
             case "too_many": self = .tooMany
             case "host_busy": self = .hostBusy
             case "unavailable": self = .unavailable
@@ -252,6 +257,62 @@ public enum Lobby {
                 try body.encode(to: encoder)
             case .unknown(let tag): try container.encode(tag, forKey: .kind)
             }
+        }
+    }
+
+    /// One made hero, as their player sees them.
+    public struct OwnHero: Equatable, Sendable, Codable {
+        /// Their pencil figure, as paths of `GET /art/`.
+        public let doodle: SeatThemed?
+        /// What [`OpenStory::New`] takes.
+        public let id: String
+        /// The level they have reached.
+        public let level: Int
+        /// The hero's name.
+        public let name: String
+        /// The species, in plain English (`hill dwarf`).
+        public let species: String
+        /// The story they are in, by id, while it has not ended: they begin no other until then.
+        public let story: String?
+        /// The trade, in plain English (`fighter`).
+        public let trade: String
+        /// Whether an adventure is behind them. One that names no hero ([`Offer::hero`]) begins only
+        /// with a hero who has none.
+        public let travelled: Bool
+
+        public init(doodle: SeatThemed? = nil, id: String, level: Int, name: String, species: String, story: String? = nil, trade: String, travelled: Bool) {
+            self.doodle = doodle
+            self.id = id
+            self.level = level
+            self.name = name
+            self.species = species
+            self.story = story
+            self.trade = trade
+            self.travelled = travelled
+        }
+    }
+
+    /// The heroes the account made in the arrivals book, the newest first; the dead are not among
+    /// them.
+    public struct OwnHeroList: Equatable, Sendable, Codable {
+        /// The heroes.
+        public let heroes: [OwnHero]
+
+        public init(heroes: [OwnHero]) {
+            self.heroes = heroes
+        }
+    }
+
+    /// A picture in the light and the dark theme, as art paths.
+    public struct SeatThemed: Equatable, Sendable, Codable {
+        /// The dark one.
+        public let dark: String
+        /// The light one.
+        public let light: String
+
+        public init(dark: String, light: String) {
+            self.dark = dark
+            self.light = light
         }
     }
 
