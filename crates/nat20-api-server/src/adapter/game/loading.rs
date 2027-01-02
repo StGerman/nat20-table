@@ -442,6 +442,8 @@ impl Game {
             hazards: scene.hazards.clone(),
             encounters: scene.encounters.clone(),
             attempted: HashSet::new(),
+            told: Vec::new(),
+            unmoved: Vec::new(),
             fought: HashSet::new(),
             own_fights: HashSet::new(),
             spawns: scene.spawns.clone(),

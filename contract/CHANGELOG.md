@@ -3,6 +3,23 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.138, any creature the party can face (API-132, 2027-01-02)
+- Additive (protocol §4.10): `bestiary`, the SRD's stat blocks with their Challenge Ratings and Experience Points; `place_creature` gains `capped`, which refuses a creature above the party's level or a foe over the SRD's High budget for it, and says what fits.
+- New fixture `bestiary.jsonl`. It holds no list, which grows with core. Recorded again: `errors.jsonl`, whose list of commands gains this one.
+- The seat wire is unchanged.
+
+## 1.0.0-dev.137, foes give up, run or come to terms one by one (API-131, 2027-01-02)
+- Additive (protocol §4.4): `stand_down{handles, how: yield | run, why}`; `end_combat` gains `why`, with which a `truce` waits for no quiet round; the DM's `EncounterView` gains `running_away`; an `on_end` rule's `when` gains `ran{who?}` and `agreed`, and several of its rules may write one deed (a fight for a captive is remembered as that whether the foes gave up, ran or died).
+- Behaviour, and a change of meaning: `won` holds only when nobody of the other side gave up or ran; it held for any party win. `surrender{yielded}` holds for whoever gave up during the fight too, and needs no surrender condition in the scene: each name must be a participant, where it had to be in the condition (fewer `bad_scene`). `awaiting: combat_over` carries the reason in the event; it always said `side_down`. `because: {kind: down}` counts a foe that ran.
+- New fixture `stand_down.jsonl`, with the scene `stand_down_yard`, two of whose rules write one deed. Recorded again, for their messages only: `errors.jsonl`, whose list of commands gains this one, `truce.jsonl` and `word_won.jsonl`.
+- The seat wire is unchanged: `why` is in no event, and a foe that leaves is told by `surrendered` and `fled`.
+
+## 1.0.0-dev.136, a foe can be urged, and Advantage names its fact (API-130, 2027-01-02)
+- Additive (protocol §4.3): `request_check` gains the check kind `influence{target, skill, much_to_lose?}`, whose DC the engine sets, and `because`, the fact that gives Advantage: a check that succeeded, one of the target's side who is out of it, or being twice their number. The engine checks the fact. A saved scene's creature gains `unmoved`.
+- Behaviour: `request_check` is served in a fight, where an ability check takes the actor's action on its own turn; it was `not_implemented`. A check's log entries carry the round.
+- New fixture `word_won.jsonl`, with the scene `word_won_yard`.
+- The seat wire is unchanged: an `influence` roll's `dc_source` is `rule`.
+
 ## 1.0.0-dev.135, a scene carried into another (API-129, 2027-01-02)
 - Additive (protocol §2): `carry_scene{scene_id}`, by which the checks, hazards and endings of a scene the party passed by work in the loaded one, once; a saved scene (`save_roster`, `resume`) gains `endings` and `carried`.
 - Behaviour: a person placed with `place_creature` who is free and on their feet goes home when the party leaves; one the party left tied, yielded or down in another scene can't be placed (`rejected`, the new reason `person_kept`). An ending reached in a scene stays reached in the session that goes on from a save.
@@ -13,6 +30,7 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - Additive (protocol §2, §2.1, §4.15): `load_scene`'s result gains an optional `again`; `save_roster`'s gains `scenes` and `came_to`, and `new_session{resume}` takes both; a scene file gains `on_load_with`, and a scene creature `with`, the person who must come along for the deed to be written or the creature to be there.
 - Behaviour, in a session with no campaign: a scene loaded again stands as the party left it, its dead dead, its foes wounded, tied or gone, its things where they lie, its checks and fights spent, and `stands` is not rolled again. Until now it was set up afresh from its file. A creature taken along may be carried back into the scene that first placed it (it was `bad_scene`).
 - New fixture `scene_as_left.jsonl`, with the scenes `left_yard`, `left_cellar` and `left_home`, and `scene_as_left_people.jsonl`, with `left_hall`: somebody freed, healed or given something elsewhere is so wherever an earlier visit left them, and one of the party who stayed behind keeps their level, and a save on a second visit has the scene as it stands then, so a torch picked up is not there twice. Recorded again: `hurt_person.jsonl`, whose green now takes a party in; `carry.jsonl`, whose refusal of a carried creature the scene also places now asks for a scene not yet visited; `margin_notes.jsonl`, `roster_dead.jsonl`, `site.jsonl` and `site_deeds.jsonl`, whose saves now hold the scenes left.
+- `save_roster` also writes down the scene a session stands in when the party brought somebody its file doesn't place, such as a prisoner: a session that goes on has them there.
 - The seat wire is unchanged.
 
 ## The player's own hero in the cloud, and agent wire 5 (CON-129, CON-144, 2027-01-01)

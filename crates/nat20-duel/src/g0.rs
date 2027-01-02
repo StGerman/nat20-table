@@ -148,6 +148,7 @@ pub fn run_fight(setup: Setup, seed: u32) -> FightResult {
                 check_id: "back_way".into(),
                 tool: None,
             },
+            because: None,
         });
         assert!(
             matches!(
@@ -198,6 +199,7 @@ impl Table {
         assert!(started.ok, "start_combat road_rout: {:?}", started.error);
         let ended = self.dm(Command::EndCombat {
             reason: nat20_api_contract::EndCombatReason::Fled,
+            why: None,
         });
         assert!(ended.ok, "end_combat road_rout: {:?}", ended.error);
         for handle in PARTY {
@@ -418,6 +420,7 @@ impl Table {
                     if surrender {
                         response = self.dm(Command::EndCombat {
                             reason: nat20_api_contract::EndCombatReason::Surrender,
+                            why: None,
                         });
                         continue;
                     }
@@ -439,6 +442,7 @@ impl Table {
         if stalemate {
             self.dm(Command::EndCombat {
                 reason: nat20_api_contract::EndCombatReason::Scenario,
+                why: None,
             });
         }
         let creatures = self.creatures();

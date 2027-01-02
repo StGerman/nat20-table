@@ -888,7 +888,11 @@ impl ChainDm {
         {
             for check in &scene.checks {
                 tools
-                    .request_check(&asked, &json!({"kind": "scenario", "check_id": check}))
+                    .request_check(
+                        &asked,
+                        &json!({"kind": "scenario", "check_id": check}),
+                        None,
+                    )
                     .await?;
             }
         }
@@ -1060,7 +1064,7 @@ impl TrailDm {
                     }
                     TrailStep::Check(id) => {
                         tools
-                            .request_check(bren, &json!({"kind": "scenario", "check_id": id}))
+                            .request_check(bren, &json!({"kind": "scenario", "check_id": id}), None)
                             .await?
                     }
                     TrailStep::Fight(id) => tools.start_combat(id).await?,

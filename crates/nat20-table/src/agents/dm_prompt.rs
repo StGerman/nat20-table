@@ -2,6 +2,7 @@
 //! `prompts/dm.md` (the craft) and `prompts/language.md` this table's Narrator reads, and with what
 //! values. A part named `…_human` is for a table with a human, and has its `{{human}}`.
 
+use nat20_api_contract::BestiaryEntry;
 use nat20_seat_contract::Language;
 
 use super::dm::{ModelDmConfig, has_endings, ladder};
@@ -148,12 +149,14 @@ fn running_the_adventure(pack: &PackText, config: &ModelDmConfig) -> Vec<PromptP
             line(RULES, "scenes", &[("party", &party.join(", "))])
         },
         line(RULES, "memory", &[]),
-        unplanned(&pack.adventure.stat_blocks),
+    ];
+    running.extend(unplanned(&pack.adventure.stat_blocks, &config.bestiary));
+    running.extend([
         line(RULES, "goods", &[]),
         // How a character's words about a thing of theirs become the engine's deed (CON-117): the
         // rows' buttons send such words, and nobody has to remember what is on the sheet.
         seated(human, "things"),
-    ];
+    ]);
     if pack.adventure.format_version >= GOODS_SINCE {
         running.push(line(RULES, "theft", &[]));
     }
@@ -168,17 +171,35 @@ fn running_the_adventure(pack: &PackText, config: &ModelDmConfig) -> Vec<PromptP
     running
 }
 
-/// What the adventure didn't plan for: a creature or a fight the scene doesn't hold comes from the
-/// adventure's own list, or not at all.
-fn unplanned(creatures: &[StatBlock]) -> PromptPiece {
-    if creatures.is_empty() {
-        return line(RULES, "unplanned_no_creatures", &[]);
+/// What the adventure didn't plan for: the creatures of its own list, and the engine's bestiary
+/// (rules B1 and B3 of `docs/design/trust-the-narrator-design.md`).
+fn unplanned(creatures: &[StatBlock], bestiary: &[BestiaryEntry]) -> Vec<PromptPiece> {
+    let mut pieces = vec![line(RULES, "unplanned", &[])];
+    if !creatures.is_empty() {
+        let list: Vec<String> = creatures
+            .iter()
+            .map(|c| format!("{} ({})", c.id, c.name.as_deref().unwrap_or(&c.monster)))
+            .collect();
+        pieces.push(line(RULES, "creatures", &[("creatures", &list.join(", "))]));
     }
-    let list: Vec<String> = creatures
-        .iter()
-        .map(|c| format!("{} ({})", c.id, c.name.as_deref().unwrap_or(&c.monster)))
-        .collect();
-    line(RULES, "unplanned", &[("creatures", &list.join(", "))])
+    if !bestiary.is_empty() {
+        pieces.push(line(
+            RULES,
+            "bestiary",
+            &[("bestiary", &by_rating(bestiary))],
+        ));
+    }
+    pieces
+}
+
+/// `0: cat, rat; 1/4: wolf`, in the order the engine lists them, the weakest first.
+fn by_rating(bestiary: &[BestiaryEntry]) -> String {
+    let ratings = bestiary.chunk_by(|a, b| a.challenge_rating == b.challenge_rating);
+    let of = |same: &[BestiaryEntry]| {
+        let ids: Vec<&str> = same.iter().map(|b| b.monster.as_str()).collect();
+        format!("{}: {}", same[0].challenge_rating, ids.join(", "))
+    };
+    ratings.map(of).collect::<Vec<_>>().join("; ")
 }
 
 /// The craft the DM narrates by (D10): every part of the `dm` prompt but `model`, in file order,

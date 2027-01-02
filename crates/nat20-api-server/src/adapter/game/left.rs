@@ -101,6 +101,14 @@ impl Game {
         now
     }
 
+    /// The handles of whoever is here and not on the party's side.
+    pub fn strangers(&self) -> impl Iterator<Item = &str> {
+        let strangers = self.scene.creatures.iter();
+        strangers
+            .filter(|c| c.side != Side::Party)
+            .map(|c| c.handle.as_str())
+    }
+
     /// One creature as it is now; none for one that stands nowhere.
     fn creature_as_left(&self, c: &SceneCreature) -> Option<LeftCreature> {
         let world = &self.engine.world;
@@ -138,6 +146,7 @@ impl Game {
             equipment: roster::gear(&self.engine, c.entity),
             purse: goods::purse(&self.engine, c.entity).coins,
             yielded: self.yielded.contains(&c.entity),
+            unmoved: self.unmoved_by(c.entity),
             xp_paid: self.paid_by(c),
             character: self.saved(c),
         })
@@ -168,6 +177,9 @@ impl Game {
             if was.yielded {
                 self.yielded.insert(entity);
             }
+            self.scene
+                .unmoved
+                .extend(was.unmoved.iter().map(|skill| (entity, *skill)));
             self.keep_paid(entity, was.placed.npc.as_deref(), was.xp_paid);
             self.hp.insert(entity, hit_points(&self.engine, entity));
             self.known_hurt(entity);

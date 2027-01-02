@@ -5,9 +5,14 @@
 //! `nat20_demo::monster.mill_rat` names a block in our overlay and passes through
 //! (milestone 5 spec D10). Core checks the blocks when its registry loads.
 
+use nat20_api_contract::BestiaryEntry;
 use nat20_core::hecs::Entity;
 use nat20_core::{
-    components::{id::MonsterId, level::ExperienceAwarded, species::CreatureType},
+    components::{
+        id::MonsterId,
+        level::{ChallengeRating, ExperienceAwarded},
+        species::CreatureType,
+    },
     engine::engine_state::EngineState,
     registry::registry::MonstersRegistry,
     systems,
@@ -58,6 +63,47 @@ pub fn is_person(monster: &str) -> bool {
 pub fn display_name(monster: &str) -> Option<String> {
     let id = monster_id(monster).ok()?;
     MonstersRegistry::get(&id).map(|block| block.name.to_string())
+}
+
+/// A stat block's Challenge Rating and what it is worth in Experience Points.
+pub fn measure(monster: &str) -> Option<(ChallengeRating, u32)> {
+    let id = monster_id(monster).ok()?;
+    let block = MonstersRegistry::get(&id)?;
+    let worth = block
+        .experience
+        .unwrap_or_else(|| block.challenge_rating.experience());
+    Some((block.challenge_rating.clone(), worth))
+}
+
+/// Core's own blocks that no story meets: it tries its rules on them.
+const PROVING_GROUND: [&str; 2] = ["goblin_tank", "training_dummy"];
+
+/// The SRD's stat blocks (API-132), by Challenge Rating and then by id. Our own (`nat20_demo`)
+/// each belong to one story, which names them itself, so they are left out.
+pub fn bestiary() -> Vec<BestiaryEntry> {
+    let mut all: Vec<(ChallengeRating, BestiaryEntry)> = MonstersRegistry::values()
+        .filter_map(|block| {
+            let id = block.id.to_string();
+            let short = id.strip_prefix("nat20_core::monster.")?;
+            if PROVING_GROUND.contains(&short) {
+                return None;
+            }
+            let (rating, xp) = measure(short)?;
+            let entry = BestiaryEntry {
+                monster: short.to_owned(),
+                name: block.name.clone(),
+                challenge_rating: rating.to_string(),
+                xp,
+            };
+            Some((rating, entry))
+        })
+        .collect();
+    // A rating of 0 is the lowest, though core's own order puts it above the fractions.
+    all.sort_by(|(a, x), (b, y)| {
+        let zero = |r: &ChallengeRating| *r != ChallengeRating::Full(0);
+        (zero(a), a, &x.monster).cmp(&(zero(b), b, &y.monster))
+    });
+    all.into_iter().map(|(_, entry)| entry).collect()
 }
 
 /// Spawns the monster, unplaced. Nothing is left in the world if spawning fails.
@@ -345,5 +391,18 @@ mod tests {
             is_person("goblin_king"),
             "an unknown block errs toward a person"
         );
+    }
+
+    /// The list `place_creature` chooses from (API-132): the SRD's blocks alone, the weakest first.
+    #[test]
+    fn the_bestiary_lists_the_srds_blocks_by_rating() {
+        let all = bestiary();
+        let at = |id: &str| all.iter().position(|e| e.monster == id).unwrap();
+        let goblin = &all[at("goblin_warrior")];
+        assert_eq!((goblin.challenge_rating.as_str(), goblin.xp), ("1/4", 50));
+        assert!(at("rat") < at("bandit") && at("bandit") < at("goblin_warrior"));
+        assert!(at("goblin_warrior") < at("goblin_boss") && at("goblin_boss") < at("ogre"));
+        assert!(all.iter().all(|e| check(&e.monster).is_ok()));
+        assert!(!all.iter().any(|e| e.monster == "training_dummy"));
     }
 }

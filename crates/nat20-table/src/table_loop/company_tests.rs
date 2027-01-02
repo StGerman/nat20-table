@@ -21,7 +21,7 @@ use crate::pack::load::TrialHeroes;
 use crate::pack::read::{name_the_one_who_left, read_skeleton, read_text_scenes};
 use crate::scripted::{ScriptedSeat, SeatPolicy};
 use crate::state::{GameState, TableOptions};
-use crate::tools::{FightTerms, PlayerTools, TextSceneTerms};
+use crate::tools::{Bringing, FightTerms, PlayerTools, TextSceneTerms};
 use crate::transcript::DmWake;
 
 /// An AI player who counts its wakes and says nothing, and would react in a fight.
@@ -421,14 +421,13 @@ async fn the_one_who_left_stands_neutral_and_is_nobodys_foe() {
         // The Narrator stands the person the header names, beside the hero.
         let tools = &table.dm_tools;
         let placed = tools
-            .place_creature(
-                "knight_of_the_show",
-                "knight",
-                None,
-                Some(left),
-                None,
-                Some("show_owner"),
-            )
+            .place_creature(Bringing {
+                entry: "knight_of_the_show",
+                handle: "knight",
+                near: Some(left),
+                person: Some("show_owner"),
+                ..Bringing::default()
+            })
             .await
             .expect("answered");
         assert!(placed.ok, "{trade}: {}", placed.text);

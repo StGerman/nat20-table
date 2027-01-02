@@ -40,8 +40,8 @@ use crate::responses::whole_sentences;
 use crate::save::{EngineMark, RECORD, Save, length};
 use crate::seat_data::{event_names, text_only};
 use crate::seat_lines::{
-    CardOnSeat, SeatContext, SeatNames, SeatSite, event_line, narrated_words, roll_of, seat_line,
-    your_line,
+    CardOnSeat, PackPerson, SeatContext, SeatNames, SeatSite, event_line, narrated_words, roll_of,
+    seat_line, your_line,
 };
 use crate::transcript::{DmWake, Entry, FallbackCause, RecordKind, Transcript, cited_rolls};
 use crate::view::{Deaths, tellable};
@@ -166,13 +166,20 @@ pub enum RoadStep {
     Inn,
 }
 
-/// A surrender the DM offered that the human hasn't answered (AGT-30).
+/// A surrender the DM offered, or terms with the foes (AGT-222), that the human hasn't answered
+/// (AGT-30).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Surrender {
     /// The creatures the DM named.
     pub handles: Vec<Handle>,
-    /// Set while the DM maps the human's typed answer: only then may it accept with `end_combat`.
+    /// Set while the DM maps the human's typed answer: only then may it accept in their name.
     pub words: bool,
+    /// What was offered, and so what a yes does.
+    #[serde(default)]
+    pub terms: crate::tools::Terms,
+    /// Whether others would fight on after a yes.
+    #[serde(default)]
+    pub rest: bool,
 }
 
 /// What the talk round so far holds (TS `talkSoFar`).
@@ -489,6 +496,11 @@ pub struct TableState {
     /// What an AI player declared before a fight that nothing came of: put to it on its first
     /// turn (design `what-never-worked-design.md`, rule P3).
     undone: HashMap<Handle, String>,
+    /// The AI player who called to a foe on the turn now running, and whom, until the Narrator is
+    /// woken to answer (AGT-221).
+    calling: Option<(Handle, String)>,
+    /// Whether the creature whose turn it is has called to a foe: once a turn.
+    called_to_a_foe: bool,
     /// Whom the human means to leave alive (rule K4).
     pub spares: crate::tools::Spares,
     talk_started: Instant,
@@ -577,6 +589,8 @@ crate::save::keeps!(TableState {
         spoke_this_round,
         declared_this_round,
         undone,
+        calling,
+        called_to_a_foe,
         spares,
         taken,
         playing,
@@ -719,6 +733,8 @@ impl GameState {
             spoke_this_round: HashSet::new(),
             declared_this_round: IndexMap::new(),
             undone: HashMap::new(),
+            calling: None,
+            called_to_a_foe: false,
             spares: Default::default(),
             talk_started: Instant::now(),
             taken: BTreeMap::new(),
@@ -1389,6 +1405,15 @@ impl TableState {
                 self.spares.clear();
                 self.undone.clear();
             }
+            if matches!(
+                event.kind,
+                EventKind::TurnEnd { .. }
+                    | EventKind::CombatOver { .. }
+                    | EventKind::SceneLoaded { .. }
+            ) {
+                self.calling = None;
+                self.called_to_a_foe = false;
+            }
         }
         if response.log_head < self.awaiting_head {
             return;
@@ -2053,6 +2078,24 @@ impl TableState {
         self.undone.remove(who)
     }
 
+    /// `who` calls to `foe` on its turn: kept for the Narrator.
+    pub fn call_to(&mut self, who: &Handle, foe: &str) {
+        self.called_to_a_foe = true;
+        self.calling = Some((who.clone(), foe.to_owned()));
+    }
+
+    /// Whether the creature whose turn it is has called to a foe already.
+    pub fn has_called(&self) -> bool {
+        self.called_to_a_foe
+    }
+
+    /// Takes the call `who` made on its turn, once.
+    pub fn take_call(&mut self, who: &Handle) -> Option<String> {
+        self.calling
+            .take_if(|(from, _)| from == who)
+            .map(|(_, foe)| foe)
+    }
+
     /// The talk round so far.
     pub fn talk_so_far(&self) -> TalkSoFar {
         let of = |in_it: &dyn Fn(&Handle) -> bool| {
@@ -2111,6 +2154,25 @@ impl TableState {
         let line = Entry::new("dm", "memory:dm", RecordKind::Memory, fact);
         self.transcript.add(line);
         ToolOutcome::ok("remembered")
+    }
+
+    /// Everybody the Narrator made up is among the pack's people the seat knows by name.
+    pub fn know_made_up(&mut self) {
+        for who in &self.met.made_up {
+            if self.names.people.npcs.iter().any(|n| n.id == who.id) {
+                continue;
+            }
+            if let Some(name) = who.names.first() {
+                self.names.learn(&who.id, name);
+            }
+            self.names.people.npcs.push(PackPerson {
+                id: who.id.clone(),
+                names: who.names.clone(),
+                look: who.look.clone(),
+                stands: Vec::new(),
+                made_up: true,
+            });
+        }
     }
 
     /// Why the speech guard refuses `text`, or none.

@@ -5,7 +5,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{Coins, Handle, Injury, PointFt, PregenItem, SceneCreature};
+use crate::{Coins, Handle, Injury, PointFt, PregenItem, SceneCreature, Skill};
 
 /// The roster's format version this contract writes and reads.
 pub const ROSTER_FORMAT: u32 = 2;
@@ -175,6 +175,9 @@ pub struct LeftCreature {
     /// It gave up, so its things may be taken.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub yielded: bool,
+    /// The skills that failed to move it here (`request_check{influence}`), in the order tried.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unmoved: Vec<Skill>,
     /// The Experience Points it has already paid (protocol §4.14).
     #[serde(default)]
     pub xp_paid: u32,

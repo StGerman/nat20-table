@@ -11,6 +11,10 @@
 //! The living world's road, cards, nights, pay and level-ups are in `road`.
 
 #[cfg(test)]
+mod bring_tests;
+#[cfg(test)]
+mod called_tests;
+#[cfg(test)]
 mod company_tests;
 mod driven;
 #[cfg(test)]
@@ -35,6 +39,8 @@ mod suggested;
 #[cfg(test)]
 mod suggested_tests;
 mod talk;
+#[cfg(test)]
+mod terms_tests;
 
 pub use lost_turns::{DrivenSeat, DrivenTurns};
 pub use road::{SuggestedCards, cut_at_word, read_suggested, road_card_ahead};
@@ -108,6 +114,8 @@ pub struct LoopOptions {
     pub rests: HashSet<String>,
     /// The pack's `stat_blocks` list (AGT-24).
     pub stat_blocks: Vec<crate::pack::adventure::StatBlock>,
+    /// The engine's own creatures, which the DM may bring in too (AGT-223).
+    pub bestiary: Vec<nat20_api_contract::BestiaryEntry>,
     /// The pack's text scenes (MAP-45), by id.
     pub text_scenes: HashMap<String, TextSceneTerms>,
     /// Loop steps before the run is stopped. Default 5000.
@@ -220,6 +228,7 @@ impl LoopOptions {
             road: crate::tools::Road::default(),
             rests: HashSet::new(),
             stat_blocks: Vec::new(),
+            bestiary: Vec::new(),
             text_scenes: HashMap::new(),
             max_steps: 5000,
             situation: false,
@@ -854,6 +863,7 @@ impl TableLoop {
             })),
             rests: options.rests,
             stat_blocks: options.stat_blocks,
+            bestiary: options.bestiary,
             text_scenes: options.text_scenes,
         };
         let dm_tools = Arc::new(
@@ -2289,6 +2299,8 @@ mod stall_tests {
             s.surrender = Some(crate::state::Surrender {
                 handles: vec![goblin],
                 words: false,
+                terms: Default::default(),
+                rest: false,
             });
         });
         table.answer_surrender().await.expect("the answer");
@@ -2608,7 +2620,7 @@ mod variant_tests {
     use crate::agents::{BoxFuture, DmAgent, WakeResult};
     use crate::engine::GameEngine;
     use crate::state::{GameState, TableOptions};
-    use crate::tools::DmTools;
+    use crate::tools::{Bringing, DmTools};
     use crate::transcript::DmWake;
     use std::collections::BTreeSet;
     use std::sync::Mutex;
@@ -2806,7 +2818,13 @@ mod variant_tests {
         let (table, _told, _variant) = den(1, 0).await;
         let tools = &table.dm_tools;
         let placed = tools
-            .place_creature("wolf", "hild", None, Some("bren"), None, Some("hild"))
+            .place_creature(Bringing {
+                entry: "wolf",
+                handle: "hild",
+                near: Some("bren"),
+                person: Some("hild"),
+                ..Bringing::default()
+            })
             .await
             .expect("an answer");
         assert!(placed.ok, "{placed:?}");
@@ -2829,8 +2847,14 @@ mod variant_tests {
         let (table, _told, _variant) = den(1, 0).await;
         let tools = &table.dm_tools;
         let place = async |handle: &str, person: Option<&str>| {
-            let placed = tools.place_creature("wolf", handle, None, Some("bren"), None, person);
-            placed.await.expect("an answer")
+            let asked = Bringing {
+                entry: "wolf",
+                handle,
+                near: Some("bren"),
+                person,
+                ..Bringing::default()
+            };
+            tools.place_creature(asked).await.expect("an answer")
         };
         let asa = place("asa_yard", Some("asa")).await;
         assert!(asa.ok, "{asa:?}");

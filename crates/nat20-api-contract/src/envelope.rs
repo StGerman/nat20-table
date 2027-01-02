@@ -207,15 +207,21 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         partial: bool,
     },
-    /// Asks the engine to roll an ability check or saving throw in explore mode. The engine rolls
-    /// and decides success, and applies the scenario check's consequences. Each scenario check is
-    /// rolled at most once per scene, by anyone; a second request answers `rejected` with
-    /// `already_attempted`. Advantage comes only from what the engine knows, never from the caller.
+    /// Asks the engine to roll an ability check or saving throw. The engine rolls and decides
+    /// success, and applies the scenario check's consequences. Each scenario check is rolled at
+    /// most once per scene, by anyone; a second request answers `rejected` with
+    /// `already_attempted`. In a fight an ability check takes the actor's action on its own turn
+    /// (protocol §4.3). Advantage comes only from what the engine knows: the caller may name a
+    /// fact in `because`, and the engine checks it.
     RequestCheck {
         /// The creature that makes the check.
         actor: Handle,
         /// Which check.
         check: CheckSpec,
+        /// The fact that gives this check Advantage. One that does not hold is `rejected` with
+        /// `condition_not_met`, and nothing is rolled.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        because: Option<CheckReason>,
     },
     /// A Short Rest, in explore mode only (rolling Initiative interrupts a rest, so combat
     /// answers `wrong_mode`). Every participant needs at least 1 Hit Point (`rejected` with
@@ -248,11 +254,27 @@ pub enum Command {
     },
     /// Ends the running fight early, only for a reason its encounter allows: `surrender` while
     /// its surrender condition holds, `scenario` or `fled` when it lists that end reason, `truce`
-    /// in any fight once a whole round has passed with no blow struck. A fight that ends by itself
-    /// (a side is down) needs no `end_combat`: the scene is already back in explore mode.
+    /// in any fight once a whole round has passed with no blow struck, or at once with `why`. A
+    /// fight that ends by itself (nobody of a side is left in it) needs no `end_combat`: the scene
+    /// is already back in explore mode.
     EndCombat {
         /// Why combat ends.
         reason: EndCombatReason,
+        /// With `truce`, what the two sides agreed on (API-131): the fight then ends at once,
+        /// with no quiet round before it. `bad_request` with any other reason.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        why: Option<StandDownWhy>,
+    },
+    /// Takes some of the foes out of the running fight while the rest fight on, for `dm` only
+    /// (API-131; protocol §4.4): they give up, or run on their next turn. The engine's log keeps
+    /// `why` with the request; no player's view has it.
+    StandDown {
+        /// Who: hostile creatures of the fight, on their feet, each once.
+        handles: Vec<Handle>,
+        /// What they do.
+        how: StandDown,
+        /// What moved them.
+        why: StandDownWhy,
     },
     /// Places the creatures of a spawn the scene declares `when: dm`, each at its own placement.
     /// A spawn is placed at most once per scene (`rejected` / `already_spawned`); one the engine
@@ -424,6 +446,9 @@ pub enum Command {
         /// The item on the ground, by its handle.
         item: Handle,
     },
+    /// Every creature the SRD's stat blocks hold, for `place_creature` (API-132; protocol §4.10).
+    /// The DM's command. It is the same for the whole session, rolls nothing and logs nothing.
+    Bestiary,
     /// Places one monster the scene file doesn't list, for a story beat no authored spawn fits
     /// (API-33, decision 0035; protocol §4.10). The DM's command: the game's DM tool takes the
     /// stat block and its `carries` from the pack's `stat_blocks` list, never from the DM's own
@@ -460,6 +485,12 @@ pub enum Command {
         /// pack's `stat_blocks` entry. Never on the party's side.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         hurt: Option<crate::Hurt>,
+        /// Refuse it if the party couldn't face it (API-132): a Challenge Rating above the
+        /// party's level, or, for a foe, more Experience Points than the SRD's High budget for this
+        /// party leaves beside the foes on their feet (`rejected`, `condition_not_met`). For a creature
+        /// no pack entry names; never on the party's side.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        capped: bool,
     },
     /// Starts a fight no authored encounter fits, among creatures present (API-34, decision
     /// 0035; protocol §4.4). The DM's command, and the one exception to "participants come from
@@ -482,8 +513,8 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         surrender: Option<SurrenderCondition>,
         /// Other early ends `end_combat` accepts for this fight: `scenario` or `fled`. Not with
-        /// `on_end` (`bad_request`): a flight is a party win and would write the `won` deed. A
-        /// `truce` needs no listing and is never listed.
+        /// `on_end` (`bad_request`): one by one, foes run with `stand_down`. A `truce` needs no
+        /// listing and is never listed.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         end_reasons: Vec<EndCombatReason>,
         /// What the world remembers when the fight ends, as a scene encounter's `on_end`, with
@@ -769,6 +800,44 @@ pub enum CheckSpec {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         tool: Option<String>,
     },
+    /// A try at moving one creature that hesitates, in a fight or out of one (SRD 5.2.1,
+    /// Influence; decision 0182). The engine sets the DC: 15, or the target's Intelligence if
+    /// that is higher. A Hostile target gives Disadvantage and a Friendly one Advantage. After a
+    /// failure the same skill does not work on that creature again in this scene, whoever tries
+    /// (`rejected` with `already_attempted`).
+    Influence {
+        /// The creature to be moved: conscious, and no character of a player's.
+        target: Handle,
+        /// `deception`, `intimidation`, `persuasion`, `performance` or `animal_handling`;
+        /// another skill is a `bad_request`.
+        skill: Skill,
+        /// The creature has much to lose, as a leader has: the DC is at least 20.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        much_to_lose: bool,
+    },
+}
+
+/// A fact that gives a check Advantage (decision 0182). The engine checks it against its own
+/// record and writes it in the roll's `advantage_sources`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum CheckReason {
+    /// An ability check made with `request_check` in this visit to the scene by somebody of the
+    /// actor's side, which succeeded. It serves one later check, of any skill.
+    Roll {
+        /// The check's roll.
+        roll_id: RollId,
+    },
+    /// One of the target's own side in this scene is down, dead, has given up, or ran from the
+    /// last fight here. Only for an
+    /// `influence` check.
+    Down {
+        /// That creature, not the target itself.
+        handle: Handle,
+    },
+    /// The actor's side has twice as many on their feet as the target's. Only for an `influence`
+    /// check of a hostile target.
+    Outnumbered {},
 }
 
 /// What a `help` does (SRD 5.2.1, Rules Glossary, Help).
@@ -818,10 +887,52 @@ pub enum EndCombatReason {
     Scenario,
     /// Both sides have stood down: a truce, a parley that held, foes that spare the fallen.
     /// Accepted in any fight once a whole round has passed with no blow (an attack, a saving
-    /// throw, a damage roll or damage taken), as the DM's `truce_available` shows; never listed in
-    /// `end_reasons`. Nobody wins: every participant not on the party's side becomes `neutral`,
+    /// throw, a damage roll or damage taken), as the DM's `truce_available` shows, or at once when
+    /// `end_combat` says `why`; never listed in `end_reasons`. Nobody wins: every participant not on the party's side becomes `neutral`,
     /// and each stays where it is.
     Truce,
+}
+
+/// One creature of the [`Command::Bestiary`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct BestiaryEntry {
+    /// The stat block id, as `place_creature`'s `monster`.
+    pub monster: String,
+    /// What the stat block calls it.
+    pub name: String,
+    /// Its Challenge Rating, as the SRD writes it: `1/4`, `2`.
+    pub challenge_rating: String,
+    /// What it is worth in Experience Points.
+    pub xp: u32,
+}
+
+/// How foes leave a fight that goes on (API-131).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StandDown {
+    /// They give up now: `neutral`, out of the Initiative order, and captives, as after
+    /// `end_combat{surrender}`.
+    Yield,
+    /// They run: on its next turn each goes as far from its enemies as its Speed and a Dash take
+    /// it, open to Opportunity Attacks on the way. On its feet with no enemy beside it when that
+    /// turn ends, it leaves the scene; else it tries again on its next one.
+    Run,
+}
+
+/// What moved a foe to stop fighting (API-131): what the DM answers for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum StandDownWhy {
+    /// An ability check of this session that succeeded.
+    Roll {
+        /// The check's roll.
+        roll_id: RollId,
+    },
+    /// It was willing without a roll: what it wanted, and what it got.
+    Wanted {
+        /// In a few words, 200 characters at most.
+        text: String,
+    },
 }
 
 /// One response line written by the engine, answering exactly one [`Request`].
@@ -965,6 +1076,11 @@ pub enum CommandResult {
         /// Projected for the request's `viewer`.
         state: State,
     },
+    /// The state after the foes stood down, in explore mode when that ended the fight.
+    StandDown {
+        /// Projected for the request's `viewer`.
+        state: State,
+    },
     /// The state after the spawn.
     Spawn {
         /// Projected for the request's `viewer`.
@@ -1017,6 +1133,11 @@ pub enum CommandResult {
     StartFight {
         /// Projected for the request's `viewer`.
         state: State,
+    },
+    /// What `place_creature` can place.
+    Bestiary {
+        /// By Challenge Rating, then by id.
+        creatures: Vec<BestiaryEntry>,
     },
     /// The state after the creature is placed.
     PlaceCreature {

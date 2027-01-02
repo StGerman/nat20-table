@@ -14,12 +14,12 @@ use nat20_world as world;
 use nat20_ledger::{Asset, Entry, Holder, Holdings, Journal, Reason};
 
 use nat20_api_contract::{
-    ApiError, ArrivalPurse, Awaiting, CameTo, CarriedScene, CastSeat, CheckSpec, CombatOverReason,
+    ApiError, ArrivalPurse, Awaiting, CameTo, CarriedScene, CastSeat, CheckReason, CheckSpec,
     Command, CommandResult, EndCombatReason, ErrorCode, Event, EventKind, Goods, Handle, HelpSpec,
     HitDiceSpend, LedgerGoods, LedgerReason, LeftCreature, LeftLife, LeftScene, Lodging, Mode,
     MoveTarget, NightView, OptionId, Pace, PromptId, ROSTER_FORMAT, ReactionTrigger, RejectReason,
-    RollId, RollView, Roster, RosterStart, RosterWorld, SceneFile, Side, State, TimeSpan,
-    Visibility,
+    RollId, RollView, Roster, RosterStart, RosterWorld, SceneFile, Side, StandDown, StandDownWhy,
+    State, TimeSpan, Visibility,
 };
 
 mod cards;
@@ -30,8 +30,8 @@ use crate::{
     adapter::{
         events::Pending,
         game::{
-            DAYS_FOOD_QUARTER_LB, FightTerms, Game, NewMark, SHORT_REST_MINUTES, TriggerCause,
-            Wait, With,
+            DAYS_FOOD_QUARTER_LB, Fact, FightTerms, Game, NewMark, SHORT_REST_MINUTES,
+            TriggerCause, Wait, With,
         },
     },
     campaign::{Campaign, SiteWorld, clock_view},
@@ -47,6 +47,9 @@ struct Prompt {
     /// The event a reaction answers (the log head for an action prompt).
     event_seq: u64,
 }
+
+/// The longest `why` a foe's change of heart may take, in characters.
+const WHY_MAX: usize = 200;
 
 pub struct Session {
     data_dir: PathBuf,
@@ -645,7 +648,8 @@ impl Session {
     /// The scenes as the party left them, for a session that goes on with this one (API-128).
     /// The one it stands in is as it is now, when it was there before: a thing picked up on this
     /// visit is in the roster and lies there no more. At a first visit it is written down only
-    /// once something the scene's file doesn't know was reached or carried into it (API-129).
+    /// for what the scene's file doesn't know: an ending reached, a scene carried into it
+    /// (API-129), or a prisoner the party brought, whom no roster keeps.
     fn scenes_to_go_on(&self) -> Vec<LeftScene> {
         let Some(game) = &self.game else {
             return self.left_scenes.values().cloned().collect();
@@ -658,7 +662,9 @@ impl Session {
             left_as_they_are(left, &people);
         }
         let was = self.left_scenes.get(here);
-        let told = !self.carried.is_empty() || !self.reached(here).is_empty();
+        let told = !self.carried.is_empty()
+            || !self.reached(here).is_empty()
+            || self.somebody_brought(game);
         if was.is_some() || told && self.campaign.is_none() {
             let mut now = game.as_it_stands(was);
             self.tells_what_ended(&mut now);
@@ -666,6 +672,21 @@ impl Session {
         }
         scenes.sort_by(|a, b| a.scene_id.cmp(&b.scene_id));
         scenes
+    }
+
+    /// Whether somebody stands in `game`'s scene whom its file doesn't place and who is not of
+    /// the party: a prisoner the party led in, say.
+    fn somebody_brought(&self, game: &Game) -> bool {
+        scene::read(&self.data_dir, game.scene_id()).is_ok_and(|file| {
+            let spawned = file.spawns.iter().flat_map(|s| &s.creatures);
+            let placed: std::collections::HashSet<&str> = file
+                .creatures
+                .iter()
+                .chain(spawned)
+                .map(|c| c.handle.0.as_str())
+                .collect();
+            game.strangers().any(|who| !placed.contains(who))
+        })
     }
 
     /// Whether the party left this person tied, given up or down in another scene, so they can't
@@ -1799,8 +1820,18 @@ impl Session {
     pub fn end_combat(
         &mut self,
         reason: EndCombatReason,
+        why: Option<&StandDownWhy>,
         viewer: &Viewer,
     ) -> Result<CommandResult, ApiError> {
+        if let Some(why) = why {
+            if reason != EndCombatReason::Truce {
+                return Err(error(
+                    ErrorCode::BadRequest,
+                    "Only a truce says why: the other ends are the scene's.",
+                ));
+            }
+            self.check_why(why)?;
+        }
         let game = self.game_mut()?;
         if game.mode() == Mode::Explore {
             let message = if matches!(game.wait(), Wait::CombatOver { .. }) {
@@ -1810,11 +1841,55 @@ impl Session {
             };
             return Err(error(ErrorCode::WrongMode, message));
         }
-        let result = game.end_combat(reason);
+        let result = game.end_combat(reason, why.is_some());
         self.after_decision(result)?;
         Ok(CommandResult::EndCombat {
             state: self.state_for(viewer)?,
         })
+    }
+
+    /// Takes some foes out of the running fight, for what the DM says moved them (API-131).
+    pub fn stand_down(
+        &mut self,
+        handles: &[Handle],
+        how: StandDown,
+        why: &StandDownWhy,
+        viewer: &Viewer,
+    ) -> Result<CommandResult, ApiError> {
+        self.check_why(why)?;
+        let result = self.game_mut()?.stand_down(handles, how);
+        self.after_decision(result)?;
+        Ok(CommandResult::StandDown {
+            state: self.state_for(viewer)?,
+        })
+    }
+
+    /// Checks what the DM answers for: a check that did succeed, or what the foe wanted, in words.
+    fn check_why(&self, why: &StandDownWhy) -> Result<(), ApiError> {
+        match why {
+            StandDownWhy::Roll { roll_id: id } => {
+                let worked = self.log.iter().any(|event| {
+                    matches!(&event.kind, EventKind::CheckResolved { roll_id, success: true, .. } if roll_id == id)
+                });
+                if worked {
+                    return Ok(());
+                }
+                Err(rejected(
+                    RejectReason::ConditionNotMet,
+                    format!("{} is no check of this session that succeeded.", id.0),
+                ))
+            }
+            StandDownWhy::Wanted { text } => {
+                let length = text.trim().chars().count();
+                if (1..=WHY_MAX).contains(&length) {
+                    return Ok(());
+                }
+                Err(error(
+                    ErrorCode::BadRequest,
+                    format!("Say what they wanted and got, in 1 to {WHY_MAX} characters."),
+                ))
+            }
+        }
     }
 
     pub fn state(&self, viewer: &Viewer) -> Result<CommandResult, ApiError> {
@@ -1972,13 +2047,26 @@ impl Session {
         })
     }
 
-    /// Rolls a check in explore mode and applies a scenario check's consequences.
+    /// Rolls a check and applies a scenario check's consequences.
     pub fn request_check(
         &mut self,
         actor: &str,
         check: &CheckSpec,
+        because: Option<&CheckReason>,
     ) -> Result<CommandResult, ApiError> {
-        let result = self.game_mut()?.request_check(actor, check);
+        let key = match because {
+            Some(CheckReason::Roll { roll_id }) => self.key_of(roll_id),
+            _ => None,
+        };
+        let because = because.map(|because| match because {
+            CheckReason::Roll { roll_id } => Fact::Roll {
+                id: &roll_id.0,
+                key: key.as_deref(),
+            },
+            CheckReason::Down { handle } => Fact::Down { handle: &handle.0 },
+            CheckReason::Outnumbered {} => Fact::Outnumbered,
+        });
+        let result = self.game_mut()?.request_check(actor, check, because);
         self.after_decision(result.as_ref().map(|_| ()).map_err(Clone::clone))?;
         let outcome = result.expect("errors returned above");
         Ok(CommandResult::RequestCheck {
@@ -1990,6 +2078,12 @@ impl Session {
             total: outcome.total,
             success: outcome.success,
         })
+    }
+
+    /// The local key of the roll `id`, if the log has one.
+    fn key_of(&self, id: &RollId) -> Option<String> {
+        let found = self.roll_keys.iter().find(|(_, logged)| *logged == id);
+        found.map(|(key, _)| key.clone())
     }
 
     /// A short rest; the dice rolled and Hit Points regained are in the log. Its hour moves the
@@ -2222,6 +2316,7 @@ impl Session {
             npc,
             stays,
             hurt,
+            capped,
         } = command
         else {
             unreachable!("the server dispatches place_creature here");
@@ -2289,7 +2384,11 @@ impl Session {
             bound: None,
             with: None,
         };
-        let result = self.game_mut()?.place_def(&def, monster, name.as_deref());
+        let game = self.game_mut()?;
+        if *capped {
+            game.can_be_faced(monster, *side)?;
+        }
+        let result = game.place_def(&def, monster, name.as_deref());
         // Like a spawn, placing is not a decision: a pending prompt keeps its id.
         self.push_entries();
         result?;
@@ -2463,10 +2562,7 @@ impl Session {
                 },
                 None => Awaiting::Idle,
             },
-            Wait::CombatOver { winner } => Awaiting::CombatOver {
-                winner,
-                reason: CombatOverReason::SideDown,
-            },
+            Wait::CombatOver { winner, reason } => Awaiting::CombatOver { winner, reason },
             Wait::Action { actor } => Awaiting::Action {
                 prompt_id,
                 actor: Handle(actor),

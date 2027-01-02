@@ -129,6 +129,7 @@ fn scenes(client: &mut Client, t: &mut String) {
         if round >= CELLAR_LAST_ROUND {
             Some(Command::EndCombat {
                 reason: EndCombatReason::Scenario,
+                why: None,
             })
         } else if round >= RESERVE_ROUND && !reserve_called {
             reserve_called = true;
@@ -182,6 +183,7 @@ fn check(client: &mut Client, t: &mut String, check_id: &str) {
                 check_id: check_id.into(),
                 tool: None,
             },
+            because: None,
         },
     );
     assert!(response.ok, "check {check_id}: {:?}", response.error);
@@ -287,6 +289,7 @@ fn fight(
                         t,
                         Command::EndCombat {
                             reason: EndCombatReason::Surrender,
+                            why: None,
                         },
                     );
                     assert!(response.ok, "surrender: {:?}", response.error);

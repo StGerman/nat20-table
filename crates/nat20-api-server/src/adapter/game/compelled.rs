@@ -713,7 +713,10 @@ mod tests {
         assert_eq!(game.winner, None, "Bren is not his own yet");
         game.take_entries();
         game.release("bren", ReleaseWhy::Completed).unwrap();
-        assert_eq!(game.winner, Some(Some(Side::Party)));
+        assert_eq!(
+            game.winner,
+            Some((Some(Side::Party), CombatOverReason::SideDown))
+        );
         let entries = game.take_entries();
         let over = |e: &Pending| matches!(e.kind, EventKind::CombatOver { .. });
         assert_eq!(entries.iter().filter(|e| over(e)).count(), 1, "{entries:?}");
@@ -729,7 +732,10 @@ mod tests {
         assert!(ends(&entries).is_empty(), "{entries:?}");
         assert_eq!(game.winner, None, "Bren is not his own yet");
         game.release("bren", ReleaseWhy::Released).unwrap();
-        assert_eq!(game.winner, Some(Some(Side::Party)));
+        assert_eq!(
+            game.winner,
+            Some((Some(Side::Party), CombatOverReason::SideDown))
+        );
     }
 
     /// Rule C8: a hold is over before the fight is.
@@ -738,7 +744,7 @@ mod tests {
         let mut game = yard();
         lay(&mut game, "fanatic", "bren", POSSESSION, NEVER);
         game.take_entries();
-        game.end_combat(EndCombatReason::Scenario).unwrap();
+        game.end_combat(EndCombatReason::Scenario, false).unwrap();
         let entries = game.take_entries();
         assert_eq!(
             ends(&entries),
