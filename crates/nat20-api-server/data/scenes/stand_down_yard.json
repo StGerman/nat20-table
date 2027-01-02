@@ -123,6 +123,12 @@
                 },
                 {
                     "when": {
+                        "kind": "ran"
+                    },
+                    "remember": "held_the_yard"
+                },
+                {
+                    "when": {
                         "kind": "won"
                     },
                     "remember": "held_the_yard"
