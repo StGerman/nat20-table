@@ -2586,7 +2586,7 @@ impl DmTools {
         let kept = placed
             .data
             .as_ref()
-            .is_some_and(|d| d["code"] == "bad_request");
+            .is_some_and(|d| d["reason"] == "person_kept");
         if dead || kept {
             self.with(|d| d.dead.insert(person.into()));
         }

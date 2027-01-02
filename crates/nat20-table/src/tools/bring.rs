@@ -193,8 +193,9 @@ impl DmTools {
             format!("{handle} is here{moved}")
         };
         let guard = name_guard(self.game.clone(), "place_creature", given);
-        // Placing a person is how the DM learns the world remembers them dead: that answer is no slip.
-        let dead = person.map(|_| &["person_dead"][..]);
+        // Placing a person is how the DM learns the world remembers them dead, or that the party left
+        // them elsewhere: neither answer is a slip.
+        let dead = person.map(|_| &["person_dead", "person_kept"][..]);
         let placed = send(&self.game, "dm", cmd, |_| ok, Some(guard), dead).await?;
         if !placed.ok {
             return Ok(match person {

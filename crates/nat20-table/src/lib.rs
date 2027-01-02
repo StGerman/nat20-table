@@ -99,6 +99,7 @@ pub mod seat_data;
 pub mod seat_lines;
 pub mod seat_map;
 pub mod seat_views;
+pub mod secrets;
 pub mod server;
 mod sheet_text;
 pub mod situation;
