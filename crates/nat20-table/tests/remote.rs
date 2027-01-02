@@ -366,24 +366,67 @@ async fn a_phone_at_home_needs_no_relay() {
     running.done.await.unwrap().unwrap();
 }
 
-/// The arrivals clerk's calls come over the relay wire, which iroh does not carry (CON-129): the link
-/// to his book is for the table's own network. A book with no model is open from anywhere.
-#[tokio::test]
-async fn the_clerks_book_is_visited_at_home() {
-    let nobody: RelayUrl = "http://127.0.0.1:9".parse().unwrap();
-    let running = checkout_server(&nobody, "clerk").await;
-    let port = running.addr.port();
-    let has = |link: &url::Url, name: &str| link.query_pairs().any(|(n, _)| n == name);
-    let clerk = open(port, json!({"kind": "arrivals"})).await;
-    assert!(has(&clerk, "relay"));
-    for way in ["peer", "via", "pass"] {
-        assert!(!has(&clerk, way), "{way} in the clerk's link");
-    }
-    let book = open(port, json!({"kind": "arrivals", "clerk": "book"})).await;
-    assert!(has(&book, "peer") && !has(&book, "relay"));
+/// The arrivals book is visited from any network (CON-129): its clerk thinks on the phone like the
+/// Narrator, and his first question stands on the page with the answers he wrote for it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_phone_elsewhere_visits_the_clerks_book() {
+    let (_relay, url) = relay().await;
+    let running = checkout_server(&url, "clerk").await;
+    let link = open(running.addr.port(), json!({"kind": "arrivals"})).await;
+    let phone = dial(&link).await;
+    let (mut agents, welcome) = agents_of(&phone, &link).await;
+    let mut seat = phone
+        .window(&format!("/table/t1/seat?token={}", said(&link, "token")))
+        .await
+        .unwrap();
+    let resume = json!({"type": "resume", "seq": 0}).to_string();
+    seat.say.send(resume).await.unwrap();
+
+    let wake = next(&mut agents).await.unwrap();
+    assert_eq!(
+        (&wake["agent"], &wake["kind"]),
+        (&json!("clerk"), &json!("book"))
+    );
+    let path = format!("/table/t1/pack/{}", welcome["pack"].as_str().unwrap());
+    let pack = phone.get(&path, &said(&link, "relay"), None).await.unwrap();
+    let pack = Pack::read(welcome["pack"].as_str().unwrap(), &pack.body).unwrap();
+    let clerk = &pack.setup("clerk").expect("the clerk").config;
+    assert!(
+        clerk
+            .system_prompt
+            .contains("You are the clerk of the arrivals book")
+    );
+
+    let names = ["Ann", "Corwin Ash", "Old Peg"].map(|name| json!({"text": name}));
+    let choose = json!({"move": "ask:name", "answers": names}).to_string();
+    let calls = json!([{"op": 1, "name": "choose", "arguments": choose}]);
+    let made = json!({"type": "tool_calls", "epoch": welcome["epoch"], "wake": wake["wake"], "calls": calls});
+    agents.say.send(made.to_string()).await.unwrap();
+    let answered = next(&mut agents).await.unwrap();
+    assert_eq!(answered["results"][0]["settles_as"], "choose", "{answered}");
+    while !next(&mut seat)
+        .await
+        .unwrap()
+        .to_string()
+        .contains("Corwin Ash")
+    {}
+
     running.stop.cancel();
     running.done.await.unwrap().unwrap();
     let _ = std::fs::remove_dir_all(scratch("clerk"));
+}
+
+/// The agents' wire of the table at `link`, taken over by `phone`, and the table's `welcome`.
+async fn agents_of(phone: &TableLine, link: &url::Url) -> (TableWindow, Value) {
+    let path = format!("/table/t1/agents?relay={}", said(link, "relay"));
+    let mut agents = phone.window(&path).await.unwrap();
+    let id = nat20_runtime::wires::agent();
+    let hello =
+        json!({"type": "hello", "wire": id.version, "hash": id.hash, "pack": PACK_VERSIONS});
+    agents.say.send(hello.to_string()).await.unwrap();
+    let welcome = next(&mut agents).await.unwrap();
+    assert_eq!(welcome["type"], "welcome");
+    (agents, welcome)
 }
 
 /// The phone runs the table's agents from any network (CON-96): the Narrator's wake comes to it,
@@ -399,16 +442,7 @@ async fn a_phone_elsewhere_runs_the_tables_agents() {
     let wrong = format!("/table/t1/agents?relay={}", said(&link, "token"));
     assert_eq!(refusal(&phone, &wrong).await, LineError::Refused(401));
 
-    let mut agents = phone
-        .window(&format!("/table/t1/agents?relay={}", said(&link, "relay")))
-        .await
-        .unwrap();
-    let id = nat20_runtime::wires::agent();
-    let hello =
-        json!({"type": "hello", "wire": id.version, "hash": id.hash, "pack": PACK_VERSIONS});
-    agents.say.send(hello.to_string()).await.unwrap();
-    let welcome = next(&mut agents).await.unwrap();
-    assert_eq!(welcome["type"], "welcome");
+    let (mut agents, welcome) = agents_of(&phone, &link).await;
     the_pack_comes_with_the_agents_token(&phone, &link, welcome["pack"].as_str().unwrap()).await;
     let epoch = &welcome["epoch"];
     let mut seat = phone.window(&seat).await.unwrap();

@@ -69,7 +69,8 @@ Contract first (Rule 1), all on the lobby, all with the account token. These are
 | `POST /open` with `arrivals { language }` | a visit to the arrivals book, to make a hero. It is not a story and is not on the list; one visit at a time |
 | `DELETE /stories/{id}` | takes a story off the list for good, its save with it |
 | `GET /adventures` | the stories a player may open, each with its title and one line about it |
-| `GET /heroes`, `GET /heroes/{id}/face` | the account's made heroes, in the shapes `/admin/heroes` has today |
+| `GET /heroes` | the account's made heroes, each with the story they are in |
+| `GET /art/{path}` | a face or a pencil figure the other answers name, for a screen that has no table yet |
 
 The phone knows a cloud story by the id that `/open` and `GET /stories` return: every opening gives a new token and a new run. A story on a Mac is known by its table's token, which `saves-design.md` keeps across a restart.
 
@@ -80,10 +81,11 @@ The phone knows a cloud story by the id that `/open` and `GET /stories` return: 
 - A story gets its line from the studio, one sentence, written and read there like any other text a player sees (Zoya, then Vera). The three lines on the canvas are placeholders.
 - Which stories are offered is a flag in the pack, so a draft on main is not offered to a friend.
 
-**Heroes kept by account (L9).** The lobby keeps each made hero in its database: the build, the card, the face when there is one, and the party as its last run saved it, with the file beside it that says how that run ended (decision 0169). A Machine gets the chosen hero's files from the lobby when it starts, and hands them back when the book closes or a run ends, on the way the journal's chunks already take to the lobby. Deleting the account deletes them with its row.
+**Heroes kept by account (L9).** The lobby keeps each made hero in its database, as the folder a table server has for them: the build, the card, and the party as their last story left it, with the file beside it that says how that story ended (decision 0169). A Machine gets the hero's folder before its table opens (`POST /games/{table}/store`) and hands it back: from the arrivals book with `POST /games/{table}/hero`, as soon as the hero is made; from a story with the word that it is over (`POST /games/{table}/left`). In between, the story's own pieces carry the folder, so a story that is deleted leaves its hero as they were before it. Deleting the account deletes its heroes with its row.
 
+- A hero is busy until their story has ended; `GET /heroes` says in which one, and a second story is refused (`hero_busy`). A hero who died is on the list no more.
 - In v1 a hero made on a Mac stays on that Mac, and an account's hero stays in the cloud.
-- The arrivals clerk still thinks over the relay wire, which iroh does not carry, so in the cloud nobody can make a hero until CON-129 is done. That makes CON-129 a v1.0 need, not P2.
+- The arrivals clerk is an agent of his table and thinks on the phone as the Narrator does (CON-129), so the book is visited over iroh like any table.
 
 **Faces (L12).** The pregens have painted portraits. For made heroes, one painted fighter is picked for each people, he and she, 26 in all; none is in the game yet, and the other trades are not painted. A made hero whose trade has no painting shows a painted face of the same people and the same he or she until its own is painted.
 

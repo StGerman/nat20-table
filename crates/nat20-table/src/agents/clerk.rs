@@ -1,30 +1,39 @@
 //! The clerk of the arrivals book on the model (CON-90 part 3): `prompts/clerk.md` as his
-//! instructions, one session for the whole visit, and his tools, one per thing his turn owes the
+//! instructions, one agent of the table like the Narrator, so he thinks where they do, on the
+//! player's device (CON-129), one session for the whole visit, and his tools, one per thing his turn owes the
 //! visit: `choose` (what he asks next, from [`Visit::clerk_moves`]), `name` (the name the player
 //! gave in their own words), `pronoun` (the book's word for how the player said the story should
 //! speak of them), `say` (his line on the player's own words, and which way it cut) and
 //! `describe` (the description's two lines). The visit stays the table's: a move off his list, a line that breaks his voice's hard rules, or a
 //! turn that fails falls back to [`ByTheBook`] for that one turn, so the book always closes.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 
 use nat20_api_contract::Ability;
 use nat20_api_server::template::{self, BOOK_CHOICE, Picks, SPELLS_CHOICE};
+use nat20_seat_contract::{AgentPack, PACK_VERSIONS, PackAgent, WakeKind};
 
+use crate::agent_wire::{AgentSession, AgentWire, WakeRules};
+use crate::agents::prompt::{pack_tools, paragraph};
 use crate::arrivals::{
     Answered, ByTheBook, Clerk, Field, Kind, Lang, MAX_ANSWER, MAX_NAME, Move, Pronoun, Visit,
     arms_of, quoted,
 };
+use crate::briefing::data;
 use crate::prompts::{PromptName, Prompts};
-use crate::responses::{
-    FunctionTool, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture,
-};
+use nat20_runtime::wake_name;
 
-/// What opens the clerk's session: a [`SessionHandle`] over the visit's transport.
-pub type OpenSession = Arc<dyn Fn(SessionConfig, Arc<dyn ToolSet>) -> SessionHandle + Send + Sync>;
+use crate::responses::{FunctionTool, ToolResult, ToolSet, ToolsFuture, TurnError};
+
+/// Who he is on the agent wire.
+const AGENT: &str = "clerk";
+
+/// The part of the pack's `clerk` file that is his instructions: all of `prompts/clerk.md`, whose
+/// own headings are a reader's and no parts.
+const PART: &str = "clerk";
 
 /// A clerk's turn runs no longer than this; then the turn falls back to the book.
 pub const CLERK_TURN_TIMEOUT_MS: u64 = 60_000;
@@ -113,6 +122,8 @@ fn bare(line: &str) -> String {
 /// carries is the turn's answer, read by [`ModelClerk`].
 struct ClerkTools {
     slot: Slot,
+    /// The one this turn asks for.
+    wanted: &'static str,
 }
 
 fn text_arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
@@ -344,6 +355,9 @@ impl ToolSet for ClerkTools {
             if let Err(why) = Self::check(name, &args) {
                 return refused(why);
             }
+            if name != self.wanted {
+                return refused(format!("This turn is for `{}`.", self.wanted));
+            }
             // The first good call of a turn is its answer; a second in the same response is not.
             if let Ok(mut slot) = self.slot.lock()
                 && slot.is_none()
@@ -353,7 +367,7 @@ impl ToolSet for ClerkTools {
             ToolResult {
                 text: "Written.".into(),
                 is_error: false,
-                settles_as: None,
+                settles_as: Some(name.into()),
             }
         })
     }
@@ -361,44 +375,51 @@ impl ToolSet for ClerkTools {
 
 /// The model's clerk: one session for the visit, a fallback to the book for any turn that fails.
 pub struct ModelClerk {
-    session: SessionHandle,
-    slot: Slot,
+    wire: AgentWire,
+    session: Option<AgentSession>,
     book: ByTheBook,
     /// Turns that fell back to the book, for the run's console.
     pub fell_back: u32,
 }
 
 impl ModelClerk {
-    /// His session's config: `prompts/clerk.md` whole, each purpose ending on its tool.
-    pub fn session_config(prompts: &Prompts, model: &str, effort: &str) -> SessionConfig {
-        let prompt = &prompts.get(PromptName::Clerk).text;
-        let mut config = SessionConfig::new("clerk", model, effort, prompt);
-        config.role = Some("clerk".into());
-        let ends: HashMap<String, Vec<String>> = [
-            ("next", "choose"),
-            ("name", "name"),
-            ("pronoun", "pronoun"),
-            ("own_line", "say"),
-            ("describe", "describe"),
-            ("build", "build"),
-        ]
-        .into_iter()
-        .map(|(purpose, tool)| (purpose.to_string(), vec![tool.to_string()]))
-        .collect();
-        // Stop, not settle: the turn answers once the response's calls have all run, so nothing
-        // writes the slot after it is read.
-        config.stop_on = ends;
-        config.turn_timeout_ms = Some(CLERK_TURN_TIMEOUT_MS);
-        config
+    /// The prompt pack of a visit, with nobody but him in it: `prompts/clerk.md` whole, each turn
+    /// ending on the tool it asked for.
+    pub fn pack(prompts: &Prompts, model: &str, effort: &str) -> AgentPack {
+        let clerk = PromptName::Clerk;
+        let any = ClerkTools {
+            slot: Slot::default(),
+            wanted: "",
+        };
+        let tools = any.tools();
+        let names = tools.iter().map(|tool| tool.name.clone()).collect();
+        let text = &prompts.get(clerk).text;
+        AgentPack {
+            versions: PACK_VERSIONS,
+            files: BTreeMap::from([
+                (clerk.as_str().into(), format!("# {PART}\n\n{text}")),
+                (
+                    "briefing".into(),
+                    include_str!("../../../../prompts/briefing.md").into(),
+                ),
+            ]),
+            agents: vec![PackAgent {
+                agent: AGENT.into(),
+                role: clerk.as_str().into(),
+                model: model.into(),
+                effort: effort.into(),
+                prompt: vec![paragraph(clerk.as_str(), PART, &[])],
+                tools: pack_tools(tools, &[]),
+                ends_on: BTreeMap::from([(wake_name(WakeKind::Book), names)]),
+            }],
+        }
     }
 
-    /// A clerk whose session `open` makes.
-    pub fn new(config: SessionConfig, open: &OpenSession) -> Self {
-        let slot: Slot = Arc::default();
-        let tools = Arc::new(ClerkTools { slot: slot.clone() });
+    /// A clerk who thinks where the agents of `wire` do; it carries his [`ModelClerk::pack`].
+    pub fn new(wire: AgentWire) -> Self {
         ModelClerk {
-            session: open(config, tools),
-            slot,
+            wire,
+            session: None,
             book: ByTheBook,
             fell_back: 0,
         }
@@ -406,31 +427,57 @@ impl ModelClerk {
 
     /// Closes his session.
     pub async fn close(&self) {
-        self.session.close().await;
+        if let Some(session) = &self.session {
+            session.close().await;
+        }
     }
 
-    /// One turn: the tool call it ended on, if any.
-    async fn turn(&mut self, message: String, purpose: &str, tool: &str) -> Option<Value> {
-        if let Ok(mut slot) = self.slot.lock() {
-            *slot = None;
+    /// His session; a new one when the device that held it is another now. Every message of his
+    /// says the whole book, so a new session misses nothing but his own turns.
+    fn session(&mut self) -> &AgentSession {
+        if self.session.as_ref().is_some_and(AgentSession::lost) {
+            self.session = None;
         }
-        // A turn cut after its tool call still answered: the call is what counts.
-        let answered = self.session.turn(&message, purpose).await;
-        let call = self.slot.lock().ok().and_then(|mut s| s.take());
-        // Only the tool this turn asked for answers it; another one's fields never become his words.
-        let args = call.filter(|(name, _)| name == tool).map(|(_, args)| args);
-        if args.is_none() {
-            // One line per lost turn, so a run that fell back says why (a dead sign-in, a timeout).
-            match answered {
-                Err(why) => {
-                    eprintln!("nat20: the clerk's {purpose} turn fell back to the book: {why:?}")
-                }
-                Ok(_) => eprintln!(
-                    "nat20: the clerk's {purpose} turn fell back to the book: no {tool} call"
-                ),
+        let wire = &self.wire;
+        self.session.get_or_insert_with(|| {
+            let any = ClerkTools {
+                slot: Slot::default(),
+                wanted: "",
+            };
+            let rules = WakeRules {
+                tools: any.tools().into_iter().map(|tool| tool.name).collect(),
+                limit_ms: Some(CLERK_TURN_TIMEOUT_MS),
+                limits_ms: HashMap::new(),
+            };
+            wire.open_own(AGENT, rules)
+        })
+    }
+
+    /// One turn: the call of `tool` it ended on, if any.
+    async fn turn(&mut self, message: String, tool: &'static str) -> Option<Value> {
+        let mut answered = Ok(String::new());
+        // Once more when his device went away in the middle of it.
+        for _ in 0..2 {
+            let slot = Slot::default();
+            let tools = Arc::new(ClerkTools {
+                slot: slot.clone(),
+                wanted: tool,
+            });
+            let context = vec![data(message.clone())];
+            answered = self.session().wake(WakeKind::Book, context, tools).await;
+            // A turn cut after its tool call still answered: the call is what counts.
+            let call = slot.lock().ok().and_then(|mut s| s.take());
+            if let Some((_, args)) = call {
+                return Some(args);
+            }
+            if !matches!(answered, Err(TurnError::ConnectionLost(_))) {
+                break;
             }
         }
-        args
+        // One line per lost turn, so a run that fell back says why (a dead sign-in, a timeout).
+        let why = answered.map_or_else(|why| format!("{why:?}"), |_| "no such call".into());
+        eprintln!("nat20: the clerk's `{tool}` turn fell back to the book: {why}");
+        None
     }
 }
 
@@ -786,7 +833,7 @@ impl Clerk for ModelClerk {
         let moves = visit.clerk_moves();
 
         let chosen = self
-            .turn(next_message(visit), "next", "choose")
+            .turn(next_message(visit), "choose")
             .await
             .and_then(|args| {
                 let id = args["move"].as_str()?.trim();
@@ -807,7 +854,7 @@ impl Clerk for ModelClerk {
 
     async fn name_of(&mut self, visit: &Visit<'_>, words: &str) -> String {
         let name = self
-            .turn(name_message(words), "name", "name")
+            .turn(name_message(words), "name")
             .await
             .and_then(|args| text_arg(&args, "name").map(|n| bare(n.trim())))
             .filter(|n| !n.is_empty());
@@ -821,9 +868,7 @@ impl Clerk for ModelClerk {
     }
 
     async fn pronoun_of(&mut self, visit: &Visit<'_>, words: &str) -> Option<Pronoun> {
-        let said = self
-            .turn(pronoun_message(visit, words), "pronoun", "pronoun")
-            .await;
+        let said = self.turn(pronoun_message(visit, words), "pronoun").await;
         match said.as_ref().and_then(|args| text_arg(args, "pronoun")) {
             Some("he") => Some(Pronoun::He),
             Some("she") => Some(Pronoun::She),
@@ -838,7 +883,7 @@ impl Clerk for ModelClerk {
 
     async fn own_line(&mut self, visit: &Visit<'_>) -> (String, Kind) {
         let said = self
-            .turn(own_line_message(visit), "own_line", "say")
+            .turn(own_line_message(visit), "say")
             .await
             .and_then(|args| {
                 let line = bare(args["line"].as_str()?);
@@ -868,7 +913,7 @@ impl Clerk for ModelClerk {
 
     async fn describe(&mut self, visit: &Visit<'_>) -> ([String; 2], Option<String>) {
         let lines = self
-            .turn(describe_message(visit), "describe", "describe")
+            .turn(describe_message(visit), "describe")
             .await
             .and_then(|args| {
                 let body = text_arg(&args, "body")?.to_string();
@@ -887,7 +932,7 @@ impl Clerk for ModelClerk {
 
     async fn build(&mut self, visit: &Visit<'_>) -> Picks {
         let picks = self
-            .turn(build_message(visit), "build", "build")
+            .turn(build_message(visit), "build")
             .await
             .and_then(|args| serde_json::from_value::<Picks>(args).ok());
         match picks {

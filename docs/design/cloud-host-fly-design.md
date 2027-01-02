@@ -48,7 +48,7 @@ iPhone ──HTTPS──► lobby (Fly app nat20-lobby: nat20 lobby, scales to z
 
 ## 4. Deploy
 
-- `deploy/fly/lobby/deploy.sh` builds one image of one commit on Fly's builder and puts the lobby on it; new games start from the same image. Game Machines are never updated in place.
+- `deploy/fly/lobby/deploy.sh` builds one image of one commit on Fly's builder, keeps it with `nat20-tables`, whose token is the only one the lobby has, and puts the lobby on it; new games start from the same image. Game Machines are never updated in place.
 - **When:** together with an app release, not at every merge. The app and the table refuse each other unless their seat wires are the same (the hash moved four times on 2026-12-30 and 31), and a friend's app changes only when TestFlight brings a new one. A job that deploys on its own comes once the two can differ.
 - **Rollback:** `deploy.sh` with an earlier image. Games already open keep whatever they started on.
 - No SSH, no OS, no Terraform for the host. Fly config lives in the repo as `deploy/fly/`. The S3 bucket, its keys and the budget alert are one small Terraform file (`deploy/aws/`), applied once by Stas.

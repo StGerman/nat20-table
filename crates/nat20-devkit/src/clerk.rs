@@ -7,13 +7,13 @@ use std::path::Path;
 use std::sync::Arc;
 
 use nat20_api_server::template::Fitted;
+use nat20_table::agent_wire::AgentWire;
 use nat20_table::agents::clerk::ModelClerk;
-use nat20_table::agents::clerk::OpenSession;
 use nat20_table::arrivals::{Answer, Book, Lang, Made, script};
 use nat20_table::live::MODEL;
 use nat20_table::made_hero::fitted;
 use nat20_table::prompts::Prompts;
-use nat20_table::responses::{DirectTransport, SessionHandle, SharedTransport};
+use nat20_table::responses::DirectTransport;
 
 /// The fixed answers in English, as `<moment>: <answer>` lines (moments as
 /// [`nat20_table::arrivals::Visit::moment`] names them): own words after the trade's "but", for
@@ -70,11 +70,9 @@ pub async fn visit(
 ) -> Result<(Vec<String>, Made, Fitted, u32), String> {
     let book = Book::read(repo)?;
     let prompts = Prompts::from_files(&repo.join("prompts"))?;
-    let transport: SharedTransport = Arc::new(DirectTransport::new(token_file)?);
-    let open: OpenSession =
-        Arc::new(move |c, tools| SessionHandle::open(c, transport.clone(), tools));
-    let config = ModelClerk::session_config(&prompts, MODEL, effort);
-    let mut clerk = ModelClerk::new(config, &open);
+    let wire = AgentWire::here(Arc::new(DirectTransport::new(token_file)?));
+    wire.carry(&ModelClerk::pack(&prompts, MODEL, effort))?;
+    let mut clerk = ModelClerk::new(wire);
     let played = script(&book, lang, &mut clerk, answers).await;
     clerk.close().await;
     let (lines, made) = played?;

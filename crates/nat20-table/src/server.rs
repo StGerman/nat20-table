@@ -54,7 +54,7 @@ use tokio::{net::TcpListener, sync::mpsc, task::JoinHandle};
 use tokio_util::sync::CancellationToken;
 
 use crate::agent_wire::{self, AgentWire};
-use crate::agents::clerk::{ModelClerk, OpenSession};
+use crate::agents::clerk::ModelClerk;
 use crate::hero_party;
 use crate::langfuse::LangfuseKeys;
 use crate::prompts::Prompts;
@@ -69,7 +69,7 @@ use crate::{
     awake, link, live,
     remote::{self, RemoteConfig},
     replay::{self, Tape},
-    responses::{DirectTransport, RelayTransport, SessionHandle, SharedTransport, read_token_file},
+    responses::{DirectTransport, RelayTransport, SharedTransport, read_token_file},
     seat::{self, Past, SeatConfig, SeatHandle, SeatStatus},
     token, words,
 };
@@ -152,6 +152,8 @@ pub struct Standing {
     pub over: bool,
     /// Its story can be opened again.
     pub waits: bool,
+    /// The hero its arrivals book made, by their id in the characters folder.
+    pub hero: Option<String>,
 }
 
 impl Tables {
@@ -188,12 +190,13 @@ impl Tables {
 
     /// How table `id` stands; `None` when there is no such table.
     pub async fn standing(&self, id: &str) -> Option<Standing> {
-        let (seat, title, over, waits) = {
+        let (seat, title, over, waits, hero) = {
             let registry = self.0.tables.lock().expect("registry lock");
             let table = registry.get(id)?;
             let waits = number(id).is_some_and(|n| registry.stories.contains_key(&n));
             let over = table.game.is_finished();
-            (table.seat.clone(), table.title.clone(), over, waits)
+            let hero = table.saved.get().cloned();
+            (table.seat.clone(), table.title.clone(), over, waits, hero)
         };
         let SeatStatus {
             seated,
@@ -207,6 +210,7 @@ impl Tables {
             place,
             over,
             waits,
+            hero,
         })
     }
 }
@@ -1254,22 +1258,23 @@ fn arrivals_game(
     };
     let book = arrivals::Book::read(&shared.config.repo).map_err(bad)?;
     // The model's clerk: his prompt read now, so a bad checkout is refused before the table
-    // opens; his calls go through the phone's relay (decision 0105).
+    // opens. He thinks where the Narrator does (CON-129): on the phone, or here over its relay.
     let model = match clerk.unwrap_or(ArrivalsClerk::Model) {
         ArrivalsClerk::Book => None,
         ArrivalsClerk::Model => {
             let prompts = Prompts::from_files(&shared.config.repo.join("prompts")).map_err(bad)?;
-            let transport: SharedTransport = Arc::new(RelayTransport::new(relay.clone()));
-            let open: OpenSession =
-                Arc::new(move |c, tools| SessionHandle::open(c, transport.clone(), tools));
-            let mut config = ModelClerk::session_config(&prompts, live::MODEL, "medium");
+            let pack = ModelClerk::pack(&prompts, live::MODEL, "medium");
             let run = format!("arrivals-{}", run_time());
             let tracer = shared.tracer(&run, &["arrivals"]);
-            config.tracer = tracer.as_ref().map(|t| t.traces(prompts));
-            Some((config, open, tracer))
+            let traces = tracer.as_ref().map(|t| t.traces(prompts));
+            let transport = Arc::new(RelayTransport::new(relay.clone()));
+            let wire = AgentWire::here_traced(transport, traces);
+            wire.carry(&pack).map_err(bad)?;
+            Some((wire, tracer))
         }
     };
     let calls = model.is_some();
+    let agents = model.as_ref().map(|(wire, _)| wire.clone());
     // A test table (`book`) keeps nothing; a real one saves the hero the book made.
     let save = model.is_some();
     let language = language.unwrap_or(Language::En);
@@ -1300,8 +1305,8 @@ fn arrivals_game(
             }
             let lang = language.into();
             match model {
-                Some((config, open, tracer)) => {
-                    let mut clerk = ModelClerk::new(config, &open);
+                Some((wire, tracer)) => {
+                    let mut clerk = ModelClerk::new(wire);
                     // A quit while his call waits on the relay ends the visit too, not only one
                     // that answers an ask.
                     let made = tokio::select! {
@@ -1328,7 +1333,7 @@ fn arrivals_game(
         title,
         kind: TableKind::Arrivals,
         seat,
-        agents: None,
+        agents,
         phone: true,
         calls,
         task,

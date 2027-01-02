@@ -6,11 +6,11 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use nat20_table::agent_wire::AgentWire;
 use nat20_table::agents::clerk::ModelClerk;
-use nat20_table::agents::clerk::OpenSession;
 use nat20_table::arrivals::{Answer, Book, Lang, Pronoun, script};
 use nat20_table::prompts::{PromptName, Prompts};
-use nat20_table::responses::{CallEnd, CallItem, FakeTransport, ScriptedAnswer, SessionHandle};
+use nat20_table::responses::{CallEnd, CallItem, FakeTransport, ScriptedAnswer};
 use serde_json::{Value, json};
 
 fn repo() -> std::path::PathBuf {
@@ -127,11 +127,10 @@ fn written_for(id: &str) -> Option<Value> {
 
 fn clerk(transport: Arc<FakeTransport>) -> ModelClerk {
     let prompts = Prompts::from_files(&repo().join("prompts")).expect("the prompts");
-    let mut config = ModelClerk::session_config(&prompts, "m", "medium");
-    config.retry_delays_ms = [0, 0, 0];
-    let open: OpenSession =
-        Arc::new(move |c, tools| SessionHandle::open(c, transport.clone(), tools));
-    ModelClerk::new(config, &open)
+    let wire = AgentWire::here(transport);
+    let pack = ModelClerk::pack(&prompts, "m", "medium");
+    wire.carry(&pack).expect("the pack");
+    ModelClerk::new(wire)
 }
 
 /// Own words for the name and the pronoun, after the trade's "but", for the past and for the one
@@ -173,10 +172,8 @@ async fn the_models_clerk_keeps_a_whole_visit() {
     let prompt = Prompts::from_files(&repo().join("prompts")).unwrap();
     let bodies = fake.bodies();
     assert!(!bodies.is_empty());
-    assert_eq!(
-        bodies[0]["instructions"],
-        prompt.get(PromptName::Clerk).text
-    );
+    let text = prompt.get(PromptName::Clerk).text.trim();
+    assert_eq!(bodies[0]["instructions"], text);
     let tools: Vec<&str> = bodies[0]["tools"]
         .as_array()
         .unwrap()

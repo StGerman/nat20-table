@@ -9,7 +9,7 @@ use tokio::sync::OwnedMutexGuard;
 
 use crate::{
     Lobby,
-    book::{Claim, NewStory, Story, Table},
+    book::{Claim, Hero, NewStory, Story, Table},
     now,
 };
 
@@ -22,6 +22,8 @@ pub enum NotOpened {
     NoStory,
     /// No such adventure or hero.
     NotFound(&'static str),
+    /// The hero is in another story.
+    HeroBusy,
     /// As many tables run as may.
     Busy,
     /// Something did not answer; for the log only.
@@ -53,6 +55,7 @@ impl Lobby {
             OpenStory::Arrivals { language } => (None, language),
             OpenStory::Continue { story } => {
                 let story = self.book.story(account, &story)?;
+                let story = story.filter(|story| story.opened);
                 let story = story.ok_or(NotOpened::NoStory)?;
                 let language = story.language;
                 (Some(story), language)
@@ -88,7 +91,8 @@ impl Lobby {
         }
     }
 
-    /// The story `ask` begins: the one it began before, when it comes a second time.
+    /// The story `ask` begins: the one it began before, when it comes a second time. One that did not
+    /// open then held nobody, so its hero is looked at again: they may be in another by now.
     async fn begin(&self, account: &str, ask: OpenStory) -> Result<Story, NotOpened> {
         let OpenStory::New {
             request,
@@ -99,32 +103,55 @@ impl Lobby {
         else {
             return Err(NotOpened::NoStory);
         };
-        if let Some(story) = self.book.story_asked_as(account, &request)? {
-            return Ok(story);
-        }
-        // An account's own heroes come with CON-144.
-        if hero.is_some() {
-            return Err(NotOpened::NotFound("no such hero"));
-        }
+        let (adventure, hero) = match self.book.story_asked_as(account, &request)? {
+            Some(story) if story.opened => return Ok(story),
+            Some(story) => (story.adventure, story.own_hero),
+            None => (adventure, hero),
+        };
+        let own = match hero {
+            Some(id) => Some(self.free_hero(account, &id)?),
+            None => None,
+        };
         let studio = self.config.studio.clone();
         let offers =
             tokio::task::spawn_blocking(move || nat20_table::offers::offers(&studio, language));
         let offers = offers.await.map_err(|e| e.to_string())?.adventures;
         let offer = offers.into_iter().find(|offer| offer.id == adventure);
         let offer = offer.ok_or(NotOpened::NotFound("no such adventure"))?;
-        let hero = offer.hero;
-        let hero = hero.ok_or(NotOpened::NotFound("only a hero of your own begins it"))?;
+        let (own_hero, hero) = match (own, offer.hero) {
+            (Some(own), None) if own.hero.travelled => {
+                return Err(NotOpened::NotFound(
+                    "only a hero with no story yet begins it",
+                ));
+            }
+            (Some(own), _) => (Some(own.id), own.hero.name),
+            (None, Some(hero)) => (None, hero.name),
+            (None, None) => {
+                return Err(NotOpened::NotFound("only a hero of your own begins it"));
+            }
+        };
         let new = NewStory {
             request,
             adventure,
-            own_hero: None,
+            own_hero,
             title: offer.title,
-            hero: hero.name,
+            hero,
             language,
         };
         let begun = self.book.begin(account, &new, now())?;
         // The request began a story that is over, or was deleted.
         begun.ok_or(NotOpened::NoStory)
+    }
+
+    /// The hero `id` of `account`, when they are in no other story.
+    fn free_hero(&self, account: &str, id: &str) -> Result<Hero, NotOpened> {
+        let heroes = self.book.heroes(account)?;
+        let own = heroes.into_iter().find(|own| own.id == id);
+        let own = own.ok_or(NotOpened::NotFound("no such hero"))?;
+        match own.story {
+            Some(_) => Err(NotOpened::HeroBusy),
+            None => Ok(own),
+        }
     }
 
     /// Starts a table for `account`, which has none, and waits until it is ready.
@@ -151,7 +178,6 @@ impl Lobby {
             play: story.map_or(GamePlay::Arrivals {}, |story| GamePlay::Story {
                 story: story.id,
                 adventure: story.adventure,
-                hero: story.own_hero,
             }),
             language,
         };
