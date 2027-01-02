@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use crate::agents::{BoxFuture, DmAgent, PlayerAgent, PlayerWake, Seat, WakeError, WakeResult};
 use crate::briefing::{BriefingLine, render};
 use crate::hold_lines::RESIST;
-use crate::tools::{DmTools, PlayerTools};
+use crate::tools::{DmTools, EndReason, PlayerTools};
 use crate::transcript::DmWake;
 use crate::view::reacting_to;
 
@@ -442,7 +442,9 @@ impl DmAgent for YardDm {
                         .await?;
                 }
                 DmWake::CombatOver => {
-                    tools.end_adventure("The yard falls quiet.", false).await?;
+                    tools
+                        .end_adventure("The yard falls quiet.", EndReason::Finished)
+                        .await?;
                 }
                 _ => {}
             }
@@ -716,7 +718,9 @@ impl DmAgent for WalkOnDm {
                     let next = self.order.get(at.map_or(0, |i| i + 1));
                     match next {
                         None => {
-                            tools.end_adventure("The road ends here.", false).await?;
+                            tools
+                                .end_adventure("The road ends here.", EndReason::Finished)
+                                .await?;
                         }
                         Some(next) => {
                             tools.narrate("You move on.", None).await?;
@@ -729,7 +733,9 @@ impl DmAgent for WalkOnDm {
                     tools.narrate("Steel and teeth flash.", None).await?;
                 }
                 DmWake::CombatOver => {
-                    tools.end_adventure("The fight is done.", false).await?;
+                    tools
+                        .end_adventure("The fight is done.", EndReason::Finished)
+                        .await?;
                 }
                 _ => {}
             }
@@ -897,7 +903,9 @@ impl ChainDm {
         let at = self.at();
         let next = self.scenes.get(at.map_or(0, |i| i + 1));
         let Some(next) = next else {
-            tools.end_adventure("The road ends here.", false).await?;
+            tools
+                .end_adventure("The road ends here.", EndReason::Finished)
+                .await?;
             return Ok(());
         };
         let state = dm_state(tools).await?;
@@ -936,7 +944,9 @@ impl ChainDm {
                         && c["life_state"] == "conscious"
                 });
             if !standing {
-                tools.end_adventure("The party falls.", false).await?;
+                tools
+                    .end_adventure("The party falls.", EndReason::Finished)
+                    .await?;
                 return Ok(());
             }
         }
@@ -1100,7 +1110,7 @@ impl TrailDm {
             .any(|c| c["handle"] == "bren" && c["life_state"] == "conscious");
         if !bren_up {
             tools
-                .end_adventure("Bren falls, and the trail ends here.", false)
+                .end_adventure("Bren falls, and the trail ends here.", EndReason::Finished)
                 .await?;
             return Ok(());
         }
@@ -1116,7 +1126,10 @@ impl TrailDm {
             tools.load_scene("m3_s4_prisoner", Some(&party)).await?;
         } else {
             tools
-                .end_adventure("The cellar falls silent. The mill is quiet again.", false)
+                .end_adventure(
+                    "The cellar falls silent. The mill is quiet again.",
+                    EndReason::Finished,
+                )
                 .await?;
         }
         Ok(())

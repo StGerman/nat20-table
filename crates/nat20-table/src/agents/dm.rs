@@ -35,7 +35,7 @@ use crate::responses::{
     FunctionTool, ToolResult, ToolSet, ToolsFuture, TurnError, Written, so_far,
 };
 use crate::state::{RoadStep, ToolOutcome};
-use crate::tools::{DmTools, DriveStep, FightTerms, OwnMoveSpec, SurrenderTerms};
+use crate::tools::{DmTools, DriveStep, EndReason, FightTerms, OwnMoveSpec, SurrenderTerms};
 use crate::transcript::DmWake;
 
 /// A DM turn that runs longer falls back to the engine lines alone (spec §6).
@@ -276,6 +276,7 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
     let scenes_only: &[&str] = if f.living_world {
         &[
             "load_scene",
+            "carry_scene",
             "end_adventure",
             "companion_leaves",
             "companion_returns",
@@ -312,13 +313,13 @@ fn scene_tools(seated: Option<&str>, human: &str) -> Vec<ToolDef> {
         ),
         tool(
             "load_scene",
-            "Load the next scene of the skeleton and carry the party (and any captive) into it.",
+            "Load the scene the party goes to, any of the skeleton's, and carry the party into it with whoever comes along. One they have been in stands as they left it.",
             Shape::new(vec![
                 ("scene_id", string()),
                 (
                     "party",
                     array(handle_prop()).describe(
-                        "Who goes along: the party, plus any captive the exit carries.",
+                        "Who goes along: the party, and whoever goes with them (a captive, somebody they freed).",
                     ),
                 ),
                 (
@@ -328,6 +329,11 @@ fn scene_tools(seated: Option<&str>, human: &str) -> Vec<ToolDef> {
                     ),
                 ),
             ]),
+        ),
+        tool(
+            "carry_scene",
+            "The party passed a scene by, and what matters in it can come to them where they are: play it here, in this scene. Its checks and its endings work here from then on, its people and things come as you bring them, and it counts as played. Once for a scene, and never one the party has been in.",
+            Shape::new(vec![("scene_id", string().describe("The scene passed by."))]),
         ),
         tool(
             "start_combat",
@@ -368,7 +374,7 @@ fn creature_tools(text_scenes: bool) -> Vec<ToolDef> {
         ("name", string().optional().describe("What the table calls it, in the language you narrate in (such as «Пиклер»); without it, the list entry's name.")),
     ];
     if text_scenes {
-        place.push(("person", string().optional().describe("In a text scene: the person of its header this creature is, by id: one of `here`, or one of `later` when they come in as themselves. Never anyone else. A person stands under their own id: it is the creature's handle from then on, whatever handle you give.")));
+        place.push(("person", string().optional().describe("The person this creature is, by id: one of the scene's `here`, one of `later` when they come in as themselves, or somebody of another scene whom the story brings here. Never anyone else. A person stands under their own id: it is the creature's handle from then on, whatever handle you give.")));
     }
     let mut fight = vec![(
         "participants",
@@ -775,13 +781,10 @@ fn telling_tools(human: &str) -> Vec<ToolDef> {
         ),
         tool(
             "end_adventure",
-            "The closing narration, then the run ends for good: after the adventure's last scene, when the whole party is down, or with refused true when the human has turned the adventure down and told you they leave it there.",
+            "The closing narration, then the run ends for good. finished: after the last scene, when the whole party is down, or in an earlier scene once the human has nothing left they want here, which the table has you ask them first. turned_down: the human turned the adventure down and told you they leave it there.",
             Shape::new(vec![
                 ("text", string()),
-                (
-                    "refused",
-                    boolean().optional().describe("true only when the human turned the adventure down and answered that it ends here."),
-                ),
+                ("reason", one_of(&["finished", "turned_down"])),
             ]),
         ),
         tool(
@@ -1079,6 +1082,7 @@ impl DmSeat {
                 t.leave_for(str_of("scene_id"), Some(&party), &released)
                     .await
             }
+            "carry_scene" => t.carry_scene(str_of("scene_id")).await,
             "end_scene" => t.end_scene(str_of("ending")).await,
             "start_combat" => t.start_combat(str_of("encounter_id")).await,
             "end_combat" => t.end_combat(str_of("reason")).await,
@@ -1097,8 +1101,11 @@ impl DmSeat {
             }
             "ask_human" => t.ask_human(str_of("question")).await,
             "end_adventure" => {
-                let refused = a["refused"].as_bool() == Some(true);
-                t.end_adventure(str_of("text"), refused).await
+                let reason = match str_of("reason") {
+                    "turned_down" => EndReason::TurnedDown,
+                    _ => EndReason::Finished,
+                };
+                t.end_adventure(str_of("text"), reason).await
             }
             "companion_leaves" => {
                 Ok(t.companion_leaves(str_of("actor"), str_of("place"), str_of("doing")))

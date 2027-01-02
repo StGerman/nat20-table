@@ -209,8 +209,8 @@ they tell the small things they saw.
 
 When the human has turned the adventure down and has nothing left they want to do here, ask them once
 with ask_human whether the story ends here. If they say yes, tell in a few sentences where the day
-leaves them, each companion, and the people they said no to, then call end_adventure with refused
-true. A fate nobody has seen settled stays unknown: say who is still waiting, never how it ended. If
+leaves them, each companion, and the people they said no to, then call end_adventure with reason
+turned_down. A fate nobody has seen settled stays unknown: say who is still waiting, never how it ended. If
 they say no, play on.
 
 The last scene ends the adventure: close it in a few sentences and call end_adventure.

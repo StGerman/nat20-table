@@ -426,7 +426,7 @@ async fn a_story_opened_again_ends_as_if_nobody_left() {
 
 /// The scene saves of `adventure` played for `beats` at most, in order.
 async fn every_scene_of(adventure: &str, beats: u64) -> Vec<SceneSave> {
-    let mut story = Story::new(adventure, "scenes");
+    let mut story = Story::new(adventure, &format!("scenes-{beats}"));
     // The Mill's party lives through both fights.
     story.seed = 83;
     let at = story.sit(50_000).await;
@@ -510,6 +510,34 @@ async fn the_mill_opens_at_the_start_of_every_scene() {
         assert!(page[0].contains("This scene starts again"), "{}", page[0]);
     });
     futures_util::future::join_all(opened).await;
+}
+
+/// A story saved where the party had come back to a scene opens there as they left it (exit row
+/// T2 of `docs/design/trust-the-narrator-design.md`): here on the green the Mill starts on, after
+/// the road.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_story_opens_in_a_scene_the_party_came_back_to() {
+    let mut save = every_scene_of("the_silent_mill", 60).await.swap_remove(1);
+    let green = "s1_village_green";
+    assert_ne!(save.scene, green);
+    let reeve = |save: &mut SceneSave| {
+        let left = save.left.iter_mut().find(|left| left.scene_id == green);
+        let people = &mut left.expect("the green as left").creatures;
+        people.retain(|c| c.placed.handle.0 != "osric_hale");
+        people.len()
+    };
+    let stayed = reeve(&mut save);
+    save.scene = green.into();
+    let story = Story::again("the_silent_mill", "back", &save);
+    let at = story.sit(50_000).await;
+    let first = live::first_scene(&story.cast).expect("a scene");
+    at.table.begin(first, None).await.expect("it begins");
+    assert!(at.table.dm_tools.returned());
+    let state = serde_json::to_value(at.table.dm_state().await.expect("the state"));
+    let state = state.expect("JSON");
+    let here = state["creatures"].as_array().expect("some");
+    assert_eq!(here.len(), save.party.len() + stayed, "{here:?}");
+    assert!(here.iter().all(|c| c["handle"] != "osric_hale"));
 }
 
 /// So does the road to Wend: the caravan stands where it stood, under the same contract.

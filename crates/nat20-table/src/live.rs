@@ -48,7 +48,7 @@ use crate::suggest::{Suggester, SuggesterConfig};
 use crate::table_loop::{
     CampaignLoop, LoopOptions, NoNext, OnNight, Ready, RunReport, SceneTime, TableLoop, Then,
 };
-use crate::tools::TextSceneTerms;
+use crate::tools::{Road, TextSceneTerms};
 use crate::transcript::RecordKind;
 
 /// The model of an all-AI table, and of the arrivals clerk.
@@ -1479,6 +1479,11 @@ pub(crate) fn loop_options(
     // scenes ends once its last scene has loaded.
     if cast.campaign.is_none() {
         lo.finale = scenes.last().map(|s| s.id.clone());
+        lo.road = Road {
+            scenes: scenes.iter().map(|s| s.id.clone()).collect(),
+            followed: adventure.then.is_some(),
+            come_along: cast.pack.come_along.clone(),
+        };
     }
     lo.rests = scenes
         .iter()
