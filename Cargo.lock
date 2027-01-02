@@ -3266,6 +3266,7 @@ dependencies = [
  "indexmap 2.14.2",
  "iroh",
  "jiff 1.1.1",
+ "n0-error",
  "nat20-seat-contract",
  "rig-agent",
  "rig-core",
