@@ -14,6 +14,7 @@ use std::sync::LazyLock;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use nat20_table::secrets;
 use regex::Regex;
 use serde_json::Value;
 
@@ -23,38 +24,6 @@ pub const RUNS_REPO_ENV: &str = "NAT20_RUNS_REPO";
 pub const RUNS_CLONE_ENV: &str = "NAT20_RUNS_CLONE";
 /// Stas's rulings on a run's flags, kept in the runs repo and never overwritten by an upload.
 pub use crate::check::CONFIRMATIONS;
-
-/// What would leak a credential: Anthropic, OpenAI and GitHub tokens, AWS keys, private keys, an
-/// API key assignment.
-static SECRETS: LazyLock<Vec<(&str, Regex)>> = LazyLock::new(|| {
-    [
-        ("an Anthropic API key", r"sk-ant-[A-Za-z0-9_-]{20,}"),
-        // Not inside a longer token: an encrypted reasoning blob can hold `…x-sk-…`.
-        (
-            "an OpenAI API key",
-            r"(?:^|[^A-Za-z0-9_-])sk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}",
-        ),
-        (
-            "a GitHub token",
-            r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})",
-        ),
-        ("an AWS access key", r"\bAKIA[0-9A-Z]{16}\b"),
-        ("a private key", r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
-        // Quotes around the name or the value may be JSON-escaped, once or more.
-        (
-            "an API key assignment",
-            r#"\b[A-Z_]*API_KEY(?:\\*["'])?\s*[=:]\s*(?:\\*["'])?[A-Za-z0-9_-]{16,}"#,
-        ),
-        // A ChatGPT sign-in's tokens are JWTs; one in a run folder is the token file's.
-        (
-            "a sign-in token",
-            r"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}",
-        ),
-    ]
-    .into_iter()
-    .map(|(what, re)| (what, Regex::new(re).expect("a secret pattern")))
-    .collect()
-});
 
 /// What an upload did.
 #[derive(Debug, PartialEq, Eq)]
@@ -113,10 +82,7 @@ fn read_all(dir: &Path) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
 fn secret_in(files: &[(PathBuf, Vec<u8>)]) -> Option<(PathBuf, &'static str)> {
     files.iter().find_map(|(file, bytes)| {
         let text = String::from_utf8_lossy(bytes);
-        SECRETS
-            .iter()
-            .find(|(_, re)| re.is_match(&text))
-            .map(|(what, _)| (file.clone(), *what))
+        secrets::find(&text).map(|what| (file.clone(), what))
     })
 }
 
