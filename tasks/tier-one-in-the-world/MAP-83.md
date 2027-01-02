@@ -16,7 +16,7 @@ Lowest layer (decision 0080): a test with no model (`pack load`, `pack deeds`, t
 
 ## Status
 
-todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 10 (table #906). Waits on: DAT-14, API-98, AGT-199, Wings and the long tail (no rows yet). Waits on MAP-87 too: the quest opens at `dancers_cape` (decision 0163). The ghost asks his small favour before any fight, and Rufus's debt stays in the quest, or `refused_rufus_his_due` and `gave_rufus_back_his_coin` lose their reader.
+todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 10 (table #906). Waits on: DAT-14, API-98, AGT-199 and Wings (no rows yet), which brings the Ghost and the Specter with it (long tail scope §4, 2027-01-02). Waits on MAP-87 too: the quest opens at `dancers_cape` (decision 0163). The ghost asks his small favour before any fight, and Rufus's debt stays in the quest, or `refused_rufus_his_due` and `gave_rufus_back_his_coin` lose their reader.
 
 2027-01-01 (MAP-74): the Larder will not hang a sick man, so it sends a cart for Ursula, Embra's priest at Saltmouth, and she heals whoever is put in front of her. Owed here: the hanged man remembers her hands, and thanks her. Never say that he is the father.
 
