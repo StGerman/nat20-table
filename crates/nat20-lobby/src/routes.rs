@@ -58,7 +58,7 @@ impl IntoResponse for Refusal {
             LobbyErrorCode::BadRequest => StatusCode::BAD_REQUEST,
             LobbyErrorCode::BadSignIn | LobbyErrorCode::NoAccount => StatusCode::UNAUTHORIZED,
             LobbyErrorCode::NoStory | LobbyErrorCode::NotFound => StatusCode::NOT_FOUND,
-            LobbyErrorCode::HeroBusy => StatusCode::CONFLICT,
+            LobbyErrorCode::HeroBusy | LobbyErrorCode::OtherBuild => StatusCode::CONFLICT,
             LobbyErrorCode::TooMany => StatusCode::TOO_MANY_REQUESTS,
             LobbyErrorCode::HostBusy | LobbyErrorCode::Unavailable => {
                 StatusCode::SERVICE_UNAVAILABLE
@@ -114,7 +114,11 @@ pub async fn serve(
     let (finishing, ended) = (lobby.clone(), stop.clone());
     tokio::spawn(ended.run_until_cancelled_owned(async move {
         loop {
-            for done in [finishing.finish_deletions().await, finishing.tidy().await] {
+            for done in [
+                finishing.finish_deletions().await,
+                finishing.tidy().await,
+                finishing.keep_builds().await,
+            ] {
                 if let Err(why) = done {
                     eprintln!("nat20-lobby: {why}");
                 }
@@ -275,8 +279,14 @@ async fn whole<T: Send + 'static>(
     tokio::spawn(what).await.map_err(|e| e.to_string())
 }
 
+#[derive(Deserialize)]
+struct WithWires {
+    wires: Option<String>,
+}
+
 async fn open(
     State(lobby): State<Arc<Lobby>>,
+    Query(app): Query<WithWires>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Answer<StoryOpened> {
@@ -288,7 +298,8 @@ async fn open(
         let why = "A request's id is 1 to 64 letters, digits and dashes.";
         return Err(refuse(LobbyErrorCode::BadRequest, why));
     }
-    let opened = whole(async move { lobby.open(&account, ask).await }).await?;
+    let opened =
+        whole(async move { lobby.open(&account, ask, app.wires.as_deref()).await }).await?;
     opened.map(Json).map_err(|why| match why {
         NotOpened::NoAccount => refuse(LobbyErrorCode::NoAccount, "No account has this token."),
         NotOpened::NoStory => refuse(LobbyErrorCode::NoStory, "No such story goes on."),
@@ -298,6 +309,10 @@ async fn open(
         NotOpened::HeroBusy => {
             let why = "The hero is in a story that has not ended.";
             refuse(LobbyErrorCode::HeroBusy, why)
+        }
+        NotOpened::OtherBuild => {
+            let why = "No table here speaks this app's wires and can open it.";
+            refuse(LobbyErrorCode::OtherBuild, why)
         }
         NotOpened::Busy => {
             let why = "As many tables run as may; try again later.";

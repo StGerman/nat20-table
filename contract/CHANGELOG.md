@@ -3,6 +3,10 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## The newest table an app can talk to (CON-167, 2027-01-02)
+- Additive (protocol §10.1): `POST /open?wires=<id>` and the refusal `other_build` (409). The id is the new `cloud` in `generated/nat20-seat.wires.json`, one sha256 over the seat, relay and agent hashes; the app has it as `Lobby.wires`.
+- A new line in `contract/seat/lobby/refused.jsonl`. The hashes of the seat, relay and agent wires are unchanged.
+
 ## 1.0.0-dev.135, a scene carried into another (API-129, 2027-01-02)
 - Additive (protocol §2): `carry_scene{scene_id}`, by which the checks, hazards and endings of a scene the party passed by work in the loaded one, once; a saved scene (`save_roster`, `resume`) gains `endings` and `carried`.
 - Behaviour: a person placed with `place_creature` who is free and on their feet goes home when the party leaves; one the party left tied, yielded or down in another scene can't be placed (`rejected`, the new reason `person_kept`). An ending reached in a scene stays reached in the session that goes on from a save.

@@ -1,5 +1,5 @@
 //! The tables' host in the cloud (CON-77, decision 0141): one Fly Machine a game, made through Fly's
-//! Machines API from the image that is current now, in an app no deploy touches. A game keeps the
+//! Machines API from the image the lobby names, in an app no deploy touches. A game keeps the
 //! Machine and the build it started with until it ends.
 
 use std::{
@@ -26,6 +26,10 @@ pub const API: &str = "https://api.machines.dev";
 /// What a Machine's table is found by among the others.
 const TABLE: &str = "nat20_table";
 
+/// The wires a Machine keeps an image for. It never runs: Fly may drop an image no Machine has
+/// (<https://fly.io/docs/blueprints/using-base-images-for-faster-deployments/>).
+const KEEPS: &str = "nat20_keeps";
+
 /// Seconds one question about a Machine's state may take; Fly holds it up to 60.
 const LOOK: u64 = 20;
 
@@ -37,8 +41,6 @@ pub struct FlyConfig {
     pub app: String,
     /// The leave to make and stop Machines in that app, and in no other.
     pub token: String,
-    /// The image of a new game. Games that run keep theirs.
-    pub image: String,
     /// Where they run.
     pub region: String,
     /// Each one's memory, in MB.
@@ -148,14 +150,30 @@ impl Fly {
         Ok(Answer { status, text })
     }
 
-    /// The Machines of `table` that are not destroyed: one, or none.
-    async fn of(&self, table: &str) -> Result<Vec<Machine>, String> {
-        let listed = self.ask(Method::GET, format!("?metadata.{TABLE}={table}"), None);
+    /// The Machines marked `value` under `mark` that are not destroyed: of a table one, or none.
+    async fn of(&self, mark: &str, value: &str) -> Result<Vec<Machine>, String> {
+        let listed = self.ask(Method::GET, format!("?metadata.{mark}={value}"), None);
         listed.await?.read()
     }
 
-    /// What Fly is asked for `game`.
-    fn request(&self, game: &GameOrder) -> Value {
+    /// Makes a Machine that only holds `image` for `wires`.
+    async fn hold(&self, wires: &str, image: &str) -> Result<(), String> {
+        let asked = json!({
+            "region": self.config.region,
+            "skip_launch": true,
+            "config": {
+                "image": image,
+                "restart": {"policy": "no"},
+                "guest": {"cpu_kind": "shared", "cpus": 1, "memory_mb": 256},
+                "metadata": {(KEEPS): wires},
+            },
+        });
+        let made = self.ask(Method::POST, String::new(), Some(asked)).await?;
+        made.read::<Machine>().map(|_| ())
+    }
+
+    /// What Fly is asked for `game`, from `image`.
+    fn request(&self, game: &GameOrder, image: &str) -> Value {
         let config = &self.config;
         let order = serde_json::to_string(game).expect("an order serializes");
         let grace = format!("{}s", config.grace.as_secs());
@@ -163,7 +181,7 @@ impl Fly {
             "name": format!("game-{}", game.table),
             "region": config.region,
             "config": {
-                "image": config.image,
+                "image": image,
                 "init": {"cmd": ["game"]},
                 "env": {
                     (ORDER_VAR): order,
@@ -199,9 +217,10 @@ impl Fly {
     async fn make(
         &self,
         game: &GameOrder,
+        image: &str,
         link: oneshot::Receiver<String>,
     ) -> Result<String, String> {
-        let asked = self.ask(Method::POST, String::new(), Some(self.request(game)));
+        let asked = self.ask(Method::POST, String::new(), Some(self.request(game, image)));
         let made: Machine = asked.await?.read()?;
         tokio::select! {
             link = link => link.map_err(|_| "another asked for the same table".to_owned()),
@@ -217,7 +236,7 @@ impl Fly {
         // Once for the game to end by itself, and as long again for Fly to take it down.
         let (grace, most) = (self.config.grace, self.config.grace * 2);
         loop {
-            let left = self.of(table).await?;
+            let left = self.of(TABLE, table).await?;
             if left.is_empty() {
                 return Ok(());
             }
@@ -243,12 +262,12 @@ impl Fly {
 }
 
 impl Games for Fly {
-    fn start<'a>(&'a self, game: &'a GameOrder) -> Later<'a, String> {
+    fn start<'a>(&'a self, game: &'a GameOrder, image: &'a str) -> Later<'a, String> {
         Box::pin(async move {
             let (ready, link) = oneshot::channel();
             let started = || self.started.lock().expect("started lock");
             started().insert(game.table.clone(), Started::Waiting(ready));
-            let made = self.make(game, link).await;
+            let made = self.make(game, image, link).await;
             if made.is_err() {
                 started().remove(&game.table);
             }
@@ -276,8 +295,28 @@ impl Games for Fly {
         }
     }
 
+    fn keep<'a>(&'a self, wires: &'a str, image: Option<&'a str>) -> Later<'a, ()> {
+        Box::pin(async move {
+            // The new one first, so the image of an app that still asks is never without.
+            let before = self.of(KEEPS, wires).await?;
+            if let Some(image) = image {
+                self.hold(wires, image).await?;
+            }
+            for Machine { id, .. } in before {
+                let gone = self.ask(Method::DELETE, format!("/{id}?force=true"), None);
+                let status = gone.await?.status;
+                if !status.is_success() && status != StatusCode::NOT_FOUND {
+                    return Err(format!(
+                        "Fly answered {status} to a Machine that kept an image"
+                    ));
+                }
+            }
+            Ok(())
+        })
+    }
+
     fn runs<'a>(&'a self, table: &'a str) -> Later<'a, bool> {
-        Box::pin(async move { Ok(self.of(table).await?.iter().any(Machine::plays)) })
+        Box::pin(async move { Ok(self.of(TABLE, table).await?.iter().any(Machine::plays)) })
     }
 
     fn all(&self) -> Later<'_, Vec<String>> {

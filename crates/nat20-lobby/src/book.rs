@@ -80,11 +80,25 @@ CREATE TABLE IF NOT EXISTS tables (
     link    TEXT,
     opened  INTEGER NOT NULL
 ) STRICT;
+CREATE TABLE IF NOT EXISTS builds (
+    id    INTEGER PRIMARY KEY AUTOINCREMENT,
+    wires TEXT NOT NULL,
+    image TEXT NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS apps (
+    wires TEXT PRIMARY KEY,
+    asked INTEGER NOT NULL,
+    kept  TEXT
+) STRICT;
 ";
 
 /// What changed in the book's tables since, in order. SQLite's `user_version` says how many of them
 /// a book has.
-const CHANGES: &[&str] = &["ALTER TABLE stories ADD COLUMN openings INTEGER NOT NULL DEFAULT 0"];
+const CHANGES: &[&str] = &[
+    "ALTER TABLE stories ADD COLUMN openings INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE stories ADD COLUMN build INTEGER NOT NULL DEFAULT 0;
+     ALTER TABLE tables ADD COLUMN build INTEGER NOT NULL DEFAULT 0",
+];
 
 fn bring_up(book: &Connection) -> rusqlite::Result<()> {
     book.execute_batch(TABLES)?;
@@ -177,6 +191,8 @@ pub struct Story {
     pub language: Language,
     /// A table of it has opened: one that never did is on no list, and holds no hero.
     pub opened: bool,
+    /// The build that played it last ([`crate::builds::Build::id`]); 0 before any did.
+    pub build: i64,
 }
 
 /// One opening of a story: the account has one table at a time, so nobody else writes as it.
@@ -201,6 +217,8 @@ pub struct Table {
     pub story: Option<String>,
     /// Its link, once it is ready.
     pub link: Option<String>,
+    /// The build it runs ([`crate::builds::Build::id`]).
+    pub build: i64,
 }
 
 /// Whether a table may start.
@@ -214,9 +232,9 @@ pub enum Claim {
     Refused,
 }
 
-type Said<T> = Result<T, String>;
+pub(crate) type Said<T> = Result<T, String>;
 
-fn told(error: rusqlite::Error) -> String {
+pub(crate) fn told(error: rusqlite::Error) -> String {
     format!("the lobby's book: {error}")
 }
 
@@ -262,11 +280,14 @@ impl Book {
         Ok(Self(Mutex::new(book)))
     }
 
-    fn lock(&self) -> MutexGuard<'_, Connection> {
+    pub(crate) fn lock(&self) -> MutexGuard<'_, Connection> {
         self.0.lock().expect("book lock")
     }
 
-    fn change<T>(&self, how: impl FnOnce(&Transaction) -> rusqlite::Result<T>) -> Said<T> {
+    pub(crate) fn change<T>(
+        &self,
+        how: impl FnOnce(&Transaction) -> rusqlite::Result<T>,
+    ) -> Said<T> {
         let mut book = self.lock();
         let change = book.transaction().map_err(told)?;
         let done = how(&change).map_err(told)?;
@@ -357,7 +378,7 @@ impl Book {
         })
     }
 
-    fn list<T>(
+    pub(crate) fn list<T>(
         &self,
         sql: &str,
         with: impl rusqlite::Params,
@@ -402,7 +423,7 @@ impl Book {
 
     fn find_story(&self, by: &'static str, account: &str, value: &str) -> Said<Option<Story>> {
         let sql = format!(
-            "SELECT id, adventure, own_hero, language, last_table IS NOT NULL FROM stories
+            "SELECT id, adventure, own_hero, language, last_table IS NOT NULL, build FROM stories
              WHERE account = ?1 AND {by} = ?2 AND ended = 0 AND deleting = 0"
         );
         let read = |row: &Row| {
@@ -412,6 +433,7 @@ impl Book {
                 own_hero: row.get(2)?,
                 language: language(&row.get::<_, String>(3)?),
                 opened: row.get(4)?,
+                build: row.get(5)?,
             })
         };
         let book = self.lock();
@@ -492,13 +514,13 @@ impl Book {
 
     /// The table that runs for `account`.
     pub fn table(&self, account: &str) -> Said<Option<Table>> {
-        let sql = "SELECT id, account, story, link FROM tables WHERE account = ?1";
+        let sql = "SELECT id, account, story, link, build FROM tables WHERE account = ?1";
         Ok(self.list(sql, [account], table_of)?.pop())
     }
 
     /// Every table that runs.
     pub fn tables(&self) -> Said<Vec<Table>> {
-        let sql = "SELECT id, account, story, link FROM tables ORDER BY opened, id";
+        let sql = "SELECT id, account, story, link, build FROM tables ORDER BY opened, id";
         self.list(sql, [], table_of)
     }
 
@@ -519,9 +541,9 @@ impl Book {
                 return Ok(Claim::Refused);
             }
             let put = book.execute(
-                "INSERT INTO tables (account, id, story, opened)
-                 SELECT ?1, ?2, ?3, ?4 WHERE (SELECT count(*) FROM tables) < ?5",
-                params![table.account, table.id, table.story, now, most],
+                "INSERT INTO tables (account, id, story, opened, build)
+                 SELECT ?1, ?2, ?3, ?4, ?6 WHERE (SELECT count(*) FROM tables) < ?5",
+                params![table.account, table.id, table.story, now, most, table.build],
             )?;
             if put == 0 {
                 return Ok(Claim::Full);
@@ -565,7 +587,8 @@ impl Book {
                 return Ok(false);
             }
             book.execute(
-                "UPDATE stories SET last_table = ?1, last_played = ?2
+                "UPDATE stories SET last_table = ?1, last_played = ?2,
+                     build = (SELECT build FROM tables WHERE id = ?1)
                  WHERE id = (SELECT story FROM tables WHERE id = ?1)",
                 params![table, now],
             )?;
@@ -675,6 +698,7 @@ fn table_of(row: &Row) -> rusqlite::Result<Table> {
         account: row.get(1)?,
         story: row.get(2)?,
         link: row.get(3)?,
+        build: row.get(4)?,
     })
 }
 
@@ -692,7 +716,7 @@ mod tests {
             .unwrap();
         for _ in 0..2 {
             let book = Book::open(&file).unwrap();
-            let asked = "SELECT COUNT(openings) FROM stories";
+            let asked = "SELECT COUNT(openings + build) FROM stories";
             let stories = book.lock().query_row(asked, (), |row| row.get::<_, u32>(0));
             assert_eq!(stories, Ok(0));
         }

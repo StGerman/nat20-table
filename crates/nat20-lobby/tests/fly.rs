@@ -27,7 +27,7 @@ async fn a_phone_plays_on_its_own_machine_until_it_is_gone() {
     let mut world = World::new("plays", false, 4).await;
     let lobby = world.lobby("registry.fly.io/tables@sha256:one").await;
     let reader = account(lobby.book(), "reader-subject");
-    let opened = lobby.open(&reader, new("one")).await.unwrap();
+    let opened = lobby.open(&reader, new("one"), None).await.unwrap();
     let story = opened.story.clone().unwrap();
 
     // The link names the Machine's own key, and the phone needs nothing but it and the relay.
@@ -37,7 +37,7 @@ async fn a_phone_plays_on_its_own_machine_until_it_is_gone() {
     let same = OpenStory::Continue {
         story: story.clone(),
     };
-    assert_eq!(lobby.open(&reader, same).await.unwrap(), opened);
+    assert_eq!(lobby.open(&reader, same, None).await.unwrap(), opened);
     let (state, asked) = world.cloud.seen().remove(0);
     assert_eq!((world.cloud.seen().len(), state), (1, "started"));
     let config = &asked["config"];
@@ -54,7 +54,7 @@ async fn a_phone_plays_on_its_own_machine_until_it_is_gone() {
     // A build that comes out meanwhile is for new games only.
     let newer = world.lobby("registry.fly.io/tables@sha256:two").await;
     let other = account(newer.book(), "another");
-    newer.open(&other, new("one")).await.unwrap();
+    newer.open(&other, new("one"), None).await.unwrap();
     let images: Vec<Value> = world.cloud.seen().into_iter().map(|(_, a)| a).collect();
     assert_eq!(
         images[0]["config"]["image"],
@@ -99,7 +99,7 @@ async fn a_machine_that_falls_over_leaves_nothing() {
     let mut world = World::new("falls", true, 2).await;
     let lobby = world.lobby("registry.fly.io/tables@sha256:one").await;
     let reader = account(lobby.book(), "reader");
-    let refused = lobby.open(&reader, new("one")).await.unwrap_err();
+    let refused = lobby.open(&reader, new("one"), None).await.unwrap_err();
     assert!(
         matches!(&refused, NotOpened::Failed(why) if why.contains("ended")),
         "{refused:?}"
@@ -113,8 +113,8 @@ async fn a_table_is_stopped_to_make_room_for_another_story() {
     let mut world = World::new("stops", false, 600).await;
     let lobby = world.lobby("registry.fly.io/tables@sha256:one").await;
     let reader = account(lobby.book(), "reader");
-    lobby.open(&reader, new("one")).await.unwrap();
-    lobby.open(&reader, new("two")).await.unwrap();
+    lobby.open(&reader, new("one"), None).await.unwrap();
+    lobby.open(&reader, new("two"), None).await.unwrap();
     let states: Vec<_> = world.cloud.seen().iter().map(|(s, _)| *s).collect();
     assert_eq!(states, ["destroyed", "started"]);
     lobby.tidy().await.unwrap();
@@ -157,7 +157,7 @@ async fn a_story_goes_on_on_another_machine() {
     let mut world = World::new("again", false, 1).await;
     let lobby = world.lobby("registry.fly.io/tables@sha256:one").await;
     let reader = account(lobby.book(), "reader");
-    let opened = lobby.open(&reader, new("one")).await.unwrap();
+    let opened = lobby.open(&reader, new("one"), None).await.unwrap();
     let story = opened.story.unwrap();
     let gone = || lobby.book().tables().unwrap().is_empty();
     until("the first Machine goes", gone).await;
@@ -204,7 +204,7 @@ async fn a_story_goes_on_on_another_machine() {
     let again = || OpenStory::Continue {
         story: story.clone(),
     };
-    let opened = lobby.open(&reader, again()).await.unwrap();
+    let opened = lobby.open(&reader, again(), None).await.unwrap();
     let (phone, _seat, _) = sit_down(&opened.link).await;
     // It begins at the scene the save is of, in a run of its own.
     let runs = world.dir.join("00000000000002/runs");
@@ -237,19 +237,75 @@ async fn a_story_goes_on_on_another_machine() {
     assert!(lobby.delete_story(&reader, &story).await.unwrap());
     assert_eq!(names(), Vec::<String>::new());
     assert!(matches!(
-        lobby.open(&reader, again()).await,
+        lobby.open(&reader, again(), None).await,
         Err(NotOpened::NoStory)
     ));
 
     // Lost between its last piece and its word to the lobby, a story is over, not begun anew.
-    let opened = lobby.open(&reader, new("two")).await.unwrap();
+    let opened = lobby.open(&reader, new("two"), None).await.unwrap();
     let story = opened.story.unwrap();
     until("the third Machine goes", gone).await;
     let last = serde_json::to_string(&Piece::default()).unwrap();
     let name = format!("accounts/{reader}/{story}/000001/00009.json");
     world.objects.lock().unwrap().insert(name, last);
     assert_eq!(lobby.book().stories(&reader).unwrap().len(), 1);
-    let refused = lobby.open(&reader, OpenStory::Continue { story }).await;
+    let refused = lobby
+        .open(&reader, OpenStory::Continue { story }, None)
+        .await;
     assert_eq!(refused.unwrap_err(), NotOpened::NoStory);
     assert!(lobby.book().stories(&reader).unwrap().is_empty());
+}
+
+/// A friend's app is as old as its last update (CON-167): it is given the newest build it can talk
+/// to, whose image Fly keeps, and a story a later build played is not handed to an earlier one.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_app_gets_the_newest_build_it_can_talk_to() {
+    let mut world = World::new("builds", false, 600).await;
+    world.lobby_of("tables:one", "old").await;
+    world.lobby_of("tables:two", "old").await;
+    let lobby = world.lobby_of("tables:three", "new").await;
+    let reader = account(lobby.book(), "reader");
+    let image = |world: &World| {
+        let (_, asked) = world.cloud.seen().pop().unwrap();
+        asked["config"]["image"].as_str().unwrap().to_owned()
+    };
+
+    let opened = lobby.open(&reader, new("one"), Some("old")).await.unwrap();
+    assert_eq!(image(&world), "tables:two");
+    let refused = lobby.open(&reader, new("one"), Some("unheard")).await;
+    assert_eq!(refused, Err(NotOpened::OtherBuild));
+    let same = lobby.open(&reader, new("one"), Some("old")).await;
+    assert_eq!(same.as_ref(), Ok(&opened), "the table stands");
+
+    // The player's other device was updated: the table it can't talk to gives way, and then the
+    // story is too new for the first one, which changes nothing.
+    let again = lobby.open(&reader, new("one"), Some("new")).await.unwrap();
+    assert_ne!(again.link, opened.link);
+    assert_eq!(image(&world), "tables:three");
+    let refused = lobby.open(&reader, new("one"), Some("old")).await;
+    assert_eq!(refused, Err(NotOpened::OtherBuild));
+    let same = lobby.open(&reader, new("one"), None).await;
+    assert_eq!(same, Ok(again));
+
+    // The image an older app asked for is held by a Machine that never runs, and is no table.
+    lobby.keep_builds().await.unwrap();
+    lobby.keep_builds().await.unwrap();
+    lobby.tidy().await.unwrap();
+    let held = |world: &World| -> Vec<String> {
+        let seen = world.cloud.seen().into_iter();
+        let held = seen.filter(|(state, asked)| {
+            *state == "created" && asked["config"]["metadata"]["nat20_keeps"].is_string()
+        });
+        let held = held.map(|(_, asked)| asked["config"]["image"].as_str().unwrap().into());
+        let mut held: Vec<String> = held.collect();
+        held.sort();
+        held
+    };
+    assert_eq!(held(&world), ["tables:two"], "the lobby runs the other");
+    // The lobby looks as it starts.
+    world.lobby_of("tables:four", "newer").await;
+    until("the next image is held", || {
+        held(&world) == ["tables:three", "tables:two"]
+    })
+    .await;
 }

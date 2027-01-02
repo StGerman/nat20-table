@@ -9,11 +9,12 @@
 //! | `GET /heroes` | none | [`OwnHeroList`] |
 //! | `GET /art/{path}` | none | the picture |
 //! | `GET /stories` | none | [`StoryList`] |
-//! | `POST /open` | [`OpenStory`] | [`StoryOpened`] |
+//! | `POST /open?wires=<id>` | [`OpenStory`] | [`StoryOpened`] |
 //! | `DELETE /stories/{id}` | none | [`StoryDeleted`] |
 //! | `DELETE /account` | none | [`AccountDeleted`] |
 //!
-//! All but the first two carry `Authorization: Bearer <account token>`. Any refusal answers
+//! `wires` says which table the app can talk to: the id of the wires it was built with, `cloud` in
+//! `generated/nat20-seat.wires.json`. All but the first two carry `Authorization: Bearer <account token>`. Any refusal answers
 //! [`LobbyError`] with an HTTP status of 4xx or 503. Nothing here says what a player view could
 //! not (Rule 3): a story is known by its title, its hero and the name of the place it stopped at.
 
@@ -222,6 +223,10 @@ pub enum LobbyErrorCode {
     NotFound,
     /// The hero is in a story that has not ended (HTTP 409).
     HeroBusy,
+    /// No table this app can talk to opens the story: the app is older than the one that played it
+    /// last, or newer than any table here (HTTP 409). Nothing is lost: another build of the app
+    /// opens it.
+    OtherBuild,
     /// Too many requests from one address; a minute later it is fine (HTTP 429).
     TooMany,
     /// As many tables run as the lobby may start (HTTP 503). Nothing is lost: try again later.

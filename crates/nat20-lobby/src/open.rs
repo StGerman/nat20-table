@@ -10,6 +10,7 @@ use tokio::sync::OwnedMutexGuard;
 use crate::{
     Lobby,
     book::{Claim, Hero, NewStory, Story, Table},
+    builds::Build,
     now,
 };
 
@@ -24,6 +25,8 @@ pub enum NotOpened {
     NotFound(&'static str),
     /// The hero is in another story.
     HeroBusy,
+    /// No build here that this app can talk to can open it.
+    OtherBuild,
     /// As many tables run as may.
     Busy,
     /// Something did not answer; for the log only.
@@ -48,9 +51,16 @@ impl Lobby {
     }
 
     /// Opens what `account` asks for and gives the table's link. The table it had goes on when it is
-    /// the one asked for, and is put away first when it is another.
-    pub async fn open(&self, account: &str, ask: OpenStory) -> Result<StoryOpened, NotOpened> {
+    /// the one asked for, and is put away first when it is another. `wires` is what the app speaks,
+    /// when it says.
+    pub async fn open(
+        &self,
+        account: &str,
+        ask: OpenStory,
+        wires: Option<&str>,
+    ) -> Result<StoryOpened, NotOpened> {
         let _turn = self.turn(account).await;
+        let build = self.build_for(wires)?.ok_or(NotOpened::OtherBuild)?;
         let (mut story, language) = match ask {
             OpenStory::Arrivals { language } => (None, language),
             OpenStory::Continue { story } => {
@@ -66,10 +76,15 @@ impl Lobby {
                 (Some(story), language)
             }
         };
+        // A save of a later build is no story to an earlier one, which would end it.
+        if story.as_ref().is_some_and(|story| story.build > build.id) {
+            return Err(NotOpened::OtherBuild);
+        }
         let id = story.as_ref().map(|story| story.id.clone());
         if let Some(held) = self.book.table(account)? {
             if held.story == id
                 && let Some(link) = held.link
+                && self.talks(held.build, wires)?
                 && self.games.runs(&held.id).await?
             {
                 return Ok(StoryOpened { story: id, link });
@@ -81,7 +96,7 @@ impl Lobby {
                 story = Some(again.ok_or(NotOpened::NoStory)?);
             }
         }
-        match self.start(account, story, language).await {
+        match self.start(account, story, language, build).await {
             Ok(link) => Ok(StoryOpened { story: id, link }),
             Err(why) => match &id {
                 // Its Machine found that the story had been told to its end.
@@ -89,6 +104,11 @@ impl Lobby {
                 _ => Err(why),
             },
         }
+    }
+
+    /// Whether an app that speaks `wires` can sit down at a table of `build`.
+    fn talks(&self, build: i64, wires: Option<&str>) -> Result<bool, String> {
+        wires.map_or(Ok(true), |wires| self.book.speaks(build, wires))
     }
 
     /// The story `ask` begins: the one it began before, when it comes a second time. One that did not
@@ -160,12 +180,14 @@ impl Lobby {
         account: &str,
         story: Option<Story>,
         language: nat20_seat_contract::Language,
+        build: Build,
     ) -> Result<String, NotOpened> {
         let table = Table {
             id: nat20_table::token::fresh(),
             account: account.to_owned(),
             story: story.as_ref().map(|story| story.id.clone()),
             link: None,
+            build: build.id,
         };
         match self.book.claim(&table, self.config.max_tables, now())? {
             Claim::Yours => {}
@@ -181,7 +203,7 @@ impl Lobby {
             }),
             language,
         };
-        let refused = match self.games.start(&game).await {
+        let refused = match self.games.start(&game, &build.image).await {
             Ok(link) if self.book.ready(&table.id, &link, now())? => return Ok(link),
             Ok(_) => NotOpened::NoAccount,
             Err(why) => NotOpened::Failed(why),

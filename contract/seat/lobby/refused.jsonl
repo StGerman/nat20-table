@@ -5,6 +5,7 @@
 {"full":true}
 {"lobby":{"method":"POST","path":"/open","token":"$ACCOUNT","body":{"kind":"new","request":"1f0c","adventure":"the_silent_mill","language":"ru"}},"answer":{"status":503,"body":{"code":"host_busy","message":"As many tables run as may; try again later."}}}
 {"lobby":{"method":"GET","path":"/stories","token":"$ACCOUNT"},"answer":{"status":200,"body":{"stories":[]}}}
+{"lobby":{"method":"POST","path":"/open?wires=unheard-of","token":"$ACCOUNT","body":{"kind":"new","request":"1f0c","adventure":"the_silent_mill","language":"ru"}},"answer":{"status":409,"body":{"code":"other_build","message":"No table here speaks this app's wires and can open it."}}}
 {"lobby":{"method":"POST","path":"/open","token":"$ACCOUNT","body":{"kind":"new","request":"not/plain","adventure":"the_silent_mill","language":"ru"}},"answer":{"status":400,"body":{"code":"bad_request","message":"A request's id is 1 to 64 letters, digits and dashes."}}}
 {"lobby":{"method":"POST","path":"/open","token":"$ACCOUNT","body":{"kind":"new","request":"2a","adventure":"the_lodgers_birthday","language":"en"}},"answer":{"status":404,"body":{"code":"not_found","message":"It can't begin: only a hero of your own begins it."}}}
 {"lobby":{"method":"POST","path":"/open","token":"$ACCOUNT","body":{"kind":"continue","story":"somebody-elses"}},"answer":{"status":404,"body":{"code":"no_story","message":"No such story goes on."}}}

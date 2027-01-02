@@ -28,9 +28,11 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 FROM debian:bookworm-slim
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=build /image /
+WORKDIR /app
+# An image that lacks a file a game reads ends here, before anybody is given it.
+RUN nat20 packs
 # The lobby's volume; on a game's Machine, its own disk, which goes with it.
 ENV NAT20_HOME=/data
-WORKDIR /app
 # A game's Machine is asked for with `game` in the place of `lobby` (`crates/nat20-lobby/src/fly.rs`).
 ENTRYPOINT ["nat20"]
 CMD ["lobby"]

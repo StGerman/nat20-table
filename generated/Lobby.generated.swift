@@ -5,6 +5,8 @@ import Foundation
 
 /// What the app and the lobby say to each other (nat20-seat-contract).
 public enum Lobby {
+    /// The wires these types were made beside, as one id: what `POST /open` is told.
+    public static let wires = "4f451896c15443c7e9e3ab4a8aa725f856d6047953446ce28c2f9535a36e9685"
 
     /// The account is closed and its token opens nothing any more.
     public struct AccountDeleted: Equatable, Sendable, Codable {
@@ -83,6 +85,10 @@ public enum Lobby {
         case notFound
         /// The hero is in a story that has not ended (HTTP 409).
         case heroBusy
+        /// No table this app can talk to opens the story: the app is older than the one that played it
+        /// last, or newer than any table here (HTTP 409). Nothing is lost: another build of the app
+        /// opens it.
+        case otherBuild
         /// Too many requests from one address; a minute later it is fine (HTTP 429).
         case tooMany
         /// As many tables run as the lobby may start (HTTP 503). Nothing is lost: try again later.
@@ -102,6 +108,7 @@ public enum Lobby {
             case .noStory: "no_story"
             case .notFound: "not_found"
             case .heroBusy: "hero_busy"
+            case .otherBuild: "other_build"
             case .tooMany: "too_many"
             case .hostBusy: "host_busy"
             case .unavailable: "unavailable"
@@ -118,6 +125,7 @@ public enum Lobby {
             case "no_story": self = .noStory
             case "not_found": self = .notFound
             case "hero_busy": self = .heroBusy
+            case "other_build": self = .otherBuild
             case "too_many": self = .tooMany
             case "host_busy": self = .hostBusy
             case "unavailable": self = .unavailable
