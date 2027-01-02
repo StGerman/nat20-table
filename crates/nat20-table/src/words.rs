@@ -1269,6 +1269,7 @@ fn refused(reason: RejectReason) -> (&'static str, &'static str) {
             "Не насмерть можно ударить только вблизи, а это может убить. Ход ещё твой: ударь вблизи или выбери то же самое ещё раз, если всё равно.",
         ),
         R::PersonDead
+        | R::PersonKept
         | R::NotDriver
         | R::NoRoad
         | R::PaceTooFast
@@ -1324,6 +1325,10 @@ fn refused_on_road(reason: RejectReason) -> (&'static str, &'static str) {
         R::PersonDead => (
             "That person is no longer alive.",
             "Этого человека уже нет в живых.",
+        ),
+        R::PersonKept => (
+            "That person can't come here now.",
+            "Этот человек сейчас не может сюда прийти.",
         ),
         R::NotDriver => ("You don't drive the caravan.", "Обоз ведёшь не ты."),
         R::NoRoad => ("No road leads there from here.", "Отсюда туда нет дороги."),
