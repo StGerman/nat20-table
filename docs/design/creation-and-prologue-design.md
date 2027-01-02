@@ -675,6 +675,8 @@ Nothing is on a card with Stas. The question that was ("does anything said in th
 
 **Decision 0147 (answers written for this hero), drafted by the thread:** that the answers ride on the turn that picks the question; three per question, four for the trade; the anchors (a species id, one of the twelve origins); at least one claim against the hero at the one thing; the written pool as the fallback and the no-model test. Owed: Vera's read of whole visits on the model, side by side with the written pool.
 
+**Proposed, not in force (2027-01-02):** `clerk-freedom-design.md` and decisions 0189 and 0190: the clerk's line on every answer and his words for each question become his own, and after his line the scenes' suggester offers three replies. §4.1 to §4.3 stand as written until Stas says how far.
+
 **The hero's doodle (§4.6, decision 0150):** Stas asked for a doodle for every people, trade and he / she, steered the drawing round by round, chose the final figures (2026-12-19: the second sheet wherever a hero has one, nothing drawn anew) and accepted the hand-off with his `/lgtm` on table #875. Drafted by the thread and standing until he says otherwise: which take stands for a hero where he named none; that the doodle stays in the book once the face is chosen; that a hero spoken of as "they" takes one of the two figures by the name; that the figures are baked for the light and the dark page.
 
 **In §6, drafted by Zoya and not yet Stas's word:** the words of Ilsa's paper for the newcomer; the inn's sign; the yard's theories of why the Lodger does not smell; Jessa paying the Lodger's tab "on account"; the endings' names; the minutes per scene. The fair stays at Saltmouth (Stas, card, 2026-12-19 21:44Z).
