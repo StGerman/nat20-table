@@ -211,3 +211,25 @@ async fn a_runner_asks_nobody_and_a_friend_is_refused() {
     );
     assert!(table.table(|s| s.surrender.is_none()));
 }
+
+/// A yes in words is to the whole offer, as the numbered yes is, and nobody starts to run while
+/// the human decides.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_yes_in_words_is_to_all_that_was_offered() {
+    let table = yard(vec![], HearsYes(Terms::Written)).await;
+    let tools = &table.dm_tools;
+    let both = ["snag".to_owned(), "rik".to_owned()];
+    let call = async |foes: &[String], runs: bool| {
+        let called = tools.stand_down(foes, runs, wanted(), false).await;
+        called.expect("an answer")
+    };
+    assert!(call(&both, false).await.ok);
+    let runs = call(&["gritch".into()], true).await;
+    assert!(!runs.ok && runs.text.contains("waits"), "{}", runs.text);
+    table.table(|s| s.surrender.as_mut().expect("the offer").words = true);
+    let one = call(&snag(), false).await;
+    assert!(!one.ok && one.text.contains("snag, rik"), "{}", one.text);
+    assert_eq!(came_of_it(&table).await, (vec![], None, true));
+    assert!(call(&[], false).await.ok);
+    assert_eq!(came_of_it(&table).await, (both.to_vec(), None, false));
+}
