@@ -643,6 +643,7 @@ A spell the engine leaves to the Narrator's words (`narrated`) may put something
 | The roster (`save_roster`) | yes | no | no |
 | The scenes as the party left them (`save_roster`'s `scenes`, `resume.scenes`), `came_to`, and `again` on `load_scene`'s result (API-128) | yes | no | no |
 | A scene file's `with` and `on_load_with` (who a person or a deed waits for, API-128) | yes | no | no |
+| `bestiary`: each stat block's `monster`, `name`, `challenge_rating` and `xp` (API-132) | yes | no | no |
 | What `carry_scene` brought (the checks in the DM's state; `carried` and `endings` in a saved scene, API-129) | yes | no | no |
 | `text` in events | rendered for `dm` | rendered for that viewer | rendered for that viewer |
 
