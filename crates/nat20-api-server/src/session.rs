@@ -2283,8 +2283,8 @@ impl Session {
             // Somebody the party left tied, yielded or down lies where they were left (R4).
             let here = self.game.as_ref().map_or("", |g| g.scene_id());
             if self.kept_elsewhere(here, None, npc) {
-                return Err(error(
-                    ErrorCode::BadRequest,
+                return Err(rejected(
+                    RejectReason::PersonKept,
                     format!(
                         "The party left {npc} tied, down or captive in another scene, so they can't come here."
                     ),
