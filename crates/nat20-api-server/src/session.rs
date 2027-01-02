@@ -30,8 +30,8 @@ use crate::{
     adapter::{
         events::Pending,
         game::{
-            DAYS_FOOD_QUARTER_LB, FightTerms, Game, NewMark, SHORT_REST_MINUTES, TriggerCause,
-            Wait, With,
+            DAYS_FOOD_QUARTER_LB, FightTerms, Game, NewMark, PersonNow, SHORT_REST_MINUTES,
+            TriggerCause, Wait, With,
         },
     },
     campaign::{Campaign, SiteWorld, clock_view},
@@ -117,6 +117,8 @@ pub struct Session {
     /// The characters built again from a scene as it was left, as the record had them: what they
     /// chose since is counted from there, not from the session's roster (API-128).
     rebuilt: Vec<nat20_api_contract::RosterCharacter>,
+    /// Who the party carried into the loaded scene, itself included.
+    along: Vec<Handle>,
     /// The people of the story who came with the party into the loaded scene, sorted.
     came: Vec<String>,
     /// Who came into the scene the session this one goes on with was left in, until the party
@@ -144,6 +146,20 @@ fn dead_of(roster: Option<&Roster>) -> (Vec<nat20_api_contract::RosterCharacter>
         (Vec::new(), dead.into_iter().map(|c| c.handle).collect())
     } else {
         (dead, Vec::new())
+    }
+}
+
+/// The people of the story in `left` who are on their feet, with the wounds they have now.
+fn left_as_they_are(left: &mut LeftScene, people: &[PersonNow]) {
+    let up = left.creatures.iter_mut().filter(|c| c.life == LeftLife::Up);
+    for c in up {
+        let same = people
+            .iter()
+            .find(|p| Some(&p.npc) == c.placed.npc.as_ref());
+        if let Some(now) = same {
+            c.hp = now.hp;
+            c.injury = now.injury;
+        }
     }
 }
 
@@ -197,6 +213,7 @@ impl Session {
             left: None,
             left_scenes: BTreeMap::new(),
             rebuilt: Vec::new(),
+            along: Vec::new(),
             came: Vec::new(),
             came_to: None,
         };
@@ -490,16 +507,28 @@ impl Session {
     fn people_as_they_are(&mut self) {
         let Some(game) = &self.game else { return };
         let people = game.people_now();
-        let left = self.left_scenes.values_mut().flat_map(|l| &mut l.creatures);
-        for c in left.filter(|c| c.life == LeftLife::Up) {
-            let same = people
-                .iter()
-                .find(|p| Some(&p.npc) == c.placed.npc.as_ref());
-            if let Some(now) = same {
-                c.hp = now.hp;
-                c.injury = now.injury;
-            }
+        for left in self.left_scenes.values_mut() {
+            left_as_they_are(left, &people);
         }
+    }
+
+    /// The scenes as the party left them, for a session that goes on with this one (API-128).
+    /// The one it stands in again is as it is now: a thing picked up on this visit is in the
+    /// roster and lies there no more.
+    fn scenes_to_go_on(&self) -> Vec<LeftScene> {
+        let Some(game) = &self.game else {
+            return self.left_scenes.values().cloned().collect();
+        };
+        let people = game.people_now();
+        let scenes = self.left_scenes.values().map(|left| {
+            if left.scene_id == game.scene_id() {
+                return game.as_it_stands(left, &self.along);
+            }
+            let mut left = left.clone();
+            left_as_they_are(&mut left, &people);
+            left
+        });
+        scenes.collect()
     }
 
     /// Whether the party left this person tied, given up or down in another scene, so they can't
@@ -518,9 +547,15 @@ impl Session {
     }
 
     /// The characters a load builds from: those the party left in the scene it comes back to, as
-    /// they were then (API-128), those built so before, and the roster's.
-    fn characters(&self, again: Option<&LeftScene>) -> Vec<nat20_api_contract::RosterCharacter> {
+    /// they were then (API-128), those built so before, and the roster's. Whoever comes with the
+    /// `party` was built already, and an earlier visit's record of them is older than that.
+    fn characters(
+        &self,
+        again: Option<&LeftScene>,
+        party: &[Handle],
+    ) -> Vec<nat20_api_contract::RosterCharacter> {
         let stayed = again.iter().flat_map(|left| &left.creatures);
+        let stayed = stayed.filter(|c| !party.contains(&c.placed.handle));
         let mut all: Vec<_> = stayed.filter_map(|c| c.character.clone()).collect();
         let roster = self.roster.iter().flat_map(|r| &r.characters);
         for saved in self.rebuilt.iter().chain(roster) {
@@ -650,7 +685,7 @@ impl Session {
             self.game.take(),
             scene,
             party,
-            &self.characters(again),
+            &self.characters(again, party),
             again,
         ) {
             Ok(mut game) => {
@@ -662,6 +697,7 @@ impl Session {
                 self.keep_fallen(left_here);
                 self.keep_left(leaving, again, party);
                 self.came = came;
+                self.along = party.to_vec();
             }
             Err((previous, e)) => {
                 self.game = previous;
@@ -2185,7 +2221,7 @@ impl Session {
                     }),
                     contract_start: None,
                 },
-                scenes: self.left_scenes.values().cloned().collect(),
+                scenes: self.scenes_to_go_on(),
                 came_to: self.came_here(),
             });
         }
@@ -2210,7 +2246,7 @@ impl Session {
                 world,
                 contract_start: self.contract_start.clone(),
             },
-            scenes: self.left_scenes.values().cloned().collect(),
+            scenes: self.scenes_to_go_on(),
             came_to: self.came_here(),
         })
     }
@@ -2813,4 +2849,33 @@ fn join_party(scene: &mut SceneFile, party: &[Handle], join: &[CastSeat]) -> Res
     }
     scene.creatures.splice(0..0, joined);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    fn maren(xp: u32) -> Value {
+        json!({"handle": "maren", "pregen": "cleric_l2", "level": 2, "xp": xp, "equipment": [],
+            "purse": {}, "exhaustion": 0, "malnutrition": 0, "days_without_food": 0})
+    }
+
+    /// Somebody the party brings along was built already: an older visit's record of them in the
+    /// scene they come to says nothing of who they are now (API-128).
+    #[test]
+    fn an_old_record_is_not_who_comes_along() {
+        let read = |v: Value| serde_json::from_value(v).expect("a character");
+        let mut session = Session::new(PathBuf::new(), "", 1, None, None);
+        session.rebuilt = vec![read(maren(600))];
+        let again: LeftScene = serde_json::from_value(json!({"scene_id": "hall", "creatures": [{
+            "placed": {"handle": "maren", "pregen": "cleric_l2", "side": "party",
+                "control": "client", "at": {"kind": "anchor", "anchor": "door"}},
+            "life": "up", "xp_paid": 0, "character": maren(300)}]}))
+        .expect("a scene");
+        let xp = |party: &[Handle]| session.characters(Some(&again), party)[0].xp;
+        assert_eq!(xp(&[Handle("maren".into())]), 600, "she comes along");
+        assert_eq!(xp(&[]), 300, "she stayed there");
+    }
 }
