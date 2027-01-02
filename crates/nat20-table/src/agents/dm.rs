@@ -1915,11 +1915,11 @@ mod tests {
             );
             assert_eq!(prompt.contains("## The road"), living, "{id}");
             assert_eq!(
-                prompt.contains("can intervene, ask_human"),
+                prompt.contains("can still step in, ask_human"),
                 seated,
                 "{id}: only a human table can pause for intervention"
             );
-            assert!(prompt.contains("listener remains unconvinced"), "{id}");
+            assert!(prompt.contains("listener is unconvinced"), "{id}");
             assert!(
                 prompt.contains(played_in(language)),
                 "{id}: the DM is told the run's language"
