@@ -188,3 +188,44 @@ async fn the_bestiary_comes_as_far_as_the_party_can_face_it() {
     let names: Vec<_> = met.iter().map(|p| (p.name.as_str(), p.state)).collect();
     assert_eq!(names, [("Dorn", PersonState::Here)]);
 }
+
+/// The pack's own person whom the scene has several creatures for (the first live game of the
+/// rewritten Mill): whichever goblin gives up is Snitt, and nobody the file keeps elsewhere is.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_creature_of_the_scene_turns_out_to_be_the_packs_person() {
+    let table = yard().await;
+    let tools = &table.dm_tools;
+    table.table(|s| {
+        s.names.people.npcs.push(crate::seat_lines::PackPerson {
+            id: "snitt".into(),
+            names: vec!["Snitt".into()],
+            stands: vec![crate::people::Stand {
+                scene: "stand_down_yard".into(),
+                handles: vec!["snag".into(), "rik".into()],
+            }],
+            ..Default::default()
+        });
+    });
+    // The table knows the scene from the human's own view of it.
+    assert!(people(&table).await.is_empty());
+    let becomes = async |handle: &str| tools.becomes(handle, "snitt").await.expect("answered");
+    let bren = becomes("bren").await;
+    assert!(
+        !bren.ok && bren.text.contains("one of snag, rik"),
+        "{}",
+        bren.text
+    );
+    let one = becomes("snag").await;
+    assert!(one.ok, "{}", one.text);
+    let other = becomes("rik").await;
+    assert!(
+        !other.ok && other.text.contains("is snag already"),
+        "{}",
+        other.text
+    );
+    let told = tools.narrate("“Snitt,” says the goblin.", None).await;
+    assert!(told.expect("answered").ok);
+    let met = people(&table).await;
+    let names: Vec<_> = met.iter().map(|p| (p.name.as_str(), p.state)).collect();
+    assert_eq!(names, [("Snitt", PersonState::Here)]);
+}

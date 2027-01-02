@@ -424,7 +424,7 @@ fn creature_tools(text_scenes: bool) -> Vec<ToolDef> {
     let becomes = if text_scenes {
         "A creature here turns out to be a person. With person, one of the people a text scene's header lists under `later` (the goblin that yields is Snitt from then on); somebody of `later` who walks in as themselves is placed with place_creature's person instead. With new_person, somebody you make up (the guard tells his name). Say it once; the table calls the creature by that name from then on."
     } else {
-        "A creature here turns out to be somebody with a name of their own (the guard tells it): give new_person. Say it once; the table calls the creature by that name from then on."
+        "A creature here turns out to be somebody. With person, one of the adventure's own people the scene's text keeps among its creatures (the goblin that gives up is Snitt); with new_person, somebody you make up (the guard tells his name). Say it once; the table calls the creature by that name from then on."
     };
     vec![
         tool(
@@ -451,9 +451,11 @@ fn creature_tools(text_scenes: bool) -> Vec<ToolDef> {
                 ("handle", handle_prop().describe("The creature.")),
                 (
                     "person",
-                    string()
-                        .optional()
-                        .describe("The person's id, from the header's `later`."),
+                    string().optional().describe(if text_scenes {
+                        "The person's id, from the header's `later`."
+                    } else {
+                        "The person's id, as the scene's text gives it."
+                    }),
                 ),
                 ("new_person", new_person()),
             ]),
