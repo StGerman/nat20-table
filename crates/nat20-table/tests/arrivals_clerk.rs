@@ -6,11 +6,11 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use nat20_table::agent_wire::AgentWire;
 use nat20_table::agents::clerk::ModelClerk;
-use nat20_table::agents::clerk::OpenSession;
 use nat20_table::arrivals::{Answer, Book, Lang, Pronoun, script};
 use nat20_table::prompts::{PromptName, Prompts};
-use nat20_table::responses::{CallEnd, CallItem, FakeTransport, ScriptedAnswer, SessionHandle};
+use nat20_table::responses::{CallEnd, CallItem, FakeTransport, ScriptedAnswer};
 use serde_json::{Value, json};
 
 fn repo() -> std::path::PathBuf {
@@ -127,11 +127,10 @@ fn written_for(id: &str) -> Option<Value> {
 
 fn clerk(transport: Arc<FakeTransport>) -> ModelClerk {
     let prompts = Prompts::from_files(&repo().join("prompts")).expect("the prompts");
-    let mut config = ModelClerk::session_config(&prompts, "m", "medium");
-    config.retry_delays_ms = [0, 0, 0];
-    let open: OpenSession =
-        Arc::new(move |c, tools| SessionHandle::open(c, transport.clone(), tools));
-    ModelClerk::new(config, &open)
+    let wire = AgentWire::here(transport);
+    let pack = ModelClerk::pack(&prompts, "m", "medium");
+    wire.carry(&pack).expect("the pack");
+    ModelClerk::new(wire)
 }
 
 /// Own words for the name and the pronoun, after the trade's "but", for the past and for the one
@@ -173,10 +172,8 @@ async fn the_models_clerk_keeps_a_whole_visit() {
     let prompt = Prompts::from_files(&repo().join("prompts")).unwrap();
     let bodies = fake.bodies();
     assert!(!bodies.is_empty());
-    assert_eq!(
-        bodies[0]["instructions"],
-        prompt.get(PromptName::Clerk).text
-    );
+    let text = prompt.get(PromptName::Clerk).text.trim();
+    assert_eq!(bodies[0]["instructions"], text);
     let tools: Vec<&str> = bodies[0]["tools"]
         .as_array()
         .unwrap()
@@ -323,6 +320,48 @@ fn a_russian_full_stop_goes_after_the_quote() {
     assert_eq!(quoted(Lang::Ru, "Кто ты?"), "«Кто ты?»");
     assert_eq!(quoted(Lang::Ru, "Ну..."), "«Ну...»");
     assert_eq!(quoted(Lang::En, "Noted."), "\"Noted.\"");
+}
+
+/// A script names a trade by its id, whatever the clerk wrote for the question: one of his four
+/// (the cleric), one folded away in the book (the bard), and, by the book's own clerk, one on
+/// the screen from the first (the fighter). A trade the book does not have is skipped and said,
+/// and the visit goes on as if the script had said nothing there.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_script_names_a_trade_by_its_id() {
+    use nat20_table::arrivals::ByTheBook;
+    let book = Book::read(&repo()).expect("the book");
+    let named = |id: &str| vec![("trade".to_string(), Answer::Written(id.into()))];
+    for trade in ["cleric", "bard"] {
+        let fake = Arc::new(model(|_| ("Just as you say.".into(), "favour")));
+        let mut clerk = clerk(fake);
+        let answers = named(trade);
+        let played = script(&book, Lang::En, &mut clerk, &answers);
+        let (lines, made) = tokio::time::timeout(std::time::Duration::from_secs(20), played)
+            .await
+            .expect("the visit ends")
+            .expect("the book closes");
+        assert_eq!(made.trade, trade, "{lines:#?}");
+        assert!(
+            !lines.iter().any(|l| l.contains("not on offer")),
+            "{lines:#?}"
+        );
+    }
+    let (_, made) = script(&book, Lang::En, &mut ByTheBook, &named("fighter"))
+        .await
+        .expect("the book closes");
+    assert_eq!(made.trade, "fighter");
+    let (lines, made) = script(&book, Lang::En, &mut ByTheBook, &named("plumber"))
+        .await
+        .expect("the book closes");
+    let skipped = "(the script's answer at trade was not on offer; skipped)";
+    assert!(lines.iter().any(|l| l == skipped), "{lines:#?}");
+    let (_, unscripted) = script(&book, Lang::En, &mut ByTheBook, &[])
+        .await
+        .expect("the book closes");
+    assert_eq!(
+        made.trade, unscripted.trade,
+        "a skipped answer leaves the list as it was"
+    );
 }
 
 /// A script that never lets the book close is an error, not a visit.

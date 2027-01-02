@@ -145,6 +145,7 @@ async fn a_made_hero_plays_their_own_saved_party() {
         remote: None,
         stories: None,
         account: None,
+        stall_rounds: None,
     })
     .await
     .unwrap();
