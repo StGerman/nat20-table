@@ -114,6 +114,10 @@ pub struct ServerConfig {
     pub stories: Option<PathBuf>,
     /// The player's account in the cloud, which every run's record names; `None` at home.
     pub account: Option<String>,
+    /// Quiet rounds before an all-AI table stops as stalled ([`live::LiveOptions::stall_rounds`]),
+    /// for a run that plays scenes of talk (`nat20-dev play --stall-rounds`); `None` keeps the
+    /// table's own limit.
+    pub stall_rounds: Option<u32>,
 }
 
 /// A server that is running.
@@ -155,6 +159,22 @@ impl Tables {
     pub async fn open(&self, source: TableSource) -> Result<TableOpened, String> {
         let opened = open_table(&self.0, source).await;
         opened.map_err(|(_, Json(error))| error.message)
+    }
+
+    /// Opens the story that was here when the server started, as its phone does by coming back.
+    pub async fn open_again(&self) -> Result<TableOpened, String> {
+        let kept = {
+            let registry = self.0.tables.lock().expect("registry lock");
+            registry.stories.values().next().cloned()
+        };
+        let story = kept.ok_or("no story is kept here")?;
+        let id = format!("t{}", story.table);
+        {
+            let _one = self.0.waking.lock().await;
+            open_story(&self.0, story).await?;
+        }
+        let table = shown(&self.0, &id).await;
+        table.ok_or_else(|| "its table is gone already".into())
     }
 
     /// Waits until the relay has this server, `patience` at most: before that a phone that dials its
@@ -1656,6 +1676,17 @@ fn seat_config(
     }
 }
 
+/// A table's options before its own party and language: the seat's, with this server's limit
+/// on quiet rounds where it sets one.
+fn seats_options(stall_rounds: Option<u32>, phone: bool) -> live::LiveOptions {
+    let options = live::LiveOptions::for_seat(phone);
+    let stall_rounds = stall_rounds.unwrap_or(options.stall_rounds);
+    live::LiveOptions {
+        stall_rounds,
+        ..options
+    }
+}
+
 async fn start_live(
     shared: &Arc<Shared>,
     source: &TableSource,
@@ -1715,7 +1746,7 @@ async fn start_live(
         again,
         own: own.as_ref().and(hero.clone()),
         account: shared.config.account.clone(),
-        ..live::LiveOptions::for_seat(phone)
+        ..seats_options(shared.config.stall_rounds, phone)
     };
     let seated = if phone { "phone" } else { "ai" };
     let tracer = shared.tracer(stories::run_name(&run_dir), &[adventure, seated]);
@@ -2165,26 +2196,25 @@ async fn show_table(
     headers: HeaderMap,
 ) -> AdminReply<TableOpened> {
     authorize(&shared, from, &headers)?;
+    let table = shown(&shared, &id).await;
+    let table = table.ok_or_else(|| not_found(&id))?;
+    Ok((StatusCode::OK, Json(table)))
+}
+
+/// What `/admin` says of table `id`, or of its story while no table plays it.
+async fn shown(shared: &Shared, id: &str) -> Option<TableOpened> {
     let (info, seat, phone, link) = {
         let registry = shared.tables.lock().expect("registry lock");
-        if let Some(story) = registry.asleep(&id).filter(|_| registry.get(&id).is_none()) {
-            return Ok((StatusCode::OK, Json(asleep(&shared, &id, story))));
-        }
-        let table = registry.get(&id).ok_or_else(|| not_found(&id))?;
-        (
-            info(table),
-            table.seat.clone(),
-            table.phone,
-            opened(&shared, table),
-        )
+        let Some(table) = registry.get(id) else {
+            return Some(asleep(shared, id, registry.asleep(id)?));
+        };
+        let link = opened(shared, table);
+        (info(table), table.seat.clone(), table.phone, link)
     };
-    Ok((
-        StatusCode::OK,
-        Json(TableOpened {
-            table: described(info, &seat, phone).await,
-            link,
-        }),
-    ))
+    Some(TableOpened {
+        table: described(info, &seat, phone).await,
+        link,
+    })
 }
 
 /// What `/admin` says of a story no table plays: it waits for its phone.
@@ -2330,6 +2360,7 @@ mod tests {
                 remote: None,
                 stories: Some(dir.clone()),
                 account: None,
+                stall_rounds: None,
             },
             port: 0,
             stop: stop.clone(),
@@ -2351,6 +2382,23 @@ mod tests {
         drop(first);
         assert_eq!(second.await, Err(StatusCode::SERVICE_UNAVAILABLE));
         assert!(!dir.exists(), "no opening is written down");
+    }
+
+    /// A run's own limit on quiet rounds replaces the table's twelve, none at all included, and
+    /// changes nothing else of the seat's options.
+    #[test]
+    fn a_servers_stall_limit_replaces_the_tables_own() {
+        assert_eq!(seats_options(None, false).stall_rounds, 12);
+        assert_eq!(seats_options(Some(40), false).stall_rounds, 40);
+        assert_eq!(seats_options(Some(0), false).stall_rounds, 0);
+        let (set, own) = (
+            seats_options(Some(40), true),
+            live::LiveOptions::for_seat(true),
+        );
+        assert_eq!(
+            (set.dm, set.players, set.suggest),
+            (own.dm, own.players, own.suggest)
+        );
     }
 
     #[test]

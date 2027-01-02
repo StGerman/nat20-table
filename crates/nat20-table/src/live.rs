@@ -300,6 +300,15 @@ impl Cast {
         Some(ru.unwrap_or(next.title))
     }
 
+    /// The made hero an AI player plays, as (name, seat handle): the one the Narrator takes the
+    /// adventure's "the human" to mean. None with a person at the table, or with no made hero.
+    pub fn heros_story(&self) -> Option<(String, String)> {
+        let seat = self.hero_seat.as_ref().filter(|_| self.human.is_none())?;
+        let names = self.names.get(seat);
+        let name = names.and_then(|n| n.first()).unwrap_or(&seat.0);
+        Some((name.clone(), seat.0.clone()))
+    }
+
     /// How the seat names each party member: the name on its card.
     pub fn seat_names(&self) -> BTreeMap<String, String> {
         self.names
@@ -1458,6 +1467,7 @@ fn narrator(
         &options.dm.0,
         &options.dm.1,
     );
+    config.hero = cast.heros_story();
     config.wire = Some(agents.clone());
     config.living_world = cast.campaign.is_some();
     config.language = options.language;

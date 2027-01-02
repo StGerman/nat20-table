@@ -93,6 +93,7 @@ fn config_of(relay: &RelayUrl, repo: PathBuf, art: ArtRoots, root: &Path) -> ser
         traces: None,
         stories: None,
         account: None,
+        stall_rounds: None,
         remote: Some(RemoteConfig {
             key: SecretKey::generate(),
             relay: relay.clone(),

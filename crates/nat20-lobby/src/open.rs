@@ -78,8 +78,14 @@ impl Lobby {
                 story = Some(again.ok_or(NotOpened::NoStory)?);
             }
         }
-        let link = self.start(account, story, language).await?;
-        Ok(StoryOpened { story: id, link })
+        match self.start(account, story, language).await {
+            Ok(link) => Ok(StoryOpened { story: id, link }),
+            Err(why) => match &id {
+                // Its Machine found that the story had been told to its end.
+                Some(id) if self.book.story(account, id)?.is_none() => Err(NotOpened::NoStory),
+                _ => Err(why),
+            },
+        }
     }
 
     /// The story `ask` begins: the one it began before, when it comes a second time.
@@ -146,7 +152,6 @@ impl Lobby {
                 story: story.id,
                 adventure: story.adventure,
                 hero: story.own_hero,
-                from: story.last_table,
             }),
             language,
         };
@@ -233,6 +238,32 @@ impl Lobby {
             let _turn = self.turn(&account).await;
             if let Err(why) = self.purge(&account, story.as_deref()).await {
                 eprintln!("nat20-lobby: account {account} is not all deleted yet: {why}");
+            }
+        }
+        Ok(())
+    }
+
+    /// Puts the tables that run and the tables in the book on one footing (CON-100): what runs and is
+    /// in no account's name is stopped, and what is in the book and no longer runs gives its place
+    /// back. One that does not go is tried again the next time.
+    pub async fn tidy(&self) -> Result<(), String> {
+        // In this order: a table is in the book before its Machine is made, and until that is gone.
+        let there = self.games.all().await?;
+        let book = self.book.tables()?;
+        for table in &there {
+            if !book.iter().any(|held| held.id == *table) {
+                eprintln!("nat20-lobby: table {table} is nobody's and is stopped");
+                if let Err(why) = self.games.stop(table).await {
+                    eprintln!("nat20-lobby: {why}");
+                }
+            }
+        }
+        for held in book {
+            let _turn = self.turn(&held.account).await;
+            // One that was starting runs by now, or is out of the book.
+            let still = self.book.table(&held.account)?;
+            if still.is_some_and(|still| still.id == held.id) && !self.games.runs(&held.id).await? {
+                self.put_away(&held.id).await?;
             }
         }
         Ok(())
