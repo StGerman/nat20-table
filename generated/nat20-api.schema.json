@@ -8702,6 +8702,11 @@
           "const": "person_dead"
         },
         {
+          "description": "`place_creature` with an `npc` the party left tied, yielded or down in another scene: they\nare there (API-129).",
+          "type": "string",
+          "const": "person_kept"
+        },
+        {
           "description": "`travel` by someone who doesn't drive the caravan: not its owner, or not in the party\nwhen an NPC owns it.",
           "type": "string",
           "const": "not_driver"
