@@ -681,6 +681,16 @@ async fn a_hero_is_in_one_story_at_a_time() {
     let living = house.heroes(&token).await;
     assert_eq!((&living[0]["id"], living.len()), (hale, 1));
 
+    // A story deleted while its Machine says how it ended leaves the hero as they were before it.
+    let (_, opened) = open("five", "the_lodgers_birthday", hale).await;
+    let book = house.lobby.book();
+    let account = &book.accounts().unwrap()[0].id;
+    let story = opened["story"].as_str().unwrap();
+    assert!(book.delete_story(account, story).unwrap());
+    house.hero(&table(), "Hale", true, true).await;
+    house.lobby.finish_deletions().await.unwrap();
+    assert_eq!(house.heroes(&token).await, living);
+
     // Nobody else's, and nobody's once the account is gone.
     let other = house.sign_up("another").await;
     assert!(house.heroes(&other).await.is_empty());

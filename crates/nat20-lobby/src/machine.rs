@@ -25,7 +25,7 @@ use reqwest::StatusCode;
 use serde::{Serialize, de::DeserializeOwned};
 use tokio_util::sync::CancellationToken;
 
-use crate::pieces::{self, Pieces};
+use crate::pieces::{self, Laid, Pieces};
 
 /// The variable that holds the [`GameOrder`].
 pub const ORDER_VAR: &str = "NAT20_ORDER";
@@ -103,12 +103,18 @@ pub async fn run(
         pass: config.pass,
     };
     // What the story left is laid down first: the table server knows it as it starts.
-    let (mut keeper, again) = match &config.order.play {
+    let (mut keeper, laid) = match &config.order.play {
         GamePlay::Story { .. } => {
-            let (story, again) = Story::lay(&lobby, &config.home).await?;
-            (Keeper::Story(Box::new(story)), again)
+            let (story, laid) = Story::lay(&lobby, &config.home).await?;
+            if laid == Laid::Over {
+                return story.ended_unheard().await;
+            }
+            (Keeper::Story(Box::new(story)), laid)
         }
-        GamePlay::Arrivals {} => (Keeper::Book(Made::new(&lobby, &config.home)), false),
+        GamePlay::Arrivals {} => {
+            let made = Made::new(&lobby, &config.home);
+            (Keeper::Book(made), Laid::Nothing)
+        }
     };
     let source = source(&config.order, keeper.hero());
     let running = server::start(ServerConfig {
@@ -133,9 +139,9 @@ pub async fn run(
         .map_err(|e| format!("the table did not start: {e}"))?;
     let tables = running.tables.clone();
     let played = async {
-        let opened = match again {
-            true => tables.open_again().await?,
-            false => tables.open(source).await?,
+        let opened = match laid {
+            Laid::Waits => tables.open_again().await?,
+            Laid::Nothing | Laid::Over => tables.open(source).await?,
         };
         let link = opened.link;
         if !tables.reachable(RELAY).await {
@@ -215,15 +221,15 @@ struct Story<'a> {
 }
 
 impl<'a> Story<'a> {
-    /// Lays down what the lobby has of the story, and says whether it goes on from there.
-    async fn lay(lobby: &'a Calls, home: &Path) -> Result<(Self, bool), String> {
+    /// Lays down what the lobby has of the story, and says what that is.
+    async fn lay(lobby: &'a Calls, home: &Path) -> Result<(Self, Laid), String> {
         let GameStore { write, read, hero } = lobby.call("store", &()).await?;
         let characters = home.join(pieces::CHARACTERS);
         // The hero as the story found them; its pieces know them as it left them.
         if let Some(hero) = &hero {
             hero_files::lay(&characters, hero)?;
         }
-        let again = pieces::lay(pieces::fetch(&lobby.http, &read).await?, home)?;
+        let laid = pieces::lay(pieces::fetch(&lobby.http, &read).await?, home)?;
         let story = Story {
             pieces: Pieces::new(home.to_owned()),
             form: write,
@@ -231,7 +237,28 @@ impl<'a> Story<'a> {
             characters,
             lobby,
         };
-        Ok((story, again))
+        Ok((story, laid))
+    }
+
+    /// Says that the story is over: the Machine it ended on was lost before the lobby heard of it.
+    async fn ended_unheard(&self) -> Result<(), String> {
+        self.give_hero().await?;
+        let (place, title, ended) = (None, None, true);
+        let left = GameLeft {
+            place,
+            title,
+            ended,
+        };
+        self.lobby.call::<GameHeard>("left", &left).await.map(drop)
+    }
+
+    /// Gives the lobby the player's own hero, as the story left them.
+    async fn give_hero(&self) -> Result<(), String> {
+        let Some(hero) = &self.hero else {
+            return Ok(());
+        };
+        let hero = hero_files::read(&self.characters, hero)?;
+        self.lobby.call::<GameHeard>("hero", &hero).await.map(drop)
     }
 
     /// Sends a piece after every save.
@@ -264,12 +291,9 @@ impl<'a> Story<'a> {
             }
             tokio::time::sleep(Duration::from_secs(5)).await;
         }
-        match &self.hero {
-            Some(hero) if ended(now) => {
-                let hero = hero_files::read(&self.characters, hero)?;
-                self.lobby.call::<GameHeard>("hero", &hero).await.map(drop)
-            }
-            _ => Ok(()),
+        match ended(now) {
+            true => self.give_hero().await,
+            false => Ok(()),
         }
     }
 

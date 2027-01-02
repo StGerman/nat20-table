@@ -447,7 +447,7 @@ impl Book {
             book.execute(
                 "UPDATE heroes SET hero = ?2, dead = ?3 WHERE id = (
                      SELECT own_hero FROM stories JOIN tables ON stories.id = tables.story
-                     WHERE tables.id = ?1)",
+                     WHERE tables.id = ?1 AND stories.deleting = 0)",
                 params![table, kept, hero.dead],
             )
         })

@@ -240,4 +240,16 @@ async fn a_story_goes_on_on_another_machine() {
         lobby.open(&reader, again()).await,
         Err(NotOpened::NoStory)
     ));
+
+    // Lost between its last piece and its word to the lobby, a story is over, not begun anew.
+    let opened = lobby.open(&reader, new("two")).await.unwrap();
+    let story = opened.story.unwrap();
+    until("the third Machine goes", gone).await;
+    let last = serde_json::to_string(&Piece::default()).unwrap();
+    let name = format!("accounts/{reader}/{story}/000001/00009.json");
+    world.objects.lock().unwrap().insert(name, last);
+    assert_eq!(lobby.book().stories(&reader).unwrap().len(), 1);
+    let refused = lobby.open(&reader, OpenStory::Continue { story }).await;
+    assert_eq!(refused.unwrap_err(), NotOpened::NoStory);
+    assert!(lobby.book().stories(&reader).unwrap().is_empty());
 }

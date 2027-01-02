@@ -340,9 +340,21 @@ pub async fn fetch(http: &reqwest::Client, links: &[String]) -> Result<Vec<Piece
     Ok(pieces)
 }
 
-/// Lays `pieces` down in `home`, and gives whether a story is there to open again. An error when
-/// they don't follow one another: nothing is opened from half a record.
-pub fn lay(pieces: Vec<Piece>, home: &Path) -> Result<bool, String> {
+/// What the pieces of a story left.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Laid {
+    /// Nothing yet: the story begins.
+    Nothing,
+    /// A story to open again.
+    Waits,
+    /// A story that was told to its end.
+    Over,
+}
+
+/// Lays `pieces` down in `home`, and gives what they left there. An error when they don't follow
+/// one another: nothing is opened from half a record.
+pub fn lay(pieces: Vec<Piece>, home: &Path) -> Result<Laid, String> {
+    let none = pieces.is_empty();
     let mut story = None;
     for piece in pieces {
         for file in &piece.files {
@@ -356,7 +368,8 @@ pub fn lay(pieces: Vec<Piece>, home: &Path) -> Result<bool, String> {
         story = piece.story;
     }
     let Some(story) = story else {
-        return Ok(false);
+        // A table has its story on the shelf before its first save, and off it only at the end.
+        return Ok(if none { Laid::Nothing } else { Laid::Over });
     };
     let run_dir = within(&home.join(RUNS), &story.run)?;
     Shelf::new(home.join(STORIES)).write(&Story {
@@ -369,7 +382,7 @@ pub fn lay(pieces: Vec<Piece>, home: &Path) -> Result<bool, String> {
         title: story.title,
         source: story.source,
     })?;
-    Ok(true)
+    Ok(Laid::Waits)
 }
 
 /// `path` in `folder`, and nowhere else.
@@ -470,7 +483,9 @@ mod tests {
         assert_eq!(third.gone.len(), 1);
 
         let to = home("to");
-        assert!(!lay(vec![first.clone(), second, third.clone()], &to).unwrap());
+        let laid = lay(vec![first.clone(), second, third.clone()], &to);
+        assert_eq!(laid, Ok(Laid::Over), "no story is on the shelf");
+        assert_eq!(lay(Vec::new(), &home("none")), Ok(Laid::Nothing));
         assert_eq!(all(&to), all(&from));
         // One that is missing in the middle opens nothing.
         let to = home("hole");
