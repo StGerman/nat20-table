@@ -94,12 +94,12 @@ Continue       lobby ── starts one Machine of today's build with read links 
 ```
 
 - **Most of it is there already in the design.** 0141 stores the record piece by piece during play. A save adds the table's state and the scene save.
-- **One object a beat,** the new lines and the state together, so a half-written beat is never read. It goes up while the player reads, and only the next beat waits for it. 0141 waits before every wake; a lost beat is struck whole, so that buys nothing.
-- **One table writes a story.** The lobby starts a new Machine only when Fly says the old one is gone. Each opening writes its own folder and says which beat of the one before it started from, and the lobby keeps only the id of the newest, so a Machine that comes back from the dead changes nothing. On Continue the lobby finds the last beat in S3; it is not called at every beat.
+- **One object a beat,** the new lines and the state together, so a half-written beat is never read. It goes up while the player reads, and nothing waits for it: what S3 did not take goes with the next one (`cloud-host-fly-design.md` §2).
+- **One table writes a story.** The lobby starts a new Machine only when Fly says the old one is gone. Each opening has a number of its own in the lobby's book and writes its own folder, which begins with all of the story, so a Machine that comes back from the dead changes nothing. On Continue the lobby finds the newest folder in S3; it is not called at every beat.
 - **A lost host** costs the beat in hand. The phone asks the lobby for its story, as with Continue.
-- **A piece the secret scan refuses** stays with the lobby as today and is missing from the save, so that story opens at the start of its scene, from the newest scene save that was stored.
+- **A credential in a piece** is masked before it leaves, letter for letter, so the save still opens.
 - **No token is in a save.** `/open` gives new ones each time. So the phone knows a cloud story by its id, which `/open` and `GET /stories` give it, and never by its token.
-- **Deleting** a story deletes everything under it; deleting the account deletes every story (0141's order stands). When a story ends, its table state and scene save go and its record stays, as R8 says.
+- **Deleting** a story deletes everything under it; deleting the account deletes every story (0141's order stands). When a story ends, its last piece says that its saves are gone, and its record stays, as R8 says.
 - **Cost.** All the files of the 12-28 Mill are 15 MB, so a thousand such stories are 15 GB in S3, well under a dollar a month.
 
 ## 7. On the Mac
@@ -161,7 +161,7 @@ Every row but the last is tested with no model (decision 0080). Rows 1 to 4 need
 | 2 | CON-147 | Agents' new sessions are told this scene's lines | S | each agent is told what its viewer heard and no more |
 | 3 | CON-148 | The Mac: stories in a folder, a restarted server, the link | M | kill the server in mid-beat and start it on the same folder; the same link sits down |
 | 4 | CON-149 | The scene save, and the deletion | M | open the Mill at every scene: the same scene, party and story, rested; a fallen hero stays fallen. A changed rule opens at the scene, another format number deletes, a missing file and a refused party delete nothing |
-| 5 | CON-150 | The cloud: pieces to S3, the lobby's row, one writer. After CON-73, CON-76 and CON-78 | L | against a stand-in for Fly and S3: a lost Machine, two Machines at once, a damaged file, a held piece. Then one story left overnight on Fly and opened the next day, its times written down: a live run smaller than the exit run |
+| 5 | CON-150 | The cloud: pieces to S3, the lobby's row, one writer. After CON-73, CON-76 and CON-78 | L | against a stand-in for Fly and S3: a lost Machine, two Machines at once, a damaged file. Then one story left overnight on Fly and opened the next day, its times written down: a live run smaller than the exit run |
 | 6 | CON-151 | The app: the lines of §8, and the page before the table is ready | S | recorded seats |
 | 7 | CON-81 | The friend leaves the Mill in the middle and finishes it another day | | a person, inside the cloud exit's row 10 |
 
@@ -180,7 +180,7 @@ The serverless table (after v1, CON-93); saving all-AI games; old builds kept fo
 | Hit Points and spent spells in the scene save | a scene that starts again starts with a rested party |
 | On the Mac: putting a table away after 30 minutes, `nat20 delete`, saved stories in `nat20 ls` | nothing changes in play |
 | Time targets for opening | measured once, on Fly |
-| The lobby handing on a piece the secret scan held | that story opens at its scene's start |
+| A credential in a piece | masked before it leaves; the story opens at its last beat |
 
 Kept from the same list: the page before the table is ready, the scene save, the exact save, and saves on the Mac.
 

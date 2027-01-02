@@ -27,6 +27,11 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - New fixture `scene_as_left.jsonl`, with the scenes `left_yard`, `left_cellar` and `left_home`, and `scene_as_left_people.jsonl`, with `left_hall`: somebody freed, healed or given something elsewhere is so wherever an earlier visit left them, and one of the party who stayed behind keeps their level, and a save on a second visit has the scene as it stands then, so a torch picked up is not there twice. Recorded again: `hurt_person.jsonl`, whose green now takes a party in; `carry.jsonl`, whose refusal of a carried creature the scene also places now asks for a scene not yet visited; `margin_notes.jsonl`, `roster_dead.jsonl`, `site.jsonl` and `site_deeds.jsonl`, whose saves now hold the scenes left.
 - The seat wire is unchanged.
 
+## The lobby and a game's Machine: where a story is kept (CON-76, CON-150, 2027-01-01)
+- Additive (protocol §10.2): `POST /games/{table}/store` gives the Machine what it writes its story with and where it reads it from, `GameStore` and `UploadForm`.
+- Removed before any Machine ran: `GamePlay::Story.from`. The lobby knows which opening is the newest, so the order names none.
+- `contract/seat/lobby/machine.jsonl` shows the refusal; the rest is in `crates/nat20-lobby/tests/`. The hashes of the seat, relay and agent wires are unchanged.
+
 ## Engine contract unchanged, a captive gets no credit for the walk home (MAP-94, 2027-01-01)
 - No wire type changes. Behaviour (protocol §2.1): an `on_load` deed is `by` those carried in who are of the party's side. Until now it named everyone in `load_scene{party}`, so a goblin led home captive was remembered as one of those who saved Wenna.
 - Recorded again: `tied_person.jsonl`, where a freed apprentice was credited with bringing himself home.
