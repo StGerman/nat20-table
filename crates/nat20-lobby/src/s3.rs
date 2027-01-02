@@ -234,6 +234,7 @@ impl Records for Kept {
                     None => Vec::new(),
                 },
                 write: self.bucket.form(&own, WRITES, now),
+                hero: None,
             })
         })
     }

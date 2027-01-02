@@ -274,6 +274,7 @@ async fn serve(
         remote: from_anywhere,
         stories,
         account: None,
+        stall_rounds: None,
     };
     let (running, away) = start(config, remote).await?;
     let file = ServerFile {

@@ -1283,6 +1283,9 @@ pub struct ModelDmConfig {
     pub human: Option<String>,
     /// The AI players' characters.
     pub players: Vec<String>,
+    /// A made hero an AI player plays, as (name, seat handle): the one the adventure's "the
+    /// human" means at a table with no human (CON-92). None at any other table.
+    pub hero: Option<(String, String)>,
     /// The model.
     pub model: String,
     /// The table's effort name.
@@ -1309,6 +1312,7 @@ impl ModelDmConfig {
         ModelDmConfig {
             human: human.map(str::to_string),
             players: players.to_vec(),
+            hero: None,
             model: model.into(),
             effort: effort.into(),
             voice: None,
@@ -1801,6 +1805,10 @@ mod tests {
             let party = &mut table.pack.adventure.party;
             (party[0].oath, party[0].oath_ru) = (Some("I will.".into()), None);
             keep(dm_prompt(&prompts(), &table.pack, &config).expect("the prompt"));
+            if table.human.is_none() {
+                config.hero = Some(("Wren".into(), "bren".into()));
+                keep(dm_prompt(&prompts(), &table.pack, &config).expect("the prompt"));
+            }
             table.pack.text_scenes.insert("quay".into(), quay());
             keep(dm_prompt(&prompts(), &table.pack, &config).expect("the prompt"));
             table.pack.adventure.stat_blocks.clear();
@@ -1896,6 +1904,35 @@ mod tests {
                 "{id}: a Russian DM is given the pack's Russian names"
             );
             assert_eq!(prompt.contains("«ты»"), russian && seated, "{id}");
+        }
+    }
+
+    /// At a table with no human and a made hero, the Narrator is told whom the adventure's "the
+    /// human" means; at a table with neither, nobody; and a person's table says only who plays.
+    #[test]
+    fn an_ai_players_hero_is_the_one_the_adventure_calls_the_human() {
+        let prompts = prompts();
+        let follows = "where the adventure says \"the human\", it means Wren";
+        for table in every_table() {
+            let id = table.id;
+            let human = table.human.clone();
+            let mut config = ModelDmConfig::new(human.as_deref(), &["ilsa".into()], "m", "low");
+            config.language = table.language;
+            config.living_world = table.living;
+            let text = |config: &ModelDmConfig| {
+                let pieces = dm_prompt(&prompts, &table.pack, config).expect("the prompt");
+                prompts.write(&pieces).expect("the text")
+            };
+            assert!(!text(&config).contains(follows), "{id}: no hero, no story");
+            config.hero = Some(("Wren".into(), "bren".into()));
+            let told = text(&config);
+            assert_eq!(told.contains(follows), human.is_none(), "{id}");
+            assert_eq!(
+                told.contains("who sits at the handle bren"),
+                human.is_none(),
+                "{id}"
+            );
+            assert!(!told.contains("{{"), "{id}: a variable left in the prompt");
         }
     }
 
