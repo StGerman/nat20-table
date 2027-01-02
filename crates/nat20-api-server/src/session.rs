@@ -152,8 +152,9 @@ fn dead_of(roster: Option<&Roster>) -> (Vec<nat20_api_contract::RosterCharacter>
     }
 }
 
-/// The people of the story in `left`, as they are `now` where the party has them: their wounds,
-/// what ties them and what they carry. Where they stood in that scene stays; the dead stay dead.
+/// The people of the story in `left`, as they are `now` where the party has them: their wounds
+/// and what they carry. Where they stood in that scene stays; the dead stay dead. Nobody is tied
+/// or gave up in two scenes: what holds somebody is told where it holds them.
 fn left_as_they_are(left: &mut LeftScene, now: &[LeftCreature]) {
     let living = left.creatures.iter_mut();
     for was in living.filter(|c| c.life != LeftLife::Dead && c.placed.npc.is_some()) {
@@ -163,6 +164,8 @@ fn left_as_they_are(left: &mut LeftScene, now: &[LeftCreature]) {
             was.placed.handle = stood.handle;
             was.placed.at = stood.at;
             was.placed.stays = stood.stays;
+            was.placed.bound = None;
+            was.yielded = false;
         }
     }
 }
@@ -394,7 +397,7 @@ impl Session {
         self.leave_for(&scene, left, party, released)?;
         Ok(CommandResult::LoadScene {
             state: self.state_for(viewer)?,
-            again: left.is_some(),
+            again: projection::again(viewer, left.is_some()),
         })
     }
 
