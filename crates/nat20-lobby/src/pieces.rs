@@ -169,9 +169,24 @@ impl Pieces {
     }
 
     /// The next piece, when there is anything to say.
+    ///
+    /// A story that ends leaves the shelf before its saves go. One still there, unchanged, when the
+    /// files are read had its saves all that time; else a piece could say that a story whose saves
+    /// are gone goes on.
     fn next(&self) -> Result<Option<(Piece, After)>, String> {
+        for _ in 0..3 {
+            let story = kept(&self.home);
+            let next = self.gained(story.clone())?;
+            if kept(&self.home) == story {
+                return Ok(next);
+            }
+        }
+        Err("the story changes while it is read".into())
+    }
+
+    /// What the files gained, with `story` as it stands.
+    fn gained(&self, story: Option<Kept>) -> Result<Option<(Piece, After)>, String> {
         let saves = self.saves();
-        let story = kept(&self.home);
         let (mut gained, mut sent) = (Vec::new(), BTreeMap::new());
         // The saves first: each names how long the record's files were, and those only grow. The
         // record is looked up once the saves are read, or a file they name could be missing.
