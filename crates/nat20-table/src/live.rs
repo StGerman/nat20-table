@@ -309,6 +309,17 @@ impl Cast {
         Some((name.clone(), seat.0.clone()))
     }
 
+    /// The seats whose character is not the handle's own, each with the character's name: a made
+    /// hero's, whoever plays them. The other players hear such a seat by this name (AGT-227).
+    pub fn called(&self) -> HashMap<Handle, String> {
+        let hero = self.hero_seat.as_ref().and_then(|seat| {
+            // The name on the hero's card, as [`Cast::seat_names`] reads it.
+            let name = self.names.get(seat)?.get(1)?;
+            (!name.eq_ignore_ascii_case(&seat.0)).then(|| (seat.clone(), name.clone()))
+        });
+        hero.into_iter().collect()
+    }
+
     /// How the seat names each party member: the name on its card.
     pub fn seat_names(&self) -> BTreeMap<String, String> {
         self.names
@@ -1296,6 +1307,7 @@ pub(crate) fn table_options(
     let mut table = TableOptions::new(engine.clone(), cast.human.clone(), ai.clone());
     table.seated = seated;
     table.record_inputs = true;
+    table.called = cast.called();
     table.names = Some(SeatNames::new(
         language,
         cast.seat_ru_names(language)?,

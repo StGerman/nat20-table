@@ -9,6 +9,7 @@
 //! One test in its own binary: it points `NAT20_STUDIO` and `NAT20_CHARACTERS_DIR` at temporary
 //! folders.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use nat20_api_contract::{Command, Handle};
@@ -279,13 +280,14 @@ fn an_ai_player_plays_the_hero(repo: &Path, left: &str) {
     assert_eq!(cast.seat_names().get(left).map(String::as_str), Some("Ann"));
     // The Narrator is told whose story it is: the adventure's "the human" is Ann.
     assert_eq!(cast.heros_story(), Some(("Ann".into(), left.to_owned())));
+    // The other players hear her by her name, not by the seat's (AGT-227).
+    let called = HashMap::from([(Handle(left.to_owned()), "Ann".to_string())]);
+    assert_eq!(cast.called(), called);
     let phone = ("ann", HeroAt::Phone);
-    let phone = live::cast_hero_without(repo, "the_first_hour", phone, nobody_dead);
-    assert_eq!(
-        phone.expect("the cast").heros_story(),
-        None,
-        "a person plays her"
-    );
+    let phone =
+        live::cast_hero_without(repo, "the_first_hour", phone, nobody_dead).expect("the cast");
+    assert_eq!(phone.heros_story(), None, "a person plays her");
+    assert_eq!(phone.called(), called, "whoever plays her");
 
     let players: Vec<Handle> = cast.ai.iter().map(|(h, _, _)| h.clone()).collect();
     let said = |text: &str| {
