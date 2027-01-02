@@ -120,6 +120,10 @@ enum Cmd {
         /// Keep the run on this machine only.
         #[arg(long)]
         no_upload: bool,
+        /// How many rounds in a row of talk that changes nothing in the engine stop an all-AI
+        /// game as stalled (12 when absent; 0 never stops it). A scene of talk needs more.
+        #[arg(long, value_name = "ROUNDS")]
+        stall_rounds: Option<u32>,
     },
     /// One visit to the arrivals book with the model's clerk and fixed answers, printed to read
     /// (the calls made with `NAT20_CHATGPT_TOKEN_FILE`).
@@ -128,8 +132,9 @@ enum Cmd {
         #[arg(long, default_value = "en")]
         language: String,
         /// The answers, one per line as `<moment>: <answer>` (`origin: I was a ferryman's
-        /// daughter.`, `that_you: 2`): a number picks that offer, anything else is own words; the
-        /// fixed set for the language when absent.
+        /// daughter.`, `that_you: 2`, `trade: =cleric`): a number picks that offer, `=<id>` the
+        /// written answer of that id wherever it stands, anything else is own words; the fixed
+        /// set for the language when absent.
         #[arg(long)]
         answers: Option<PathBuf>,
         /// His effort.
@@ -259,6 +264,7 @@ fn main() -> ExitCode {
             local,
             upload,
             no_upload,
+            stall_rounds,
         } => {
             let upload = upload_to(upload, no_upload);
             return play(PlayOptions {
@@ -280,6 +286,7 @@ fn main() -> ExitCode {
                 traces: traces(&repo),
                 upload,
                 stay_open: STAY_OPEN,
+                stall_rounds,
             });
         }
         Cmd::Audit { run, pack } => {
