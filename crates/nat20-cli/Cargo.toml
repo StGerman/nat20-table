@@ -12,6 +12,7 @@ clap = { workspace = true }
 jiff = { workspace = true }
 nat20-lobby = { workspace = true }
 nat20-seat-contract = { workspace = true }
+nat20-runtime = { workspace = true }
 nat20-table = { workspace = true }
 reqwest = { workspace = true }
 serde = { workspace = true }
@@ -21,7 +22,6 @@ tokio-util = { workspace = true }
 
 [dev-dependencies]
 futures-util = { workspace = true }
-nat20-runtime = { workspace = true }
 tokio-tungstenite = { workspace = true, features = ["connect"] }
 
 [[bin]]

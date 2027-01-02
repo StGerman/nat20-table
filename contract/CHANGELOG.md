@@ -3,6 +3,10 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## The newest table an app can talk to (CON-167, 2027-01-02)
+- Additive (protocol §10.1): `POST /open?wires=<id>` (`OpenQuery`) and the refusal `other_build` (409). The id is the new `cloud` in `generated/nat20-seat.wires.json`, one sha256 over the seat, relay and agent hashes; the app has it as `Lobby.wires`.
+- A new line in `contract/seat/lobby/refused.jsonl`. The hashes of the seat, relay and agent wires are unchanged.
+
 ## 1.0.0-dev.138, any creature the party can face (API-132, 2027-01-02)
 - Additive (protocol §4.10): `bestiary`, the SRD's stat blocks with their Challenge Ratings and Experience Points; `place_creature` gains `capped`, which refuses a creature above the party's level or a foe over the SRD's High budget for it, and says what fits.
 - New fixture `bestiary.jsonl`. It holds no list, which grows with core. Recorded again: `errors.jsonl`, whose list of commands gains this one.

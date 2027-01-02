@@ -41,13 +41,14 @@ pub const ADMIN_ROOTS: [&str; 8] = [
 ];
 
 /// The lobby's roots, for the app's sign-up and its stories in the cloud (CON-73, CON-80).
-pub const LOBBY_ROOTS: [&str; 11] = [
+pub const LOBBY_ROOTS: [&str; 12] = [
     "SignUpNonce",
     "SignUp",
     "SignedUp",
     "OfferList",
     "OwnHeroList",
     "StoryList",
+    "OpenQuery",
     "OpenStory",
     "StoryOpened",
     "StoryDeleted",

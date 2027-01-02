@@ -98,7 +98,9 @@ async fn a_hero_made_on_one_machine_sits_at_a_table_on_another() {
     let gone = || book.tables().unwrap().is_empty();
 
     let language = Language::En;
-    let visit = lobby.open(&reader, OpenStory::Arrivals { language }).await;
+    let visit = lobby
+        .open(&reader, OpenStory::Arrivals { language }, None)
+        .await;
     let visit = visit.unwrap();
     assert_eq!(visit.story, None);
     let (phone, mut seat, _) = sit_down(&visit.link).await;
@@ -118,13 +120,13 @@ async fn a_hero_made_on_one_machine_sits_at_a_table_on_another() {
 
     // The first story of their own, on a Machine whose disk has never seen them.
     let first = with(&hero.id, "one", "the_lodgers_birthday");
-    let opened = lobby.open(&reader, first).await.unwrap();
+    let opened = lobby.open(&reader, first, None).await.unwrap();
     let (phone, _seat, hello) = sit_down(&opened.link).await;
     assert!(hello.to_string().contains(&hero.name), "{hello}");
     let now = book.heroes(&reader).unwrap().remove(0);
     assert_eq!(now.story, opened.story);
     let second = with(&hero.id, "two", "the_silent_mill");
-    let refused = lobby.open(&reader, second).await;
+    let refused = lobby.open(&reader, second, None).await;
     assert_eq!(refused.unwrap_err(), NotOpened::HeroBusy);
 
     // Left and opened again, the hero comes with the story.
@@ -140,7 +142,7 @@ async fn a_hero_made_on_one_machine_sits_at_a_table_on_another() {
     let again = || OpenStory::Continue {
         story: story.clone(),
     };
-    let second = lobby.open(&reader, again()).await;
+    let second = lobby.open(&reader, again(), None).await;
     let (phone, _seat, hello) = sit_down(&second.unwrap().link).await;
     assert!(hello.to_string().contains(&hero.name), "{hello}");
     phone.close().await;
@@ -158,7 +160,7 @@ async fn a_hero_made_on_one_machine_sits_at_a_table_on_another() {
     let name = format!("accounts/{reader}/{story}/000002/00099.json");
     let last = serde_json::to_string(&last).unwrap();
     world.objects.lock().unwrap().insert(name, last);
-    let over = lobby.open(&reader, again()).await;
+    let over = lobby.open(&reader, again(), None).await;
     assert_eq!(over.unwrap_err(), NotOpened::NoStory);
     let now = book.heroes(&reader).unwrap().remove(0);
     assert_eq!(now.story, None);

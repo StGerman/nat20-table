@@ -12,7 +12,7 @@ use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, Path as UrlPath, Query, State},
     http::{HeaderMap, StatusCode},
-    routing::{get, post},
+    routing::{delete, get, post},
 };
 use data_encoding::BASE64;
 use iroh_relay::server as relay_server;
@@ -29,6 +29,7 @@ use nat20_lobby::{
 use nat20_runtime::{Heard, TableAddress, TableLine, TableWindow, Ways};
 use nat20_table::{art::ArtRoots, remote::RemoteConfig};
 use serde_json::{Value, json};
+use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
 pub const KEY: &str = "0123456789abcdef0123456789abcdef";
@@ -49,6 +50,8 @@ pub struct Cloud {
     /// Makes Machines whose game never starts.
     broken: bool,
     idle: Duration,
+    /// Set, the next Machine is made, and the answer that says so gets lost when this is told.
+    pub loses: Mutex<Option<Arc<Notify>>>,
     /// The made heroes' folder of this process, where a test makes some.
     heroes: Option<PathBuf>,
 }
@@ -123,12 +126,19 @@ async fn create(
         let id = format!("{:014x}", made.len() + 1);
         let machine = Made {
             asked: asked.clone(),
-            state: "started",
+            state: if asked["skip_launch"] == true {
+                "created"
+            } else {
+                "started"
+            },
             stop: stop.clone(),
         };
         made.insert(id.clone(), machine);
         id
     };
+    if asked["skip_launch"] == true {
+        return Ok(Json(json!({"id": id, "state": "created"})));
+    }
     let (there, of) = (cloud.clone(), id.clone());
     tokio::spawn(async move {
         if !there.broken
@@ -138,6 +148,11 @@ async fn create(
         }
         there.state(&of, "destroyed");
     });
+    let loses = cloud.loses.lock().unwrap().take();
+    if let Some(lost) = loses {
+        lost.notified().await;
+        return Err(StatusCode::BAD_GATEWAY);
+    }
     Ok(Json(json!({"id": id, "state": "created"})))
 }
 
@@ -150,9 +165,10 @@ async fn list(
     let made = cloud.made.lock().unwrap();
     let asked = made.iter().filter(|(_, m)| {
         m.state != "destroyed"
-            && by
-                .get("metadata.nat20_table")
-                .is_none_or(|table| m.asked["config"]["metadata"]["nat20_table"] == *table)
+            && by.iter().all(|(mark, value)| {
+                let mark = mark.strip_prefix("metadata.").unwrap();
+                m.asked["config"]["metadata"][mark] == *value
+            })
     });
     let listed =
         asked.map(|(id, m)| json!({"id": id, "state": m.state, "config": m.asked["config"]}));
@@ -173,6 +189,10 @@ async fn stop(State(cloud): Fake, UrlPath(id): UrlPath<String>, Json(how): Json<
     assert_eq!(how["signal"], "SIGTERM");
     cloud.state(&id, "stopping");
     cloud.made.lock().unwrap()[&id].stop.cancel();
+}
+
+async fn destroy(State(cloud): Fake, UrlPath(id): UrlPath<String>) {
+    cloud.state(&id, "destroyed");
 }
 
 /// The pretended S3: what lies there, by name.
@@ -271,12 +291,14 @@ impl World {
             made: Mutex::default(),
             broken,
             idle: Duration::from_secs(idle_s),
+            loses: Mutex::default(),
             heroes: std::env::var_os("NAT20_CHARACTERS_DIR").map(PathBuf::from),
         });
         let api = Router::new()
             .route("/v1/apps/tables/machines", get(list).post(create))
             .route("/v1/apps/tables/machines/{id}/wait", get(wait))
             .route("/v1/apps/tables/machines/{id}/stop", post(stop))
+            .route("/v1/apps/tables/machines/{id}", delete(destroy))
             .with_state(cloud.clone());
         let objects = Objects::default();
         let s3 = Router::new()
@@ -297,6 +319,11 @@ impl World {
 
     /// A lobby that starts new games from `image`.
     pub async fn lobby(&mut self, image: &str) -> Arc<Lobby> {
+        self.lobby_of(image, "the-wires").await
+    }
+
+    /// The same, of a build that speaks `wires`.
+    pub async fn lobby_of(&mut self, image: &str, wires: &str) -> Arc<Lobby> {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         self.lobby_at = format!("http://{}", listener.local_addr().unwrap());
         let passes = Passes::new(KEY).unwrap();
@@ -304,7 +331,6 @@ impl World {
             api: self.fly_at.clone(),
             app: "tables".into(),
             token: TOKEN.into(),
-            image: image.into(),
             region: "iad".into(),
             memory_mb: 512,
             lobby: self.lobby_at.clone(),
@@ -318,6 +344,8 @@ impl World {
             max_tables: 8,
             keys: "http://127.0.0.1:9".into(),
             behind_fly: true,
+            image: image.into(),
+            wires: wires.into(),
             passes,
         };
         let fly = Arc::new(Fly::new(fly, http()));

@@ -35,9 +35,19 @@ here is ever written into a file.
 
 ## Every deploy
 
-`deploy/fly/lobby/deploy.sh` from a clean, full clone at the commit to deploy, in the same hour as the
-app build that goes with it: `contract/seat/goldens/wire.json` here and the app's
-`Packages/TableKit/Tests/Goldens/wire.json` have to be the same. Games that run stay on their image.
+By itself: `.github/workflows/cloud.yml` deploys each green commit of main (CON-167), and an app gets
+the newest table it can talk to. Games that run stay on their image. By hand it is
+`deploy/fly/lobby/deploy.sh` from a clean, full clone at the commit to deploy.
+
+The workflow's leave is one secret with two tokens, for a year, each of one app. Once:
+
+```bash
+token() { fly tokens create deploy --app "$1" --name github --expiry 8760h; }
+printf '%s,%s' "$(token nat20-lobby)" "$(token nat20-tables | sed 's/^FlyV1 //')" |
+  gh secret set FLY_API_TOKEN --repo StGerman/nat20-table
+```
+
+To hold the cloud where it is: `gh workflow disable cloud --repo StGerman/nat20-table`, and `enable`.
 
 - Back: `deploy.sh registry.fly.io/nat20-tables:<label>`; labels: `fly releases --image --app nat20-lobby`.
 - Who signed up, and what runs: `fly ssh console --app nat20-lobby -C "nat20 accounts"`.

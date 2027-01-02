@@ -9,7 +9,7 @@
 //! | `GET /heroes` | none | [`OwnHeroList`] |
 //! | `GET /art/{path}` | none | the picture |
 //! | `GET /stories` | none | [`StoryList`] |
-//! | `POST /open` | [`OpenStory`] | [`StoryOpened`] |
+//! | `POST /open?wires=<id>` ([`OpenQuery`]) | [`OpenStory`] | [`StoryOpened`] |
 //! | `DELETE /stories/{id}` | none | [`StoryDeleted`] |
 //! | `DELETE /account` | none | [`AccountDeleted`] |
 //!
@@ -139,6 +139,15 @@ pub struct StoryInfo {
     pub last_played: String,
 }
 
+/// What `POST /open` says beside its body, as the URL's query.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct OpenQuery {
+    /// Which table the app can talk to: the id of the wires it was built with, `cloud` in
+    /// `generated/nat20-seat.wires.json`. Without it, the lobby starts its newest table.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wires: Option<String>,
+}
+
 /// Asks for a table. An account has one running at a time: asking for another saves the one that
 /// runs and puts it away first, and asking for the same one gives its link again.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -222,6 +231,10 @@ pub enum LobbyErrorCode {
     NotFound,
     /// The hero is in a story that has not ended (HTTP 409).
     HeroBusy,
+    /// No table this app can talk to opens the story: the app is older than the one that played it
+    /// last, or newer than any table here (HTTP 409). Nothing is lost: another build of the app
+    /// opens it.
+    OtherBuild,
     /// Too many requests from one address; a minute later it is fine (HTTP 429).
     TooMany,
     /// As many tables run as the lobby may start (HTTP 503). Nothing is lost: try again later.
