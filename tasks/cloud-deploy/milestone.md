@@ -35,6 +35,8 @@ Proposed, Stas's call: close CON-75 and CON-79 as `wont-do`. Every table is reac
 
 Your stories (`docs/design/your-stories-design.md`, decision 0175) adds CON-143 (the app over Mac tables, needs nothing else), CON-144 after CON-73, and CHR-35; it widens CON-73 and CON-80 and raises CON-129 to P1. Saves (`docs/design/saves-design.md`, decision 0176) add CON-146 to CON-151, to be built now beside them (Stas, 2026-12-29 22:47Z): CON-146 first, then CON-147, CON-148 and CON-149, which need nothing in the cloud; CON-151 with CON-148 and CON-149; CON-150 after CON-73, CON-76 and CON-78.
 
+Many games on one Machine (`docs/design/many-games-one-machine-design.md`, decision 0191, which supersedes 0141's Machine per game) adds CON-168 to CON-172, in that order, to be built now (Stas, 2027-01-02). CON-170 waits on CON-167; CON-172 on Fly's Machine limit. The friends' release waits on none of them.
+
 # Status
 
 open, no number; in "Now" since 2027-01-01. Rows on 2027-01-01: 32, of them 11 done, 14 partial, 7 todo. Scope, design and decision 0128 merged in table #718 on Stas's `/lgtm` (2026-12-12), with his answers of 11:27Z and 17:55Z and his review comment on the table's language. Rows written the same day. Scope, design and 0128 marked Accepted in table #736. Place in the order: `docs/roadmap.md`, "Order now". Rows rewritten on 2026-12-15 for decisions 0139, 0140 and 0141.

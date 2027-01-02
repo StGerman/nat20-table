@@ -1,0 +1,13 @@
+{"host":{"method":"GET","path":"/games"},"answer":{"status":401,"body":{"code":"not_the_lobby","message":"Not this host's pass."}}}
+{"host":{"method":"POST","path":"/games","token":"another","body":{"order":{"table":"t1","account":"a1","play":{"kind":"story","story":"s1","adventure":"the_silent_mill"},"language":"en"},"pass":"the pass of t1"}},"answer":{"status":401,"body":{"code":"not_the_lobby","message":"Not this host's pass."}}}
+{"host":{"method":"GET","path":"/games","token":"$PASS"},"answer":{"status":200,"body":{"tables":[]}}}
+{"host":{"method":"POST","path":"/games","token":"$PASS","body":{"order":{"table":"t1"}}},"answer":{"status":400,"body":{"code":"bad_request","message":"Not a game this host reads."}}}
+{"host":{"method":"POST","path":"/games","token":"$PASS","body":{"order":{"table":"t1","account":"a1","play":{"kind":"story","story":"s1","adventure":"the_silent_mill"},"language":"en"},"pass":"the pass of t1"}},"answer":{"status":200,"body":{"tables":["t1"]}}}
+{"host":{"method":"POST","path":"/games","token":"$PASS","body":{"order":{"table":"t1","account":"a1","play":{"kind":"story","story":"s1","adventure":"the_silent_mill"},"language":"en"},"pass":"the pass of t1"}},"answer":{"status":200,"body":{"tables":["t1"]}}}
+{"host":{"method":"POST","path":"/games","token":"$PASS","body":{"order":{"table":"t2","account":"a2","play":{"kind":"story","story":"s1","adventure":"the_silent_mill"},"language":"en"},"pass":"the pass of t2"}},"answer":{"status":200,"body":{"tables":["t1","t2"]}}}
+{"host":{"method":"POST","path":"/games","token":"$PASS","body":{"order":{"table":"t3","account":"a3","play":{"kind":"story","story":"s1","adventure":"the_silent_mill"},"language":"en"},"pass":"the pass of t3"}},"answer":{"status":409,"body":{"code":"full","message":"This host has as many games as it may."}}}
+{"host":{"method":"DELETE","path":"/games/t1","token":"$PASS"},"answer":{"status":200,"body":{"tables":["t2"]}}}
+{"host":{"method":"POST","path":"/games","token":"$PASS","body":{"order":{"table":"t1","account":"a1","play":{"kind":"story","story":"s1","adventure":"the_silent_mill"},"language":"en"},"pass":"the pass of t1"}},"answer":{"status":409,"body":{"code":"over","message":"Table t1 has been here."}}}
+{"host":{"method":"DELETE","path":"/games/t3","token":"$PASS"},"answer":{"status":200,"body":{"tables":["t2"]}}}
+{"host":{"method":"POST","path":"/games","token":"$PASS","body":{"order":{"table":"t3","account":"a3","play":{"kind":"story","story":"s1","adventure":"the_silent_mill"},"language":"en"},"pass":"the pass of t3"}},"answer":{"status":409,"body":{"code":"over","message":"Table t3 has been here."}}}
+{"host":{"method":"GET","path":"/games","token":"$PASS"},"answer":{"status":200,"body":{"tables":["t2"]}}}

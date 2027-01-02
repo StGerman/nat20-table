@@ -3,6 +3,10 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## A host of many games (CON-168, 2027-01-02)
+- New (protocol §10.3): the routes the lobby calls on a host, `POST /games`, `GET /games` and `DELETE /games/{table}`, with `HostedGame`, `HostGames` and `HostError`. New fixture `contract/seat/host/games.jsonl`.
+- No app sees them: the hashes of the seat, relay and agent wires are unchanged, and a game's own calls to the lobby are as they were.
+
 ## The newest table an app can talk to (CON-167, 2027-01-02)
 - Additive (protocol §10.1): `POST /open?wires=<id>` (`OpenQuery`) and the refusal `other_build` (409). The id is the new `cloud` in `generated/nat20-seat.wires.json`, one sha256 over the seat, relay and agent hashes; the app has it as `Lobby.wires`.
 - A new line in `contract/seat/lobby/refused.jsonl`. The hashes of the seat, relay and agent wires are unchanged.

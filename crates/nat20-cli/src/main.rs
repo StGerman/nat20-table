@@ -143,8 +143,23 @@ enum Command {
     /// The cloud: one game on a Machine of its own, started by the lobby and by nobody else.
     Game {
         /// Minutes the table waits with no phone at it before the story is put away.
-        #[arg(long, default_value_t = 30)]
-        idle: u64,
+        #[arg(long, default_value_t = 30.0)]
+        idle: f64,
+    },
+    /// The cloud: a Machine of many games, started by the lobby and by nobody else (CON-169).
+    Host {
+        /// The port the lobby calls on Fly's private network.
+        #[arg(long, default_value_t = 80)]
+        port: u16,
+        /// Games at once.
+        #[arg(long, default_value_t = 16)]
+        games: usize,
+        /// Minutes it stays with no game.
+        #[arg(long, default_value_t = 5.0)]
+        empty: f64,
+        /// Minutes a game waits with no phone at it.
+        #[arg(long, default_value_t = 30.0)]
+        idle: f64,
     },
     /// The cloud: load every adventure as a table does, and fail when one does not. The image is built with it (`deploy/fly/lobby/Dockerfile`).
     Packs,
@@ -202,7 +217,13 @@ async fn main() -> ExitCode {
                 .map(|stopped| println!("Table {} stopped.", stopped.id))
         }
         Command::Lobby { port, max_tables } => cloud::lobby(port, max_tables).await,
-        Command::Game { idle } => cloud::game(Duration::from_secs(idle * 60)).await,
+        Command::Game { idle } => cloud::game(minutes(idle)).await,
+        Command::Host {
+            port,
+            games,
+            empty,
+            idle,
+        } => cloud::host(port, games, minutes(empty), idle).await,
         Command::Packs => cloud::packs(),
         Command::Accounts => cloud::accounts(),
     };
@@ -317,6 +338,10 @@ async fn serve(
 }
 
 /// The nat20-table checkout this binary was built from.
+fn minutes(minutes: f64) -> Duration {
+    Duration::from_secs_f64(minutes.max(0.0) * 60.0)
+}
+
 fn checkout() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
