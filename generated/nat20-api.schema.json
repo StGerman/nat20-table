@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.134"
+    "version": "1.0.0-dev.135"
   },
   "$defs": {
     "Ability": {
@@ -1189,6 +1189,27 @@
       "required": [
         "item",
         "quantity"
+      ]
+    },
+    "CarriedScene": {
+      "description": "A scene carried into another one (API-129).",
+      "type": "object",
+      "properties": {
+        "endings": {
+          "description": "Its endings already reached, by id, sorted.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "scene_id": {
+          "description": "Its id.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "scene_id"
       ]
     },
     "Carries": {
@@ -2419,6 +2440,24 @@
           "required": [
             "cmd",
             "ending",
+            "state"
+          ]
+        },
+        {
+          "description": "The state with the carried scene's checks in it.",
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "carry_scene"
+            },
+            "state": {
+              "description": "Projected for the request's `viewer`.",
+              "$ref": "#/$defs/State"
+            }
+          },
+          "required": [
+            "cmd",
             "state"
           ]
         },
@@ -6790,6 +6829,13 @@
       "description": "A scene as the party left it (API-128, trust-the-narrator design R2): what a `load_scene` of\nit builds in place of what its file says. Everything that can't change (the anchors, the\nchecks, the fights, the endings) stays in the file. DM-only.",
       "type": "object",
       "properties": {
+        "carried": {
+          "description": "The scenes carried into it with `carry_scene` (API-129), in order: their checks and\nendings work there when the party comes back.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CarriedScene"
+          }
+        },
         "checks": {
           "description": "The scenario checks rolled there, by id, sorted.",
           "type": "array",
@@ -6802,6 +6848,13 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/LeftCreature"
+          }
+        },
+        "endings": {
+          "description": "The scene's own endings already reached, by id, sorted.",
+          "type": "array",
+          "items": {
+            "type": "string"
           }
         },
         "fights": {
@@ -9808,13 +9861,31 @@
               "const": "end_scene"
             },
             "ending": {
-              "description": "The ending id, from the scene file's `endings`.",
+              "description": "The ending id, from the scene file's `endings`, or a carried scene's.",
               "type": "string"
             }
           },
           "required": [
             "cmd",
             "ending"
+          ]
+        },
+        {
+          "description": "What a scene the party passed by was worth happens in the loaded one (API-129, decision\n0182; protocol §2): its checks, their hazards and its endings work here from now on.\nNobody and nothing is placed by it. Once per scene, and never for one the party has been\nin. Out of a fight only. The DM's call: sent as `dm` only.",
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "carry_scene"
+            },
+            "scene_id": {
+              "description": "The scene whose checks and endings come here.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "cmd",
+            "scene_id"
           ]
         },
         {

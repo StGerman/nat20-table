@@ -88,7 +88,7 @@ Written down. What it loses are effects that outlast ten minutes on somebody lef
 ## 4. The road and the end (R1, R4 to R7, R9)
 
 - `played_refusal` goes, except in a pack with a campaign.
-- `carry_scene{scene_id}` adds that scene's checks and endings to the one being played, under their own ids. An id both have is refused at `pack load`, not at the table. The engine refuses a scene already played or carried. The table answers with the scene's page, as it does for a loaded one, and marks it played.
+- `carry_scene{scene_id}` adds that scene's checks and endings to the one being played, under their own ids. Of two with one id the scene's own stays: the Mill's yard and its captured goblin share three checks, the same question asked once. The engine refuses a scene already played or carried. The table answers with the scene's page, as it does for a loaded one, and marks it played.
 - `end_adventure{reason: finished | turned_down}`. Before the last scene, `finished` is refused once with "ask whether they are done here"; it is taken once the human has written something after that.
 - **Before a pack another one follows** (`then`), a load of its last scene is refused with the names of the scenes neither played nor carried. Both ways out are in the refusal.
 - **Somebody left by mistake.** When the scene being loaded names a person in `on_load_with` who is here, alive and free, and the call does not list them, the table asks once: do they come, or do they stay? Today the next scene would place them all the same, so the slip never showed.

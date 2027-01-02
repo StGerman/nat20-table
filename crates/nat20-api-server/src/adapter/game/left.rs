@@ -74,7 +74,28 @@ impl Game {
             checks: sorted(&mut self.scene.attempted.iter()),
             fights: sorted(&mut self.scene.fought.iter().filter(written)),
             spawns: sorted(&mut self.scene.placed.iter()),
+            // Which endings were reached and what was carried here is the session's to say.
+            endings: Vec::new(),
+            carried: Vec::new(),
         }
+    }
+
+    /// The checks of `scene`, and the hazards they set off, work here from now on (API-129).
+    /// A check of the same id is this scene's own, and stays.
+    pub fn take_in(&mut self, scene: &SceneFile) {
+        crate::scene::take_in(&mut self.scene.checks, &mut self.scene.hazards, scene);
+    }
+
+    /// The hazards a check here can set off.
+    pub fn hazards(&self) -> &[nat20_api_contract::Hazard] {
+        &self.scene.hazards
+    }
+
+    /// The checks in `ids` were rolled before, in a scene this one was carried into.
+    pub fn rolled_before(&mut self, ids: &[String]) {
+        let known = |id: &&String| self.scene.checks.iter().any(|c| c.id == **id);
+        let rolled: Vec<String> = ids.iter().filter(known).cloned().collect();
+        self.scene.attempted.extend(rolled);
     }
 
     /// One creature as it is now; none for one that stands nowhere.

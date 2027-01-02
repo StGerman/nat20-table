@@ -9,8 +9,8 @@ use std::{
 };
 
 use nat20_api_contract::{
-    ApiError, Consequence, Encounter, EndCombatReason, EndWhen, ErrorCode, Placement, PointFt,
-    SceneCreature, SceneFile, Side, SurrenderTrigger,
+    ApiError, Consequence, Encounter, EndCombatReason, EndWhen, ErrorCode, Hazard, Placement,
+    PointFt, ScenarioCheck, SceneCreature, SceneFile, Side, SurrenderTrigger,
 };
 
 use crate::{
@@ -500,6 +500,33 @@ fn check_creature(creature: &SceneCreature, anchors: &HashSet<String>) -> Result
         }
     }
     Ok(())
+}
+
+/// Adds the checks of a `carried` scene, and the hazards they set off, to a scene's own
+/// (API-129). Of two checks with one id the scene's own stays: it is the same question, asked
+/// once.
+pub(crate) fn take_in(
+    checks: &mut Vec<ScenarioCheck>,
+    hazards: &mut Vec<Hazard>,
+    carried: &SceneFile,
+) {
+    for check in &carried.checks {
+        if !checks.iter().any(|c| c.id == check.id) {
+            checks.push(check.clone());
+        }
+    }
+    for hazard in &carried.hazards {
+        if !hazards.iter().any(|h| h.id == hazard.id) {
+            hazards.push(hazard.clone());
+        }
+    }
+}
+
+/// Whether both scenes have a hazard of one id that isn't the same hazard: a carried check would
+/// set off the wrong one.
+pub(crate) fn hazards_differ(here: &[Hazard], carried: &SceneFile) -> bool {
+    let differs = |h: &&Hazard| here.iter().any(|own| own.id == h.id && own != *h);
+    carried.hazards.iter().any(|h| differs(&h))
 }
 
 /// A deed id a scene writes: snake_case, as a card's `remember` (ENG-33), and never `scouted`,

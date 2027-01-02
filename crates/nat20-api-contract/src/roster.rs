@@ -127,6 +127,24 @@ pub struct LeftScene {
     /// The spawns placed there, by id, sorted.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spawns: Vec<String>,
+    /// The scene's own endings already reached, by id, sorted.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub endings: Vec<String>,
+    /// The scenes carried into it with `carry_scene` (API-129), in order: their checks and
+    /// endings work there when the party comes back.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub carried: Vec<CarriedScene>,
+}
+
+/// A scene carried into another one (API-129).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CarriedScene {
+    /// Its id.
+    pub scene_id: String,
+    /// Its endings already reached, by id, sorted.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub endings: Vec<String>,
 }
 
 /// One creature as the party left it.

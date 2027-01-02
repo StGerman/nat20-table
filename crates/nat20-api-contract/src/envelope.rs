@@ -546,8 +546,16 @@ pub enum Command {
     /// ending's story XP (`xp_awarded`, reason `story`). Out of a fight only. The DM's call:
     /// sent as `dm` only. The scene stays loaded.
     EndScene {
-        /// The ending id, from the scene file's `endings`.
+        /// The ending id, from the scene file's `endings`, or a carried scene's.
         ending: String,
+    },
+    /// What a scene the party passed by was worth happens in the loaded one (API-129, decision
+    /// 0182; protocol §2): its checks, their hazards and its endings work here from now on.
+    /// Nobody and nothing is placed by it. Once per scene, and never for one the party has been
+    /// in. Out of a fight only. The DM's call: sent as `dm` only.
+    CarryScene {
+        /// The scene whose checks and endings come here.
+        scene_id: String,
     },
     /// Speaks on the road card on the table (API-43; protocol §4.13): a Hired Blade's advice
     /// on a caravan card or vote on a Blade card, or a player owner's call on a caravan card
@@ -1097,6 +1105,11 @@ pub enum CommandResult {
     EndScene {
         /// The ending id, also in the `scene_ended` event.
         ending: String,
+        /// Projected for the request's `viewer`.
+        state: State,
+    },
+    /// The state with the carried scene's checks in it.
+    CarryScene {
         /// Projected for the request's `viewer`.
         state: State,
     },
