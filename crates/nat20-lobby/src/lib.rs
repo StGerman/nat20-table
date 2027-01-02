@@ -9,8 +9,8 @@
 //! - [`routes`]: the HTTP routes, with the wire types of `nat20-seat-contract`'s `lobby`.
 //!
 //! Where a table runs and where its record lies are behind two traits, [`Games`] and [`Records`]:
-//! Fly ([`fly`]) and S3 in the cloud, a pretended host in the tests. [`machine`] is the other side:
-//! what runs on the Machine of one game.
+//! Fly ([`fly`]) and S3 ([`s3`]) in the cloud, a pretended host in the tests. [`machine`] is the
+//! other side: what runs on the Machine of one game, and how its story leaves it ([`pieces`]).
 
 pub mod book;
 pub mod fly;
@@ -18,7 +18,9 @@ mod limit;
 pub mod machine;
 pub mod open;
 pub mod pass;
+pub mod pieces;
 pub mod routes;
+pub mod s3;
 pub mod sign_in;
 
 use std::{
@@ -28,9 +30,9 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use nat20_seat_contract::GameOrder;
+use nat20_seat_contract::{GameOrder, GameStore};
 
-use book::Book;
+use book::{Book, Opening};
 use sign_in::SignIns;
 
 /// What a [`Games`] or a [`Records`] promises.
@@ -48,12 +50,16 @@ pub trait Games: Send + Sync {
     }
     /// Whether `table` still runs.
     fn runs<'a>(&'a self, table: &'a str) -> Later<'a, bool>;
+    /// The tables that are there, running or not.
+    fn all(&self) -> Later<'_, Vec<String>>;
     /// Has `table` put its story away and waits until it is gone; one that is gone already is fine.
     fn stop<'a>(&'a self, table: &'a str) -> Later<'a, ()>;
 }
 
 /// Where the records and the saves of the tables lie.
 pub trait Records: Send + Sync {
+    /// What the table of `opening` reads the story from, and what it writes with.
+    fn store<'a>(&'a self, opening: &'a Opening) -> Later<'a, GameStore>;
     /// Deletes everything kept for `story` of `account`, or for all of the account. What is gone
     /// already is fine.
     fn delete<'a>(&'a self, account: &'a str, story: Option<&'a str>) -> Later<'a, ()>;
